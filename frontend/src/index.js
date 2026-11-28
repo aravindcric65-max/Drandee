@@ -6,6 +6,12 @@ import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { isProductionHost } from './config/seo';
 
+// Suppress verbose console output in production builds
+if (process.env.NODE_ENV === 'production') {
+  console.log = () => {};
+  console.debug = () => {};
+}
+
 // Ensure preview deployments and local environments are never indexed by crawlers
 if (typeof document !== 'undefined' && !isProductionHost()) {
   let robotsMeta = document.querySelector('meta[name="robots"]');
