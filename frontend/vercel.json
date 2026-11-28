@@ -1,4 +1,5 @@
 {
+  "trailingSlash": false,
   "redirects": [
     {
       "source": "/:path*",
@@ -85,6 +86,19 @@
           "value": "no-cache, no-store, must-revalidate"
         }
       ]
+    },
+    {
+      "source": "/404.html",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -121,7 +135,91 @@
       "destination": "https://drandee.onrender.com/post/:id"
     },
     {
-      "source": "/(.*)",
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/login",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/how-it-works",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/creator-guidelines",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/faq",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/feed",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/reels",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/profile",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/profile/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/u/:username",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/creator/dashboard",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/creator/analytics",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/creator/top-posts",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/creator/audience",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/creator/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/search",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/notifications",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/settings",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/upload",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/spotlight",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/tag/:tag",
       "destination": "/index.html"
     }
   ]
