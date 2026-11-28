@@ -1,7 +1,8 @@
 User-agent: *
 Allow: /
 Disallow: /api/
-Disallow: /login
+Disallow: /admin/
 Disallow: /settings
+Disallow: /login
 
 Sitemap: https://drandee.in/sitemap.xml

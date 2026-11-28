@@ -1,0 +1,11 @@
+# Drandee
+
+Drandee is a creator discovery platform where creator rank is earned through community respects rather than follower count or ad spend. Creators share short videos, images, and text posts, earn respects, and advance through ten named levels from Newcomer to Legend.
+
+## Public Documentation & Pages
+
+- [Home](https://drandee.in/): Creator discovery platform overview and rank ladder.
+- [About Drandee](https://drandee.in/about): Why Drandee was built, post formats, creator tools, and privacy controls.
+- [How Drandee Works](https://drandee.in/how-it-works): Plain-language explanation of posting, respects, feed ordering, ranks, and Spotlights.
+- [Creator Guidelines](https://drandee.in/creator-guidelines): Content rules, prohibited material, reporting categories, and moderation.
+- [Drandee FAQ](https://drandee.in/faq): Answers to common questions on accounts, respects, ranks, privacy, reporting, and support.
