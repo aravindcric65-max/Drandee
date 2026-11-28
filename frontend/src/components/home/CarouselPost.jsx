@@ -117,6 +117,8 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
                 <img 
                   src={img.url || img} 
                   alt={img.alt || `Post image ${idx + 1}`}
+                  width={400}
+                  height={500}
                   loading={index < 2 && idx === 0 ? "eager" : "lazy"}
                   decoding="async"
                   onError={handleImageError}

@@ -10,6 +10,7 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
   const lastTapRef = useRef(0);
   const containerRef = useRef(null);
   const clickTimerRef = useRef(null);
+  const burstTimersRef = useRef([]);
 
   const imageUrl = useMemo(() => {
     return post.content?.imageUrl || post.imageUrl;
@@ -49,9 +50,10 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
     }
 
     // Clean up burst after animation completes (1 second)
-    setTimeout(() => {
+    const tid = setTimeout(() => {
       setBursts(prev => prev.filter(b => b.id !== newBurst.id));
     }, 1000);
+    burstTimersRef.current.push(tid);
   }, [interactionProps, post.id]);
 
   const handleImageLoad = useCallback(() => {
@@ -76,13 +78,15 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
     }
   }, [interactionProps, post.id]);
 
-  // Cleanup click timer on unmount
+  // Cleanup click & burst timers on unmount
   useEffect(() => {
+    const timers = burstTimersRef.current;
     return () => {
       if (clickTimerRef.current) {
         clearTimeout(clickTimerRef.current);
         clickTimerRef.current = null;
       }
+      timers.forEach((tid) => clearTimeout(tid));
     };
   }, []);
 
@@ -101,7 +105,7 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
       {/* Photo Content */}
       <div 
         ref={containerRef}
-        className="relative w-full max-h-[75vh] min-h-[300px] bg-black/40 border border-white/5 rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50"
+        className="relative w-full aspect-[4/5] max-h-[75vh] bg-black/40 border border-white/5 rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50"
         onDoubleClick={handleDoubleClick}
         onClick={() => {
           if (clickTimerRef.current) {
@@ -133,11 +137,14 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
         <img 
           src={imageUrl} 
           alt={imageAlt}
+          width={400}
+          height={500}
           loading={index < 2 ? "eager" : "lazy"}
+          fetchPriority={index === 0 ? "high" : undefined}
           decoding="async"
           onLoad={handleImageLoad}
           onError={handleImageError}
-          className={`w-full max-h-[75vh] object-contain transition-opacity duration-500 ease-in-out ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+          className={`w-full h-full object-contain transition-opacity duration-500 ease-in-out ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
           draggable={false}
         />
 

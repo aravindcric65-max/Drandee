@@ -82,6 +82,10 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
         <img
           src={src}
           alt=""
+          width={size}
+          height={size}
+          loading="lazy"
+          decoding="async"
           style={{
             width: "100%",
             height: "100%",

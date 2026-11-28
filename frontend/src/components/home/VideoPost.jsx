@@ -16,6 +16,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const lastTapRef = useRef(0);
   const firedEvents = useRef(new Set());
   const clickTimerRef = useRef(null);
+  const burstTimersRef = useRef([]);
 
   const videoUrl = useMemo(() => {
     return post.content?.videoUrl || post.videoUrl;
@@ -56,6 +57,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
 
   // Cleanup on unmount
   useEffect(() => {
+    const timers = burstTimersRef.current;
     return () => {
       if (videoRef.current) {
         videoRef.current.pause();
@@ -65,6 +67,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         clearTimeout(clickTimerRef.current);
         clickTimerRef.current = null;
       }
+      timers.forEach((tid) => clearTimeout(tid));
       firedEvents.current = null;
     };
   }, []);
@@ -109,9 +112,10 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     }
 
     // Clean up burst after animation completes (1 second)
-    setTimeout(() => {
+    const tid = setTimeout(() => {
       setBursts(prev => prev.filter(b => b.id !== newBurst.id));
     }, 1000);
+    burstTimersRef.current.push(tid);
   }, [interactionProps, post.id]);
 
   const toggleMute = useCallback((e) => {
@@ -204,7 +208,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
 
       {/* Video Content */}
       <div 
-        className="relative w-full max-h-[75vh] min-h-[300px] bg-black/40 border border-white/5 rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer mt-3 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+        className="relative w-full aspect-[4/5] max-h-[75vh] bg-black/40 border border-white/5 rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer mt-3 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
         onDoubleClick={handleDoubleClick}
         onClick={() => {
           if (clickTimerRef.current) {
@@ -228,9 +232,11 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             ref={videoRef}
             src={videoUrl}
             poster={thumbnailUrl}
-            preload={index < 2 ? "auto" : "metadata"}
+            preload={isActive ? "auto" : "metadata"}
             playsInline
-            className="w-full max-h-[75vh] object-contain"
+            width={400}
+            height={500}
+            className="w-full h-full object-contain"
             loop
             muted={isMuted}
             onTimeUpdate={handleTimeUpdate}
@@ -243,7 +249,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         ) : (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a16] gap-2 p-6 text-center">
             {thumbnailUrl ? (
-              <img src={thumbnailUrl} alt="Thumbnail" className="w-full h-full object-cover opacity-40 absolute inset-0" />
+              <img src={thumbnailUrl} alt="Thumbnail" width={400} height={500} loading="lazy" decoding="async" className="w-full h-full object-cover opacity-40 absolute inset-0" />
             ) : null}
             <div className="relative z-10 text-white/70 text-sm font-medium">
               Video unavailable

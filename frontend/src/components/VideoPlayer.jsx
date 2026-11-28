@@ -26,6 +26,7 @@ const VideoPlayer = ({ videoUrl }) => {
       muted
       loop
       playsInline
+      preload="metadata"
       onTimeUpdate={handleTimeUpdate}
     />
   );
