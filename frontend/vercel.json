@@ -5,21 +5,10 @@
       "has": [
         {
           "type": "host",
-          "value": "www.drandee.in"
-        }
-      ],
-      "destination": "https://drandee.in/:path*",
-      "statusCode": 301
-    },
-    {
-      "source": "/:path*",
-      "has": [
-        {
-          "type": "host",
           "value": "drandee.vercel.app"
         }
       ],
-      "destination": "https://drandee.in/:path*",
+      "destination": "https://www.drandee.in/:path*",
       "statusCode": 301
     }
   ],
@@ -29,7 +18,7 @@
       "missing": [
         {
           "type": "host",
-          "value": "drandee.in"
+          "value": "www.drandee.in"
         }
       ],
       "headers": [
@@ -44,7 +33,7 @@
       "has": [
         {
           "type": "host",
-          "value": "drandee.in"
+          "value": "www.drandee.in"
         }
       ],
       "headers": [
