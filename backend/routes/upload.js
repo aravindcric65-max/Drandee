@@ -749,7 +749,7 @@ async function generatePresignedUrl(storageKey, mediaType, fileSize) {
   }
 
   // TODO: Replace with your actual storage provider implementation
-  const baseUrl = process.env.STORAGE_URL || 'https://storage.drandee.app';
+  const baseUrl = process.env.STORAGE_URL || 'https://storage.drandee.in';
   const token = crypto.randomBytes(32).toString('hex');
   
   return `${baseUrl}/upload/${storageKey}?token=${token}&expires=${Date.now() + 3600000}`;
@@ -761,7 +761,7 @@ async function generatePresignedUrl(storageKey, mediaType, fileSize) {
 
 async function getPublicUrl(storageKey) {
   // TODO: Replace with your actual CDN URL
-  const cdnUrl = process.env.CDN_URL || 'https://cdn.drandee.app';
+  const cdnUrl = process.env.CDN_URL || 'https://cdn.drandee.in';
   return `${cdnUrl}/${storageKey}`;
 }
 

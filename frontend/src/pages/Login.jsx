@@ -6,6 +6,7 @@ import DrandeeLogo from '../components/brand/DrandeeLogo';
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
 import { getRedirectResult } from 'firebase/auth';
 import { auth } from '../firebase/config';
+import { getSafeRedirectPath } from '../utils/safeRedirect';
 
 /* ── Google SVG icon inline — no broken img needed ── */
 const GoogleIcon = () => (
@@ -47,10 +48,10 @@ export default function Login() {
     // so we can await completion before navigating (avoids race with ProtectedRoute).
     const result = await syncWithBackend(firebaseUser);
     if (!result) throw new Error('Server sync failed. Please try again.');
-    // Check for preserved redirect target from ProtectedRoute
+    // Check for preserved redirect target from ProtectedRoute (validated against open redirects)
     const params = new URLSearchParams(window.location.search);
-    const next = params.get('next');
-    navigate(next || '/feed', { replace: true });
+    const next = getSafeRedirectPath(params.get('next'), '/feed');
+    navigate(next, { replace: true });
   }, [navigate, syncWithBackend]);
 
   useEffect(() => {

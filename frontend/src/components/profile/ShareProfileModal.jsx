@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { profileUrl as buildProfileUrl } from "../../config/seo";
 
 /* ── QR code generator (deterministic, permanent per userId) ── */
 const generateQRCells = (userId) => {
@@ -71,7 +72,7 @@ const QRCode = ({ userId, size = 180 }) => {
 /* ─── ShareProfileModal ─────────────────────────────────── */
 const ShareProfileModal = ({ user, onClose }) => {
   const [copied, setCopied] = useState(false);
-  const profileUrl = `https://drandee.vercel.app/u/${user?.username || user?.id || "user"}`;
+  const profileUrl = buildProfileUrl(user?.username || user?.id || "user");
 
   const copyLink = async () => {
     try {

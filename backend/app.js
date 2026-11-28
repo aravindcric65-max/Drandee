@@ -11,6 +11,7 @@ const { logger } = require('./utils/logger');
 const requestIdMiddleware = require('./middleware/requestId');
 const errorHandler = require('./middleware/errorHandler');
 const { pool } = require('./config/database');
+const { getSiteUrl } = require('./config/site');
 const { redisClient } = require('./utils/antiBot');
 
 // Route modules
@@ -53,7 +54,8 @@ const sharePreviewRoutes = require('./routes/sharePreview')(pool);
 const app = express();
 
 const NODE_ENV = process.env.NODE_ENV || 'development';
-const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:3000';
+const IS_PROD = NODE_ENV === 'production';
+const IS_DEV = !IS_PROD;
 
 app.set('db', pool);
 
@@ -62,7 +64,7 @@ app.set('db', pool);
 // ============================================
 app.disable('x-powered-by');
 // Set trust proxy if in production OR if RATE_LIMIT_TRUST_PROXY is explicitly set (e.g. for tunnels/Cloudflare in dev)
-if (NODE_ENV === 'production' || process.env.RATE_LIMIT_TRUST_PROXY === 'true') {
+if (IS_PROD || process.env.RATE_LIMIT_TRUST_PROXY === 'true') {
   app.set('trust proxy', 1);
 }
 
@@ -71,45 +73,83 @@ app.use(helmet({
   contentSecurityPolicy: false,
 }));
 
+// Non-production environments must never be indexed by search engines
+if (!IS_PROD) {
+  app.use((req, res, next) => {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    next();
+  });
+}
+
 // ============================================
-// CORS Configuration
+// CORS Configuration (Strict Allowlist)
 // ============================================
+const LOCALHOST_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+
 const allowedOrigins = new Set([
-  FRONTEND_URL,
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  'http://localhost:5173',
-  'http://localhost:5174',
+  'https://drandee.in',
+  'https://www.drandee.in',
+  // TODO: Remove https://drandee.vercel.app once domain migration window closes
+  'https://drandee.vercel.app',
 ]);
 
-if (process.env.ALLOWED_ORIGINS) {
-  process.env.ALLOWED_ORIGINS.split(',').forEach((o) => allowedOrigins.add(o.trim()));
-}
-if (process.env.ADDITIONAL_FRONTEND_URL) {
-  allowedOrigins.add(process.env.ADDITIONAL_FRONTEND_URL);
+if (IS_DEV) {
+  [
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:5173',
+    'http://localhost:5174',
+  ].forEach((o) => allowedOrigins.add(o));
 }
 
-const IS_DEV = NODE_ENV !== 'production';
+function addAllowedOrigin(rawOrigin) {
+  if (!rawOrigin) return;
+  const clean = String(rawOrigin).trim().replace(/\/+$/, '');
+  // Never allow wildcard "*" alongside credentials: true
+  if (!clean || clean === '*') return;
+  // Localhost origins are strictly disallowed in production
+  if (IS_PROD && LOCALHOST_RE.test(clean)) return;
+  allowedOrigins.add(clean);
+}
+
+if (process.env.ALLOWED_ORIGINS) {
+  process.env.ALLOWED_ORIGINS.split(',').forEach(addAllowedOrigin);
+}
+addAllowedOrigin(process.env.SITE_URL);
+addAllowedOrigin(process.env.FRONTEND_URL);
+addAllowedOrigin(process.env.ADDITIONAL_FRONTEND_URL);
+
 const CLOUDFLARE_RE = /^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/i;
 const LAN_3000_RE = /^http:\/\/(?:\d{1,3}\.){3}\d{1,3}:3000$/;
 
-app.use(
-  cors({
-    origin(origin, callback) {
-      if (!origin || origin === 'null') return callback(null, true);
-      const clean = origin.trim().replace(/\/$/, '');
-      if (allowedOrigins.has(clean)) return callback(null, true);
-      if (IS_DEV && (CLOUDFLARE_RE.test(clean) || LAN_3000_RE.test(clean))) {
-        return callback(null, true);
-      }
-      logger.warn({ origin: clean }, 'CORS rejected origin');
+const corsOptions = {
+  origin(origin, callback) {
+    // Allow requests without an Origin header (curl, Render healthchecks, server-to-server)
+    if (!origin) return callback(null, true);
+    if (origin === 'null') {
+      logger.warn({ origin }, 'CORS rejected null origin');
       return callback(null, false);
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
-  })
-);
+    }
+    const clean = origin.trim().replace(/\/+$/, '');
+    if (allowedOrigins.has(clean)) {
+      return callback(null, true);
+    }
+    if (IS_DEV && (CLOUDFLARE_RE.test(clean) || LAN_3000_RE.test(clean))) {
+      return callback(null, true);
+    }
+    logger.warn({ origin: clean }, 'CORS rejected origin');
+    return callback(null, false);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-ID'],
+  preflightContinue: false,
+  optionsSuccessStatus: 204,
+};
+
+const corsMiddleware = cors(corsOptions);
+app.use(corsMiddleware);
+app.options('*', corsMiddleware);
 
 // ============================================
 // Body Parsing
@@ -253,8 +293,8 @@ const seoInterceptor = async (req, res, next) => {
     let html = fs.readFileSync(indexPath, 'utf8');
     let title = 'Drandee';
     let description = 'Check out this content on Drandee!';
-    const SEO_BASE = process.env.PUBLIC_BASE_URL || 'https://drandee.vercel.app';
-    let imageUrl = `${SEO_BASE}/logo192.png`;
+    const SEO_BASE = getSiteUrl();
+    let imageUrl = `${SEO_BASE}/og-image.png`;
     let ogUrl = `${SEO_BASE}${req.path}`;
     let type = isReel ? 'video.other' : 'profile';
 
@@ -268,7 +308,7 @@ const seoInterceptor = async (req, res, next) => {
           const post = postResult.rows[0];
           title = 'Drandee Reel';
           description = post.caption || description;
-          imageUrl = post.image_url || `${SEO_BASE}/logo192.png`;
+          imageUrl = post.image_url || `${SEO_BASE}/og-image.png`;
         }
       } catch (e) {}
     } else if (isCreator) {
@@ -327,17 +367,19 @@ const seoInterceptor = async (req, res, next) => {
 // Backward compatibility: /reel/:id and /post/:id redirect to /v/:id
 app.get('/reel/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const baseUrl = getSiteUrl();
   if (Number.isInteger(id) && id > 0) {
-    return res.redirect(301, `${process.env.PUBLIC_BASE_URL || 'https://drandee.vercel.app'}/v/${id}`);
+    return res.redirect(301, `${baseUrl}/v/${id}`);
   }
-  return res.redirect(301, `${process.env.PUBLIC_BASE_URL || 'https://drandee.vercel.app'}/feed`);
+  return res.redirect(301, `${baseUrl}/feed`);
 });
 app.get('/post/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
+  const baseUrl = getSiteUrl();
   if (Number.isInteger(id) && id > 0) {
-    return res.redirect(301, `${process.env.PUBLIC_BASE_URL || 'https://drandee.vercel.app'}/v/${id}`);
+    return res.redirect(301, `${baseUrl}/v/${id}`);
   }
-  return res.redirect(301, `${process.env.PUBLIC_BASE_URL || 'https://drandee.vercel.app'}/feed`);
+  return res.redirect(301, `${baseUrl}/feed`);
 });
 app.get('/creator/:id', seoInterceptor);
 
@@ -345,18 +387,18 @@ app.get('/creator/:id', seoInterceptor);
 // SEO / Robots & Sitemap
 // ============================================
 app.get('/robots.txt', (req, res) => {
-  const BASE = process.env.PUBLIC_BASE_URL || 'https://drandee.vercel.app';
+  const baseUrl = getSiteUrl();
   res.type('text/plain');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /settings\nDisallow: /login\n\nSitemap: ${BASE}/sitemap.xml\n`
+    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /settings\nDisallow: /login\n\nSitemap: ${baseUrl}/sitemap.xml\n`
   );
 });
 
 app.get('/sitemap.xml', async (req, res) => {
   try {
-    const BASE = process.env.PUBLIC_BASE_URL || 'https://drandee.vercel.app';
-    const urls = [{ loc: `${BASE}/`, changefreq: 'always', priority: '1.0' }];
+    const baseUrl = getSiteUrl();
+    const urls = [{ loc: `${baseUrl}/`, changefreq: 'always', priority: '1.0' }];
 
     const usersResult = await pool.query(
       `SELECT username, updated_at FROM users
@@ -370,7 +412,7 @@ app.get('/sitemap.xml', async (req, res) => {
 
     usersResult.rows.forEach(u => {
       urls.push({
-        loc: `${BASE}/u/${encodeURIComponent(u.username)}`,
+        loc: `${baseUrl}/u/${encodeURIComponent(u.username)}`,
         lastmod: u.updated_at ? new Date(u.updated_at).toISOString() : null,
         changefreq: 'weekly',
         priority: '0.7',
@@ -392,7 +434,7 @@ app.get('/sitemap.xml', async (req, res) => {
 
     videoResult.rows.forEach(p => {
       urls.push({
-        loc: `${BASE}/v/${p.id}`,
+        loc: `${baseUrl}/v/${p.id}`,
         lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
         changefreq: 'weekly',
         priority: '0.8',

@@ -4,6 +4,18 @@ import './index.css';
 import './apiInterceptor';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
+import { isProductionHost } from './config/seo';
+
+// Ensure preview deployments and local environments are never indexed by crawlers
+if (typeof document !== 'undefined' && !isProductionHost()) {
+  let robotsMeta = document.querySelector('meta[name="robots"]');
+  if (!robotsMeta) {
+    robotsMeta = document.createElement('meta');
+    robotsMeta.name = 'robots';
+    document.head.appendChild(robotsMeta);
+  }
+  robotsMeta.content = 'noindex,nofollow';
+}
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

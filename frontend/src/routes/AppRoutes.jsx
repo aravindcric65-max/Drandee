@@ -3,6 +3,8 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import { useAuth } from '../context/AuthContext';
 import { UserContext } from '../context/UserContext';
+import { isProductionHost } from '../config/seo';
+import { getSafeRedirectPath } from '../utils/safeRedirect';
 
 // Pages & Components Import (Lazy)
 const Login = lazy(() => import('../pages/Login'));
@@ -61,9 +63,9 @@ const ProtectedRoute = ({ children }) => {
     );
   }
   
-  // 2. Not signed in → login (preserve the intended destination)
+  // 2. Not signed in → login (preserve the intended relative destination safely)
   if (!user) {
-    const redirectPath = `${location.pathname}${location.search}`;
+    const redirectPath = getSafeRedirectPath(`${location.pathname}${location.search}`, '/feed');
     return <Navigate to={`/login?next=${encodeURIComponent(redirectPath)}`} replace />;
   }
 
@@ -117,6 +119,7 @@ const ProtectedRoute = ({ children }) => {
 // 2. Public Route
 const PublicRoute = ({ children }) => {
   const { user, loading } = useAuth();
+  const location = useLocation();
   
   if (loading) {
     return (
@@ -127,8 +130,9 @@ const PublicRoute = ({ children }) => {
   }
   
   if (user) {
-    // ✅ FIXED: Redirect to /feed (not /reels)
-    return <Navigate to="/feed" replace />;
+    const params = new URLSearchParams(location.search);
+    const target = getSafeRedirectPath(params.get('next'), '/feed');
+    return <Navigate to={target} replace />;
   }
   return children;
 };
@@ -147,7 +151,7 @@ const NotFound = () => {
     let meta = document.querySelector('meta[name="robots"]');
     if (!meta) { meta = document.createElement('meta'); meta.name = 'robots'; document.head.appendChild(meta); }
     meta.content = 'noindex,nofollow';
-    return () => { meta.content = 'index,follow'; };
+    return () => { meta.content = isProductionHost() ? 'index,follow' : 'noindex,nofollow'; };
   }, []);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', background: '#080808', color: '#fff', gap: 16, fontFamily: 'Inter, sans-serif' }}>

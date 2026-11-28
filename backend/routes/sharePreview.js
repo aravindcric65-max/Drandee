@@ -14,10 +14,13 @@
 
 const express = require('express');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
+const { getSiteUrl } = require('../config/site');
 
 const router = express.Router();
 
-const BASE_URL = process.env.PUBLIC_BASE_URL || 'https://drandee.vercel.app';
+function isProdEnv() {
+  return process.env.NODE_ENV === 'production';
+}
 
 // ── HTML escaping for attribute and text contexts ──────────────────
 function escapeHtml(str) {
@@ -69,7 +72,7 @@ function buildPreviewHTML({ title, description, imageUrl, ogUrl, ogType, twitter
   const eImage = escapeHtml(imageUrl || '');
   const eUrl = escapeHtml(ogUrl);
   const eVideo = videoUrl ? escapeHtml(videoUrl) : null;
-  const robotsContent = robots || 'index,follow';
+  const robotsContent = isProdEnv() ? (robots || 'index,follow') : 'noindex,nofollow';
   const jsonLdStr = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 
   return `<!DOCTYPE html>
@@ -111,8 +114,6 @@ function buildPreviewHTML({ title, description, imageUrl, ogUrl, ogType, twitter
                     ref.includes('t.co') || ref.includes('l.instagram') ||
                     window.location.search.includes('from=share');
       if (isShare) {
-        var feedUrl = "${eUrl}".replace('/v/', '/reels?postId=').replace(/\/v\/(\d+)/, function(m,id){ return '/reels?postId='+id; });
-        // Parse the postId from the URL
         var m = window.location.pathname.match(/^\/v\/(\d+)/);
         if (m) window.location.replace('/reels?postId=' + m[1]);
       }
@@ -124,10 +125,11 @@ function buildPreviewHTML({ title, description, imageUrl, ogUrl, ogType, twitter
 
 // ── Generic fallback page ────────────────────────────────────────────
 function genericPreview(statusCode) {
+  const baseUrl = getSiteUrl();
   const title = 'Drandee';
   const desc = 'Share your moment on Drandee — a social platform for creators.';
-  const image = `${BASE_URL}/logo192.png`;
-  const url = BASE_URL;
+  const image = `${baseUrl}/og-image.png`;
+  const url = `${baseUrl}/`;
   const html = buildPreviewHTML({
     title,
     description: desc,
@@ -147,12 +149,13 @@ function genericPreview(statusCode) {
 module.exports = (pool) => {
   router.get('/:id', async (req, res, next) => {
     try {
+      const baseUrl = getSiteUrl();
       const rawId = req.params.id;
       const postId = parseInt(rawId, 10);
 
       // Strict ID validation — reject non-integers
       if (!Number.isInteger(postId) || postId <= 0) {
-        const { html, statusCode } = genericPreview(404);
+        const { html } = genericPreview(404);
         res.status(404);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
@@ -178,7 +181,7 @@ module.exports = (pool) => {
 
       if (result.rows.length === 0) {
         // Post does not exist — generic 404
-        const { html, statusCode } = genericPreview(404);
+        const { html } = genericPreview(404);
         res.status(404);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
@@ -210,8 +213,8 @@ module.exports = (pool) => {
       const title = `${displayName} on Drandee`;
       const caption = row.caption ? truncateCaption(row.caption) : contentTypeDescription(row);
       const thumbnail = pickThumbnail(row);
-      const imageUrl = thumbnail ? (thumbnail.startsWith('http') ? thumbnail : `${BASE_URL}${thumbnail}`) : `${BASE_URL}/logo192.png`;
-      const canonicalUrl = `${BASE_URL}/v/${postId}`;
+      const imageUrl = thumbnail ? (thumbnail.startsWith('http') ? thumbnail : `${baseUrl}${thumbnail}`) : `${baseUrl}/og-image.png`;
+      const canonicalUrl = `${baseUrl}/v/${postId}`;
 
       // Determine OG type
       const ct = row.content_type || row.type;
@@ -248,7 +251,7 @@ module.exports = (pool) => {
         'author': {
           '@type': 'Person',
           'name': displayName,
-          'url': `${BASE_URL}/u/${encodeURIComponent(row.creator_username || '')}`,
+          'url': `${baseUrl}/u/${encodeURIComponent(row.creator_username || '')}`,
         },
       };
 

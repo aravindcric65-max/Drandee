@@ -2,6 +2,7 @@
 
 require('dotenv').config();
 const { logger } = require('../utils/logger');
+const { getSiteUrl } = require('./site');
 
 const REQUIRED_VARS = [
   'DATABASE_URL',
@@ -29,7 +30,7 @@ function validateEnv() {
     logger.warn('Redis disabled (REDIS_URL absent); caching and velocity signals disabled');
   }
 
-  const hasFirebaseCreds = process.env.FIREBASE_PROJECT_ID && 
+  const hasFirebaseCreds = process.env.FIREBASE_PROJECT_ID &&
     (process.env.FIREBASE_SERVICE_ACCOUNT_KEY || (process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY));
   if (!hasFirebaseCreds) {
     logger.warn('Firebase credentials absent; phone/social auth features will use dev fallback');
@@ -40,10 +41,14 @@ function validateEnv() {
     logger.warn('ImageKit credentials absent; upload features will use local storage fallback');
   }
 
+  const nodeEnv = process.env.NODE_ENV || 'development';
+  const siteUrl = getSiteUrl();
+
   return {
     PORT: Number(process.env.PORT) || 5000,
-    NODE_ENV: process.env.NODE_ENV || 'development',
-    FRONTEND_URL: process.env.FRONTEND_URL || 'http://localhost:3000',
+    NODE_ENV: nodeEnv,
+    SITE_URL: siteUrl,
+    FRONTEND_URL: process.env.FRONTEND_URL || (nodeEnv === 'production' ? siteUrl : 'http://localhost:3000'),
     JWT_SECRET: process.env.JWT_SECRET,
     DATABASE_URL: process.env.DATABASE_URL,
     REDIS_URL: process.env.REDIS_URL,

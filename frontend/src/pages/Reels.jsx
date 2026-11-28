@@ -24,6 +24,7 @@ import {
   BookmarkSmIcon, WAIcon, TGIcon, TWIcon, MoreIcon,
 } from "../components/reels/ReelsIcons";
 import Navbar from "../components/Navbar";
+import { postUrl, SITE_HOST } from "../config/seo";
 
 /* ── Constants ── */
 const API_BASE_URL = (process.env.REACT_APP_API_URL || "").replace(/\/$/, "") + "/api";
@@ -428,7 +429,7 @@ const Reels = () => {
      5. SHARE
   ================================================================ */
   const handleShare = async (platform, postId) => {
-    const deepLink = `https://drandee.vercel.app/v/${postId}`;
+    const deepLink = postUrl(postId);
     const shareText = "Check out this reel on Drandee!";
     // incrementShare is called only AFTER a confirmed share action, not on modal open
     if (platform === "whatsapp") {
@@ -843,7 +844,7 @@ const Reels = () => {
             </div>
             <button type="button" aria-label="Copy link" className="reels-copy-row" onClick={() => handleShare("copy", openShare)}>
               <LinkIcon />
-              <span className="reels-copy-url">drandee.vercel.app/v/{openShare}</span>
+              <span className="reels-copy-url">{SITE_HOST}/v/{openShare}</span>
               <span className="reels-copy-btn" style={{ color: copied ? "#1D9E75" : "#7F77DD" }}>{copied ? "Copied" : "Copy"}</span>
             </button>
           </div>
