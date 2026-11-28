@@ -432,10 +432,142 @@ app.get('/faq', seoInterceptor);
 // ============================================
 // SEO / Robots & Sitemap
 // ============================================
+const STATIC_SITEMAP_LASTMOD = '2026-11-28T00:00:00.000Z';
+const STATIC_SITEMAP_PAGES = [
+  { path: '/',                   priority: '1.0', lastmod: STATIC_SITEMAP_LASTMOD },
+  { path: '/about',              priority: '0.9', lastmod: STATIC_SITEMAP_LASTMOD },
+  { path: '/how-it-works',       priority: '0.9', lastmod: STATIC_SITEMAP_LASTMOD },
+  { path: '/creator-guidelines', priority: '0.9', lastmod: STATIC_SITEMAP_LASTMOD },
+  { path: '/faq',                priority: '0.9', lastmod: STATIC_SITEMAP_LASTMOD },
+];
+
+const SITEMAP_MAX_URLS = 50000;
+const SITEMAP_MAX_BYTES = 50 * 1024 * 1024;
+const SITEMAP_CACHE_TTL_MS = 5 * 60 * 1000;
+const sitemapCache = new Map();
+
+function escapeXml(str) {
+  if (str == null) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function buildUrlsetXml(urlEntries) {
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
+  for (const u of urlEntries) {
+    xml += '  <url>\n';
+    xml += `    <loc>${escapeXml(u.loc)}</loc>\n`;
+    if (u.lastmod) xml += `    <lastmod>${escapeXml(u.lastmod)}</lastmod>\n`;
+    xml += `    <priority>${escapeXml(u.priority)}</priority>\n`;
+    xml += '  </url>\n';
+  }
+  xml += '</urlset>';
+  return xml;
+}
+
+function buildSitemapIndexXml(baseUrl, pageCount) {
+  let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
+  xml += '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
+  for (let i = 1; i <= pageCount; i++) {
+    xml += '  <sitemap>\n';
+    xml += `    <loc>${escapeXml(`${baseUrl}/sitemap-${i}.xml`)}</loc>\n`;
+    xml += '  </sitemap>\n';
+  }
+  xml += '</sitemapindex>';
+  return xml;
+}
+
+function chunkUrlsForSitemap(urls, maxUrls = SITEMAP_MAX_URLS, maxBytes = SITEMAP_MAX_BYTES) {
+  const chunks = [];
+  let current = [];
+  for (const entry of urls) {
+    current.push(entry);
+    const overUrlLimit = current.length > maxUrls;
+    const overByteLimit = current.length % 500 === 0 && Buffer.byteLength(buildUrlsetXml(current), 'utf8') > maxBytes;
+    if (overUrlLimit || overByteLimit) {
+      current.pop();
+      if (current.length > 0) chunks.push(current);
+      current = [entry];
+    }
+  }
+  if (current.length > 0) {
+    if (Buffer.byteLength(buildUrlsetXml(current), 'utf8') > maxBytes && current.length > 1) {
+      const mid = Math.ceil(current.length / 2);
+      chunks.push(current.slice(0, mid), current.slice(mid));
+    } else {
+      chunks.push(current);
+    }
+  }
+  return chunks;
+}
+
+async function generateSitemapData(db, baseUrl) {
+  const urls = STATIC_SITEMAP_PAGES.map(page => ({
+    loc: `${baseUrl}${page.path}`,
+    lastmod: page.lastmod,
+    priority: page.priority,
+  }));
+
+  const usersResult = await db.query(
+    `SELECT username, updated_at FROM users
+     WHERE (is_protected = false OR is_protected IS NULL)
+       AND (account_status IS NULL OR account_status = 'ACTIVE')
+       AND username IS NOT NULL
+       AND username != ''
+     ORDER BY id DESC
+     LIMIT $1`,
+    [5000]
+  );
+
+  usersResult.rows.forEach(u => {
+    urls.push({
+      loc: `${baseUrl}/u/${encodeURIComponent(u.username)}`,
+      lastmod: u.updated_at ? new Date(u.updated_at).toISOString() : null,
+      priority: '0.7',
+    });
+  });
+
+  const videoResult = await db.query(
+    `SELECT p.id, p.created_at
+     FROM posts p
+     LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+     WHERE p.is_deleted = false
+       AND p.is_private = false
+       AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+       AND (u.is_protected = false OR u.is_protected IS NULL)
+       AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+     ORDER BY p.created_at DESC
+     LIMIT $1`,
+    [1000]
+  );
+
+  videoResult.rows.forEach(p => {
+    urls.push({
+      loc: `${baseUrl}/v/${encodeURIComponent(String(p.id))}`,
+      lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
+      priority: '0.8',
+    });
+  });
+
+  const singleXml = buildUrlsetXml(urls);
+  if (urls.length <= SITEMAP_MAX_URLS && Buffer.byteLength(singleXml, 'utf8') <= SITEMAP_MAX_BYTES) {
+    return { indexXml: singleXml, pages: [] };
+  }
+
+  const chunks = chunkUrlsForSitemap(urls);
+  const pages = chunks.map(buildUrlsetXml);
+  const indexXml = buildSitemapIndexXml(baseUrl, pages.length);
+  return { indexXml, pages };
+}
 
 app.get('/robots.txt', (req, res) => {
   const baseUrl = getSiteUrl();
-  res.type('text/plain');
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(
     `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /settings\nDisallow: /login\n\nSitemap: ${baseUrl}/sitemap.xml\n`
@@ -445,66 +577,67 @@ app.get('/robots.txt', (req, res) => {
 app.get('/sitemap.xml', async (req, res) => {
   try {
     const baseUrl = getSiteUrl();
-    const urls = [{ loc: `${baseUrl}/`, changefreq: 'always', priority: '1.0' }];
+    const db = req.app.get('db') || pool;
+    const useCache = db === pool;
 
-    const usersResult = await pool.query(
-      `SELECT username, updated_at FROM users
-       WHERE is_protected = false
-         AND account_status != 'BANNED'
-         AND username IS NOT NULL
-         AND username != ''
-       ORDER BY id DESC
-       LIMIT 5000`
-    );
+    if (useCache) {
+      const cached = sitemapCache.get(baseUrl);
+      if (cached && cached.expiresAt > Date.now()) {
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=3600');
+        return res.status(200).send(cached.data.indexXml);
+      }
+    }
 
-    usersResult.rows.forEach(u => {
-      urls.push({
-        loc: `${baseUrl}/u/${encodeURIComponent(u.username)}`,
-        lastmod: u.updated_at ? new Date(u.updated_at).toISOString() : null,
-        changefreq: 'weekly',
-        priority: '0.7',
-      });
-    });
+    const data = await generateSitemapData(db, baseUrl);
+    if (useCache) {
+      sitemapCache.set(baseUrl, { data, expiresAt: Date.now() + SITEMAP_CACHE_TTL_MS });
+    }
 
-    const videoResult = await pool.query(
-      `SELECT p.id, p.created_at
-       FROM posts p
-       LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
-       WHERE p.is_deleted = false
-         AND p.is_private = false
-         AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
-         AND (u.is_protected = false OR u.is_protected IS NULL)
-         AND (u.account_status IS NULL OR u.account_status != 'BANNED')
-       ORDER BY p.created_at DESC
-       LIMIT 1000`
-    );
-
-    videoResult.rows.forEach(p => {
-      urls.push({
-        loc: `${baseUrl}/v/${p.id}`,
-        lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
-        changefreq: 'weekly',
-        priority: '0.8',
-      });
-    });
-
-    let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
-    xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
-    urls.forEach(u => {
-      xml += '  <url>\n';
-      xml += `    <loc>${u.loc}</loc>\n`;
-      if (u.lastmod) xml += `    <lastmod>${u.lastmod}</lastmod>\n`;
-      xml += `    <changefreq>${u.changefreq}</changefreq>\n`;
-      xml += `    <priority>${u.priority}</priority>\n`;
-      xml += '  </url>\n';
-    });
-    xml += '</urlset>';
-
-    res.setHeader('Content-Type', 'application/xml');
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.status(200).send(xml);
+    return res.status(200).send(data.indexXml);
   } catch (err) {
     logger.error({ err }, 'Sitemap generation failed');
+    res.status(500).send('Internal Server Error generating sitemap');
+  }
+});
+
+app.get('/sitemap-:page.xml', async (req, res) => {
+  try {
+    const pageNum = parseInt(req.params.page, 10);
+    if (!Number.isInteger(pageNum) || pageNum < 1) {
+      return res.status(404).send('Sitemap page not found');
+    }
+
+    const baseUrl = getSiteUrl();
+    const db = req.app.get('db') || pool;
+    const useCache = db === pool;
+
+    let data = null;
+    if (useCache) {
+      const cached = sitemapCache.get(baseUrl);
+      if (cached && cached.expiresAt > Date.now()) {
+        data = cached.data;
+      }
+    }
+    if (!data) {
+      data = await generateSitemapData(db, baseUrl);
+      if (useCache) {
+        sitemapCache.set(baseUrl, { data, expiresAt: Date.now() + SITEMAP_CACHE_TTL_MS });
+      }
+    }
+
+    const pageXml = data.pages[pageNum - 1];
+    if (!pageXml) {
+      return res.status(404).send('Sitemap page not found');
+    }
+
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.status(200).send(pageXml);
+  } catch (err) {
+    logger.error({ err }, 'Sitemap page generation failed');
     res.status(500).send('Internal Server Error generating sitemap');
   }
 });
