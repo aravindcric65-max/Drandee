@@ -3,11 +3,11 @@ import { parseApiResponse } from '../utils/apiHelper';
 class ImageKitService {
   async getUploadSignature(fileName, fileType, fileSize) {
     try {
-      const response = await fetch('/api/media/upload-signature', {
+      const response = await fetch('/api/upload/signature', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          },
+        },
         body: JSON.stringify({
           fileName,
           fileType,
@@ -15,12 +15,14 @@ class ImageKitService {
         }),
       });
 
-      const data = await parseApiResponse(response, "Upload Signature");
+      const data = await parseApiResponse(response, 'Upload Signature');
       return {
         success: true,
+        token: data.token,
         signature: data.signature,
         expire: data.expire,
-        uploadParams: data.uploadParams,
+        publicKey: data.publicKey,
+        folder: data.folder,
       };
     } catch (error) {
       return {
@@ -30,20 +32,26 @@ class ImageKitService {
     }
   }
 
-  async uploadFile(file, signature, expire, uploadParams) {
+  async uploadFile(file, authParams) {
     try {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('publicId', uploadParams.publicId);
-      formData.append('signature', signature);
-      formData.append('expire', expire);
+      formData.append('fileName', file.name || `upload_${Date.now()}`);
+      formData.append('publicKey', authParams.publicKey);
+      formData.append('token', authParams.token);
+      formData.append('signature', authParams.signature);
+      formData.append('expire', String(authParams.expire));
+      formData.append('useUniqueFileName', 'true');
+      if (authParams.folder) {
+        formData.append('folder', authParams.folder);
+      }
 
       const response = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
         method: 'POST',
         body: formData,
       });
 
-      const result = await parseApiResponse(response, "ImageKit Upload");
+      const result = await parseApiResponse(response, 'ImageKit Upload');
       return {
         success: true,
         fileId: result.fileId,
@@ -61,7 +69,6 @@ class ImageKitService {
   }
 
   async uploadVideo(file, metadata = {}) {
-    // Step 1: Get signature
     const signatureResult = await this.getUploadSignature(
       file.name,
       file.type,
@@ -72,19 +79,12 @@ class ImageKitService {
       return signatureResult;
     }
 
-    // Step 2: Upload file
-    const uploadResult = await this.uploadFile(
-      file,
-      signatureResult.signature,
-      signatureResult.expire,
-      signatureResult.uploadParams
-    );
+    const uploadResult = await this.uploadFile(file, signatureResult);
 
     if (!uploadResult.success) {
       return uploadResult;
     }
 
-    // Step 3: Save metadata to backend
     const metadataResult = await this.saveMetadata({
       mediaId: uploadResult.fileId,
       videoUrl: uploadResult.url,
@@ -104,11 +104,11 @@ class ImageKitService {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          },
+        },
         body: JSON.stringify(metadata),
       });
 
-      const data = await parseApiResponse(response, "Save Metadata");
+      const data = await parseApiResponse(response, 'Save Metadata');
       return {
         success: true,
         media: data.media,
@@ -122,7 +122,6 @@ class ImageKitService {
   }
 
   getUrl(url, transformations = []) {
-    // ImageKit URL transformation
     const ikParams = transformations
       .map((t) => `${t.key}-${t.value}`)
       .join(',');
@@ -134,4 +133,5 @@ class ImageKitService {
   }
 }
 
-export default new ImageKitService();
+const imageKitService = new ImageKitService();
+export default imageKitService;

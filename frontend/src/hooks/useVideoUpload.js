@@ -1,6 +1,9 @@
 import { useState, useCallback } from 'react';
 import { parseApiResponse } from '../utils/apiHelper';
 
+const ALLOWED_VIDEO_TYPES = ['video/mp4', 'video/webm'];
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
+
 const useVideoUpload = () => {
   const [uploadState, setUploadState] = useState('idle');
   const [progress, setProgress] = useState(0);
@@ -13,24 +16,22 @@ const useVideoUpload = () => {
       setUploadState('validating');
       setError(null);
 
-      // Validate file
-      if (!file || !file.type.startsWith('video/')) {
-        throw new Error('Invalid file type. Please upload a video file.');
+      if (!file || !ALLOWED_VIDEO_TYPES.includes(file.type)) {
+        throw new Error('Invalid file type. Allowed video formats: MP4, WebM.');
       }
 
-      const maxSize = 500 * 1024 * 1024; // 500 MB
-      if (file.size > maxSize) {
-        throw new Error('File size exceeds 500 MB limit.');
+      if (file.size <= 0 || file.size > MAX_VIDEO_BYTES) {
+        throw new Error('File size exceeds 100 MB limit.');
       }
 
       setUploadState('requesting_signature');
 
-      // Get upload signature from backend
-      const signatureResponse = await fetch('/api/media/upload-signature', {
+      // Get short-lived upload signature from backend (never holds private key on client)
+      const signatureResponse = await fetch('/api/upload/signature', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          },
+        },
         body: JSON.stringify({
           fileName: file.name,
           fileSize: file.size,
@@ -38,24 +39,33 @@ const useVideoUpload = () => {
         }),
       });
 
-      const { signature, uploadParams } = await parseApiResponse(signatureResponse, "Upload Signature");
+      const { token, signature, expire, publicKey, folder } = await parseApiResponse(
+        signatureResponse,
+        'Upload Signature'
+      );
 
       setUploadState('uploading');
       setProgress(0);
 
-      // Upload to ImageKit
+      // Direct client upload to ImageKit using short-lived HMAC-SHA1 signature
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('publicId', uploadParams.publicId);
+      formData.append('fileName', file.name || `video_${Date.now()}.mp4`);
+      formData.append('publicKey', publicKey);
       formData.append('signature', signature);
-      formData.append('expire', uploadParams.expire);
+      formData.append('expire', String(expire));
+      formData.append('token', token);
+      formData.append('useUniqueFileName', 'true');
+      if (folder) {
+        formData.append('folder', folder);
+      }
 
-      const uploadResponse = await fetch(`https://upload.imagekit.io/api/v1/files/upload`, {
+      const uploadResponse = await fetch('https://upload.imagekit.io/api/v1/files/upload', {
         method: 'POST',
         body: formData,
       });
 
-      const uploadResult = await parseApiResponse(uploadResponse, "ImageKit Upload");
+      const uploadResult = await parseApiResponse(uploadResponse, 'ImageKit Upload');
       setMediaId(uploadResult.fileId);
       setUploadState('uploaded');
       setProgress(100);
@@ -66,7 +76,7 @@ const useVideoUpload = () => {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          },
+        },
         body: JSON.stringify({
           mediaId: uploadResult.fileId,
           videoUrl: uploadResult.url,
@@ -74,11 +84,10 @@ const useVideoUpload = () => {
         }),
       });
 
-      await parseApiResponse(metadataResponse, "Save Metadata");
+      await parseApiResponse(metadataResponse, 'Save Metadata');
 
       setUploadState('completed');
       return { success: true, mediaId: uploadResult.fileId, url: uploadResult.url };
-
     } catch (err) {
       setUploadState('failed');
       setError(err.message);
@@ -91,13 +100,9 @@ const useVideoUpload = () => {
     setProgress(0);
   }, []);
 
-  const pauseUpload = useCallback(() => {
-    // TODO: Implement pause functionality
-  }, []);
+  const pauseUpload = useCallback(() => {}, []);
 
-  const resumeUpload = useCallback(() => {
-    // TODO: Implement resume functionality
-  }, []);
+  const resumeUpload = useCallback(() => {}, []);
 
   const resetUpload = useCallback(() => {
     setUploadState('idle');
