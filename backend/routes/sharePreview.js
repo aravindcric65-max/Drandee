@@ -288,3 +288,5 @@ module.exports = (pool) => {
 
   return router;
 };
+
+module.exports.escapeHtml = escapeHtml;

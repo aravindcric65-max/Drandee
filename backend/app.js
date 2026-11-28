@@ -49,7 +49,9 @@ const abuseRoutes = require('./routes/abuse')(pool, redisClient);
 const adminRoutes = require('./routes/admin')(pool);
 const aiCaptionRoutes = require('./routes/ai-caption');
 const analyticsRoutes = require('./routes/analytics')(pool);
-const sharePreviewRoutes = require('./routes/sharePreview')(pool);
+const sharePreviewModule = require('./routes/sharePreview');
+const sharePreviewRoutes = sharePreviewModule(pool);
+const { escapeHtml } = sharePreviewModule;
 
 const app = express();
 
@@ -275,8 +277,41 @@ app.use('/v', sharePreviewRoutes);
 // ============================================
 // SEO / Social Preview Interceptor
 // ============================================
+const STATIC_PAGE_META = {
+  '/about': {
+    title: 'About Drandee | Creator Discovery Ranked by Respect',
+    description: 'Learn what Drandee is, why it was built, and how a respect-based ranking system puts genuine creative skill at the centre of discovery.',
+    heading: 'About Drandee',
+    summary: 'Drandee is a creator discovery platform where rank is earned through respect, not follower counts.',
+  },
+  '/how-it-works': {
+    title: 'How Drandee Works | Respects, Ranks & Discovery Feed',
+    description: 'Understand how Drandee ranks creators through respects, how the discovery feed works, and how you can grow your rank by posting consistently.',
+    heading: 'How Drandee Works',
+    summary: 'Drandee ranks creators by the respects their posts earn. Post consistently, earn respects, and rise through 10 named levels from Newcomer to Legend.',
+  },
+  '/creator-guidelines': {
+    title: 'Creator Guidelines & Content Rules | Drandee Platform',
+    description: 'Read the Drandee creator guidelines: what you can post, what is not allowed, how content is reported, and how moderation decisions are made.',
+    heading: 'Creator Guidelines',
+    summary: 'Rules for posting on Drandee: share original work, respect others, and report violations using the in-app report menu.',
+  },
+  '/faq': {
+    title: 'Drandee FAQ | Accounts, Ranks, Respects & Support Help',
+    description: 'Answers to common questions about Drandee: accounts, respects, creator ranks, the discovery feed, privacy, reporting, and how to contact support.',
+    heading: 'Drandee FAQ',
+    summary: 'Common questions about Drandee: accounts, respects, creator ranks, the discovery feed, privacy, reporting, and how to contact support.',
+  },
+};
+
+function replaceMetaContent(html, attrName, attrValue, newContent) {
+  const pattern = new RegExp(`(<meta\\s+[^>]*${attrName}=["']${attrValue}["'][^>]*\\scontent=["'])([^"']*)(["'])`, 'gi');
+  return html.replace(pattern, `$1${newContent}$3`);
+}
+
 const seoInterceptor = async (req, res, next) => {
   try {
+    const staticMeta = STATIC_PAGE_META[req.path];
     const isReel = req.path.startsWith('/reel/');
     const isCreator = req.path.startsWith('/creator/');
     const id = req.params.id;
@@ -296,9 +331,12 @@ const seoInterceptor = async (req, res, next) => {
     const SEO_BASE = getSiteUrl();
     let imageUrl = `${SEO_BASE}/og-image.png`;
     let ogUrl = `${SEO_BASE}${req.path}`;
-    let type = isReel ? 'video.other' : 'profile';
+    let type = staticMeta ? 'website' : (isReel ? 'video.other' : 'profile');
 
-    if (isReel && !isNaN(id)) {
+    if (staticMeta) {
+      title = staticMeta.title;
+      description = staticMeta.description;
+    } else if (isReel && !isNaN(id)) {
       try {
         const postResult = await pool.query(
           'SELECT id, caption, image_url, video_url, created_at, creator_name, creator_id FROM posts WHERE id = $1 LIMIT 1',
@@ -329,34 +367,38 @@ const seoInterceptor = async (req, res, next) => {
       } catch (e) {}
     }
 
-    const escapeHtml = (unsafe) => {
-      if (!unsafe) return '';
-      return String(unsafe)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#039;');
-    };
-
     const eTitle = escapeHtml(title);
     const eDesc = escapeHtml(description);
     const eImage = escapeHtml(imageUrl);
     const eUrl = escapeHtml(ogUrl);
+    const robotsValue = IS_PROD ? 'index,follow' : 'noindex,nofollow';
 
     html = html
-      .replace(/<title>.*?<\/title>/gi, `<title>${eTitle}</title>`)
-      .replace(/<meta name="description" content=".*?"/gi, `<meta name="description" content="${eDesc}"`)
-      .replace(/<meta property="og:title" content=".*?"/gi, `<meta property="og:title" content="${eTitle}"`)
-      .replace(/<meta property="og:description" content=".*?"/gi, `<meta property="og:description" content="${eDesc}"`)
-      .replace(/<meta property="og:image" content=".*?"/gi, `<meta property="og:image" content="${eImage}"`)
-      .replace(/<meta property="og:url" content=".*?"/gi, `<meta property="og:url" content="${eUrl}"`)
-      .replace(/<meta property="og:type" content=".*?"/gi, `<meta property="og:type" content="${type}"`)
-      .replace(/<meta name="twitter:title" content=".*?"/gi, `<meta name="twitter:title" content="${eTitle}"`)
-      .replace(/<meta name="twitter:description" content=".*?"/gi, `<meta name="twitter:description" content="${eDesc}"`)
-      .replace(/<meta name="twitter:image" content=".*?"/gi, `<meta name="twitter:image" content="${eImage}"`);
+      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${eTitle}</title>`)
+      .replace(/(<link\s+rel=["']canonical["']\s+href=["'])([^"']*)(["'])/i, `$1${eUrl}$3`);
 
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    html = replaceMetaContent(html, 'name', 'description', eDesc);
+    html = replaceMetaContent(html, 'property', 'og:title', eTitle);
+    html = replaceMetaContent(html, 'property', 'og:description', eDesc);
+    html = replaceMetaContent(html, 'property', 'og:image', eImage);
+    html = replaceMetaContent(html, 'property', 'og:url', eUrl);
+    html = replaceMetaContent(html, 'property', 'og:type', type);
+    html = replaceMetaContent(html, 'name', 'twitter:title', eTitle);
+    html = replaceMetaContent(html, 'name', 'twitter:description', eDesc);
+    html = replaceMetaContent(html, 'name', 'twitter:image', eImage);
+
+    if (/<meta\s+name=["']robots["']/i.test(html)) {
+      html = replaceMetaContent(html, 'name', 'robots', robotsValue);
+    } else {
+      html = html.replace(/<\/head>/i, `  <meta name="robots" content="${robotsValue}" />\n  </head>`);
+    }
+
+    if (staticMeta) {
+      const noscriptHtml = `<noscript><main><h1>${escapeHtml(staticMeta.heading)}</h1><p>${escapeHtml(staticMeta.summary)}</p><nav><a href="/">Home</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/creator-guidelines">Creator guidelines</a> · <a href="/faq">FAQ</a></nav></main></noscript>`;
+      html = html.replace(/<noscript>[\s\S]*?<\/noscript>/i, noscriptHtml);
+    }
+
+    res.setHeader('Cache-Control', staticMeta ? 'public, max-age=3600' : 'public, max-age=300');
     return res.send(html);
   } catch (error) {
     logger.error({ err: error, path: req.path }, 'SEO interception failed');
@@ -382,10 +424,15 @@ app.get('/post/:id', (req, res) => {
   return res.redirect(301, `${baseUrl}/feed`);
 });
 app.get('/creator/:id', seoInterceptor);
+app.get('/about', seoInterceptor);
+app.get('/how-it-works', seoInterceptor);
+app.get('/creator-guidelines', seoInterceptor);
+app.get('/faq', seoInterceptor);
 
 // ============================================
 // SEO / Robots & Sitemap
 // ============================================
+
 app.get('/robots.txt', (req, res) => {
   const baseUrl = getSiteUrl();
   res.type('text/plain');
