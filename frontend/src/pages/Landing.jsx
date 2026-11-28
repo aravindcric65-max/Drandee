@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LEVELS } from '../utils/badgeSystem';
 
@@ -8,6 +8,9 @@ const RANK_NAMES = [...LEVELS].reverse().map((l) => l.title);
 const styles = {
   root: {
     minHeight: '100dvh',
+    height: '100dvh',
+    overflowY: 'auto',
+    WebkitOverflowScrolling: 'touch',
     background: '#080808',
     color: '#fff',
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
@@ -195,9 +198,11 @@ const styles = {
     padding: 0,
   },
   footerLink: {
-    color: 'rgba(255,255,255,0.45)',
+    color: 'rgba(255,255,255,0.68)',
     textDecoration: 'none',
     fontSize: 13,
+    padding: '6px 2px',
+    display: 'inline-block',
   },
 };
 
@@ -206,28 +211,6 @@ const RANK_COLORS = [...LEVELS].reverse().map((l) => l.color);
 
 const Landing = () => {
   const navigate = useNavigate();
-  const heroRef = useRef(null);
-
-  // Fade + rise animation on mount (200ms, 8px rise). Respects prefers-reduced-motion.
-  useEffect(() => {
-    const el = heroRef.current;
-    if (!el) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      el.style.opacity = '1';
-      return;
-    }
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(8px)';
-    el.style.transition = 'opacity 200ms ease, transform 200ms ease';
-    // rAF ensures the initial hidden state is painted before we animate in
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        el.style.opacity = '1';
-        el.style.transform = 'translateY(0)';
-      });
-    });
-  }, []);
 
   const handleBtnHover = (e, enter) => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -250,7 +233,6 @@ const Landing = () => {
       <main style={styles.main} role="main">
         {/* ── HERO ─────────────────────────────────────────── */}
         <section
-          ref={heroRef}
           style={{ ...styles.hero, gridTemplateColumns: 'auto' }}
           className="landing-hero-grid"
           aria-labelledby="hero-heading"
@@ -290,7 +272,7 @@ const Landing = () => {
 
           {/* Rank ladder — right column on wide screens via CSS */}
           <aside aria-label="Creator rank ladder" className="landing-rank-aside">
-            <p style={{ ...styles.bodyText, marginBottom: 20, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.4)' }}>
+            <p style={{ ...styles.bodyText, marginBottom: 20, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.68)' }}>
               Creator ranks
             </p>
             <div style={styles.rankLadder} role="list">

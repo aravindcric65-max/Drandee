@@ -13,8 +13,8 @@ import { SITE_URL } from '../../config/seo';
 const C = {
   bg:        '#080808',
   text:      '#ffffff',
-  muted:     'rgba(255,255,255,0.65)',
-  faint:     'rgba(255,255,255,0.45)',
+  muted:     'rgba(255,255,255,0.72)',
+  faint:     'rgba(255,255,255,0.65)',
   border:    'rgba(255,255,255,0.08)',
   primary:   '#7F77DD',
   font:      "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
@@ -24,6 +24,9 @@ const C = {
 const S = {
   root: {
     minHeight: '100dvh',
+    height: '100dvh',
+    overflowY: 'auto',
+    WebkitOverflowScrolling: 'touch',
     background: C.bg,
     color: C.text,
     fontFamily: C.font,
