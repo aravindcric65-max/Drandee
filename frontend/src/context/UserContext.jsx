@@ -143,13 +143,13 @@ export const UserProvider = ({ children }) => {
     };
     window.addEventListener('user_updated', handleUserUpdate);
 
+    const controller = new AbortController();
     const fetchVelocity = async () => {
       // Use token from state (Firebase auth via apiInterceptor)
       if (!auth.currentUser) return; // Skip if not authenticated
       
       try {
-        const res = await fetch("/api/events/velocity", {
-          });
+        const res = await fetch("/api/events/velocity", { signal: controller.signal });
         if (res.status === 401) {
           console.warn("Velocity API returned 401. Token expired, logging out.");
           localStorage.removeItem('token');
@@ -172,8 +172,7 @@ export const UserProvider = ({ children }) => {
       if (!auth.currentUser) return;
 
       try {
-        const res = await fetch("/api/notifications?limit=20", {
-          });
+        const res = await fetch("/api/notifications?limit=20", { signal: controller.signal });
         const data = await res.json();
         if (data.success) {
           setNotifications(prev => {
@@ -205,15 +204,19 @@ export const UserProvider = ({ children }) => {
     };
     window.addEventListener('post_deleted', handlePostDeleted);
 
-    fetchVelocity(); // initial fetch
-    fetchNotifications();
-
-    const vInterval = setInterval(fetchVelocity, 30000);
-    const nInterval = setInterval(fetchNotifications, 10000); // 10s polling for real-time feel
+    let vInterval = null;
+    let nInterval = null;
+    if (user?.id) {
+      fetchVelocity();
+      fetchNotifications();
+      vInterval = setInterval(fetchVelocity, 30000);
+      nInterval = setInterval(fetchNotifications, 10000); // 10s polling for real-time feel
+    }
 
     return () => {
-      clearInterval(vInterval);
-      clearInterval(nInterval);
+      controller.abort();
+      if (vInterval) clearInterval(vInterval);
+      if (nInterval) clearInterval(nInterval);
       window.removeEventListener('user_updated', handleUserUpdate);
       window.removeEventListener('post_deleted', handlePostDeleted);
     };

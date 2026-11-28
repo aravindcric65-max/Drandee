@@ -143,6 +143,8 @@ const Reels = () => {
   const isSharing = useRef(false);
   const isFetchingFeed = useRef(false);
   const lastTapRef = useRef(0);
+  const feedAbortRef = useRef(null);
+  const initialLoadAttemptedRef = useRef(false);
 
   const anySheetOpen = openCmt || openShare || openSave || openPrivacy || openViews || openAvOptions || openAudio || openReport;
 
@@ -151,16 +153,19 @@ const Reels = () => {
   ================================================================ */
   const loadFeed = useCallback(async (isRefresh = false) => {
     if (isFetchingFeed.current || (!hasMore && !isRefresh)) return;
-    
+    if (feedAbortRef.current) feedAbortRef.current.abort();
+    const controller = new AbortController();
+    feedAbortRef.current = controller;
+
     isFetchingFeed.current = true;
     setFeedLoading(true);
     setFeedError(null);
-    
+
     try {
-      
-      
       const currentOffset = isRefresh ? 0 : offset;
-      const res = await fetch(`${API_BASE_URL}/feed?limit=20&offset=${currentOffset}`);
+      const res = await fetch(`${API_BASE_URL}/feed?limit=20&offset=${currentOffset}`, {
+        signal: controller.signal,
+      });
 
       if (res.status === 401) {
         setFeedError("Please login to view feed");
@@ -182,6 +187,7 @@ const Reels = () => {
       }
       else { console.log("Feed API failed", data); }
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       console.log("Feed API error:", err.message);
     } finally {
       setFeedLoading(false);
@@ -189,10 +195,21 @@ const Reels = () => {
     }
   }, [offset, hasMore]);
 
-  // Initial load
-  useEffect(() => { 
-    if (apiFeed.length === 0) loadFeed(true); 
+  // Initial load — guarded so empty results never trigger duplicate loops
+  useEffect(() => {
+    if (apiFeed.length === 0 && !initialLoadAttemptedRef.current) {
+      initialLoadAttemptedRef.current = true;
+      loadFeed(true);
+    }
   }, [loadFeed, apiFeed.length]);
+
+  useEffect(() => {
+    return () => {
+      if (feedAbortRef.current) feedAbortRef.current.abort();
+      if (longPressTimer.current) clearTimeout(longPressTimer.current);
+      if (pauseTimer.current) clearTimeout(pauseTimer.current);
+    };
+  }, []);
 
   // Load more when reaching near the end
   useEffect(() => {

@@ -40,6 +40,9 @@ export const Feed = ({
   const loadingRef = useRef(false);
   const trackedImpressions = useRef(new Set());
   const feedContainerRef = useRef(null);
+  const abortControllerRef = useRef(null);
+  const retryTimerRef = useRef(null);
+  const networkLowTimerRef = useRef(null);
 
   // Keep a mutable ref of state for stable callbacks and observers
   const stateRef = useRef({ posts, hasMore, cursor });
@@ -54,6 +57,12 @@ export const Feed = ({
     const currentState = stateRef.current;
     if (loadingRef.current || (!currentState.hasMore && isLoadMore)) return;
     
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+
     loadingRef.current = true;
     if (!isLoadMore && retryCount === 0) setLoading(true);
     setError(false);
@@ -66,7 +75,7 @@ export const Feed = ({
       }
       url.searchParams.append('limit', '20');
 
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), { signal: controller.signal });
       if (!res.ok) {
         if (res.status === 401) {
           localStorage.removeItem('token');
@@ -116,16 +125,17 @@ export const Feed = ({
         throw new Error(data.error?.message || 'Failed to fetch feed');
       }
     } catch (err) {
+      if (err?.name === 'AbortError') return;
       console.error('Feed error:', err);
       if (retryCount < 1) {
-        // Retry once after 3 seconds for Neon DB timeout mitigation
+        // Retry once after 3 seconds for cold-start mitigation
         loadingRef.current = false;
-        setTimeout(() => fetchFeed(isLoadMore, retryCount + 1), 3000);
+        retryTimerRef.current = setTimeout(() => fetchFeed(isLoadMore, retryCount + 1), 3000);
         return;
       }
       setError(true);
       setNetworkLow(true);
-      setTimeout(() => setNetworkLow(false), 2000);
+      networkLowTimerRef.current = setTimeout(() => setNetworkLow(false), 2000);
     } finally {
       if (loadingRef.current) {
         setLoading(false);
@@ -152,6 +162,12 @@ export const Feed = ({
         trackedImpressions.current = new Set();
         fetchFeed(false);
       }
+      return () => {
+        if (abortControllerRef.current) abortControllerRef.current.abort();
+        if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+        if (networkLowTimerRef.current) clearTimeout(networkLowTimerRef.current);
+        loadingRef.current = false;
+      };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [mode]);
 

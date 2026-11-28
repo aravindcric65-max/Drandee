@@ -41,21 +41,21 @@ export const HashtagPage = () => {
   const [openPostIndex, setOpenPostIndex] = useState(null);
   const [followedMap, setFollowedMap] = useState({});
 
-  const fetchSummary = useCallback(async () => {
+  const fetchSummary = useCallback(async (signal) => {
     if (!tagStr) return;
     setSummaryLoading(true);
     try {
-      const res = await fetch(`/api/hashtags/${encodeURIComponent(tagStr)}/summary`);
+      const res = await fetch(`/api/hashtags/${encodeURIComponent(tagStr)}/summary`, { signal });
       const data = await res.json();
       if (data.success) setSummary(data);
       else throw new Error(data.error || 'Failed');
     } catch (err) {
     } finally {
-      setSummaryLoading(false);
+      if (!signal?.aborted) setSummaryLoading(false);
     }
   }, [tagStr]);
 
-  const fetchPosts = useCallback(async (reset = false) => {
+  const fetchPosts = useCallback(async (reset = false, signal) => {
     if (!tagStr || activeTab === 'accounts' || activeTab === 'audio') return;
     setPostsLoading(true);
     setPostsError(null);
@@ -67,7 +67,8 @@ export const HashtagPage = () => {
                : 'all';
     try {
       const res = await fetch(
-        `/api/hashtags/${encodeURIComponent(tagStr)}/posts?sort=${sort}&type=${type}&limit=30&offset=${currentOffset}`
+        `/api/hashtags/${encodeURIComponent(tagStr)}/posts?sort=${sort}&type=${type}&limit=30&offset=${currentOffset}`,
+        { signal }
       );
       const data = await res.json();
       if (!data.success) throw new Error(data.error || 'Failed');
@@ -83,13 +84,17 @@ export const HashtagPage = () => {
       setOffset(currentOffset + incoming.length);
       setHasMore(data.pagination?.hasMore ?? false);
     } catch (err) {
-      setPostsError(err.message);
+      if (err?.name !== 'AbortError') setPostsError(err.message);
     } finally {
-      setPostsLoading(false);
+      if (!signal?.aborted) setPostsLoading(false);
     }
   }, [tagStr, activeTab, offset]);
 
-  useEffect(() => { fetchSummary(); }, [fetchSummary]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchSummary(controller.signal);
+    return () => controller.abort();
+  }, [fetchSummary]);
 
   useEffect(() => {
     setPosts([]);
@@ -97,9 +102,11 @@ export const HashtagPage = () => {
     setHasMore(true);
     setPostsError(null);
     setOpenPostIndex(null);
+    const controller = new AbortController();
     if (activeTab !== 'accounts' && activeTab !== 'audio') {
-      fetchPosts(true);
+      fetchPosts(true, controller.signal);
     }
+    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tagStr, activeTab]);
 

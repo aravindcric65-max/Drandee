@@ -194,30 +194,38 @@ const Profile = () => {
   const [profileData, setProfileData] = useState(null);
 
   useEffect(() => {
+    if (!targetId) return;
+    const controller = new AbortController();
     const fetchProfile = async () => {
       try {
-        const res = await fetch(`/api/user/${targetId}`);
+        const res = await fetch(`/api/user/${targetId}`, { signal: controller.signal });
         const data = await res.json();
         if (data.success) {
           setProfileData(data.user);
         }
       } catch (err) {
-        console.error("Failed to fetch profile", err);
+        if (err?.name !== 'AbortError') {
+          console.error("Failed to fetch profile", err);
+        }
       }
     };
-    if (targetId) fetchProfile();
+    fetchProfile();
+    return () => controller.abort();
   }, [targetId]);
 
   useEffect(() => {
+    const controller = new AbortController();
     const fetchPosts = async () => {
       try {
-        const res = await fetch(`/api/posts/user/${targetId}`);
+        const res = await fetch(`/api/posts/user/${targetId}`, { signal: controller.signal });
         const data = await res.json();
         if (data.success) {
           setPosts(data.posts || []);
         }
       } catch (err) {
-        console.error("Failed to fetch posts", err);
+        if (err?.name !== 'AbortError') {
+          console.error("Failed to fetch posts", err);
+        }
       }
     };
     if (targetId) {
@@ -236,6 +244,7 @@ const Profile = () => {
     window.addEventListener('new_post_published', handleNewPost);
     
     return () => {
+      controller.abort();
       window.removeEventListener('new_post_published', handleNewPost);
     };
   }, [targetId, isOwn]);
@@ -266,7 +275,8 @@ const Profile = () => {
   // Check if current user is following the target profile
   useEffect(() => {
     if (!isOwn && targetId && user?.id) {
-      fetch(`/api/user/${targetId}/followers?limit=100`)
+      const controller = new AbortController();
+      fetch(`/api/user/${targetId}/followers?limit=100`, { signal: controller.signal })
         .then(r => r.json())
         .then(data => {
           if (data.success && Array.isArray(data.followers)) {
@@ -274,6 +284,7 @@ const Profile = () => {
           }
         })
         .catch(() => {});
+      return () => controller.abort();
     }
   }, [isOwn, targetId, user?.id]);
 
