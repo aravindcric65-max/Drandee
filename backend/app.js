@@ -5,6 +5,7 @@ const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 
 const { logger } = require('./utils/logger');
@@ -57,7 +58,7 @@ const adminRoutes = require('./routes/admin')(pool);
 const aiCaptionRoutes = require('./routes/ai-caption');
 const analyticsRoutes = require('./routes/analytics')(pool);
 const sharePreviewModule = require('./routes/sharePreview');
-const sharePreviewRoutes = sharePreviewModule(pool);
+const sharePreviewRoutes = sharePreviewModule(pool, redisClient);
 const { escapeHtml } = sharePreviewModule;
 
 const app = express();
@@ -81,6 +82,20 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   contentSecurityPolicy: false,
 }));
+
+// ============================================
+// Compression (gzip/br for all responses)
+// ============================================
+app.use(compression());
+
+// ============================================
+// /healthz — no-DB liveness probe for uptime pingers
+// (must be before rate limiters so pings are never throttled)
+// ============================================
+app.get('/healthz', (req, res) => {
+  res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+  return res.status(200).json({ status: 'ok', uptime: Math.round(process.uptime()) });
+});
 
 // Non-production environments must never be indexed by search engines
 if (!IS_PROD) {

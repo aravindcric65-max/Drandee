@@ -146,7 +146,7 @@ function genericPreview(statusCode) {
 }
 
 // ── Route handler ───────────────────────────────────────────────────
-module.exports = (pool) => {
+module.exports = (pool, redisClient) => {
   router.get('/:id', async (req, res, next) => {
     try {
       const baseUrl = getSiteUrl();
@@ -161,6 +161,24 @@ module.exports = (pool) => {
         res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         return res.send(html);
+      }
+
+      // Redis cache check (60s TTL, keyed by post ID)
+      const cacheKey = `preview:${postId}`;
+      if (redisClient) {
+        try {
+          const cached = await redisClient.get(cacheKey);
+          if (cached) {
+            res.status(200);
+            res.setHeader('Content-Type', 'text/html; charset=utf-8');
+            res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+            res.setHeader('X-Cache', 'HIT');
+            return res.send(cached);
+          }
+        } catch (_) {
+          // Redis unavailable — continue to DB
+        }
       }
 
       // Query the post with visibility + creator privacy rules
@@ -272,8 +290,12 @@ module.exports = (pool) => {
 
       res.status(200);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      // Cache in Redis for 60 seconds (best-effort, fail-open)
+      if (redisClient) {
+        redisClient.set(cacheKey, html, 'EX', 60).catch(() => {});
+      }
       return res.send(html);
     } catch (err) {
       // Never expose stack traces — serve generic page
