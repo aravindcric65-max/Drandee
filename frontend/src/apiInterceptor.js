@@ -6,6 +6,32 @@ const originalFetch = window.fetch;
 // Shared refresh promise — prevents concurrent 401s from each calling getIdToken(true) independently
 let refreshPromise = null;
 
+const GET_RETRY_DELAYS_MS = [400, 1000];
+const RETRYABLE_STATUSES = new Set([502, 503, 504]);
+
+const sleepWithAbort = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      const abortErr = new Error('The operation was aborted.');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    function onAbort() {
+      clearTimeout(timer);
+      const abortErr = new Error('The operation was aborted.');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+    }
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+
 // Wait for Firebase Auth to initialize
 export const waitForAuth = () => {
   return new Promise((resolve) => {
@@ -23,6 +49,9 @@ export const waitForAuth = () => {
 
 /**
  * Drandee API Fetch Interceptor
+ * - Attaches Firebase ID tokens to backend requests
+ * - Retries idempotent GET requests with exponential backoff on 502/503/504 or transient network errors
+ * - Respects AbortSignal and never retries mutations or client 4xx responses
  */
 window.fetch = async (...args) => {
   let [resource, config] = args;
@@ -35,7 +64,7 @@ window.fetch = async (...args) => {
         : (resource && resource.href) ? resource.href : resource?.toString() || '';
 
   // Exclude Firebase Auth requests from interception completely
-  const isFirebaseRequest = requestUrl.includes('identitytoolkit.googleapis.com') || 
+  const isFirebaseRequest = requestUrl.includes('identitytoolkit.googleapis.com') ||
                            requestUrl.includes('securetoken.googleapis.com') ||
                            requestUrl.includes('firebaseapp.com') ||
                            requestUrl.includes('accounts.google.com') ||
@@ -52,11 +81,10 @@ window.fetch = async (...args) => {
     requestUrl.includes('localhost:3000') ||
     requestUrl.includes(window.location.host);
 
-  // Diagnostic variables accessible throughout
-  const method = config?.method || 'GET';
+  const method = String(config?.method || (resource instanceof Request ? resource.method : 'GET')).toUpperCase();
+  const isIdempotentGet = method === 'GET' && !(resource instanceof Request);
 
   if (isBackendRequest) {
-    
     let token = null;
 
     // Wait for auth to initialize
@@ -80,64 +108,91 @@ window.fetch = async (...args) => {
     }
   }
 
-  // Execute request
-  try {
-    const response = await originalFetch(resource, config);
+  const maxAttempts = isIdempotentGet ? GET_RETRY_DELAYS_MS.length + 1 : 1;
 
-    // Handle 401 - retry once with fresh token
-    if (response.status === 401 && isBackendRequest) {
-      const user = await waitForAuth();
-      
-      if (user) {
+  // Extracted outside the loop to avoid no-loop-func: handles 401 token refresh once per request
+  async function refreshAndRetry() {
+    const user = await waitForAuth();
+    if (!user) return null;
+    if (!refreshPromise) {
+      refreshPromise = user.getIdToken(true).finally(() => {
+        refreshPromise = null;
+      });
+    }
+    const freshToken = await refreshPromise;
+    if (!freshToken) return null;
+    const retryHeaders = new Headers(config.headers || {});
+    retryHeaders.set('Authorization', `Bearer ${freshToken}`);
+    return originalFetch(resource, { ...config, headers: retryHeaders });
+  }
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const response = await originalFetch(resource, config);
+
+      // Retry idempotent GET on transient gateway/upstream errors if online and not aborted
+      if (
+        isIdempotentGet &&
+        RETRYABLE_STATUSES.has(response.status) &&
+        attempt < maxAttempts - 1 &&
+        !config.signal?.aborted &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        await sleepWithAbort(GET_RETRY_DELAYS_MS[attempt], config.signal);
+        continue;
+      }
+
+      // Handle 401 - retry once with fresh token
+      if (response.status === 401 && isBackendRequest) {
         try {
-          if (!refreshPromise) {
-            refreshPromise = user.getIdToken(true).finally(() => {
-              refreshPromise = null;
-            });
-          }
-          const freshToken = await refreshPromise;
-          
-          if (freshToken) {
-            
-            const retryConfig = { ...config };
-            const retryHeaders = new Headers(retryConfig.headers || {});
-            retryHeaders.set('Authorization', `Bearer ${freshToken}`);
-            retryConfig.headers = retryHeaders;
-
-            const retryResponse = await originalFetch(resource, retryConfig);
-            return retryResponse;
-          }
+          const retryResponse = await refreshAndRetry();
+          if (retryResponse) return retryResponse;
         } catch (refreshError) {
           console.error('[API Auth] Token refresh failed:', refreshError);
           const isNetworkError = refreshError?.code === 'auth/network-request-failed' || refreshError?.message?.includes('network');
-          if (isNetworkError) {
-            throw refreshError; // Preserve network error, do not treat as auth failure
-          }
-          // Only redirect when Firebase session is genuinely gone
+          if (isNetworkError) throw refreshError;
           if (!auth.currentUser) {
             if (window.location.pathname !== '/login') {
               window.location.href = '/login';
             }
             throw new Error('Authentication invalid or expired');
           }
-          // Session is still alive (currentUser non-null) — fail this request without redirecting
           throw refreshError;
         }
       }
-    }
 
-    return response;
-  } catch (error) {
-    console.error(`[API-DEBUG] ${method} ${requestUrl} - FETCH EXCEPTION:`, {
-      name: error?.name,
-      message: error?.message,
-      code: error?.code,
-      type: error?.constructor?.name
-    });
-    if (error?.name === 'TypeError' || error?.message === 'Failed to fetch') {
-      throw new Error('Unable to connect to the server. Please check that the backend is running.');
+      return response;
+    } catch (error) {
+      if (error?.name === 'AbortError' || config.signal?.aborted) {
+        throw error;
+      }
+
+      const isTransientNetwork = error?.name === 'TypeError' || error?.message === 'Failed to fetch';
+      if (
+        isIdempotentGet &&
+        isTransientNetwork &&
+        attempt < maxAttempts - 1 &&
+        (typeof navigator === 'undefined' || navigator.onLine !== false)
+      ) {
+        await sleepWithAbort(GET_RETRY_DELAYS_MS[attempt], config.signal);
+        continue;
+      }
+
+      console.error(`[API-DEBUG] ${method} ${requestUrl} - FETCH EXCEPTION:`, {
+        name: error?.name,
+        message: error?.message,
+        code: error?.code,
+        type: error?.constructor?.name
+      });
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('You appear to be offline. Please check your internet connection.');
+      }
+      if (isTransientNetwork) {
+        throw new Error('Unable to connect to the server. Please check that the backend is running.');
+      }
+      throw error;
     }
-    throw error;
   }
 };
 

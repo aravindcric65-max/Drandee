@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useContext, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from '../components/Navbar';
+import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
 import { UserContext } from '../context/UserContext';
 import { isProductionHost } from '../config/seo';
@@ -28,46 +29,30 @@ const CreatorAnalytics = lazy(() => import('../pages/creator/Analytics'));
 const CreatorTopPosts = lazy(() => import('../pages/creator/TopPosts'));
 const CreatorAudience = lazy(() => import('../pages/creator/Audience'));
 
-// Per-route error boundary — contains lazy-import failures to the affected route only
-class RouteErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { hasError: false };
-  }
-  static getDerivedStateFromError() {
-    return { hasError: true };
-  }
-  componentDidCatch(error, info) {
-    console.error('[RouteErrorBoundary]', error, info?.componentStack);
-  }
-  render() {
-    if (this.state.hasError) {
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', background: '#080808', color: '#fff', gap: 16 }}>
-          <p style={{ fontSize: 16, fontFamily: 'Inter, sans-serif' }}>This page failed to load.</p>
-          <a href="/" style={{ color: '#7F77DD', textDecoration: 'underline', fontSize: 14, fontFamily: 'Inter, sans-serif' }}>Go to home</a>
-        </div>
-      );
-    }
-    return this.props.children;
-  }
-}
+const RouteSkeleton = () => (
+  <div
+    style={{ minHeight: '100dvh', background: '#080808' }}
+    role="status"
+    aria-busy="true"
+    aria-label="Loading page"
+  />
+);
 
 // 1. Protected Route
 const ProtectedRoute = ({ children }) => {
   const { user, loading, backendSyncStatus, backendSyncError, retryBackendSync } = useAuth();
   const { user: backendUser } = useContext(UserContext) || {};
   const location = useLocation();
-  
+
   // 1. Firebase auth still initializing
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-black">
+      <div className="flex items-center justify-center min-h-screen bg-[#080808]">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
       </div>
     );
   }
-  
+
   // 2. Not signed in → login (preserve the intended relative destination safely)
   if (!user) {
     const redirectPath = getSafeRedirectPath(`${location.pathname}${location.search}`, '/feed');
@@ -77,7 +62,7 @@ const ProtectedRoute = ({ children }) => {
   // 3. Backend sync in progress — show spinner, NOT a login redirect
   if (backendSyncStatus === 'idle' || backendSyncStatus === 'syncing') {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-black">
+      <div className="flex items-center justify-center min-h-screen bg-[#080808]">
         <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
       </div>
     );
@@ -101,18 +86,13 @@ const ProtectedRoute = ({ children }) => {
     );
   }
 
-  // 5. Sync ready — check onboarding. Use backendUser from AuthContext (freshest)
-  // backendUser from AuthContext is the freshest source; UserContext's backendUser is from localStorage
+  // 5. Sync ready — check onboarding
   const profileUser = backendUser;
   const needsOnboarding = profileUser && profileUser.id && !profileUser.onboardingCompleted;
 
   if (needsOnboarding) {
     return (
-      <Suspense fallback={
-        <div className="flex items-center justify-center min-h-screen bg-black">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
-        </div>
-      }>
+      <Suspense fallback={<RouteSkeleton />}>
         <OnboardingFlow onComplete={() => {}} />
       </Suspense>
     );
@@ -125,15 +105,11 @@ const ProtectedRoute = ({ children }) => {
 const PublicRoute = ({ children }) => {
   const { user, loading } = useAuth();
   const location = useLocation();
-  
+
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-black">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
-      </div>
-    );
+    return <RouteSkeleton />;
   }
-  
+
   if (user) {
     const params = new URLSearchParams(location.search);
     const target = getSafeRedirectPath(params.get('next'), '/feed');
@@ -144,15 +120,12 @@ const PublicRoute = ({ children }) => {
 
 // 3. Semi-public route — renders content logged-out, shows auth prompts on actions
 const PublicProfileRoute = ({ children }) => {
-  // Does NOT redirect to login — allows logged-out viewing
-  // Actions inside the page (follow, respect, comment) will prompt login
   return children;
 };
 
 // Not-found page — sets noindex so Google doesn't index unknown SPA routes
 const NotFound = () => {
   useEffect(() => {
-    // Set noindex on unknown SPA routes so Google doesn't index them
     let meta = document.querySelector('meta[name="robots"]');
     if (!meta) { meta = document.createElement('meta'); meta.name = 'robots'; document.head.appendChild(meta); }
     meta.content = 'noindex,nofollow';
@@ -161,69 +134,73 @@ const NotFound = () => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', background: '#080808', color: '#fff', gap: 16, fontFamily: 'Inter, sans-serif' }}>
       <h1 style={{ fontSize: 24, fontWeight: 700 }}>Page not found</h1>
-      <p style={{ fontSize: 14, color: '#888' }}>The page you're looking for doesn't exist.</p>
+      <p style={{ fontSize: 14, color: '#a1a1aa' }}>The page you're looking for doesn't exist.</p>
       <a href="/" style={{ color: '#7F77DD', textDecoration: 'underline', fontSize: 14 }}>Go home</a>
     </div>
   );
 };
 
-// 4. AuthGate — renders landing for logged-out, redirects to /feed for logged-in
-// AuthProvider already blocks rendering until Firebase resolves, so loading is false here.
+// 4. AuthGate — waits cleanly while Firebase initializes, then logged-in → /feed, logged-out → Landing
 const AuthGate = ({ children }) => {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  if (loading) return <RouteSkeleton />;
   if (user) return <Navigate to="/feed" replace />;
   return children;
 };
 
+const wrapRoute = (element) => (
+  <ErrorBoundary variant="route">
+    <Suspense fallback={<RouteSkeleton />}>
+      {element}
+    </Suspense>
+  </ErrorBoundary>
+);
+
 const AppRoutes = () => {
   const location = useLocation();
-  
-  // Hide navbar on login and spotlight for full-screen immersive experience
+
   const hideNavbarRoutes = ['/login', '/spotlight', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
 
   return (
     <>
-      <Suspense fallback={<div className="flex items-center justify-center min-h-screen bg-black"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div></div>}>
-        <Routes>
+      <Routes>
         {/* AuthGate: logged-in → /feed, logged-out → Landing page */}
-        <Route path="/" element={<AuthGate><RouteErrorBoundary><Suspense fallback={<div style={{minHeight:'100dvh',background:'#080808'}} />}><Landing /></Suspense></RouteErrorBoundary></AuthGate>} />
-        
+        <Route path="/" element={wrapRoute(<AuthGate><Landing /></AuthGate>)} />
+
         {/* ===== PUBLIC ROUTES ===== */}
-        <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+        <Route path="/login" element={wrapRoute(<PublicRoute><Login /></PublicRoute>)} />
 
         {/* ===== PUBLIC CONTENT PAGES (no login required) ===== */}
-        <Route path="/about" element={<RouteErrorBoundary><About /></RouteErrorBoundary>} />
-        <Route path="/how-it-works" element={<RouteErrorBoundary><HowItWorks /></RouteErrorBoundary>} />
-        <Route path="/creator-guidelines" element={<RouteErrorBoundary><CreatorGuidelines /></RouteErrorBoundary>} />
-        <Route path="/faq" element={<RouteErrorBoundary><Faq /></RouteErrorBoundary>} />
-        
-        {/* ===== PROTECTED ROUTES ===== */}
-        <Route path="/feed" element={<RouteErrorBoundary><ProtectedRoute><Home /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/reels" element={<RouteErrorBoundary><ProtectedRoute><Reels /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/profile" element={<RouteErrorBoundary><ProtectedRoute><Profile /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/profile/:id" element={<RouteErrorBoundary><ProtectedRoute><Profile /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/u/:username" element={<RouteErrorBoundary><PublicProfileRoute><Profile /></PublicProfileRoute></RouteErrorBoundary>} />
-        <Route path="/creator/:id" element={<RouteErrorBoundary><ProtectedRoute><Profile /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/search" element={<RouteErrorBoundary><ProtectedRoute><Search /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/notifications" element={<RouteErrorBoundary><ProtectedRoute><Notifications /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/settings" element={<RouteErrorBoundary><ProtectedRoute><Settings /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/upload" element={<RouteErrorBoundary><ProtectedRoute><Upload /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/spotlight" element={<RouteErrorBoundary><ProtectedRoute><Spotlight /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/tag/:tag" element={<RouteErrorBoundary><PublicProfileRoute><HashtagPage /></PublicProfileRoute></RouteErrorBoundary>} />
-        
-        {/* ===== CREATOR ANALYTICS ROUTES ===== */}
-        <Route path="/creator/dashboard" element={<RouteErrorBoundary><ProtectedRoute><CreatorDashboard /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/creator/analytics" element={<RouteErrorBoundary><ProtectedRoute><CreatorAnalytics /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/creator/top-posts" element={<RouteErrorBoundary><ProtectedRoute><CreatorTopPosts /></ProtectedRoute></RouteErrorBoundary>} />
-        <Route path="/creator/audience" element={<RouteErrorBoundary><ProtectedRoute><CreatorAudience /></ProtectedRoute></RouteErrorBoundary>} />
-        
-        {/* 404 — sets noindex so Google doesn't waste crawl budget on SPA routes */}
-        <Route path="*" element={<NotFound />} />
-      </Routes>
-      </Suspense>
+        <Route path="/about" element={wrapRoute(<About />)} />
+        <Route path="/how-it-works" element={wrapRoute(<HowItWorks />)} />
+        <Route path="/creator-guidelines" element={wrapRoute(<CreatorGuidelines />)} />
+        <Route path="/faq" element={wrapRoute(<Faq />)} />
 
-      {/* Login page thavira matha ellathilayum Navbar varum */}
+        {/* ===== PROTECTED ROUTES ===== */}
+        <Route path="/feed" element={wrapRoute(<ProtectedRoute><Home /></ProtectedRoute>)} />
+        <Route path="/reels" element={wrapRoute(<ProtectedRoute><Reels /></ProtectedRoute>)} />
+        <Route path="/profile" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
+        <Route path="/profile/:id" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
+        <Route path="/u/:username" element={wrapRoute(<PublicProfileRoute><Profile /></PublicProfileRoute>)} />
+        <Route path="/creator/:id" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
+        <Route path="/search" element={wrapRoute(<ProtectedRoute><Search /></ProtectedRoute>)} />
+        <Route path="/notifications" element={wrapRoute(<ProtectedRoute><Notifications /></ProtectedRoute>)} />
+        <Route path="/settings" element={wrapRoute(<ProtectedRoute><Settings /></ProtectedRoute>)} />
+        <Route path="/upload" element={wrapRoute(<ProtectedRoute><Upload /></ProtectedRoute>)} />
+        <Route path="/spotlight" element={wrapRoute(<ProtectedRoute><Spotlight /></ProtectedRoute>)} />
+        <Route path="/tag/:tag" element={wrapRoute(<PublicProfileRoute><HashtagPage /></PublicProfileRoute>)} />
+
+        {/* ===== CREATOR ANALYTICS ROUTES ===== */}
+        <Route path="/creator/dashboard" element={wrapRoute(<ProtectedRoute><CreatorDashboard /></ProtectedRoute>)} />
+        <Route path="/creator/analytics" element={wrapRoute(<ProtectedRoute><CreatorAnalytics /></ProtectedRoute>)} />
+        <Route path="/creator/top-posts" element={wrapRoute(<ProtectedRoute><CreatorTopPosts /></ProtectedRoute>)} />
+        <Route path="/creator/audience" element={wrapRoute(<ProtectedRoute><CreatorAudience /></ProtectedRoute>)} />
+
+        {/* 404 — sets noindex so Google doesn't waste crawl budget on SPA routes */}
+        <Route path="*" element={<ErrorBoundary variant="route"><NotFound /></ErrorBoundary>} />
+      </Routes>
+
       {shouldShowNavbar && <Navbar />}
     </>
   );
