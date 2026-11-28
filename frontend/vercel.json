@@ -89,6 +89,10 @@
   ],
   "rewrites": [
     {
+      "source": "/healthz",
+      "destination": "https://drandee.onrender.com/healthz"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "https://drandee.onrender.com/sitemap.xml"
     },
