@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useContext, useEffect } from 'react';
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import React, { Suspense, lazy, useContext, useEffect, useCallback } from 'react';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
@@ -43,6 +43,12 @@ const ProtectedRoute = ({ children }) => {
   const { user, loading, backendSyncStatus, backendSyncError, retryBackendSync } = useAuth();
   const { user: backendUser } = useContext(UserContext) || {};
   const location = useLocation();
+  const navigate = useNavigate();
+  // Stable callback: used as defense-in-depth. OnboardingFlow's own useEffect
+  // handles navigation after state commit; this fires immediately on completion.
+  const handleOnboardingComplete = useCallback(() => {
+    navigate('/feed', { replace: true });
+  }, [navigate]);
 
   // 1. Firebase auth still initializing
   if (loading) {
@@ -93,7 +99,7 @@ const ProtectedRoute = ({ children }) => {
   if (needsOnboarding) {
     return (
       <Suspense fallback={<RouteSkeleton />}>
-        <OnboardingFlow onComplete={() => {}} />
+        <OnboardingFlow onComplete={handleOnboardingComplete} />
       </Suspense>
     );
   }

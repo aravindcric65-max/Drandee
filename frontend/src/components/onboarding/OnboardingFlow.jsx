@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useUser } from '../../context/UserContext';
@@ -27,21 +27,35 @@ const OnboardingFlow = ({ onComplete }) => {
   const navigate = useNavigate();
   // Show username step if onboarding is not complete AND user hasn't explicitly
   // set a username yet (auto-generated usernames have usernameSet === false).
-  const [step, setStep] = useState(!user?.onboardingCompleted && !user?.usernameSet ? "username" : "interests");
-  
+  const [step, setStep] = useState(!user?.onboardingCompleted && !user?.usernameSet ? 'username' : 'interests');
+
   // Username state
   const [usernameInput, setUsernameInput] = useState('');
   const [usernameStatus, setUsernameStatus] = useState('idle'); // idle, checking, available, taken, error
   const [errorMessage, setErrorMessage] = useState('');
-  
+
   // Interests state
   const [selectedInterests, setSelectedInterests] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Track whether we've triggered the post-onboarding navigation to avoid double-fires.
+  const navigationTriggeredRef = useRef(false);
+
+  // Navigate to /feed once the context confirms onboardingCompleted === true.
+  // This runs AFTER React commits the updateUser() state change, eliminating the
+  // race condition where navigate() would fire before ProtectedRoute saw the new state.
+  useEffect(() => {
+    if (user?.onboardingCompleted && !navigationTriggeredRef.current) {
+      navigationTriggeredRef.current = true;
+      if (typeof onComplete === 'function') onComplete();
+      navigate('/feed', { replace: true });
+    }
+  }, [user?.onboardingCompleted, navigate, onComplete]);
+
   // Debounce username check
   useEffect(() => {
     if (step !== 'username') return;
-    
+
     const checkUsername = async () => {
       const clean = usernameInput.trim().toLowerCase();
       if (!clean) {
@@ -53,7 +67,7 @@ const OnboardingFlow = ({ onComplete }) => {
         setErrorMessage('Use 3-20 letters, numbers, or underscores.');
         return;
       }
-      
+
       setUsernameStatus('checking');
       try {
         const res = await apiGet(`/api/user/check-username?username=${clean}`, {});
@@ -75,7 +89,7 @@ const OnboardingFlow = ({ onComplete }) => {
   const handleUsernameSubmit = async (e) => {
     if (e) e.preventDefault();
     if (usernameStatus !== 'available') return;
-    
+
     setIsSubmitting(true);
     try {
       const res = await apiPost('/api/user/onboarding', { username: usernameInput }, {});
@@ -101,7 +115,7 @@ const OnboardingFlow = ({ onComplete }) => {
   };
 
   const toggleInterest = (id) => {
-    setSelectedInterests(prev => 
+    setSelectedInterests(prev =>
       prev.includes(id) ? prev.filter(i => i !== id) : [...prev, id]
     );
   };
@@ -112,13 +126,10 @@ const OnboardingFlow = ({ onComplete }) => {
     try {
       const res = await apiPost('/api/user/onboarding', { interests: selectedInterests }, {});
       if (res.success) {
-        // updateUser merges onboardingCompleted:true into context + localStorage atomically.
-        // ProtectedRoute will re-evaluate and render children once state updates.
+        // updateUser merges onboardingCompleted:true into context + localStorage.
+        // The useEffect above watches user.onboardingCompleted and fires navigate
+        // AFTER React commits the state — eliminating the race condition.
         updateUser(res.user);
-        // Call onComplete callback if provided, then navigate as fallback.
-        if (typeof onComplete === 'function') onComplete();
-        // Navigate explicitly in case ProtectedRoute re-render hasn't fired yet.
-        navigate('/feed', { replace: true });
       } else {
         setErrorMessage(res.error || 'Something went wrong. Please try again.');
       }
@@ -134,7 +145,7 @@ const OnboardingFlow = ({ onComplete }) => {
     <div className="fixed inset-0 z-50 bg-[#0A0A0A] text-white flex flex-col items-center justify-center px-4 py-8 overflow-y-auto">
       <AnimatePresence mode="wait">
         {step === 'username' && (
-          <motion.div 
+          <motion.div
             key="username"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -165,7 +176,7 @@ const OnboardingFlow = ({ onComplete }) => {
                   spellCheck="false"
                   disabled={isSubmitting}
                 />
-                
+
                 {/* Status Indicator */}
                 <div className="absolute right-4 flex items-center justify-center">
                   {usernameStatus === 'checking' && (
@@ -210,7 +221,7 @@ const OnboardingFlow = ({ onComplete }) => {
         )}
 
         {step === 'interests' && (
-          <motion.div 
+          <motion.div
             key="interests"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
@@ -233,8 +244,8 @@ const OnboardingFlow = ({ onComplete }) => {
                     onClick={() => toggleInterest(interest.id)}
                     className={`
                       flex items-center gap-2 px-4 py-3 rounded-full font-medium transition-all duration-[150ms]
-                      ${isSelected 
-                        ? 'bg-[#7F77DD]/15 border border-[#7F77DD] text-white' 
+                      ${isSelected
+                        ? 'bg-[#7F77DD]/15 border border-[#7F77DD] text-white'
                         : 'bg-[#14151A] border border-[#2A2B30] text-[#A0A0A8] hover:bg-[#1A1B20] hover:text-white'
                       }
                     `}
@@ -248,6 +259,11 @@ const OnboardingFlow = ({ onComplete }) => {
                 );
               })}
             </div>
+
+            {/* Error message */}
+            {errorMessage ? (
+              <p className="text-[#FF3B30] text-sm mb-4 text-center px-4">{errorMessage}</p>
+            ) : null}
 
             <div className="w-full max-w-md px-4 pb-8">
               <button
