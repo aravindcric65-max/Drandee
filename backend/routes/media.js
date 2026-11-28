@@ -1,4 +1,4 @@
-﻿const express = require('express');
+const express = require('express');
 
 module.exports = (pool) => {
 const router = express.Router();
@@ -24,6 +24,11 @@ if (IMAGEKIT_CONFIGURED) {
 
 // Middleware
 const authMiddleware = require('../middleware/auth');
+const {
+  signatureRateLimiter,
+  signatureCorsGuard,
+  createUploadSignatureHandler,
+} = require('../utils/imagekitSignature');
 
 // Reuse BullMQ queue connection
 let mediaCleanupQueue = null;
@@ -38,48 +43,14 @@ function getMediaCleanupQueue() {
   return mediaCleanupQueue;
 }
 
-// GET /api/media/upload-signature
-router.post('/upload-signature', authMiddleware, async (req, res) => {
-  try {
-    if (!imagekit) {
-      return res.status(503).json({ success: false, error: 'Media service not configured' });
-    }
-    const { fileName, fileType, fileSize } = req.body;
-
-    if (!fileName || !fileType || !fileSize) {
-      return res.status(400).json({
-        success: false,
-        error: 'fileName, fileType, and fileSize are required',
-      });
-    }
-
-    // Generate unique publicId
-    const publicId = `drandee/${req.auth.userId}/${Date.now()}-${crypto.randomBytes(8).toString('hex')}`;
-
-    // Get signature from ImageKit
-    const expire = Math.floor(Date.now() / 1000) + 3600; // 1 hour
-    const signature = imagekit.getAuthenticationParameters(expire);
-
-    res.json({
-      success: true,
-      signature: signature.signature,
-      expire: signature.expire,
-      uploadParams: {
-        publicId,
-        tags: ['drandee', 'user-content'],
-        customCoordinates: {
-          userId: req.auth.userId,
-        },
-      },
-    });
-  } catch (error) {
-    console.error('Upload signature error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to generate upload signature',
-    });
-  }
-});
+// POST /api/media/upload-signature (delegates to shared short-lived HMAC-SHA1 upload signer)
+router.post(
+  '/upload-signature',
+  signatureCorsGuard,
+  authMiddleware,
+  signatureRateLimiter,
+  createUploadSignatureHandler(pool)
+);
 
 // POST /api/media
 router.post('/', authMiddleware, async (req, res) => {
@@ -367,8 +338,8 @@ router.get('/:id', authMiddleware, async (req, res) => {
     const { id } = req.params;
 
     const result = await pool.query(
-      'SELECT * FROM media WHERE id = $1',
-      [id]
+      "SELECT * FROM media WHERE id = $1 AND (user_id = $2 OR status = 'published')",
+      [id, req.auth.userId]
     );
 
     if (result.rows.length === 0) {
@@ -395,8 +366,8 @@ router.get('/:id', authMiddleware, async (req, res) => {
 router.get('/user/:userId', authMiddleware, async (req, res) => {
   try {
     const { userId } = req.params;
-    const page = parseInt(req.query.page) || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
     const offset = (page - 1) * limit;
 
     const result = await pool.query(

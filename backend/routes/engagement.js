@@ -6,6 +6,7 @@ const { sendNotification } = require("../utils/notify");
 const { clearSafetyCache } = require("../utils/safetyFilter");
 const { checkCooldown } = require("../utils/antiBot");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
+const { commentLimiter, shareLimiter } = require("../utils/rateLimiters");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -221,7 +222,7 @@ if (!Number.isInteger(postId)) {
   /*
    * POST /api/engagement/comments/:postId
    */
-  router.post("/comments/:postId", authMiddleware, async (req, res) => {
+  router.post("/comments/:postId", authMiddleware, commentLimiter, async (req, res) => {
     const client = await pool.connect();
 
     try {
@@ -640,7 +641,7 @@ if (!Number.isInteger(commentId)) {
   /*
    * POST /api/engagement/share/:postId
    */
-  router.post("/share/:postId", authMiddleware, async (req, res) => {
+  router.post("/share/:postId", authMiddleware, shareLimiter, async (req, res) => {
     const client = await pool.connect();
 
     try {

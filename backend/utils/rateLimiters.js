@@ -1,0 +1,86 @@
+'use strict';
+
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+
+function createLimiter({ windowMs, limit, keyPrefix, message, perUser = true }) {
+  return rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    ...(perUser
+      ? {
+          keyGenerator: (req) =>
+            req.auth?.userId
+              ? `${keyPrefix}_user_${req.auth.userId}`
+              : `${keyPrefix}_ip_${ipKeyGenerator(req.ip)}`,
+        }
+      : {}),
+    message: {
+      success: false,
+      error: message || 'Too many requests. Please try again later.',
+    },
+  });
+}
+
+const commentLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 20,
+  keyPrefix: 'comment',
+  message: 'Too many comments. Please slow down.',
+});
+
+const shareLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 30,
+  keyPrefix: 'share',
+  message: 'Too many share requests. Please try again later.',
+});
+
+const usernameCheckLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 30,
+  keyPrefix: 'chkuser',
+  message: 'Too many username checks. Please try again later.',
+});
+
+const reportLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 10,
+  keyPrefix: 'report',
+  message: 'Too many reports. Please slow down.',
+});
+
+const searchLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyPrefix: 'search',
+  message: 'Too many search requests. Please try again later.',
+});
+
+const publicSeoLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyPrefix: 'seo',
+  perUser: false,
+  message: 'Too many requests. Please try again later.',
+});
+
+const cspReportLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 30,
+  keyPrefix: 'csp',
+  perUser: false,
+  message: 'Too many CSP reports.',
+});
+
+module.exports = {
+  createLimiter,
+  commentLimiter,
+  shareLimiter,
+  usernameCheckLimiter,
+  reportLimiter,
+  searchLimiter,
+  publicSeoLimiter,
+  cspReportLimiter,
+};

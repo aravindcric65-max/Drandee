@@ -2,6 +2,7 @@ const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const { sendNotification } = require("../utils/notify");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
+const { usernameCheckLimiter } = require("../utils/rateLimiters");
 
 const router = express.Router();
 
@@ -168,7 +169,7 @@ module.exports = (pool, velocityTracker = null) => {
   });
 
   // GET /check-username
-  router.get("/check-username", authMiddleware, async (req, res) => {
+  router.get("/check-username", authMiddleware, usernameCheckLimiter, async (req, res) => {
     try {
       const userId = req.auth.userId;
       let { username } = req.query;

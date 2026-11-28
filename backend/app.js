@@ -13,6 +13,13 @@ const errorHandler = require('./middleware/errorHandler');
 const { pool } = require('./config/database');
 const { getSiteUrl } = require('./config/site');
 const { redisClient } = require('./utils/antiBot');
+const authMiddleware = require('./middleware/auth');
+const {
+  signatureRateLimiter,
+  signatureCorsGuard,
+  createUploadSignatureHandler,
+} = require('./utils/imagekitSignature');
+const { publicSeoLimiter, cspReportLimiter } = require('./utils/rateLimiters');
 
 // Route modules
 const feedAnalyticsRoutes = require('./routes/feedAnalytics');
@@ -149,15 +156,30 @@ const corsOptions = {
   optionsSuccessStatus: 204,
 };
 
+app.options('/api/upload/signature', signatureCorsGuard, (req, res) => res.sendStatus(204));
+
 const corsMiddleware = cors(corsOptions);
 app.use(corsMiddleware);
 app.options('*', corsMiddleware);
 
 // ============================================
+// CSP Report Endpoint (before generic JSON parser so csp-report Content-Type parses)
+// ============================================
+app.post(
+  '/api/csp-report',
+  cspReportLimiter,
+  express.json({ type: ['application/csp-report', 'application/reports+json', 'application/json'], limit: '32kb' }),
+  (req, res) => {
+    logger.warn({ report: req.body }, 'CSP violation report');
+    return res.status(204).send();
+  }
+);
+
+// ============================================
 // Body Parsing
 // ============================================
-app.use(express.json({ limit: '2mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
 // ============================================
 // Correlation ID & Pino HTTP Request Logging
@@ -226,6 +248,13 @@ app.use('/api/feed-analytics', feedAnalyticsRoutes);
 app.use('/api/home', homeRoutes);
 app.use('/api/watch', watchRoutes(pool));
 app.use('/api/spotlight', spotlightRoutes);
+app.post(
+  '/api/upload/signature',
+  signatureCorsGuard,
+  authMiddleware,
+  signatureRateLimiter,
+  createUploadSignatureHandler(pool)
+);
 app.use('/api/upload', uploadRoutes);
 app.use('/api/user', userRoutes(pool));
 app.use('/api/profile', profileRoutes(pool));
@@ -272,7 +301,7 @@ app.get('/', (req, res) => {
 // Serves crawler-friendly HTML with OG + Twitter metadata.
 // Real browsers are redirected to /reels?postId=<id>.
 // ============================================
-app.use('/v', sharePreviewRoutes);
+app.use('/v', publicSeoLimiter, sharePreviewRoutes);
 
 // ============================================
 // SEO / Social Preview Interceptor
@@ -574,7 +603,7 @@ app.get('/robots.txt', (req, res) => {
   );
 });
 
-app.get('/sitemap.xml', async (req, res) => {
+app.get('/sitemap.xml', publicSeoLimiter, async (req, res) => {
   try {
     const baseUrl = getSiteUrl();
     const db = req.app.get('db') || pool;
@@ -603,7 +632,7 @@ app.get('/sitemap.xml', async (req, res) => {
   }
 });
 
-app.get('/sitemap-:page.xml', async (req, res) => {
+app.get('/sitemap-:page.xml', publicSeoLimiter, async (req, res) => {
   try {
     const pageNum = parseInt(req.params.page, 10);
     if (!Number.isInteger(pageNum) || pageNum < 1) {

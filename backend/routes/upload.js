@@ -14,17 +14,47 @@ if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
+const SAFE_UPLOAD_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov']);
+const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_AVATAR_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_CHUNK_BYTES = 10 * 1024 * 1024;  // 10 MB
+
+function getSafeExtension(filename, fallback = '.bin') {
+  const raw = path.extname(String(filename || '')).toLowerCase();
+  return SAFE_UPLOAD_EXTENSIONS.has(raw) ? raw : fallback;
+}
+
 const storage = multer.diskStorage({
   destination: function (req, file, cb) {
     cb(null, uploadDir);
   },
   filename: function (req, file, cb) {
-    const ext = path.extname(file.originalname);
+    const ext = getSafeExtension(file.originalname, '.bin');
     cb(null, Date.now() + '-' + Math.round(Math.random() * 1E9) + ext);
   }
 });
 
-const upload = multer({ storage: storage });
+const upload = multer({
+  storage: storage,
+  limits: {
+    fileSize: 100 * 1024 * 1024, // 100 MB cap
+    files: 1,
+  },
+});
+
+const avatarUpload = multer({
+  storage: storage,
+  limits: {
+    fileSize: MAX_AVATAR_BYTES,
+    files: 1,
+  },
+  fileFilter: function (req, file, cb) {
+    if (ALLOWED_AVATAR_MIME_TYPES.has(file.mimetype)) {
+      return cb(null, true);
+    }
+    return cb(new Error('Invalid avatar format. Allowed: JPEG, PNG, WebP.'));
+  },
+});
 
 module.exports = (pool) => {
 // ═════════════════════════════════════════════════════════
@@ -49,7 +79,7 @@ function normalizeContentType(mimeType, postType) {
 // ═════════════════════════════════════════════════════════
 
 // NEW: Simple Avatar Upload
-router.post('/avatar', authMiddleware, upload.single('avatar'), async (req, res) => {
+router.post('/avatar', authMiddleware, avatarUpload.single('avatar'), async (req, res) => {
   try {
     const userId = req.auth.userId;
     
@@ -60,8 +90,8 @@ router.post('/avatar', authMiddleware, upload.single('avatar'), async (req, res)
     if (!req.file) {
       return res.status(400).json({ success: false, error: { message: 'No image uploaded' } });
     }
-    // Mime type validation
-    if (!req.file.mimetype.startsWith('image/')) {
+    // Strict MIME & size validation
+    if (!ALLOWED_AVATAR_MIME_TYPES.has(req.file.mimetype) || req.file.size > MAX_AVATAR_BYTES) {
       await fs.promises.unlink(req.file.path).catch(() => {});
       return res.status(400).json({ success: false, error: { message: 'Invalid file format. Please upload an image.' } });
     }
@@ -111,6 +141,7 @@ router.post('/session', authMiddleware, async (req, res) => {
   // Validate media type
   const ALLOWED_MEDIA_TYPES = [
     'video/mp4',
+    'video/webm',
     'video/quicktime',
     'image/jpeg',
     'image/png',
@@ -257,22 +288,44 @@ router.post('/chunk/:sessionId', authMiddleware, upload.single('chunk'), async (
     return res.status(400).json({ success: false, error: { message: 'No chunk uploaded' } });
   }
 
+  const cIdx = Number(chunkIndex);
+  const tChunks = Number(totalChunks);
+  if (
+    !Number.isInteger(cIdx) ||
+    !Number.isInteger(tChunks) ||
+    tChunks < 1 ||
+    tChunks > 100 ||
+    cIdx < 0 ||
+    cIdx >= tChunks
+  ) {
+    await fs.promises.unlink(file.path).catch(() => {});
+    return res.status(400).json({ success: false, error: { message: 'Invalid chunk index or count' } });
+  }
+
+  if (file.size > MAX_CHUNK_BYTES) {
+    await fs.promises.unlink(file.path).catch(() => {});
+    return res.status(400).json({ success: false, error: { message: 'Chunk exceeds 10MB limit' } });
+  }
+
   try {
     const result = await pool.query('SELECT * FROM upload_sessions WHERE id = $1 AND user_id = $2', [sessionId, userId]);
-    if (result.rows.length === 0) return res.status(404).json({ success: false, error: { message: 'Session not found' } });
+    if (result.rows.length === 0) {
+      await fs.promises.unlink(file.path).catch(() => {});
+      return res.status(404).json({ success: false, error: { message: 'Session not found' } });
+    }
     
-    // Move chunk to a specific file
-    const chunkPath = path.join(uploadDir, `${sessionId}_chunk_${chunkIndex}`);
+    // Move chunk to a specific file (validated integer index prevents path traversal)
+    const chunkPath = path.join(uploadDir, `${sessionId}_chunk_${cIdx}`);
     await fs.promises.rename(file.path, chunkPath);
 
     // If it's the last chunk, merge them
-    if (parseInt(chunkIndex) === parseInt(totalChunks) - 1) {
-      const ext = fileName ? path.extname(fileName) : '.mp4';
+    if (cIdx === tChunks - 1) {
+      const ext = getSafeExtension(fileName, '.mp4');
       const finalFilename = `${Date.now()}-${sessionId}${ext}`;
       const finalPath = path.join(uploadDir, finalFilename);
       
       const writeStream = fs.createWriteStream(finalPath);
-      for (let i = 0; i < totalChunks; i++) {
+      for (let i = 0; i < tChunks; i++) {
         const cp = path.join(uploadDir, `${sessionId}_chunk_${i}`);
         try {
           await fs.promises.access(cp);

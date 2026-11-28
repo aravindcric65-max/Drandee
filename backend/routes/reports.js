@@ -1,6 +1,7 @@
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const requireRole = require("../middleware/role");
+const { reportLimiter } = require("../utils/rateLimiters");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -28,7 +29,7 @@ module.exports = (pool) => {
   /*
    * POST /api/reports/post/:postId - Report a post
    */
-  router.post("/post/:postId", authMiddleware, async (req, res) => {
+  router.post("/post/:postId", authMiddleware, reportLimiter, async (req, res) => {
     const client = await pool.connect();
     try {
       const reporterId = req.auth.userId;
@@ -93,7 +94,7 @@ module.exports = (pool) => {
   /*
    * POST /api/reports/user/:userId - Report a user
    */
-  router.post("/user/:userId", authMiddleware, async (req, res) => {
+  router.post("/user/:userId", authMiddleware, reportLimiter, async (req, res) => {
     const client = await pool.connect();
     try {
       const reporterId = req.auth.userId;
@@ -154,7 +155,7 @@ module.exports = (pool) => {
   /*
    * POST /api/reports/reel/:reelId - Report a reel
    */
-  router.post("/reel/:reelId", authMiddleware, async (req, res) => {
+  router.post("/reel/:reelId", authMiddleware, reportLimiter, async (req, res) => {
     const client = await pool.connect();
     try {
       const reporterId = req.auth.userId;
