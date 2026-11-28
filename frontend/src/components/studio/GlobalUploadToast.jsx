@@ -75,11 +75,11 @@ const GlobalUploadToast = () => {
               </button>
             ) : upload.stage === 'completed' ? (
               <a
-                href={`/`}
+                href="/feed"
                 onClick={(e) => {
                   e.preventDefault();
                   clearUpload(upload.id);
-                  navigate('/');
+                  navigate('/feed');
                 }}
                 className="ml-2 px-3 py-1.5 bg-primary/20 text-primary text-xs font-bold rounded-full hover:bg-primary/30 transition-colors flex-shrink-0"
               >

@@ -7,6 +7,7 @@ import { isProductionHost } from '../config/seo';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
 
 // Pages & Components Import (Lazy)
+const Landing = lazy(() => import('../pages/Landing'));
 const Login = lazy(() => import('../pages/Login'));
 const Reels = lazy(() => import('../pages/Reels'));
 const Home = lazy(() => import('../pages/Home'));
@@ -162,19 +163,27 @@ const NotFound = () => {
   );
 };
 
+// 4. AuthGate — renders landing for logged-out, redirects to /feed for logged-in
+// AuthProvider already blocks rendering until Firebase resolves, so loading is false here.
+const AuthGate = ({ children }) => {
+  const { user } = useAuth();
+  if (user) return <Navigate to="/feed" replace />;
+  return children;
+};
+
 const AppRoutes = () => {
   const location = useLocation();
   
   // Hide navbar on login and spotlight for full-screen immersive experience
-  const hideNavbarRoutes = ['/login', '/spotlight'];
+  const hideNavbarRoutes = ['/login', '/spotlight', '/'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
 
   return (
     <>
       <Suspense fallback={<div className="flex items-center justify-center min-h-screen bg-black"><div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div></div>}>
         <Routes>
-        {/* ✅ FIXED: Default route redirects to /feed (not /login) */}
-        <Route path="/" element={<Navigate to="/feed" replace />} />
+        {/* AuthGate: logged-in → /feed, logged-out → Landing page */}
+        <Route path="/" element={<AuthGate><RouteErrorBoundary><Suspense fallback={<div style={{minHeight:'100dvh',background:'#080808'}} />}><Landing /></Suspense></RouteErrorBoundary></AuthGate>} />
         
         {/* ===== PUBLIC ROUTES ===== */}
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />

@@ -28,7 +28,7 @@ const Navbar = () => {
 
   const isActive = (path) => {
     if (path === "/feed") {
-      return location.pathname === "/feed" || location.pathname === "/";
+      return location.pathname === "/feed";
     }
     return location.pathname.startsWith(path);
   };
