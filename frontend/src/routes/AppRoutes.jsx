@@ -8,6 +8,10 @@ import { getSafeRedirectPath } from '../utils/safeRedirect';
 
 // Pages & Components Import (Lazy)
 const Landing = lazy(() => import('../pages/Landing'));
+const About = lazy(() => import('../pages/About'));
+const HowItWorks = lazy(() => import('../pages/HowItWorks'));
+const CreatorGuidelines = lazy(() => import('../pages/CreatorGuidelines'));
+const Faq = lazy(() => import('../pages/Faq'));
 const Login = lazy(() => import('../pages/Login'));
 const Reels = lazy(() => import('../pages/Reels'));
 const Home = lazy(() => import('../pages/Home'));
@@ -175,7 +179,7 @@ const AppRoutes = () => {
   const location = useLocation();
   
   // Hide navbar on login and spotlight for full-screen immersive experience
-  const hideNavbarRoutes = ['/login', '/spotlight', '/'];
+  const hideNavbarRoutes = ['/login', '/spotlight', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
 
   return (
@@ -187,6 +191,12 @@ const AppRoutes = () => {
         
         {/* ===== PUBLIC ROUTES ===== */}
         <Route path="/login" element={<PublicRoute><Login /></PublicRoute>} />
+
+        {/* ===== PUBLIC CONTENT PAGES (no login required) ===== */}
+        <Route path="/about" element={<RouteErrorBoundary><About /></RouteErrorBoundary>} />
+        <Route path="/how-it-works" element={<RouteErrorBoundary><HowItWorks /></RouteErrorBoundary>} />
+        <Route path="/creator-guidelines" element={<RouteErrorBoundary><CreatorGuidelines /></RouteErrorBoundary>} />
+        <Route path="/faq" element={<RouteErrorBoundary><Faq /></RouteErrorBoundary>} />
         
         {/* ===== PROTECTED ROUTES ===== */}
         <Route path="/feed" element={<RouteErrorBoundary><ProtectedRoute><Home /></ProtectedRoute></RouteErrorBoundary>} />
