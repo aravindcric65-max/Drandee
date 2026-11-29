@@ -75,11 +75,26 @@ window.fetch = async (...args) => {
 
   config = config ? { ...config } : {};
 
+  // Determine whether this request targets the Drandee backend.
+  // Matches: relative paths (/api/...), localhost dev URLs, same-host requests,
+  // AND absolute requests to the configured API origin when REACT_APP_API_URL is set
+  // (e.g. https://drandee.onrender.com when the env var is set in Vercel dashboard).
+  const configuredApiOrigin = (() => {
+    try {
+      const raw = process.env.REACT_APP_API_URL;
+      if (!raw) return null;
+      return new URL(raw).origin;
+    } catch {
+      return null;
+    }
+  })();
+
   const isBackendRequest =
     requestUrl.startsWith('/') ||
     requestUrl.includes('localhost:5000') ||
     requestUrl.includes('localhost:3000') ||
-    requestUrl.includes(window.location.host);
+    requestUrl.includes(window.location.host) ||
+    (configuredApiOrigin !== null && requestUrl.startsWith(configuredApiOrigin));
 
   const method = String(config?.method || (resource instanceof Request ? resource.method : 'GET')).toUpperCase();
   const isIdempotentGet = method === 'GET' && !(resource instanceof Request);
