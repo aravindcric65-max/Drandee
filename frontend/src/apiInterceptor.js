@@ -93,8 +93,14 @@ window.fetch = async (...args) => {
     if (user) {
       try {
         token = await user.getIdToken();
-      } catch (error) {
-        console.error(`[API-DEBUG] ${method} ${requestUrl} - Token acquisition FAILED:`, error.code || error.message);
+      } catch (firstErr) {
+        // First attempt failed (can happen immediately after redirect-based Google sign-in
+        // while Firebase is still hydrating the session). Retry once with forceRefresh.
+        try {
+          token = await user.getIdToken(true);
+        } catch (error) {
+          console.error(`[API-DEBUG] ${method} ${requestUrl} - Token acquisition FAILED after refresh:`, error.code || error.message);
+        }
       }
     }
 
