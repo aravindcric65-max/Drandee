@@ -29,8 +29,15 @@ const OnboardingFlow = ({ onComplete }) => {
   // set a username yet (auto-generated usernames have usernameSet === false).
   const [step, setStep] = useState(!user?.onboardingCompleted && !user?.usernameSet ? 'username' : 'interests');
 
-  // Username state
-  const [usernameInput, setUsernameInput] = useState('');
+  // Username state — pre-populate with the auto-generated username (e.g. drandee_6)
+  // so the user sees it immediately and can confirm or type a different one.
+  const [usernameInput, setUsernameInput] = useState(() => {
+    // Only pre-fill when the user has NOT yet chosen their own username.
+    if (!user?.usernameSet && user?.username) {
+      return user.username;
+    }
+    return '';
+  });
   const [usernameStatus, setUsernameStatus] = useState('idle'); // idle, checking, available, taken, error
   const [errorMessage, setErrorMessage] = useState('');
 
@@ -78,7 +85,18 @@ const OnboardingFlow = ({ onComplete }) => {
           setErrorMessage('Username is already taken.');
         }
       } catch (err) {
-        setUsernameStatus('idle');
+        const code = err?.response?.data?.code || err?.code;
+        const status = err?.response?.status;
+        if (code === 'ACCOUNT_NOT_FOUND' || status === 403) {
+          setUsernameStatus('error');
+          setErrorMessage('Account setup incomplete. Please refresh and try again.');
+        } else if (status === 401) {
+          setUsernameStatus('error');
+          setErrorMessage('Session expired. Please refresh and sign in again.');
+        } else {
+          // Network or unexpected error — stay idle so user can retry by typing
+          setUsernameStatus('idle');
+        }
       }
     };
 
@@ -134,8 +152,19 @@ const OnboardingFlow = ({ onComplete }) => {
         setErrorMessage(res.error || 'Something went wrong. Please try again.');
       }
     } catch (err) {
-      console.error('[OnboardingFlow] interests submit failed:', err);
-      setErrorMessage('Failed to save preferences. Please try again.');
+      const code = err?.response?.data?.code || err?.code;
+      const status = err?.response?.status;
+      const serverMsg = err?.response?.data?.error || err?.response?.data?.message;
+      if (code === 'ACCOUNT_NOT_FOUND' || status === 403) {
+        setErrorMessage('Account setup incomplete. Please refresh and try again.');
+      } else if (status === 401) {
+        setErrorMessage('Your session expired. Please refresh and sign in again.');
+      } else if (serverMsg && typeof serverMsg === 'string' && serverMsg.length < 150) {
+        // Show server message only when short and safe (never a stack trace)
+        setErrorMessage(serverMsg);
+      } else {
+        setErrorMessage('Failed to save preferences. Please try again.');
+      }
     } finally {
       setIsSubmitting(false);
     }

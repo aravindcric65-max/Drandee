@@ -110,6 +110,16 @@ module.exports = (pool, velocityTracker = null) => {
   // POST /onboarding
   router.post("/onboarding", authMiddleware, async (req, res) => {
     const userId = req.auth.userId;
+    // Guard: authMiddleware sets userId: null when the Firebase UID has no Drandee
+    // row yet (firebase-login did not complete or the INSERT failed). Fail explicitly
+    // so the client gets a clear 403 instead of a silent 500 from formatUser(undefined).
+    if (!userId) {
+      return res.status(403).json({
+        success: false,
+        error: 'Account not set up. Please complete registration.',
+        code: 'ACCOUNT_NOT_FOUND',
+      });
+    }
     let { username, interests } = req.body;
     
     try {
@@ -157,6 +167,13 @@ module.exports = (pool, velocityTracker = null) => {
       }
       
       const updated = await pool.query(`SELECT * FROM users WHERE id = $1`, [userId]);
+      if (!updated.rows[0]) {
+        return res.status(500).json({
+          success: false,
+          error: 'Account not found after update. Please try again.',
+          code: 'ACCOUNT_NOT_FOUND',
+        });
+      }
       return res.json({ success: true, user: formatUser(updated.rows[0]) });
       
     } catch (err) {
@@ -172,6 +189,17 @@ module.exports = (pool, velocityTracker = null) => {
   router.get("/check-username", authMiddleware, usernameCheckLimiter, async (req, res) => {
     try {
       const userId = req.auth.userId;
+      // Guard: authMiddleware sets userId: null when the Firebase UID has no Drandee row.
+      // Without this guard, `id != NULL` in the SQL query never matches any row,
+      // causing the user's own auto-generated username to be reported as taken.
+      if (!userId) {
+        return res.status(403).json({
+          success: false,
+          available: false,
+          error: 'Account not set up. Please complete registration.',
+          code: 'ACCOUNT_NOT_FOUND',
+        });
+      }
       let { username } = req.query;
       if (!username) return res.json({ available: false });
       
