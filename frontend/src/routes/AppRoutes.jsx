@@ -1,9 +1,8 @@
-import React, { Suspense, lazy, useContext, useEffect, useCallback } from 'react';
+import React, { Suspense, lazy, useEffect, useCallback } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
-import { UserContext } from '../context/UserContext';
 import { isProductionHost } from '../config/seo';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
 
@@ -40,8 +39,7 @@ const RouteSkeleton = () => (
 
 // 1. Protected Route
 const ProtectedRoute = ({ children }) => {
-  const { user, loading, backendSyncStatus, backendSyncError, retryBackendSync } = useAuth();
-  const { user: backendUser } = useContext(UserContext) || {};
+  const { user, loading, backendSyncStatus, backendSyncError, retryBackendSync, backendUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
   // Stable callback: used as defense-in-depth. OnboardingFlow's own useEffect
