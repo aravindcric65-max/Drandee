@@ -33,6 +33,7 @@ module.exports = (pool) => {
     postId: row.post_id,
     actorId: row.actor_id,
     actorName: row.actor_name,
+    actorUsername: row.actor_username || null,
     actorAvatar: normalizeMediaUrl(row.actor_avatar),
     read: row.read,
     createdAt: row.created_at,
@@ -71,6 +72,7 @@ module.exports = (pool) => {
           n.actor_id,
           n.actor_name,
           n.actor_avatar,
+          (SELECT u.username FROM users u WHERE u.id = n.actor_id LIMIT 1) AS actor_username,
           n.read,
           n.created_at
         FROM notifications n

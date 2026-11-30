@@ -126,7 +126,9 @@ module.exports = (pool) => {
     }
   });
 
-  router.get("/user/:userId", authMiddleware, async (req, res) => {
+  // Public endpoint: optional auth — unauthenticated visitors can view a public profile's posts.
+  // Block checks are still applied when the viewer is authenticated.
+  router.get("/user/:userId", async (req, res) => {
     try {
       const creatorId = parseInt(req.params.userId, 10);
       const limit = parseInt(req.query.limit, 10) || 20;
@@ -135,21 +137,35 @@ module.exports = (pool) => {
         return res.status(400).json({ success: false, error: "Invalid user ID" });
       }
 
+      // Best-effort auth: resolve viewer ID from token if present, without hard-failing
+      let viewerId = null;
+      const authHeader = req.headers.authorization;
+      if (authHeader && authHeader.startsWith('Bearer ')) {
+        try {
+          const { getAuth } = require('../config/firebase');
+          const decoded = await getAuth().verifyIdToken(authHeader.split(' ')[1]);
+          if (decoded && decoded.uid) {
+            const uRow = await pool.query('SELECT id FROM users WHERE firebase_uid = $1 LIMIT 1', [decoded.uid]);
+            if (uRow.rows.length > 0) viewerId = uRow.rows[0].id;
+          }
+        } catch (_) { /* non-authed — continue */ }
+      }
+
       // If a block exists in either direction return minimal not-found response
-      if (req.auth.userId && req.auth.userId !== creatorId) {
+      if (viewerId && viewerId !== creatorId) {
         const blockCheck = await pool.query(
           `SELECT 1 FROM user_blocks 
            WHERE (blocker_id = $1 AND blocked_id = $2)
               OR (blocker_id = $2 AND blocked_id = $1)
            LIMIT 1`,
-          [req.auth.userId, creatorId]
+          [viewerId, creatorId]
         );
         if (blockCheck.rows.length > 0) {
           return res.status(404).json({ success: false, error: "User not found" });
         }
       }
 
-      const posts = await getPostsByCreator(pool, creatorId, req.auth.userId, limit);
+      const posts = await getPostsByCreator(pool, creatorId, viewerId, limit);
       
       return res.json({ success: true, posts });
     } catch (err) {

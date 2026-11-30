@@ -201,6 +201,15 @@ const Profile = () => {
   const [profileData, setProfileData] = useState(null);
 
   // --- IDENTITY RESOLUTION ---
+  // Determine whether the route param looks like a username (non-numeric) or numeric ID
+  const routeUsername = id && isNaN(parseInt(id, 10)) ? id : null;
+  const routeId = id && !isNaN(parseInt(id, 10)) ? id : null;
+  const [resolvedNumericId, setResolvedNumericId] = useState(null);
+  const [resolvedUsername, setResolvedUsername] = useState(null);
+  const [resolveLoading, setResolveLoading] = useState(!isOwn);
+  const [resolveError, setResolveError] = useState(null);
+
+
   // /u/:username -> fetch by username -> resolvedNumericId
   // /profile/:id -> fetch by numeric id -> redirect to /u/:username (replace)
   useEffect(() => {
