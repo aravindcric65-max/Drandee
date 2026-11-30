@@ -8,7 +8,6 @@ import { determineContentType } from '../utils/contentType';
 import Navbar from "../components/Navbar";
 import LinkInBio from "../components/LinkInBio";
 import { CheckCircle2, ScanLine } from "lucide-react";
-import { Html5Qrcode } from "html5-qrcode";
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import { QRCodeSVG } from 'qrcode.react';
@@ -69,7 +68,9 @@ const QRScannerOverlay = ({ onClose, onSuccess }) => {
 
     const start = async () => {
       try {
-        html5QrCode = new Html5Qrcode("qr-reader-container");
+        const { Html5Qrcode: H5QR } = await import("html5-qrcode");
+        if (unmountedRef.current) return;
+        html5QrCode = new H5QR("qr-reader-container");
         await html5QrCode.start(
           { facingMode: "environment" },
           { fps: 10, qrbox: { width: 250, height: 250 } },
@@ -92,7 +93,13 @@ const QRScannerOverlay = ({ onClose, onSuccess }) => {
           },
           () => {} // ignore routine per-frame decode failures
         );
-        if (!unmountedRef.current) setScanStatus("");
+        if (unmountedRef.current) {
+          if (html5QrCode.isScanning) {
+            html5QrCode.stop().then(() => { try { html5QrCode.clear(); } catch (_) {} }).catch(() => {});
+          }
+          return;
+        }
+        setScanStatus("");
       } catch (err) {
         if (!unmountedRef.current) {
           const m = (err?.message || "").toLowerCase();
