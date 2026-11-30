@@ -245,7 +245,7 @@ const Group = ({ label, items, getBadge, getText, timeAgo, onTap, onFollow, isFo
         >
           <div style={S.avWrap}>
             {n.actorAvatar ? (
-              <img src={n.actorAvatar} alt="" style={S.av} />
+              <img src={n.actorAvatar} alt="" loading="lazy" style={S.av} />
             ) : (
               <div style={S.av}>{(n.actorName || "?").charAt(0).toUpperCase()}</div>
             )}

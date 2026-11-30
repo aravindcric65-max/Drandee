@@ -74,6 +74,7 @@ const AudioLibrary = ({ onSelectAudio, onClose }) => {
                 <img
                   src={audio.thumbnail_url || 'https://placehold.co/150/111/444'}
                   alt={audio.name}
+                  loading="lazy"
                   className="audio-thumbnail w-12 h-12 rounded-lg object-cover"
                 />
                 <div className="audio-info flex-1">

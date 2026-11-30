@@ -699,7 +699,7 @@ function ActivityCenter({ showToast }) {
         {activity.map((item, i) => (
           <div key={item.id != null ? item.id : i} style={{aspectRatio: "1/1", background: "#2A2A2A", cursor: "pointer", position: "relative", overflow: "hidden"}} onClick={() => setOpenPostIndex(i)}>
             {item.imageUrl || item.videoUrl ? (
-              <img src={item.imageUrl || item.videoUrl} alt="Saved content" style={{width: '100%', height: '100%', objectFit: 'cover'}} />
+              <img src={item.imageUrl || item.videoUrl} alt="Saved content" loading="lazy" style={{width: '100%', height: '100%', objectFit: 'cover'}} />
             ) : (
               <div style={{width: '100%', height: '100%', padding: 8, fontSize: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', background: 'linear-gradient(to bottom right, #2a2a3a, #1a1a24)'}}>
                 {item.caption?.slice(0, 50)}...

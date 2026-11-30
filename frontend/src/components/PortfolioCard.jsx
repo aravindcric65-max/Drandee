@@ -30,6 +30,7 @@ export default function PortfolioCard({ data, onShare}) {
                 <img 
                     src={data.thumbnail}
                     alt="video"
+                    loading="lazy"
                     className="rounded-xl w-full h-40 object-cover"
                 />
             </div>

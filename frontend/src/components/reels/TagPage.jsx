@@ -74,7 +74,7 @@ export const TagPage = ({ tagName, onClose, onPlayReel }) => {
                   className="aspect-[9/16] relative bg-[#1a1a2e] cursor-pointer group"
                 >
                   {reel.thumbnail ? (
-                    <img src={reel.thumbnail} alt="" className="w-full h-full object-cover" />
+                    <img src={reel.thumbnail} alt="" loading="lazy" className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full bg-gradient-to-br from-[#1a1a2e] to-[#2d0a4e]" />
                   )}

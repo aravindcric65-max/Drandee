@@ -33,7 +33,7 @@ export const TopPostCard = ({ post, rank }) => {
     if (post.mediaUrl) {
       return (
         <div className="relative w-24 h-32 flex-shrink-0 rounded-lg overflow-hidden bg-[#222]">
-          <img src={post.mediaUrl} alt="Thumbnail" className="w-full h-full object-cover" />
+          <img src={post.mediaUrl} alt="Thumbnail" loading="lazy" className="w-full h-full object-cover" />
           <div className="absolute top-2 right-2 bg-black/60 rounded-full p-1 backdrop-blur-md">
             {getIcon()}
           </div>

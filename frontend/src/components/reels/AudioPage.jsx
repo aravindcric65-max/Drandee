@@ -98,7 +98,7 @@ export const AudioPage = ({ audioName = 'Original Audio', audioCreator, audioId,
                     className="aspect-[9/16] relative bg-[#1a1a2e] cursor-pointer group"
                   >
                     {reel.thumbnail
-                      ? <img src={reel.thumbnail} alt="" className="w-full h-full object-cover" />
+                      ? <img src={reel.thumbnail} alt="" loading="lazy" className="w-full h-full object-cover" />
                       : <div className="w-full h-full bg-gradient-to-br from-[#1a1a2e] to-[#2d0a4e]" />
                     }
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex flex-col justify-end p-2 opacity-80 group-hover:opacity-100 transition-opacity">

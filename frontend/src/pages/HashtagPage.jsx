@@ -366,7 +366,7 @@ export const HashtagPage = () => {
               <div key={a.audioId} className="flex items-center gap-3 p-3 bg-white rounded-xl">
                 <div className="w-11 h-11 rounded-xl bg-[#7F77DD]/10 flex items-center justify-center shrink-0 overflow-hidden">
                   {a.thumbnailUrl
-                    ? <img src={a.thumbnailUrl} alt="" className="w-full h-full object-cover" />
+                    ? <img src={a.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
                     : <Music size={20} color="#7F77DD" />}
                 </div>
                 <div className="flex-1 min-w-0">

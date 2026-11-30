@@ -49,7 +49,7 @@ const StarFriends = ({ starFriends = [], allFollowing = [], isOwn, onToggleStar,
               >
                 <div style={{ ...S.avatarRing, border: i === 0 ? "2px solid #FFD700" : "2px solid rgba(127,119,221,0.6)" }}>
                   {sf.profilePic ? (
-                    <img src={sf.profilePic} alt={sf.name} style={S.avatarImg} />
+                    <img src={sf.profilePic} alt={sf.name} loading="lazy" style={S.avatarImg} />
                   ) : (
                     <DefaultAvatar size={54} creatorId={sf.id} creatorName={sf.name} />
                   )}
@@ -119,7 +119,7 @@ const StarFriends = ({ starFriends = [], allFollowing = [], isOwn, onToggleStar,
                   onKeyDown={(e) => e.key === "Enter" && navigate(`/profile/${u.id}`)}
                 >
                   {u.profilePic ? (
-                    <img src={u.profilePic} alt={u.name} style={S.followAvatar} />
+                    <img src={u.profilePic} alt={u.name} loading="lazy" style={S.followAvatar} />
                   ) : (
                     <DefaultAvatar size={42} creatorId={u.id} creatorName={u.name} />
                   )}

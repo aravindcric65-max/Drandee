@@ -72,7 +72,8 @@ export const TopSection = ({ activeTab, onTabChange, onSearch, onViewsClick, cur
               <div style={{ position: 'relative', width: 40, height: 40, borderRadius: '50%', border: '2px solid #9c27b0', overflow: 'hidden' }}>
                 <img 
                    src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friendId}`} 
-                   alt="" 
+                   alt=""
+                   loading="lazy"
                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                    onError={(e) => {
                      e.target.style.display = 'none';
