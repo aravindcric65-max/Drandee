@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
 
-export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 2.0, onLoadedData }, ref) => {
+export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, onLoadedData }, ref) => {
   const videoRef = useRef(null);
   const [videoError, setVideoError] = useState(false);
 
