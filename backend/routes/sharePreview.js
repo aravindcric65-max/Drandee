@@ -16,7 +16,7 @@ const express = require('express');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
 const { getSiteUrl } = require('../config/site');
 
-const router = express.Router();
+
 
 function isProdEnv() {
   return process.env.NODE_ENV === 'production';
@@ -147,6 +147,7 @@ function genericPreview(statusCode) {
 
 // ── Route handler ───────────────────────────────────────────────────
 module.exports = (pool, redisClient) => {
+  const router = express.Router();
   router.get('/:id', async (req, res, next) => {
     try {
       const baseUrl = getSiteUrl();
@@ -294,6 +295,7 @@ module.exports = (pool, redisClient) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       // Cache in Redis for 60 seconds (best-effort, fail-open)
       if (redisClient) {
+        res.setHeader('X-Cache', 'MISS');
         redisClient.set(cacheKey, html, 'EX', 60).catch(() => {});
       }
       return res.send(html);
