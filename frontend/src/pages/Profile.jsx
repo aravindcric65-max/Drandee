@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from "react-router-dom";
+﻿import { useParams, useNavigate } from "react-router-dom";
 import { useState, useRef, useEffect, useContext, useCallback } from "react";
 import { getFollowersList, getFollowingList } from "../api";
 import { UserContext } from "../context/UserContext";
@@ -200,25 +200,49 @@ const Profile = () => {
   const [posts, setPosts] = useState([]);
   const [profileData, setProfileData] = useState(null);
 
+  // --- IDENTITY RESOLUTION ---
+  // /u/:username -> fetch by username -> resolvedNumericId
+  // /profile/:id -> fetch by numeric id -> redirect to /u/:username (replace)
   useEffect(() => {
-    if (!targetId) return;
+    if (isOwn) return;
+    setResolveError(null);
+    setResolvedNumericId(null);
+    setResolvedUsername(null);
+    setProfileData(null);
+    setResolveLoading(true);
     const controller = new AbortController();
-    const fetchProfile = async () => {
+    const resolve = async () => {
       try {
-        const res = await fetch(`/api/user/${targetId}`, { signal: controller.signal });
+        let apiUrl;
+        if (routeUsername) {
+          const decoded = decodeURIComponent(routeUsername).trim().toLowerCase();
+          apiUrl = `/api/user/username/${encodeURIComponent(decoded)}`;
+        } else {
+          const numId = parseInt(routeId, 10);
+          if (!Number.isInteger(numId) || numId <= 0) { setResolveError('not_found'); setResolveLoading(false); return; }
+          apiUrl = `/api/user/${numId}`;
+        }
+        const res = await fetch(apiUrl, { signal: controller.signal });
+        if (!res.ok) { setResolveError(res.status === 404 ? 'not_found' : 'error'); setResolveLoading(false); return; }
         const data = await res.json();
-        if (data.success) {
-          setProfileData(data.user);
+        if (!data.success || !data.user) { setResolveError('not_found'); setResolveLoading(false); return; }
+        const pu = data.user;
+        setProfileData(pu);
+        setResolvedNumericId(pu.id);
+        setResolvedUsername(pu.username || null);
+        if (routeId && pu.username) {
+          navigate(`/u/${encodeURIComponent(pu.username)}`, { replace: true });
         }
       } catch (err) {
-        if (err?.name !== 'AbortError') {
-          console.error("Failed to fetch profile", err);
-        }
+        if (err?.name !== 'AbortError') { console.error('Profile resolution error', err); setResolveError('error'); }
+      } finally {
+        if (!controller.signal.aborted) setResolveLoading(false);
       }
     };
-    fetchProfile();
+    resolve();
     return () => controller.abort();
-  }, [targetId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeUsername, routeId, isOwn]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -262,7 +286,8 @@ const Profile = () => {
   const prog      = getRankProgress(totalResp);
   const { nextLevel, respectsNeeded } = getRespectsForNextLevel(totalResp);
   const nextRank = nextLevel ? calculateRank(nextLevel) : null;
-  const crName    = isOwn ? (user?.name || "") : (crPosts[0]?.creatorName || "Unknown");
+  const crName    = isOwn ? (user?.name || "") : (profileData?.name || crPosts[0]?.creatorName || "Unknown");
+  const crUsername = isOwn ? (user?.username || "") : (resolvedUsername || profileData?.username || "");
   const [isFollowing, setIsFollowing] = useState(false); // UI state
   const [isFollowingLoading, setIsFollowingLoading] = useState(false);
   const [followerCount, setFollowerCount] = useState(0);
@@ -279,16 +304,14 @@ const Profile = () => {
     }
   }, [profileData, user, isOwn]);
 
-  // Check if current user is following the target profile
+  // Check follow status via dedicated endpoint (not follower-list scan)
   useEffect(() => {
     if (!isOwn && targetId && user?.id) {
       const controller = new AbortController();
-      fetch(`/api/user/${targetId}/followers?limit=100`, { signal: controller.signal })
+      fetch(`/api/user/${targetId}/is-following`, { signal: controller.signal })
         .then(r => r.json())
         .then(data => {
-          if (data.success && Array.isArray(data.followers)) {
-            setIsFollowing(data.followers.some(f => String(f.id) === String(user.id)));
-          }
+          if (typeof data.isFollowing === 'boolean') setIsFollowing(data.isFollowing);
         })
         .catch(() => {});
       return () => controller.abort();
@@ -567,17 +590,30 @@ const Profile = () => {
   /* Star Friends data from user profile */
   const starFriends = Array.isArray(displayUser?.starFriends) ? displayUser.starFriends : [];
 
-  if (!isOwn && crPosts.length === 0) {
+  // Loading state while resolving identity
+  if (!isOwn && resolveLoading) {
     return (
-      <div style={{...S.page, background: '#ffffff', color: '#000000'}}>
-        <div style={S.topbar}>
-          <IBtn onClick={() => navigate(-1)}><BackIco color="#000" /></IBtn>
-          <span style={{...S.tbTitle, color: '#000'}}>Profile</span>
+      <div style={{ minHeight: '100dvh', background: '#080808', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ width: 36, height: 36, border: '3px solid #333', borderTopColor: '#7F77DD', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+      </div>
+    );
+  }
+
+  // Error / not-found state (after resolution attempt)
+  if (!isOwn && resolveError) {
+    const isNotFound = resolveError === 'not_found';
+    return (
+      <div style={{ minHeight: '100dvh', background: '#080808', color: '#fff', display: 'flex', flexDirection: 'column', fontFamily: '-apple-system,system-ui,sans-serif' }}>
+        <div style={{ display: 'flex', alignItems: 'center', padding: '14px 16px', borderBottom: '0.5px solid #111' }}>
+          <IBtn onClick={() => navigate(-1)}><BackIco color='#fff' /></IBtn>
+          <span style={{ flex: 1, textAlign: 'center', fontWeight: 600, fontSize: 15 }}>Profile</span>
           <div style={{ width: 34 }} />
         </div>
-        <div style={S.notFound}>
-          <span style={{...S.notFoundTxt, color: '#666'}}>User not found</span>
-          <button style={{...S.goBack, background: '#f0f0f0', color: '#000'}} onClick={() => navigate(-1)}>Go back</button>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '0 24px' }}>
+          <span style={{ fontSize: 15, color: '#888', textAlign: 'center' }}>
+            {isNotFound ? 'This account does not exist or has been removed.' : 'Could not load profile. Check your connection.'}
+          </span>
+          <button style={{ padding: '10px 24px', background: '#1a1a1a', color: '#fff', border: '0.5px solid #333', borderRadius: 10, fontSize: 14, cursor: 'pointer' }} onClick={() => navigate(-1)}>Go back</button>
         </div>
       </div>
     );
