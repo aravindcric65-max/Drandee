@@ -77,7 +77,7 @@ const Home = () => {
   
   return (
     <>
-      <main className="h-[100dvh] overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] pb-[calc(64px+env(safe-area-inset-bottom))]">
+      <main className="h-[100dvh] overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] pb-[64px]">
         <section className="mx-auto flex h-full w-full max-w-[640px] md:max-w-[760px] flex-col border-x border-[var(--border)] bg-[var(--bg-primary)]">
           <header className="flex-none border-b border-[var(--border)] bg-[var(--bg-primary)]">
             <div className="mx-auto flex h-16 w-full max-w-lg items-center justify-between px-4">

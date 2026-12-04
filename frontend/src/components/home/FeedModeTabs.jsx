@@ -28,7 +28,7 @@ const FeedModeTabs = ({ mode, setMode }) => {
       role="navigation"
     >
       <div 
-        className="flex min-h-[52px] items-center gap-0.5 sm:gap-1 border-t border-[#E8E8EC] pt-1" 
+        className="flex min-h-[52px] items-center gap-0.5 sm:gap-1 border-t border-[var(--border)] pt-1"
         role="tablist"
         aria-label="Feed tabs"
       >
@@ -42,8 +42,8 @@ const FeedModeTabs = ({ mode, setMode }) => {
               onKeyDown={(e) => handleKeyDown(e, tab.id)}
               className={`relative flex-1 min-h-[44px] rounded-t-lg px-2 sm:px-2.5 pb-2 pt-1.5 text-[12px] sm:text-[13px] md:text-[14px] tracking-[-0.01em] transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30 focus:ring-inset ${
                 isSelected
-                  ? 'text-[#111111] font-semibold bg-[#7F77DD]/5'
-                  : 'text-[#8A8A8F] font-medium hover:text-[#333333]'
+                  ? 'text-[var(--text-primary)] font-semibold bg-[var(--primary)]/5'
+                  : 'text-[var(--text-secondary)] font-medium hover:text-[var(--text-primary)]'
               }`}
               type="button"
               role="tab"
