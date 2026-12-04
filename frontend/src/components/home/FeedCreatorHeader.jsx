@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { UserContext } from '../../context/UserContext';
 import DefaultAvatar from '../DefaultAvatar';
 import { motion } from 'framer-motion';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 
 export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
   const navigate = useNavigate();
@@ -97,7 +98,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
         {/* Avatar */}
         <DefaultAvatar
           size={44}
-          src={creator?.avatarUrl || creator?.profile_pic}
+          src={resolveMediaUrl(creator?.avatarUrl || creator?.profile_pic)}
           creatorId={creator?.id}
           creatorName={creatorName}
           className="flex-shrink-0 group-hover:ring-2 group-hover:ring-[#7F77DD]/50 transition-all duration-[150ms] focus:outline-none"

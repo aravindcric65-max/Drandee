@@ -1,4 +1,5 @@
 import { determineContentType } from './contentType';
+import { resolveMediaUrl } from './mediaUrl';
 
 export function normalizeEngagement(post) {
   const e = post.engagement || {};
@@ -42,13 +43,13 @@ export function normalizePost(post) {
       id: post.creatorId || post.user_id || post.creator_id,
       username: post.creatorName || post.username,
       displayName: post.creator?.displayName || post.creatorName || post.displayName,
-      avatarUrl: post.creator?.avatarUrl || post.avatarUrl || post.profilePic,
+      avatarUrl: resolveMediaUrl(post.creator?.avatarUrl || post.avatarUrl || post.profilePic),
       isVerified: post.creator?.isVerified || post.isVerified || post.is_verified,
     },
     content: {
-      videoUrl: post.content?.videoUrl || post.videoUrl,
-      imageUrl: post.content?.imageUrl || post.imageUrl,
-      thumbnailUrl: post.content?.thumbnailUrl || post.thumbnailUrl,
+      videoUrl: resolveMediaUrl(post.content?.videoUrl || post.videoUrl),
+      imageUrl: resolveMediaUrl(post.content?.imageUrl || post.imageUrl),
+      thumbnailUrl: resolveMediaUrl(post.content?.thumbnailUrl || post.thumbnailUrl),
       caption: post.content?.caption || post.caption,
       text: post.content?.text || post.text_content || post.text,
       media: post.content?.media || post.content?.images || post.images || post.media,

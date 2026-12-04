@@ -95,7 +95,10 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
             left: 0,
             zIndex: 1,
           }}
-          onError={() => setImgError(true)}
+          onError={() => {
+            if (!imgError) console.warn('[DefaultAvatar] Image failed to load:', src);
+            setImgError(true);
+          }}
         />
       )}
     </div>
