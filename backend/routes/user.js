@@ -399,6 +399,59 @@ module.exports = (pool, velocityTracker = null) => {
 
 
   /*
+   * GET /api/user/:id/is-following
+   * Returns whether the authenticated viewer follows this user.
+   * Returns { isFollowing, isFollowedBy, requestPending } DTO.
+   * Auth is optional — unauthenticated callers always get false.
+   */
+  router.get("/:id/is-following", async (req, res) => {
+    try {
+      const targetId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(targetId)) {
+        return res.status(400).json({ success: false, error: "Invalid user ID" });
+      }
+
+      // Resolve viewer ID from token (best-effort, fail-open for logged-out visitors)
+      let viewerId = req.auth?.userId || null;
+      if (!viewerId && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
+        try {
+          const { getAuth } = require("../config/firebase");
+          const decoded = await getAuth().verifyIdToken(req.headers.authorization.split(" ")[1]);
+          if (decoded?.uid) {
+            const uRes = await pool.query("SELECT id FROM users WHERE firebase_uid = $1 LIMIT 1", [decoded.uid]);
+            if (uRes.rows.length > 0) viewerId = uRes.rows[0].id;
+          }
+        } catch (_) {}
+      }
+
+      if (!viewerId) {
+        return res.json({ success: true, isFollowing: false, isFollowedBy: false, requestPending: false, isOwn: false });
+      }
+
+      const isOwn = viewerId === targetId;
+      if (isOwn) {
+        return res.json({ success: true, isFollowing: false, isFollowedBy: false, requestPending: false, isOwn: true });
+      }
+
+      const [followRow, reverseRow] = await Promise.all([
+        pool.query("SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1", [viewerId, targetId]),
+        pool.query("SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1", [targetId, viewerId]),
+      ]);
+
+      return res.json({
+        success: true,
+        isFollowing: followRow.rows.length > 0,
+        isFollowedBy: reverseRow.rows.length > 0,
+        requestPending: false,
+        isOwn: false,
+      });
+    } catch (err) {
+      console.error("GET /:id/is-following error:", err.message);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  });
+
+  /*
    * GET /api/user/:id
    * Public profile
    */

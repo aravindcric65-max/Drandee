@@ -1,4 +1,4 @@
-﻿import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate } from "react-router-dom";
 import { useState, useRef, useEffect, useContext, useCallback } from "react";
 import { getFollowersList, getFollowingList } from "../api";
 import { UserContext } from "../context/UserContext";
@@ -14,6 +14,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { motion } from 'framer-motion';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import { SITE_URL, SITE_HOST, profileUrl, extractProfileIdentifierFromUrl } from '../config/seo';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 
 /* ─── data ───────────────────────────────────────────── */
 const NICHES = [
@@ -176,7 +177,7 @@ const QRScannerOverlay = ({ onClose, onSuccess }) => {
 
 /* ══════════════════════════════════════════════════════ */
 const Profile = () => {
-  const { id } = useParams();
+  const { id, username: usernameParam } = useParams();
   const navigate = useNavigate();
   
   const { user: contextUser } = useContext(UserContext) || {};
@@ -185,7 +186,15 @@ const Profile = () => {
   });
   // Use context user if available, fall back to localStorage for SSR/initial render
   const user = (contextUser && contextUser.id) ? contextUser : localUser;
-  const targetId = id || user?.id;
+  // Numeric ID resolved from a username route (declared before use in targetId)
+  const [resolvedNumericId, setResolvedNumericId] = useState(null);
+  const routeParam = usernameParam || id || null;
+  // Numeric target for API calls. On /u/:username the numeric id arrives only after
+  // resolution (resolvedNumericId); before that targetId stays null so no fetch fires
+  // with the viewer's own id. The user?.id fallback applies ONLY to the own profile (!id).
+  const targetId = resolvedNumericId
+    || (id && !isNaN(parseInt(id, 10)) ? parseInt(id, 10) : null)
+    || (!routeParam ? user?.id : null);
   const [viewingPostIndex, setViewingPostIndex] = useState(null);
 
   useEffect(() => {
@@ -195,16 +204,16 @@ const Profile = () => {
     window.addEventListener('user_updated', handleUserUpdated);
     return () => window.removeEventListener('user_updated', handleUserUpdated);
   }, []);
-  const isOwn = !id || id === user?.id;
-
+  const isOwn = !routeParam
+    || (usernameParam != null && usernameParam === user?.username)
+    || (id != null && !isNaN(parseInt(id, 10)) && parseInt(id, 10) === user?.id);
   const [posts, setPosts] = useState([]);
   const [profileData, setProfileData] = useState(null);
 
   // --- IDENTITY RESOLUTION ---
   // Determine whether the route param looks like a username (non-numeric) or numeric ID
-  const routeUsername = id && isNaN(parseInt(id, 10)) ? id : null;
+  const routeUsername = usernameParam ?? (id && isNaN(parseInt(id, 10)) ? id : null);
   const routeId = id && !isNaN(parseInt(id, 10)) ? id : null;
-  const [resolvedNumericId, setResolvedNumericId] = useState(null);
   const [resolvedUsername, setResolvedUsername] = useState(null);
   const [resolveLoading, setResolveLoading] = useState(!isOwn);
   const [resolveError, setResolveError] = useState(null);
@@ -214,11 +223,12 @@ const Profile = () => {
   // /profile/:id -> fetch by numeric id -> redirect to /u/:username (replace)
   useEffect(() => {
     if (isOwn) return;
+    setResolveLoading(!isOwn);
     setResolveError(null);
     setResolvedNumericId(null);
     setResolvedUsername(null);
     setProfileData(null);
-    setResolveLoading(true);
+    setPosts([]);
     const controller = new AbortController();
     const resolve = async () => {
       try {
@@ -636,7 +646,7 @@ const Profile = () => {
       <div style={{...S.topbar, borderBottom: '1px solid #eeeeee'}}>
         <IBtn onClick={() => navigate(-1)}><BackIco color="#000" /></IBtn>
         <span style={{...S.tbTitle, color: '#000'}}>
-          @{isOwn ? (user?.username || user?.name) : crName}
+          @{isOwn ? (user?.username || user?.name) : (crUsername || crName)}
         </span>
         {isOwn
           ? <IBtn onClick={() => navigate("/settings")}><SettingsIco color="#000" /></IBtn>
@@ -662,7 +672,7 @@ const Profile = () => {
             >
               <DefaultAvatar
                 size={84}
-                src={displayUser?.profilePic || displayUser?.profile_pic}
+                src={resolveMediaUrl(displayUser?.profilePic || displayUser?.profile_pic)}
               />
             </div>
             {isOwn && (
@@ -1254,7 +1264,7 @@ const Profile = () => {
         <Ov onClose={() => setSheet(null)}>
           <div style={S.hdl} />
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '20px 0 10px', width: '100%' }}>
-            <DefaultAvatar size={220} src={displayUser?.profilePic || displayUser?.profile_pic} />
+            <DefaultAvatar size={220} src={resolveMediaUrl(displayUser?.profilePic || displayUser?.profile_pic)} />
             <div style={{ marginTop: 32, width: '100%', padding: '0 20px' }}>
                <button type="button" style={{ ...S.saveBtn, width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, padding: '14px', borderRadius: 14 }} onClick={() => { setSheet(null); doShare("copy"); }}>
                  <SharePfIco color="#fff" />
