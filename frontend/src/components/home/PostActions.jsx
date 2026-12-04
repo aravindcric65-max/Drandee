@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
-  RespectIcon, CommentIcon, ShareIcon, BookmarkIcon, MoreIcon, EyeIcon 
+  RespectIcon, CommentIcon, ShareIcon, BookmarkIcon, EyeIcon
 } from '../reels/ReelsIcons';
 
 export const PostActions = ({
@@ -10,7 +10,6 @@ export const PostActions = ({
   onComment,
   onShare,
   onSave,
-  onMore,
   onViews,
   userInteraction = {},
   stats = {}
@@ -130,7 +129,7 @@ export const PostActions = ({
 
   return (
     <div 
-      className="w-full py-1 flex items-center justify-between border-t border-black/8 pt-3 z-10 relative px-1"
+      className="w-full py-1 flex items-center justify-between border-t border-[var(--border)] pt-3 z-10 relative px-1"
       role="group"
       aria-label="Post actions"
     >
@@ -143,10 +142,10 @@ export const PostActions = ({
           className={actionStyle}
           aria-label="Viewers list"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-black/5 group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
             <EyeIcon w={18} />
           </div>
-          <span className="text-[length:var(--text-caption)] font-medium text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
+          <span className="text-[length:var(--text-caption)] font-medium tabular-nums text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
             {formatCount(stats.views || 0)}
           </span>
         </motion.button>
@@ -161,11 +160,11 @@ export const PostActions = ({
           aria-pressed={hasRespected}
           style={{ color: hasRespected ? '#FF3B30' : 'currentColor' }}
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-black/5 group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
             <RespectIcon active={hasRespected} />
           </div>
           {(!post.privacy?.hideRespectCount) && (
-            <span className={`text-[length:var(--text-caption)] font-semibold ${
+            <span className={`text-[length:var(--text-caption)] font-semibold tabular-nums ${
             hasRespected ? 'text-error' : 'text-[var(--text-secondary)]'
             }`}>
               {formatCount(respects)}
@@ -181,10 +180,10 @@ export const PostActions = ({
           className={actionStyle}
           aria-label="Comment on post"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-black/5 group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
             <CommentIcon />
           </div>
-          <span className="text-[length:var(--text-caption)] font-semibold text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
+          <span className="text-[length:var(--text-caption)] font-semibold tabular-nums text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
             {formatCount(commentCount)}
           </span>
         </motion.button>
@@ -197,11 +196,11 @@ export const PostActions = ({
           className={actionStyle}
           aria-label="Share post"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-black/5 group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
             <ShareIcon />
           </div>
           {(!post.privacy?.hideShareCount) && (
-            <span className="text-[length:var(--text-caption)] font-semibold text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
+            <span className="text-[length:var(--text-caption)] font-semibold tabular-nums text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
               {formatCount(stats.shares)}
             </span>
           )}
@@ -216,27 +215,16 @@ export const PostActions = ({
           aria-label={hasSaved ? 'Remove from saved' : 'Save post'}
           aria-pressed={hasSaved}
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-black/5 group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
             <BookmarkIcon active={hasSaved} />
           </div>
-          <span className={`text-[length:var(--text-caption)] font-semibold ${
+          <span className={`text-[length:var(--text-caption)] font-semibold tabular-nums ${
             hasSaved ? 'text-secondary' : 'text-[var(--text-secondary)]'
           } transition-colors group-hover:text-[var(--text-primary)]`}>
             {formatCount(saves)}
           </span>
         </motion.button>
       </div>
-
-      {/* More / Menu */}
-      <motion.button 
-        whileTap={{ scale: 0.95 }}
-        onClick={() => onMore && onMore(post.id, post.creator?.id)}
-        onKeyDown={(e) => handleKeyDown(e, () => onMore && onMore(post.id, post.creator?.id))}
-        className="p-2 sm:p-2.5 rounded-full min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[#7F77DD] hover:bg-[#7F77DD]/10 transition-colors duration-[150ms] focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30"
-        aria-label="More options"
-      >
-        <MoreIcon />
-      </motion.button>
 
       {/* Unique Respect Animation Bursts */}
       <AnimatePresence>
