@@ -6,6 +6,7 @@ import { PostInfo } from './PostInfo';
 
 export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
   const [isLoaded, setIsLoaded] = useState(false);
+  const [imgError, setImgError] = useState(false);
   const [bursts, setBursts] = useState([]);
   const lastTapRef = useRef(0);
   const containerRef = useRef(null);
@@ -60,12 +61,9 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
     setIsLoaded(true);
   }, []);
 
-  const handleImageError = useCallback((e) => {
-    if (e.target.dataset.error !== 'true') {
-      e.target.dataset.error = 'true';
-      e.target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400' viewBox='0 0 400 400'%3E%3Crect width='100%25' height='100%25' fill='%230a0a0f'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%237F77DD' font-family='sans-serif' font-size='20' font-weight='bold'%3EImage Unavailable%3C/text%3E%3C/svg%3E";
-      setIsLoaded(true);
-    }
+  const handleImageError = useCallback(() => {
+    setImgError(true);
+    setIsLoaded(true);
   }, []);
 
   const handleKeyDown = useCallback((e) => {
@@ -124,7 +122,7 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
         aria-label={`View photo post by ${post.creator?.displayName || 'user'}`}
       >
         {/* Loading Placeholder */}
-        {!isLoaded && (
+        {!isLoaded && !imgError && (
           <div 
             className="absolute inset-0 flex items-center justify-center bg-[#0a0a0f]"
             aria-label="Loading image"
@@ -133,20 +131,34 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
           </div>
         )}
 
-        {/* The Image */}
-        <img 
-          src={imageUrl} 
-          alt={imageAlt}
-          width={400}
-          height={500}
-          loading={index < 2 ? "eager" : "lazy"}
-          fetchPriority={index === 0 ? "high" : undefined}
-          decoding="async"
-          onLoad={handleImageLoad}
-          onError={handleImageError}
-          className={`w-full h-full object-contain transition-opacity duration-500 ease-in-out ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-          draggable={false}
-        />
+        {/* Media unavailable fallback — shown when image fails to load */}
+        {imgError && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a0f] gap-3" aria-label="Image not available">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5"/>
+              <path d="M3 15l5-5 4 4 3-3 6 6" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+              <circle cx="8.5" cy="8.5" r="1.5" fill="rgba(255,255,255,0.2)"/>
+            </svg>
+            <span className="text-[13px] text-white/30 font-medium">Media not available</span>
+          </div>
+        )}
+
+        {/* The Image — hidden when error */}
+        {!imgError && (
+          <img 
+            src={imageUrl} 
+            alt={imageAlt}
+            width={400}
+            height={500}
+            loading={index < 2 ? "eager" : "lazy"}
+            fetchPriority={index === 0 ? "high" : undefined}
+            decoding="async"
+            onLoad={handleImageLoad}
+            onError={handleImageError}
+            className={`w-full h-full object-contain transition-opacity duration-500 ease-in-out ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
+            draggable={false}
+          />
+        )}
 
         {/* Unique Drandee Respect Animation Bursts */}
         <AnimatePresence>

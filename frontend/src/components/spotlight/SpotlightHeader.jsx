@@ -1,8 +1,16 @@
 import React from "react";
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import DrandeeLogo from "../brand/DrandeeLogo";
 import DrandeeWordmark from "../brand/DrandeeWordmark";
 
 export default function SpotlightHeader() {
+  const navigate = useNavigate();
+  const handleBack = () => {
+    if (window.history.length > 1) navigate(-1);
+    else navigate('/', { replace: true });
+  };
+
   return (
     <header style={styles.header}>
       {/* Ambient background orbs */}
@@ -13,9 +21,23 @@ export default function SpotlightHeader() {
       <div style={styles.gridOverlay} aria-hidden="true" />
       
       <div style={styles.content}>
-        <div style={styles.logoGroup}>
-          <DrandeeLogo className="w-8 h-8" />
-          <DrandeeWordmark className="text-xl" showGradient={false} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <button
+            onClick={handleBack}
+            aria-label="Go back"
+            style={{
+              background: 'none', border: 'none', cursor: 'pointer', padding: 8,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              minWidth: 44, minHeight: 44, borderRadius: 12,
+              color: '#111111',
+            }}
+          >
+            <ArrowLeft size={22} />
+          </button>
+          <div style={styles.logoGroup}>
+            <DrandeeLogo className="w-8 h-8" />
+            <DrandeeWordmark className="text-xl" showGradient={false} />
+          </div>
         </div>
         
         <h1 style={styles.title}>

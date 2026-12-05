@@ -74,8 +74,10 @@ export default function AccountCentre({ initialSection = 'account' }) {
     if (!profile) return;
     const res = await apiCall('/settings/profile', 'PUT', {
       name: profile.name,
+      username: profile.username,
       bio: profile.bio,
       city: profile.city,
+      birthday: profile.birthday || null,
     });
     if (res.success) {
       setProfile(res.profile);
@@ -160,17 +162,17 @@ export default function AccountCentre({ initialSection = 'account' }) {
 
         {/* Quick nav */}
         <SettingsSection label="Manage">
-          <SettingsRow icon={<User size={18}/>} title="Personal details" description="Name, bio, city" onClick={() => {}} />
-          <SettingsRow icon={<Key size={18}/>} title="Password & security" description="Change password" onClick={() => {}} />
-          <SettingsRow icon={<Key size={18}/>} title="Connected sign-in" description="Linked providers" onClick={() => {}} />
-          <SettingsRow icon={<Monitor size={18}/>} title="Active sessions" description="Signed-in devices" onClick={() => {}} />
+          <SettingsRow icon={<User size={18}/>} title="Personal details" description="Name, bio, city" onClick={() => document.getElementById('section-personal')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+          <SettingsRow icon={<Key size={18}/>} title="Password & security" description="Change password" onClick={() => document.getElementById('section-password')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+          <SettingsRow icon={<Key size={18}/>} title="Connected sign-in" description="Linked providers" onClick={() => document.getElementById('section-providers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+          <SettingsRow icon={<Monitor size={18}/>} title="Active sessions" description="Signed-in devices" onClick={() => document.getElementById('section-sessions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
           <SettingsRow icon={<Activity size={18}/>} title="Activity log" description="Respects, saves, comments" onClick={() => navigate('/settings')} />
           <SettingsRow icon={<TrendingUp size={18}/>} title="Creator tools" description="Analytics, dashboard" onClick={() => navigate('/creator/dashboard')} />
         </SettingsSection>
 
         {/* Personal details */}
         {(initialSection === 'account' || initialSection === 'personal') && (
-          <SettingsSection label="Personal details">
+          <><div id="section-personal" /><SettingsSection label="Personal details">
             <div className="px-4 py-4 space-y-4">
               <div>
                 <label className={labelCls}>Display name</label>
@@ -208,12 +210,37 @@ export default function AccountCentre({ initialSection = 'account' }) {
                   placeholder="Your city"
                 />
               </div>
+              <div>
+                <label className={labelCls}>Username</label>
+                <input
+                  className={inputCls}
+                  value={profile?.username || ''}
+                  onChange={e => setProfile(p => p ? { ...p, username: e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, '') } : p)}
+                  maxLength={30}
+                  placeholder="your_username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                />
+                <span className={`text-[11px] mt-1 block text-[var(--text-muted)]`}>
+                  3–30 characters. Letters, numbers, underscores, dots.
+                </span>
+              </div>
+              <div>
+                <label className={labelCls}>Birthday</label>
+                <input
+                  type="date"
+                  className={inputCls}
+                  value={profile?.birthday ? profile.birthday.split('T')[0] : ''}
+                  onChange={e => setProfile(p => p ? { ...p, birthday: e.target.value } : p)}
+                />
+              </div>
               <button className={btnPrimary} onClick={saveProfile}>Save changes</button>
             </div>
-          </SettingsSection>
+          </SettingsSection></>
         )}
 
         {/* Connected providers */}
+        <div id="section-providers" />
         <SettingsSection label="Connected sign-in">
           <div className="px-4 py-2 space-y-3">
             {['password', 'google.com', 'apple.com'].map(p => {
@@ -237,7 +264,7 @@ export default function AccountCentre({ initialSection = 'account' }) {
 
         {/* Password */}
         {(initialSection === 'account' || initialSection === 'password') && (
-          <SettingsSection label="Change password">
+          <><div id="section-password" /><SettingsSection label="Change password">
             <div className="px-4 py-4 space-y-4">
               <div>
                 <label className={labelCls}>Current password</label>
@@ -255,7 +282,7 @@ export default function AccountCentre({ initialSection = 'account' }) {
                 {passwordLoading ? 'Updating…' : 'Update password'}
               </button>
             </div>
-          </SettingsSection>
+          </SettingsSection></>
         )}
 
         {/* Email */}
@@ -283,7 +310,7 @@ export default function AccountCentre({ initialSection = 'account' }) {
 
         {/* Sessions */}
         {initialSection === 'sessions' && (
-          <SettingsSection label="Active sessions">
+          <><div id="section-sessions" /><SettingsSection label="Active sessions">
             <div className="px-4 py-4">
               {sessionsLoading ? (
                 <Spinner />
@@ -310,7 +337,7 @@ export default function AccountCentre({ initialSection = 'account' }) {
                 </>
               )}
             </div>
-          </SettingsSection>
+          </SettingsSection></>
         )}
 
       </div>
