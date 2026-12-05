@@ -34,17 +34,7 @@ export const FeedEmpty = ({ mode = 'for_you', onExplore }) => {
     if (onExplore) {
       onExplore(mode);
     } else {
-      // Default navigation based on mode
-      switch (mode) {
-        case 'following':
-          navigate('/discover');
-          break;
-        case 'local':
-          navigate('/explore?tab=global');
-          break;
-        default:
-          navigate('/explore');
-      }
+      navigate('/search');
     }
   }, [onExplore, mode, navigate]);
 

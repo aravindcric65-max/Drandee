@@ -12,7 +12,6 @@ import {
   UserNavIcon,
   PlusIcon,
 } from "./reels/ReelsIcons";
-import { Compass } from 'lucide-react';
 
 const Navbar = ({ onHomeTap } = {}) => {
   const navigate = useNavigate();
@@ -45,7 +44,6 @@ const Navbar = ({ onHomeTap } = {}) => {
   const navItems = [
     { path: "/feed",      icon: <HomeNavIcon />,      label: "Home" },
     { path: "/reels",     icon: <ReelNavIcon />,      label: "Reels" },
-    { path: "/explore",   icon: <Compass size={22} strokeWidth={1.75} />, label: "Explore" },
     { path: "/upload",    icon: null,                  label: "Upload", isUpload: true },
     { path: "/spotlight", icon: <SpotlightNavIcon />, label: "Spotlight" },
     { path: "/profile",   icon: <UserNavIcon />,      label: "Profile" },

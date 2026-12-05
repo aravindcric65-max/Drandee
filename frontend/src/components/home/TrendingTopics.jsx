@@ -11,7 +11,7 @@ export const TrendingTopics = ({ mode = 'global' }) => {
   ], []);
 
   const handleTopicClick = useCallback((topic) => {
-    navigate(`/explore?tag=${encodeURIComponent(topic)}`);
+    navigate(`/tag/${encodeURIComponent(topic.replace('#', ''))}`);
   }, [navigate]);
 
   const handleKeyDown = useCallback((e, topic) => {

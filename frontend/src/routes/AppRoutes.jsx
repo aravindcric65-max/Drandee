@@ -27,7 +27,6 @@ const CreatorDashboard = lazy(() => import('../pages/creator/Dashboard'));
 const CreatorAnalytics = lazy(() => import('../pages/creator/Analytics'));
 const CreatorTopPosts = lazy(() => import('../pages/creator/TopPosts'));
 const CreatorAudience = lazy(() => import('../pages/creator/Audience'));
-const Explore = lazy(() => import('../pages/Explore'));
 const TermsOfService = lazy(() => import('../pages/TermsOfService'));
 const PrivacyPolicy = lazy(() => import('../pages/PrivacyPolicy'));
 const GrievanceOfficer = lazy(() => import('../pages/GrievanceOfficer'));
@@ -186,7 +185,7 @@ const AppRoutes = () => {
         <Route path="/creator-guidelines" element={wrapRoute(<CreatorGuidelines />)} />
         <Route path="/faq" element={wrapRoute(<Faq />)} />
 
-        <Route path="/explore" element={wrapRoute(<ProtectedRoute><Explore /></ProtectedRoute>)} />
+        <Route path="/explore" element={<Navigate to="/search" replace />} />
         <Route path="/terms" element={wrapRoute(<TermsOfService />)} />
         <Route path="/privacy" element={wrapRoute(<PrivacyPolicy />)} />
         <Route path="/grievance" element={wrapRoute(<GrievanceOfficer />)} />

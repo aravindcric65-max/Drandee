@@ -89,6 +89,13 @@
       "dest": "https://drandee.onrender.com/support"
     },
     {
+      "src": "^/explore$",
+      "status": 308,
+      "headers": {
+        "Location": "/search"
+      }
+    },
+    {
       "handle": "filesystem"
     },
     {
@@ -132,7 +139,7 @@
       "dest": "/index.html"
     },
     {
-      "src": "^/(?:login|about|how-it-works|creator-guidelines|faq|feed|reels|profile|search|notifications|settings|upload|spotlight|explore)$",
+      "src": "^/(?:login|about|how-it-works|creator-guidelines|faq|feed|reels|profile|search|notifications|settings|upload|spotlight)$",
       "dest": "/index.html"
     },
     {
