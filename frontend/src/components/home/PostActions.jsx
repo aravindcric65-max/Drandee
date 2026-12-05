@@ -12,7 +12,8 @@ export const PostActions = ({
   onSave,
   onViews,
   userInteraction = {},
-  stats = {}
+  stats = {},
+  vertical = false
 }) => {
   // Optimistic State
   const [hasRespected, setHasRespected] = useState(
@@ -112,9 +113,11 @@ export const PostActions = ({
     }
   }, []);
 
-  const actionStyle = useMemo(() => 
-    "flex items-center gap-1.5 transition-colors duration-[150ms] group rounded-xl hover:bg-[#7F77DD]/10 py-2 px-2.5 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30 focus:ring-inset"
-  , []);
+  const actionStyle = useMemo(() =>
+    vertical
+      ? "flex flex-col items-center gap-1 transition-colors duration-[150ms] group rounded-xl hover:bg-[#7F77DD]/10 px-0 py-2 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30 focus:ring-inset"
+      : "flex items-center gap-1.5 transition-colors duration-[150ms] group rounded-xl hover:bg-[#7F77DD]/10 py-2 px-2.5 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30 focus:ring-inset"
+  , [vertical]);
 
   const formatCount = useMemo(() => (count) => {
     if (!count) return '0';
@@ -129,11 +132,19 @@ export const PostActions = ({
 
   return (
     <div 
-      className="w-full py-1 flex items-center justify-between border-t border-[var(--border)] pt-3 z-10 relative px-1"
+      className={
+        vertical
+          ? "w-14 flex flex-col gap-4 py-2 z-10 relative"
+          : "w-full py-1 flex items-center justify-between border-t border-[var(--border)] pt-3 z-10 relative px-1"
+      }
       role="group"
       aria-label="Post actions"
     >
-      <div className="flex items-center gap-2 sm:gap-3 md:gap-4 overflow-x-auto hide-scrollbar">
+      <div className={
+        vertical
+          ? "flex flex-col items-center gap-4"
+          : "flex items-center gap-2 sm:gap-3 md:gap-4 overflow-x-auto hide-scrollbar"
+      }>
         {/* Views */}
         <motion.button 
           whileTap={{ scale: 0.95 }}

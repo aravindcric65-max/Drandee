@@ -82,10 +82,10 @@ const Home = () => {
   
   return (
     <>
-      <main className="h-[100dvh] overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] pb-[64px]">
-        <section className="mx-auto flex h-full w-full max-w-[640px] md:max-w-[760px] flex-col border-x border-[var(--border)] bg-[var(--bg-primary)]">
+      <main className="h-[100dvh] overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] pb-[64px] lg:pb-6 lg:pl-[240px] lg:pt-16">
+        <section className="mx-auto flex h-full w-full max-w-[640px] md:max-w-[760px] lg:max-w-[600px] flex-col border-x border-[var(--border)] bg-[var(--bg-primary)]">
           <header className="flex-none border-b border-[var(--border)] bg-[var(--bg-primary)]">
-            <div className="mx-auto flex h-16 w-full max-w-lg items-center justify-between px-4">
+            <div className="mx-auto flex h-16 w-full max-w-lg items-center justify-between px-4 lg:hidden">
               <div className="flex items-center gap-3">
                 <DrandeeLogo className="w-8 h-8" />
                 <DrandeeWordmark className="text-xl" showGradient={false} />

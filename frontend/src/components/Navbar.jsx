@@ -1,9 +1,15 @@
-import React, { useState } from "react";
+import React, { useState, useContext } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import CreateChoice from "./studio/CreateChoice";
 import VideoUploadStudio from "./studio/VideoUploadStudio";
 import TextPostStudio from "./studio/TextPostStudio";
 import "../pages/Reels.css";
+import { useMediaQuery } from "../hooks/useMediaQuery";
+import { UserContext } from "../context/UserContext";
+import DrandeeLogo from "./brand/DrandeeLogo";
+import DrandeeWordmark from "./brand/DrandeeWordmark";
+import DefaultAvatar from "./DefaultAvatar";
+import { Bell, Settings, Search } from "lucide-react";
 
 import {
   HomeNavIcon,
@@ -16,6 +22,8 @@ import {
 const Navbar = ({ onHomeTap } = {}) => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { user, unreadCount } = useContext(UserContext) || {};
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
 
   const [showCreateChoice, setShowCreateChoice] = useState(false);
   const [studioInitialStep, setStudioInitialStep] = useState(null);
@@ -41,6 +49,7 @@ const Navbar = ({ onHomeTap } = {}) => {
     navigate(path);
   };
 
+  // ── Mobile bottom bar items (unchanged — 5 items) ──
   const navItems = [
     { path: "/feed",      icon: <HomeNavIcon />,      label: "Home" },
     { path: "/reels",     icon: <ReelNavIcon />,      label: "Reels" },
@@ -49,51 +58,165 @@ const Navbar = ({ onHomeTap } = {}) => {
     { path: "/profile",   icon: <UserNavIcon />,      label: "Profile" },
   ];
 
-  return (
+  // ── Desktop sidebar items (separate array — 6 items) ──
+  const desktopNavItems = [
+    { path: "/feed",         icon: <HomeNavIcon />,      label: "Home" },
+    { path: "/reels",        icon: <ReelNavIcon />,      label: "Reels" },
+    { path: "/spotlight",    icon: <SpotlightNavIcon />, label: "Spotlight" },
+    { path: "/profile",      icon: <UserNavIcon />,      label: "Profile" },
+    { path: "/notifications", icon: <Bell size={24} strokeWidth={1.8} />, label: "Notifications", badge: unreadCount },
+    { path: "/settings",      icon: <Settings size={24} strokeWidth={1.8} />, label: "Settings" },
+  ];
+
+  /* ─────────────────────────────────────────────
+     DESKTOP CHROME — top header + left sidebar
+     ───────────────────────────────────────────── */
+  const renderDesktopChrome = () => (
     <>
-      <nav className="reels-nav" onClick={(e) => e.stopPropagation()} style={{ zIndex: 40 }}>
-        {navItems.map((item) => {
+      {/* Top header */}
+      <header
+        className="fixed top-0 left-0 right-0 h-16 z-50 flex items-center border-b"
+        style={{ background: 'var(--bg-primary)', borderColor: 'var(--border)' }}
+      >
+        {/* Left: logo + wordmark */}
+        <div className="pl-6 flex items-center gap-2.5 shrink-0">
+          <DrandeeLogo className="w-8 h-8" />
+          <DrandeeWordmark className="text-xl" showGradient={false} />
+        </div>
+
+        {/* Center: search trigger */}
+        <div className="flex-1 max-w-md mx-auto px-4">
+          <button
+            onClick={() => navigate('/search')}
+            className="w-full h-10 rounded-full flex items-center gap-2.5 px-4 text-left transition-colors hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40"
+            style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+            aria-label="Search Drandee"
+          >
+            <Search size={18} strokeWidth={2} />
+            <span className="text-sm font-medium">Search Drandee</span>
+          </button>
+        </div>
+
+        {/* Right: create + avatar */}
+        <div className="pr-6 flex items-center gap-3 shrink-0">
+          <button
+            onClick={() => setShowCreateChoice(true)}
+            className="h-10 px-4 rounded-full flex items-center gap-1.5 text-sm font-semibold text-white transition-transform active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+            style={{ background: 'var(--primary)' }}
+            aria-label="Create post"
+          >
+            <PlusIcon />
+            <span>Create</span>
+          </button>
+          <button
+            onClick={() => navigate('/profile')}
+            className="rounded-full focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+            aria-label="Go to profile"
+          >
+            <DefaultAvatar size={36} src={user?.profilePic || user?.profile_pic} />
+          </button>
+        </div>
+      </header>
+
+      {/* Left sidebar */}
+      <nav
+        className="fixed left-0 top-16 bottom-0 w-[240px] z-40 hidden lg:flex flex-col py-4 gap-1 px-3 overflow-y-auto"
+        style={{ background: 'var(--bg-primary)', borderRight: '1px solid var(--border)' }}
+        aria-label="Main navigation"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {desktopNavItems.map((item) => {
           const activeState = isActive(item.path);
-
-          if (item.isUpload) {
-            return (
-              <div
-                key="upload"
-                className="reels-nav-item"
-                onClick={() => setShowCreateChoice(true)}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowCreateChoice(true); } }}
-                aria-label="Create post"
-              >
-                <div className="reels-upload-btn"><PlusIcon /></div>
-              </div>
-            );
-          }
-
           return (
-            <div
+            <button
               key={item.path}
-              className="reels-nav-item"
               onClick={() => handleNavItemClick(item.path)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNavItemClick(item.path); } }}
-              aria-label={item.label}
+              className="flex items-center gap-3 px-3 py-2.5 min-h-[48px] rounded-xl text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
+              style={{
+                color: activeState ? 'var(--primary)' : 'var(--text-secondary)',
+                background: activeState
+                  ? 'color-mix(in srgb, var(--primary) 12%, transparent)'
+                  : 'transparent',
+                fontWeight: activeState ? 600 : 500,
+              }}
+              onMouseEnter={(e) => { if (!activeState) e.currentTarget.style.background = 'var(--bg-secondary)'; }}
+              onMouseLeave={(e) => { if (!activeState) e.currentTarget.style.background = 'transparent'; }}
               aria-current={activeState ? 'page' : undefined}
+              aria-label={item.label}
             >
-              <div className="reels-nav-icon" style={{ opacity: activeState ? 1 : 0.85 }}>
-                {React.cloneElement(item.icon, { active: activeState })}
-              </div>
-              <span className="reels-nav-label" style={{ color: activeState ? 'var(--primary)' : 'rgba(255,255,255,0.55)', fontWeight: activeState ? 600 : 500 }}>
-                {item.label}
+              <span className="flex items-center justify-center w-6 h-6 shrink-0">
+                {React.cloneElement(item.icon, item.icon.type === Bell || item.icon.type === Settings
+                  ? { active: activeState, size: 24, strokeWidth: activeState ? 2 : 1.8 }
+                  : { active: activeState })}
               </span>
-              {activeState && <div className="reels-nav-dot" />}
-            </div>
+              <span className="text-sm">{item.label}</span>
+              {item.badge > 0 && (
+                <span
+                  className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[11px] font-bold text-white"
+                  style={{ background: 'var(--primary)' }}
+                >
+                  {item.badge > 99 ? '99+' : item.badge}
+                </span>
+              )}
+            </button>
           );
         })}
       </nav>
-      
+    </>
+  );
+
+  /* ─────────────────────────────────────────────
+     MOBILE BOTTOM BAR (unchanged)
+     ───────────────────────────────────────────── */
+  const renderMobileNav = () => (
+    <nav className="reels-nav" onClick={(e) => e.stopPropagation()} style={{ zIndex: 40 }}>
+      {navItems.map((item) => {
+        const activeState = isActive(item.path);
+
+        if (item.isUpload) {
+          return (
+            <div
+              key="upload"
+              className="reels-nav-item"
+              onClick={() => setShowCreateChoice(true)}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowCreateChoice(true); } }}
+              aria-label="Create post"
+            >
+              <div className="reels-upload-btn"><PlusIcon /></div>
+            </div>
+          );
+        }
+
+        return (
+          <div
+            key={item.path}
+            className="reels-nav-item"
+            onClick={() => handleNavItemClick(item.path)}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNavItemClick(item.path); } }}
+            aria-label={item.label}
+            aria-current={activeState ? 'page' : undefined}
+          >
+            <div className="reels-nav-icon" style={{ opacity: activeState ? 1 : 0.85 }}>
+              {React.cloneElement(item.icon, { active: activeState })}
+            </div>
+            <span className="reels-nav-label" style={{ color: activeState ? 'var(--primary)' : 'rgba(255,255,255,0.55)', fontWeight: activeState ? 600 : 500 }}>
+              {item.label}
+            </span>
+            {activeState && <div className="reels-nav-dot" />}
+          </div>
+        );
+      })}
+    </nav>
+  );
+
+  return (
+    <>
+      {isDesktop ? renderDesktopChrome() : renderMobileNav()}
+
       <CreateChoice 
         isOpen={showCreateChoice}
         onClose={() => setShowCreateChoice(false)}
