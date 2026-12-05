@@ -13,6 +13,8 @@ frontend/build/
 check*.js
 db_*.js
 test_*.js
+!tests/*.js
+!tests/**/*.js
 probe*.js
 verify_*.js
 schema_check.js

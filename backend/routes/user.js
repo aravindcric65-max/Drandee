@@ -545,9 +545,10 @@ module.exports = (pool, velocityTracker = null) => {
         });
       }
 
+      const isOwner = requesterId === userId;
       return res.json({
         success: true,
-        user: formatUser(result.rows[0]),
+        user: sanitizePublicUser(formatUser(result.rows[0]), isOwner),
       });
     } catch (err) {
       console.error("GET /:id error:", err);
@@ -995,6 +996,31 @@ module.exports = (pool, velocityTracker = null) => {
     };
   }
 
+  // Fields that must never be exposed to other users or anonymous callers.
+  // Owner (verified via Bearer token) still receives their own full profile.
+  const OWNER_ONLY_FIELDS = [
+    "email",
+    "phone",
+    "gender",
+    "birthday",
+    "avgDopamineScore",
+    "currentVelocityScore",
+    "peakVelocity24h",
+    "avgVelocity7d",
+    "currentStreak",
+    "totalWatchTime",
+  ];
+
+  function sanitizePublicUser(user, isOwner) {
+    if (!user || isOwner) return user;
+    const clean = { ...user };
+    for (const f of OWNER_ONLY_FIELDS) delete clean[f];
+    return clean;
+  }
+
+  // Exposed for tests
+  router.sanitizePublicUser = sanitizePublicUser;
+
   /*
    * GET /api/user/username/:username — fetch public profile by username
    * Used by /u/:username clean URLs
@@ -1046,7 +1072,8 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(404).json({ success: false, error: "User not found" });
       }
 
-      return res.json({ success: true, user: formatUser(result.rows[0]) });
+      const isOwner = requesterId === result.rows[0].id;
+      return res.json({ success: true, user: sanitizePublicUser(formatUser(result.rows[0]), isOwner) });
     } catch (err) {
       console.error("GET /user/username/:username error:", err.message);
       return res.status(500).json({ success: false, error: "Server error" });
