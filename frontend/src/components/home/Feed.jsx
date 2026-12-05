@@ -7,6 +7,7 @@ import FeedEmpty from './FeedEmpty';
 import FeedEnd from './FeedEnd';
 import { applyEngagementEventToPosts } from '../../utils/engagementSync';
 import { UserContext } from '../../context/UserContext';
+import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 
 const feedCache = {
   for_you: { posts: null, cursor: null, hasMore: true, scrollTop: 0 },
@@ -26,6 +27,7 @@ export const Feed = ({
   interactionProps,
   onViewPost,
   onPostsLoaded,
+  refreshTrigger = 0,
 }) => {
   const { user } = useContext(UserContext) || {};
   const [posts, setPosts] = useState(() => feedCache[mode]?.posts || []);
@@ -43,6 +45,8 @@ export const Feed = ({
   const abortControllerRef = useRef(null);
   const retryTimerRef = useRef(null);
   const networkLowTimerRef = useRef(null);
+  const refreshCooldownRef = useRef(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // Keep a mutable ref of state for stable callbacks and observers
   const stateRef = useRef({ posts, hasMore, cursor });
@@ -53,7 +57,7 @@ export const Feed = ({
   // Memoize hidden posts set for faster lookup
   const hiddenPostsSet = useMemo(() => new Set(hiddenPosts), [hiddenPosts]);
 
-  const fetchFeed = useCallback(async (isLoadMore = false, retryCount = 0) => {
+  const fetchFeed = useCallback(async (isLoadMore = false, retryCount = 0, isManualRefresh = false) => {
     const currentState = stateRef.current;
     if (loadingRef.current || (!currentState.hasMore && isLoadMore)) return;
     
@@ -74,6 +78,9 @@ export const Feed = ({
         url.searchParams.append('cursor', currentState.cursor);
       }
       url.searchParams.append('limit', '20');
+      if (isManualRefresh) {
+        url.searchParams.append('refresh', '1');
+      }
 
       const res = await fetch(url.toString(), { signal: controller.signal });
       if (!res.ok) {
@@ -144,6 +151,35 @@ export const Feed = ({
     }
   }, [mode]);
 
+  const handleManualRefresh = useCallback(() => {
+    const now = Date.now();
+    if (now - refreshCooldownRef.current < 1000) return; // 1s rate limit
+    refreshCooldownRef.current = now;
+
+    if (abortControllerRef.current) abortControllerRef.current.abort();
+    if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+
+    window.dispatchEvent(new CustomEvent('pause_all_media'));
+
+    if (feedCache[mode]) {
+      feedCache[mode] = { posts: null, cursor: null, hasMore: true, scrollTop: 0 };
+    }
+
+    if (feedContainerRef.current) {
+      feedContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    setIsRefreshing(true);
+    setPosts([]);
+    setCursor(null);
+    setHasMore(true);
+    stateRef.current = { posts: [], hasMore: true, cursor: null };
+    loadingRef.current = false;
+
+    const minDelay = new Promise(r => setTimeout(r, 400));
+    Promise.all([fetchFeed(false, 0, true), minDelay]).finally(() => setIsRefreshing(false));
+  }, [mode, fetchFeed]);
+
     // Initial fetch on mount or mode change
     useEffect(() => {
       const cached = feedCache[mode];
@@ -170,6 +206,12 @@ export const Feed = ({
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [mode]);
+
+  // Fire manual refresh when parent increments refreshTrigger
+  useEffect(() => {
+    if (refreshTrigger === 0) return;
+    handleManualRefresh();
+  }, [refreshTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Intersection Observer for Infinite Scroll & Active Video tracking
   useEffect(() => {
@@ -300,6 +342,8 @@ export const Feed = ({
     }
   }, []);
 
+  const ptrIndicatorRef = usePullToRefresh(feedContainerRef, handleManualRefresh, true);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -339,11 +383,28 @@ export const Feed = ({
           feedCache[mode].scrollTop = e.target.scrollTop;
         }
       }}
-      className="w-full h-full overflow-y-auto overflow-x-hidden bg-transparent px-3 sm:px-4 md:px-5 pb-24 sm:pb-32 pt-2 sm:pt-3 [scrollbar-color:rgba(185,180,255,0.25)_transparent] [scrollbar-width:thin]"
+      className="relative w-full h-full overflow-y-auto overflow-x-hidden bg-transparent px-3 sm:px-4 md:px-5 pb-24 sm:pb-32 pt-2 sm:pt-3 [scrollbar-color:rgba(185,180,255,0.25)_transparent] [scrollbar-width:thin]"
       role="feed"
       aria-label={`${mode.replace('_', ' ')} feed`}
       aria-busy={loading}
     >
+      {/* Pull-to-refresh indicator */}
+      <div
+        ref={ptrIndicatorRef}
+        style={{ transform: 'translateY(0px)', opacity: 0, transition: 'opacity 100ms' }}
+        className="w-full flex justify-center py-2 absolute top-0 left-0 right-0 pointer-events-none z-10"
+        aria-hidden="true"
+      >
+        <div className="w-6 h-6 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
+      </div>
+
+      {/* Refresh in-progress spinner */}
+      {isRefreshing && (
+        <div className="w-full flex justify-center py-3 sticky top-0 z-10" role="status" aria-live="polite">
+          <div className="w-5 h-5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
+
       <AnimatePresence>
         {networkLow && (
           <motion.div 

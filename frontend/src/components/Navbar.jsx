@@ -14,7 +14,7 @@ import {
 } from "./reels/ReelsIcons";
 import { Compass } from 'lucide-react';
 
-const Navbar = () => {
+const Navbar = ({ onHomeTap } = {}) => {
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -32,6 +32,14 @@ const Navbar = () => {
       return location.pathname === "/feed";
     }
     return location.pathname.startsWith(path);
+  };
+
+  const handleNavItemClick = (path) => {
+    if (location.pathname === path) {
+      if (path === '/feed') onHomeTap?.();
+      return;
+    }
+    navigate(path);
   };
 
   const navItems = [
@@ -69,10 +77,10 @@ const Navbar = () => {
             <div
               key={item.path}
               className="reels-nav-item"
-              onClick={() => navigate(item.path)}
+              onClick={() => handleNavItemClick(item.path)}
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigate(item.path); } }}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNavItemClick(item.path); } }}
               aria-label={item.label}
               aria-current={activeState ? 'page' : undefined}
             >

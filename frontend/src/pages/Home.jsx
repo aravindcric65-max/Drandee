@@ -16,6 +16,8 @@ import { AnimatePresence, motion } from 'framer-motion';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
+import { useMediaQuery } from '../hooks/useMediaQuery';
+import { RefreshCw } from 'lucide-react';
 
 const FEED_MODES = ['for_you', 'following', 'local'];
 
@@ -34,6 +36,9 @@ const Home = () => {
   const [activeViewPostSnapshot, setActiveViewPostSnapshot] = useState(null);
   const [allFeedPosts, setAllFeedPosts] = useState([]);
   const [hiddenPosts, setHiddenPosts] = useState([]);
+  const [feedRefreshTrigger, setFeedRefreshTrigger] = useState(0);
+  const triggerRefresh = useCallback(() => setFeedRefreshTrigger(t => t + 1), []);
+  const isDesktop = useMediaQuery('(min-width: 1024px)');
   
   // Overlays state
   const [activeAudioPost, setActiveAudioPost] = useState(null);
@@ -113,6 +118,15 @@ const Home = () => {
                   )}
                 </AnimatePresence>
               </button>
+              {isDesktop && (
+                <button
+                  onClick={triggerRefresh}
+                  className="grid h-10 w-10 place-items-center rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-0 text-[var(--text-primary)]"
+                  aria-label="Refresh feed"
+                >
+                  <RefreshCw size={18} strokeWidth={2} />
+                </button>
+              )}
               </div>
             </div>
 
@@ -142,6 +156,7 @@ const Home = () => {
                     hiddenPosts={hiddenPosts}
                     onViewPost={handleViewPost}
                     onPostsLoaded={handlePostsLoaded}
+                    refreshTrigger={feedMode === mode ? feedRefreshTrigger : 0}
                     interactionProps={{
                       onAudioClick: (post) => setActiveAudioPost(post),
                       onTagClick: (tag) => navigate(`/tag/${tag}`),
@@ -157,7 +172,7 @@ const Home = () => {
             })}
           </section>
         </section>
-        <Navbar />
+        <Navbar onHomeTap={triggerRefresh} />
       </main>
       {/* Global Modals/Overlays */}
       <MoreMenu 
