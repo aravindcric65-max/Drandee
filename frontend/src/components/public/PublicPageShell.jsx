@@ -131,6 +131,10 @@ const FOOTER_LINKS = [
   { label: 'How it works',       path: '/how-it-works' },
   { label: 'Creator guidelines', path: '/creator-guidelines' },
   { label: 'FAQ',                path: '/faq' },
+  { label: 'Terms',              path: '/terms' },
+  { label: 'Privacy',            path: '/privacy' },
+  { label: 'Grievance Officer',  path: '/grievance' },
+  { label: 'Support',            path: '/support' },
 ];
 
 function buildBreadcrumbJsonLd(breadcrumbs) {

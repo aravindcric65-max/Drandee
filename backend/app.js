@@ -346,6 +346,30 @@ const STATIC_PAGE_META = {
     heading: 'Drandee FAQ',
     summary: 'Common questions about Drandee: accounts, respects, creator ranks, the discovery feed, privacy, reporting, and how to contact support.',
   },
+  '/terms': {
+    title: 'Terms of Service | Drandee',
+    description: 'Read the Drandee Terms of Service — the rules that govern your use of the platform.',
+    heading: 'Terms of Service',
+    summary: 'The terms that govern your use of Drandee.',
+  },
+  '/privacy': {
+    title: 'Privacy Policy | Drandee',
+    description: 'Read the Drandee Privacy Policy — how we collect, use and protect your data.',
+    heading: 'Privacy Policy',
+    summary: 'How Drandee collects, uses and protects your data.',
+  },
+  '/grievance': {
+    title: 'Grievance Officer | Drandee',
+    description: "Contact the Drandee Grievance Officer for complaints under India's IT Rules 2021 and DPDP Act 2023.",
+    heading: 'Grievance Officer',
+    summary: 'Contact details and procedure for the Drandee Grievance Officer.',
+  },
+  '/support': {
+    title: 'Help & Support | Drandee',
+    description: 'Get help with Drandee. Contact our support team.',
+    heading: 'Help & Support',
+    summary: 'Get help with Drandee.',
+  },
 };
 
 function replaceMetaContent(html, attrName, attrValue, newContent) {
@@ -472,6 +496,10 @@ app.get('/about', seoInterceptor);
 app.get('/how-it-works', seoInterceptor);
 app.get('/creator-guidelines', seoInterceptor);
 app.get('/faq', seoInterceptor);
+app.get('/terms', seoInterceptor);
+app.get('/privacy', seoInterceptor);
+app.get('/grievance', seoInterceptor);
+app.get('/support', seoInterceptor);
 
 // ============================================
 // SEO / Robots & Sitemap

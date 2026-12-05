@@ -27,6 +27,11 @@ const CreatorDashboard = lazy(() => import('../pages/creator/Dashboard'));
 const CreatorAnalytics = lazy(() => import('../pages/creator/Analytics'));
 const CreatorTopPosts = lazy(() => import('../pages/creator/TopPosts'));
 const CreatorAudience = lazy(() => import('../pages/creator/Audience'));
+const Explore = lazy(() => import('../pages/Explore'));
+const TermsOfService = lazy(() => import('../pages/TermsOfService'));
+const PrivacyPolicy = lazy(() => import('../pages/PrivacyPolicy'));
+const GrievanceOfficer = lazy(() => import('../pages/GrievanceOfficer'));
+const SupportContact = lazy(() => import('../pages/SupportContact'));
 
 const RouteSkeleton = () => (
   <div
@@ -163,7 +168,7 @@ const wrapRoute = (element) => (
 const AppRoutes = () => {
   const location = useLocation();
 
-  const hideNavbarRoutes = ['/login', '/spotlight', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq'];
+  const hideNavbarRoutes = ['/login', '/spotlight', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
 
   return (
@@ -180,6 +185,12 @@ const AppRoutes = () => {
         <Route path="/how-it-works" element={wrapRoute(<HowItWorks />)} />
         <Route path="/creator-guidelines" element={wrapRoute(<CreatorGuidelines />)} />
         <Route path="/faq" element={wrapRoute(<Faq />)} />
+
+        <Route path="/explore" element={wrapRoute(<ProtectedRoute><Explore /></ProtectedRoute>)} />
+        <Route path="/terms" element={wrapRoute(<TermsOfService />)} />
+        <Route path="/privacy" element={wrapRoute(<PrivacyPolicy />)} />
+        <Route path="/grievance" element={wrapRoute(<GrievanceOfficer />)} />
+        <Route path="/support" element={wrapRoute(<SupportContact />)} />
 
         {/* ===== PROTECTED ROUTES ===== */}
         <Route path="/feed" element={wrapRoute(<ProtectedRoute><Home /></ProtectedRoute>)} />
