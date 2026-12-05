@@ -171,6 +171,28 @@ export default function About() {
           {' · '}
           <Link to="/faq" style={{ color: C.primary }}>FAQ</Link>
         </p>
+
+        <hr style={S.sep} />
+
+        <h2 style={S.h2}>The founder</h2>
+        <p style={S.p}>
+          Drandee was started by a creator who saw talented people being ignored because algorithms reward engagement, not quality.
+          The goal is simple: build a platform where the best content rises regardless of follower count.
+        </p>
+        {/* TODO: founder to provide LinkedIn URL */}
+        {/* TODO: founder to provide X (Twitter) URL */}
+        {/* TODO: founder to provide Instagram handle */}
+        <p style={{ ...S.p, fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>
+          {/* Social links will appear here once provided — do not add placeholder links. */}
+        </p>
+
+        <hr style={S.sep} />
+
+        <h2 style={S.h2}>Contact & support</h2>
+        <p style={S.p}>
+          For feedback, bug reports, and general support: <a href="mailto:appdrandee@gmail.com" style={{ color: '#7F77DD' }}>appdrandee@gmail.com</a>.
+          For formal complaints under Indian law, see the <a href="/grievance" style={{ color: '#7F77DD' }}>Grievance Officer</a> page.
+        </p>
       </article>
     </PublicPageShell>
   );

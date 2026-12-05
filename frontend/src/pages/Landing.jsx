@@ -363,17 +363,42 @@ const Landing = () => {
             Create a free account
           </a>
         </section>
+
+        {/* TODO: Add creator showcase once platform has active creators — do not feature low-activity accounts */}
+
+        {/* Founder section — TODO: Add real founder details */}
+        <section style={{ padding: '48px 0 32px', borderTop: '1px solid rgba(255,255,255,0.08)', marginTop: 48 }}>
+          <div style={{ maxWidth: 1120, margin: '0 auto', padding: '0 24px' }}>
+            <h2 style={{ fontFamily: "Georgia,'Times New Roman',Times,serif", fontSize: 'clamp(1.1rem,2.5vw,1.4rem)', fontWeight: 700, color: '#fff', margin: '0 0 12px 0' }}>
+              Built by a creator, for creators.
+            </h2>
+            <p style={{ fontSize: 15, lineHeight: 1.72, color: 'rgba(255,255,255,0.65)', margin: '0 0 16px 0', maxWidth: 540 }}>
+              Drandee was built on a simple belief: talent should be discoverable. Not just followers.
+            </p>
+            {/* TODO: founder to provide LinkedIn URL — replace href="#" */}
+            {/* TODO: founder to provide X (Twitter) URL — replace href="#" */}
+            {/* TODO: founder to provide Instagram handle — replace @drandeeapp */}
+            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>
+              {/* Uncomment and fill in real links when ready: */}
+              {/* <a href="https://linkedin.com/in/TODO" style={{ color: '#7F77DD', marginRight: 16 }}>LinkedIn</a> */}
+              {/* <a href="https://x.com/TODO" style={{ color: '#7F77DD', marginRight: 16 }}>X / Twitter</a> */}
+              {/* <a href="https://instagram.com/drandeeapp" style={{ color: '#7F77DD' }}>Instagram @drandeeapp</a> */}
+            </p>
+          </div>
+        </section>
       </main>
 
       {/* ── FOOTER ────────────────────────────────────────── */}
-      <footer style={styles.footer} role="contentinfo">
-        <span style={styles.footerBrand}>Drandee</span>
-        <ul style={styles.footerLinks} aria-label="Site navigation links">
-          <li><a href="/about" style={styles.footerLink}>About</a></li>
-          <li><a href="/how-it-works" style={styles.footerLink}>How it works</a></li>
-          <li><a href="/creator-guidelines" style={styles.footerLink}>Creator guidelines</a></li>
-          <li><a href="/faq" style={styles.footerLink}>FAQ</a></li>
-        </ul>
+      <footer style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '24px', textAlign: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', justifyContent: 'center', fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>
+          <a href="/about" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>About</a>
+          <a href="/terms" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Terms</a>
+          <a href="/privacy" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Privacy</a>
+          <a href="/grievance" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Grievance</a>
+          <a href="/support" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Support</a>
+          <a href="/creator-guidelines" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Guidelines</a>
+        </div>
+        <p style={{ marginTop: 12, fontSize: 12, color: 'rgba(255,255,255,0.25)' }}>© {new Date().getFullYear()} Drandee. All rights reserved.</p>
       </footer>
 
       {/* ── RESPONSIVE GRID: two-column at ≥900px ─────────── */}
