@@ -73,6 +73,22 @@
       "continue": true
     },
     {
+      "src": "^/terms$",
+      "dest": "https://drandee.onrender.com/terms"
+    },
+    {
+      "src": "^/privacy$",
+      "dest": "https://drandee.onrender.com/privacy"
+    },
+    {
+      "src": "^/grievance$",
+      "dest": "https://drandee.onrender.com/grievance"
+    },
+    {
+      "src": "^/support$",
+      "dest": "https://drandee.onrender.com/support"
+    },
+    {
       "handle": "filesystem"
     },
     {
@@ -116,7 +132,7 @@
       "dest": "/index.html"
     },
     {
-      "src": "^/(?:login|about|how-it-works|creator-guidelines|faq|feed|reels|profile|search|notifications|settings|upload|spotlight|explore|terms|privacy|grievance|support)$",
+      "src": "^/(?:login|about|how-it-works|creator-guidelines|faq|feed|reels|profile|search|notifications|settings|upload|spotlight|explore)$",
       "dest": "/index.html"
     },
     {
