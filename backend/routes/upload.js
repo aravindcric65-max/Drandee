@@ -16,7 +16,7 @@ if (!fs.existsSync(uploadDir)) {
 
 const SAFE_UPLOAD_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov']);
 const ALLOWED_AVATAR_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_AVATAR_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;  // 5 MB
 const MAX_CHUNK_BYTES = 10 * 1024 * 1024;  // 10 MB
 
 function getSafeExtension(filename, fallback = '.bin') {
@@ -43,18 +43,21 @@ const upload = multer({
 });
 
 const avatarUpload = multer({
-  storage: storage,
-  limits: {
-    fileSize: MAX_AVATAR_BYTES,
-    files: 1,
-  },
-  fileFilter: function (req, file, cb) {
-    if (ALLOWED_AVATAR_MIME_TYPES.has(file.mimetype)) {
-      return cb(null, true);
-    }
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_AVATAR_BYTES, files: 1 },
+  fileFilter(req, file, cb) {
+    if (ALLOWED_AVATAR_MIME_TYPES.has(file.mimetype)) return cb(null, true);
     return cb(new Error('Invalid avatar format. Allowed: JPEG, PNG, WebP.'));
   },
 });
+
+function detectMimeFromBuffer(buf) {
+  if (!buf || buf.length < 4) return null;
+  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return 'image/jpeg';
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return 'image/png';
+  if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) return 'image/webp'; // RIFF
+  return null;
+}
 
 module.exports = (pool) => {
 // ═════════════════════════════════════════════════════════
@@ -78,34 +81,44 @@ function normalizeContentType(mimeType, postType) {
 // 1. CREATE UPLOAD SESSION
 // ═════════════════════════════════════════════════════════
 
-// NEW: Simple Avatar Upload
+// Avatar Upload → ImageKit (in-memory, no disk write)
 router.post('/avatar', authMiddleware, avatarUpload.single('avatar'), async (req, res) => {
   try {
     const userId = req.auth.userId;
-    
     if (!userId) {
       return res.status(401).json({ success: false, error: { message: 'Authentication required' } });
     }
-    
-    if (!req.file) {
+    if (!req.file || !req.file.buffer) {
       return res.status(400).json({ success: false, error: { message: 'No image uploaded' } });
     }
-    // Strict MIME & size validation
-    if (!ALLOWED_AVATAR_MIME_TYPES.has(req.file.mimetype) || req.file.size > MAX_AVATAR_BYTES) {
-      await fs.promises.unlink(req.file.path).catch(() => {});
-      return res.status(400).json({ success: false, error: { message: 'Invalid file format. Please upload an image.' } });
+
+    // Magic-bytes MIME validation
+    const detectedMime = detectMimeFromBuffer(req.file.buffer);
+    if (!detectedMime || !ALLOWED_AVATAR_MIME_TYPES.has(detectedMime)) {
+      return res.status(400).json({ success: false, error: { message: 'Invalid file format. Please upload a JPEG, PNG, or WebP image.' } });
     }
 
-    const storageUrl = normalizeMediaUrl(`/uploads/${req.file.filename}`);
+    // Size guard (multer limit handles most cases; this is belt-and-suspenders)
+    if (req.file.size > MAX_AVATAR_BYTES) {
+      return res.status(400).json({ success: false, error: { message: `Avatar must be under ${MAX_AVATAR_BYTES / (1024 * 1024)}MB.` } });
+    }
 
-    // Optionally update user directly here, but frontend will call PUT /api/settings/profile
-    return res.json({
-      success: true,
-      url: storageUrl
+    const imagekit = require('../config/imagekit');
+    const ext = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' }[detectedMime] || '.jpg';
+    const fileName = `avatar_${userId}_${Date.now()}${ext}`;
+
+    const result = await imagekit.upload({
+      file: req.file.buffer,
+      fileName,
+      folder: '/drandee/avatars',
+      useUniqueFileName: false,
+      tags: [`user_${userId}`, 'avatar'],
     });
+
+    return res.json({ success: true, url: result.url });
   } catch (error) {
     console.error('Avatar upload error:', error);
-    res.status(500).json({ success: false, error: { message: 'Server error' } });
+    res.status(500).json({ success: false, error: { message: 'Server error during avatar upload' } });
   }
 });
 
