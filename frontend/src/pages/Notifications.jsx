@@ -149,7 +149,7 @@ const Notifications = () => {
   const hasAny = grouped.today.length + grouped.week.length + grouped.earlier.length > 0;
 
   return (
-    <div style={S.page}>
+    <div style={S.page} className="lg:pl-[240px] lg:pt-16">
 
       {/* Topbar */}
       <div style={S.topbar}>

@@ -105,7 +105,7 @@ export default function Settings() {
 
   // Desktop two-pane
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-[var(--bg-primary)] lg:pl-16 xl:pl-[220px]">
+    <div className="flex h-[100dvh] overflow-hidden bg-[var(--bg-primary)] lg:pl-[240px] lg:pt-16">
       <nav className="w-[280px] flex-shrink-0 border-r border-[var(--border)] overflow-y-auto">
         <header className="flex items-center gap-3 px-4 h-14 border-b border-[var(--border)] sticky top-0 z-10 bg-[var(--bg-primary)]">
           <BackButton onClick={() => navigate(-1)} />

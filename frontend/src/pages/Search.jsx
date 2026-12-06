@@ -754,7 +754,7 @@ const Search = () => {
 
   return (
     <div
-      className="min-h-screen flex flex-col"
+      className="min-h-screen flex flex-col lg:pl-[240px] lg:pt-16"
       style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}
     >
       {/* Top bar */}

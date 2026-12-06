@@ -139,7 +139,7 @@ export default function Spotlight() {
   }, [notifyState, navigate]);
 
   return (
-    <div className="spotlight-container" ref={containerRef}>
+    <div className="spotlight-container lg:pl-[240px] lg:pt-16" ref={containerRef}>
       <SpotlightHeader />
 
       {/* Swipe Indicators */}

@@ -524,7 +524,7 @@ const Reels = () => {
      RENDER
   ================================================================ */
   return (
-    <div className="reels-page">
+    <div className="reels-page lg:pl-[240px] lg:pt-16">
       {/* ── CSS Keyframes injected inline so CSS file doesn't need @keyframes duplicated ── */}
       <style>{`
         @keyframes slideDown { from { transform:translateY(-20px); opacity:0; } to { transform:translateY(0); opacity:1; } }
