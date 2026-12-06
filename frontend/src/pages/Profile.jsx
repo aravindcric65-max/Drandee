@@ -688,7 +688,7 @@ const Profile = () => {
             {isVerified && <CheckCircle2 size={16} color="#3B82F6" fill="#3B82F6" className="text-white" />}
           </div>
           <span style={{...S.dispUser, color: '#666'}}>
-            @{isOwn ? (user?.username || "username") : crName}
+            @{isOwn ? (user?.username || "username") : (crUsername || crName)}
           </span>
 
           {/* rank pill */}

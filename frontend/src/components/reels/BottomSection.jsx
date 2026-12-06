@@ -132,9 +132,14 @@ export const BottomSection = ({
           />
         </div>
 
-        <span style={{ fontSize: 'var(--text-body)', fontWeight: 600, cursor: 'pointer', textShadow: '0 1px 4px rgba(0,0,0,0.5)' }} onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId); }}>
-          @{(post.creatorName || `user_${post.creatorId}`).toLowerCase().replace(/\s+/g, '')}
-        </span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 1, cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId); }}>
+          <span style={{ fontSize: 'var(--text-body)', fontWeight: 600, textShadow: '0 1px 4px rgba(0,0,0,0.5)', lineHeight: '1.2' }}>
+            {post.creatorName || `user_${post.creatorId}`}
+          </span>
+          <span style={{ fontSize: '12px', fontWeight: 500, color: 'rgba(255,255,255,0.6)', textShadow: '0 1px 3px rgba(0,0,0,0.5)', lineHeight: '1.2' }}>
+            @{post.creatorUsername || (post.creatorName || `user_${post.creatorId}`).toLowerCase().replace(/\s+/g, '')}
+          </span>
+        </div>
 
         {/* Rank pill */}
         {rankTitle && (

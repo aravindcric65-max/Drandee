@@ -10,7 +10,7 @@ const SettingsToggle = ({ active, onChange, label, description, disabled = false
       aria-checked={active}
       onClick={disabled ? undefined : onChange}
       disabled={disabled}
-      className={`relative flex-shrink-0 w-11 h-6 rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 ${active ? 'bg-[var(--primary)]' : 'bg-[var(--text-muted)]/40'} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+      className={`relative flex-shrink-0 w-11 h-6 rounded-full transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40 ${active ? 'bg-[var(--primary)]' : 'bg-[#8E8E93]'} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
     >
       <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${active ? 'translate-x-5' : 'translate-x-0.5'}`} />
     </button>

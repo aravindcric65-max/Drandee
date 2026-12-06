@@ -89,7 +89,7 @@ const styles = {
     margin: "0 0 24px 0",
   },
   heroAccent: {
-    background: "linear-gradient(135deg, #fff 0%, rgba(255,255,255,0.4) 100%)",
+    background: "linear-gradient(135deg, var(--primary, #7F77DD) 0%, var(--primary-dark, #6A61C9) 100%)",
     WebkitBackgroundClip: "text",
     WebkitTextFillColor: "transparent",
     backgroundClip: "text",

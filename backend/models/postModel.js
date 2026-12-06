@@ -98,6 +98,7 @@ const formatPost = (row) => {
     // Legacy flat fields for backward compatibility
     creatorId: row.user_id ?? row.creator_id ?? null,
     creatorName: row.creator_display_name || row.creator_name || "",
+    creatorUsername: row.creator_username || "",
     videoUrl: normalizeMediaUrl(row.video_url),
     imageUrl: normalizeMediaUrl(row.image_url),
 
