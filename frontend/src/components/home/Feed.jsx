@@ -383,7 +383,7 @@ export const Feed = ({
           feedCache[mode].scrollTop = e.target.scrollTop;
         }
       }}
-      className="relative w-full h-full overflow-y-auto overflow-x-hidden bg-transparent px-3 sm:px-4 md:px-5 pb-24 sm:pb-32 pt-2 sm:pt-3 [scrollbar-color:rgba(185,180,255,0.25)_transparent] [scrollbar-width:thin]"
+      className="relative w-full h-full overflow-y-auto overflow-x-hidden bg-transparent px-3 sm:px-4 md:px-5 pb-[calc(96px+env(safe-area-inset-bottom,0px))] sm:pb-[calc(128px+env(safe-area-inset-bottom,0px))] pt-2 sm:pt-3 [scrollbar-color:rgba(185,180,255,0.25)_transparent] [scrollbar-width:thin]"
       role="feed"
       aria-label={`${mode.replace('_', ' ')} feed`}
       aria-busy={loading}

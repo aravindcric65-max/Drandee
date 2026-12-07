@@ -27,7 +27,7 @@ const styles = {
     width: "100%",
     display: "flex",
     justifyContent: "center",
-    padding: "100px 24px",
+    padding: "calc(64px + env(safe-area-inset-top)) 24px calc(80px + env(safe-area-inset-bottom))",
     borderTop: "1px solid #E8E8EC",
     background: "linear-gradient(180deg, transparent 0%, rgba(127,119,221,0.05) 100%)",
   },

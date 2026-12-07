@@ -1,10 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Volume2, VolumeX, Play, Pause } from 'lucide-react';
+import { Volume2, VolumeX, Play, Pause, Music } from 'lucide-react';
 import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { motion, AnimatePresence } from 'framer-motion';
-import { MusicNoteIcon } from '../reels/ReelsIcons';
 
 export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const videoRef = useRef(null);
@@ -308,7 +307,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         {/* Play/Pause Toggle */}
         <button 
           onClick={togglePlay}
-          className="absolute bottom-3 left-3 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white z-20 hover:bg-black/80 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30"
+          className="absolute bottom-3 left-3 w-10 h-10 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white z-20 hover:bg-black/80 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30 before:absolute before:-inset-1 before:content-['']"
           aria-label={isPlaying ? 'Pause video' : 'Play video'}
         >
           {isPlaying ? <Pause size={16} /> : <Play size={16} fill="white" />}
@@ -317,7 +316,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         {/* Mute Toggle */}
         <button 
           onClick={toggleMute}
-          className="absolute bottom-3 left-12 sm:left-14 w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white z-20 hover:bg-black/80 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30"
+          className="absolute bottom-3 left-14 sm:left-16 w-10 h-10 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white z-20 hover:bg-black/80 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30 before:absolute before:-inset-1 before:content-['']"
           aria-label={isMuted ? 'Unmute video' : 'Mute video'}
         >
           {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
@@ -375,15 +374,15 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             e.stopPropagation();
             interactionProps?.onAudioClick && interactionProps.onAudioClick(post);
           }}
-          className="flex items-center gap-2 mt-2 px-2 py-1.5 bg-white/5 rounded-lg max-w-[240px] cursor-pointer backdrop-blur-sm group hover:bg-white/10 transition-colors"
+          className="inline-flex items-center gap-2 mt-2 px-3 py-1.5 min-h-[36px] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] rounded-lg max-w-[260px] cursor-pointer group hover:bg-black/5 transition-colors"
         >
-          <div className={`shrink-0 ${isPlaying ? 'animate-[spin_3s_linear_infinite]' : ''}`}>
-            <MusicNoteIcon />
+          <div className={`shrink-0 text-[var(--text-primary)] ${isPlaying ? 'animate-[spin_3s_linear_infinite]' : ''}`}>
+            <Music size={15} />
           </div>
           <span className="text-[13px] font-medium whitespace-nowrap overflow-hidden text-ellipsis flex-1">
             {post.audioName || 'Original Audio'}
           </span>
-          <span className="text-[12px] text-white/50 shrink-0 truncate max-w-[80px]">
+          <span className="text-[12px] text-[var(--text-muted)] shrink-0 truncate max-w-[90px]">
             · {post.creator?.displayName || post.creator?.username || 'Author'}
           </span>
         </div>

@@ -16,7 +16,7 @@ const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaL
     onPress();
   };
   
-  const buttonColor = active && activeColor ? activeColor : '#7F77DD';
+  const buttonColor = active && activeColor ? activeColor : 'rgba(255, 255, 255, 0.88)';
   
   const borderClass = active 
     ? `border-2 bg-opacity-10` 
@@ -95,11 +95,10 @@ export const RightActionBar = ({
       <div onClick={onAudioClick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, cursor: 'pointer', marginBottom: 4 }}>
         <div style={{
           width: 40, height: 40, borderRadius: '50%', overflow: 'hidden',
-          background: 'linear-gradient(135deg, #9c27b0, #c51162)',
+          background: 'rgba(255, 255, 255, 0.12)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
-          border: '2px solid rgba(255,255,255,0.15)',
-          animation: paused ? 'pulseGlow 2s ease-in-out infinite' : 'spinDisc 3s linear infinite, pulseGlow 2s ease-in-out infinite',
-          boxShadow: '0 0 12px rgba(156,39,176,0.5)',
+          border: '2px solid rgba(255, 255, 255, 0.2)',
+          animation: paused ? 'none' : 'spinDisc 3s linear infinite',
         }}>
           <MusicNoteIcon />
         </div>
@@ -151,7 +150,7 @@ export const RightActionBar = ({
         icon={<BookmarkIcon active={saved} />}
         count={fmt(post.saves || 0)}
         active={saved}
-        activeColor="#AFA9EC"
+        activeColor="#ffffff"
         onPress={onSave}
         ariaLabel={saved ? 'Remove from saved' : 'Save'}
       />

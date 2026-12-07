@@ -90,11 +90,11 @@ export default function Settings() {
     }
     return (
       <div className="h-[100dvh] flex flex-col overflow-hidden bg-[var(--bg-primary)]">
-        <header className="flex-none flex items-center gap-3 px-4 h-14 border-b border-[var(--border)] sticky top-0 z-10 bg-[var(--bg-primary)]">
+        <header className="flex-none flex items-center gap-3 px-4 min-h-[56px] pt-[env(safe-area-inset-top)] pb-1 border-b border-[var(--border)] sticky top-0 z-10 bg-[var(--bg-primary)]">
           <BackButton onClick={() => setActiveSection(null)} />
           <h1 className="text-[20px] font-semibold text-[var(--text-primary)]">{SECTION_TITLES[activeSection] || 'Settings'}</h1>
         </header>
-        <div className="flex-1 overflow-y-auto pb-[calc(64px+env(safe-area-inset-bottom))]">
+        <div className="flex-1 overflow-y-auto pb-[calc(80px+env(safe-area-inset-bottom))]">
           {renderDetail()}
         </div>
         {showLogout && <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />}

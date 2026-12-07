@@ -5,7 +5,6 @@ import { UserContext } from "../context/UserContext";
 import DefaultAvatar from "../components/DefaultAvatar";
 import { calculateRank, getRankProgress, getRespectsForNextLevel, formatRespects, LEVELS } from "../utils/badgeSystem";
 import { determineContentType } from '../utils/contentType';
-import Navbar from "../components/Navbar";
 import LinkInBio from "../components/LinkInBio";
 import { CheckCircle2, ScanLine } from "lucide-react";
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
@@ -623,10 +622,10 @@ const Profile = () => {
     const isNotFound = resolveError === 'not_found';
     return (
       <div style={{ minHeight: '100dvh', background: '#080808', color: '#fff', display: 'flex', flexDirection: 'column', fontFamily: '-apple-system,system-ui,sans-serif' }}>
-        <div style={{ display: 'flex', alignItems: 'center', padding: '14px 16px', borderBottom: '0.5px solid #111' }}>
+        <div style={{ display: 'flex', alignItems: 'center', padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px', borderBottom: '0.5px solid #111' }}>
           <IBtn onClick={() => navigate(-1)}><BackIco color='#fff' /></IBtn>
           <span style={{ flex: 1, textAlign: 'center', fontWeight: 600, fontSize: 15 }}>Profile</span>
-          <div style={{ width: 34 }} />
+          <div style={{ width: 44 }} />
         </div>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '0 24px' }}>
           <span style={{ fontSize: 15, color: '#888', textAlign: 'center' }}>
@@ -650,7 +649,7 @@ const Profile = () => {
         </span>
         {isOwn
           ? <IBtn onClick={() => navigate("/settings")}><SettingsIco color="#000" /></IBtn>
-          : <div style={{ width: 34 }} />}
+          : <div style={{ width: 44 }} />}
       </div>
 
       <div style={S.scroll}>
@@ -738,9 +737,9 @@ const Profile = () => {
                   </div>
                 ))}
                 {displayUser?.customBadges?.map((badge, idx) => (
-                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'rgba(255,255,255,0.05)', borderRadius: 12, padding: '10px 14px', flexShrink: 0, border: `1px solid rgba(255,255,255,0.2)` }}>
+                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: '#f8f9fa', borderRadius: 12, padding: '10px 14px', flexShrink: 0, border: '1px solid #eee' }}>
                     <span style={{ fontSize: 20, marginBottom: 4 }}>{badge.icon || '🏆'}</span>
-                    <span style={{ fontSize: 11, fontWeight: 600, color: '#fff' }}>{badge.name}</span>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: '#111111' }}>{badge.name}</span>
                   </div>
                 ))}
               </div>
@@ -770,7 +769,7 @@ const Profile = () => {
                   style={{
                     ...S.actBtn,
                     background: isFollowing ? "var(--bg-secondary)" : "#6366F1",
-                    border: isFollowing ? "0.5px solid #252525" : "none",
+                    border: isFollowing ? "1px solid var(--border)" : "none",
                     color: isFollowing ? "var(--text-primary)" : "#ffffff", 
                     flex: 1,
                     opacity: isFollowingLoading ? 0.7 : 1
@@ -1252,7 +1251,7 @@ const Profile = () => {
               <input type="file" ref={quickPicRef} hidden accept="image/jpeg, image/png, image/webp" onChange={quickChangePhoto} />
             </>
           )}
-          <button type="button" style={{ ...S.picOpt, color: "rgba(255,255,255,0.3)" }}
+          <button type="button" style={{ ...S.picOpt, color: "#666666" }}
             onClick={() => setSheet(null)}>
             Cancel
           </button>
@@ -1275,7 +1274,6 @@ const Profile = () => {
         </Ov>
       )}
 
-      <Navbar />
       {isScannerOpen && (
         <QRScannerOverlay
           onClose={() => setIsScannerOpen(false)}
@@ -1412,9 +1410,9 @@ const SharePfIco   = ({ color }) => si("M15 5L20 10M20 10L15 15M20 10H9C6.79 10 
 /* ─── styles ─────────────────────────────────────────── */
 const S = {
   page:     { background:"#ffffff", height:"100dvh", overflowY:"auto", overflowX:"hidden", WebkitOverflowScrolling:"touch", color:"#000000", fontFamily:"-apple-system,system-ui,sans-serif" },
-  topbar:   { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"14px 16px 8px", position:"sticky", top:0, background:"#ffffff", zIndex:50, borderBottom:"1px solid #eeeeee" },
+  topbar:   { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"calc(12px + env(safe-area-inset-top)) 16px 8px", position:"sticky", top:0, background:"#ffffff", zIndex:50, borderBottom:"1px solid #eeeeee" },
   tbTitle:  { fontSize:15, fontWeight:"600", color:"#000", letterSpacing:"0.2px" },
-  iBtn:     { width:34, height:34, background:"none", border:"none", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0 },
+  iBtn:     { width:44, height:44, background:"none", border:"none", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0 },
   scroll:   { paddingBottom:"calc(env(safe-area-inset-bottom) + 80px)" },
   notFound: { display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:16, minHeight:"60vh" },
   notFoundTxt:{ fontSize:14, color:"#888" },
@@ -1438,7 +1436,7 @@ const S = {
   progFill: { height:"100%", borderRadius:2, transition:"width 0.6s" },
   progLabel:{ fontSize:10, color:"#666", marginTop:6, display:"block", textAlign:"center" },
   actRow:   { display:"flex", gap:10, marginTop:16, width:"100%", justifyContent:"center" },
-  actBtn:   { display:"flex", alignItems:"center", justifyContent:"center", gap:6, height:42, borderRadius:24, fontSize:14, fontWeight:"600", cursor:"pointer", flex:1, transition: "all 0.2s ease" },
+  actBtn:   { display:"flex", alignItems:"center", justifyContent:"center", gap:6, height:44, borderRadius:24, fontSize:14, fontWeight:"600", cursor:"pointer", flex:1, transition: "all 0.2s ease" },
   actPrimary:{ background:"linear-gradient(135deg, #6366F1, #8B5CF6)", border:"none", color:"#fff", boxShadow: "0 4px 12px rgba(99, 102, 241, 0.3)" },
   actSecondary:{ background:"#f8f9fa", border:"1px solid #eee", color:"#000" },
   starRow:  { display:"flex", alignItems:"center", gap:10, padding:"10px 14px", background:"#f8f9fa", border:"1px solid #eee", borderRadius:12, marginTop:12, cursor:"pointer", width:"100%" },

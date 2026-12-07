@@ -18,21 +18,21 @@ export const TopSection = ({ activeTab, onTabChange, onSearch, onViewsClick, cur
   const friends = Array.isArray(user?.following) ? user.following.slice(0, 8) : [];
   const collections = ['all', ...Array.from(new Set(Object.values(user?.savedCollections || {})))];
   return (
-    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 50, padding: '24px 16px 0' }}>
+    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 50, padding: 'calc(12px + env(safe-area-inset-top)) 12px 0' }}>
       {/* Tab row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
         {/* Views */}
         <div
-          onClick={onViewsClick}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 'var(--text-caption)', fontWeight: 600, color: 'rgba(255,255,255,0.85)', background: 'rgba(0,0,0,0.3)', padding: '6px 10px', minHeight: 32, borderRadius: 16, border: '1px solid rgba(255,255,255,0.1)', backdropFilter: 'blur(4px)', width: 80, justifyContent: 'center', cursor: 'pointer' }}>
+          role="button" tabIndex={0} aria-label="Post views" onClick={onViewsClick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewsClick?.(); } }}
+          style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 'var(--text-caption)', fontWeight: 600, color: 'rgba(255,255,255,0.85)', background: 'rgba(0,0,0,0.35)', padding: '6px 10px', minHeight: 36, minWidth: 44, borderRadius: 18, border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(4px)', flexShrink: 0, justifyContent: 'center', cursor: 'pointer' }}>
           <EyeIcon w={14} stroke="rgba(255,255,255,0.85)" />
           <span>{fmt(currentPost?.watchCount || currentPost?.views || 0)}</span>
         </div>
 
         {/* Tabs */}
-        <div role="tablist" aria-label="Feed tabs" style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+        <div role="tablist" aria-label="Feed tabs" style={{ display: 'flex', alignItems: 'center', gap: 'clamp(12px, 4vw, 24px)', minWidth: 0 }}>
           {TABS.map(t => (
-            <div key={t.id} onClick={() => onTabChange(t.id)} role="tab" tabIndex={activeTab === t.id ? 0 : -1} aria-selected={activeTab === t.id} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTabChange(t.id); } }} style={{ fontSize: 'var(--text-body)', cursor: 'pointer', position: 'relative', textShadow: '0 1px 4px rgba(0,0,0,0.8)', color: activeTab === t.id ? '#fff' : 'rgba(255,255,255,0.45)', fontWeight: activeTab === t.id ? 600 : 400, transition: `color var(--transition-fast)`, minHeight: 44, display: 'flex', alignItems: 'center' }}>
+            <div key={t.id} onClick={() => onTabChange(t.id)} role="tab" tabIndex={activeTab === t.id ? 0 : -1} aria-selected={activeTab === t.id} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTabChange(t.id); } }} style={{ fontSize: 'var(--text-body)', cursor: 'pointer', position: 'relative', textShadow: '0 1px 4px rgba(0,0,0,0.8)', color: activeTab === t.id ? '#fff' : 'rgba(255,255,255,0.45)', fontWeight: activeTab === t.id ? 600 : 400, transition: `color var(--transition-fast)`, minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
               {t.label}
               {activeTab === t.id && <div style={{ position: 'absolute', bottom: -6, left: '50%', transform: 'translateX(-50%)', width: 12, height: 3, borderRadius: 2, background: '#fff' }} />}
             </div>
@@ -40,7 +40,7 @@ export const TopSection = ({ activeTab, onTabChange, onSearch, onViewsClick, cur
         </div>
 
         {/* Search */}
-        <button type="button" aria-label="Search" onClick={onSearch} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, minHeight: 44, minWidth: 44, display: 'flex', alignItems: 'center', width: 80, justifyContent: 'flex-end' }}>
+        <button type="button" aria-label="Search" onClick={onSearch} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, minHeight: 44, minWidth: 44, display: 'flex', alignItems: 'center', flexShrink: 0, justifyContent: 'center' }}>
           <SearchIcon />
         </button>
       </div>
@@ -53,7 +53,7 @@ export const TopSection = ({ activeTab, onTabChange, onSearch, onViewsClick, cur
               key={c}
               onClick={(e) => { e.stopPropagation(); onCollectionChange(c); }}
               style={{
-                padding: '4px 12px', borderRadius: 16, fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
+                padding: '6px 12px', minHeight: 36, display: 'inline-flex', alignItems: 'center', borderRadius: 18, fontSize: 13, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
                 background: selectedCollection === c ? '#fff' : 'rgba(255,255,255,0.15)',
                 color: selectedCollection === c ? '#000' : '#fff',
                 border: '1px solid rgba(255,255,255,0.1)'

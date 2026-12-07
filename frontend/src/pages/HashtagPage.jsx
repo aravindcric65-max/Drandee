@@ -154,13 +154,13 @@ export const HashtagPage = () => {
   const isContentTab = !['accounts', 'audio'].includes(activeTab);
 
   return (
-    <div className="w-full min-h-screen bg-[#F7F7F9] flex flex-col md:ml-20 lg:ml-64">
+    <div className="w-full h-[100dvh] bg-[#F7F7F9] flex flex-col overflow-hidden lg:pl-[240px] lg:pt-16">
       {/* Header */}
-      <div className="sticky top-0 z-50 bg-white border-b border-[#E8E8EC] px-4 pt-3 pb-0">
+      <div className="flex-none z-30 bg-white border-b border-[#E8E8EC] px-4 pt-[calc(12px+env(safe-area-inset-top))] lg:pt-3 pb-0">
         <div className="flex items-center gap-3 mb-2">
           <button
             onClick={() => navigate(-1)}
-            className="p-2 hover:bg-[#F7F7F9] rounded-full transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#F7F7F9] rounded-full transition-colors"
             aria-label="Back"
           >
             <ArrowLeft size={24} color="#111111" />
@@ -212,7 +212,7 @@ export const HashtagPage = () => {
       </div>
 
       {/* Content area */}
-      <div className="flex-1 p-3">
+      <div className="flex-1 overflow-y-auto p-3 pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-6">
 
         {/* Grid for content tabs */}
         {isContentTab && (

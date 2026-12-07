@@ -132,14 +132,12 @@ export const BottomSection = ({
           />
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 1, cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId); }}>
-          <span style={{ fontSize: 'var(--text-body)', fontWeight: 600, textShadow: '0 1px 4px rgba(0,0,0,0.5)', lineHeight: '1.2' }}>
-            {post.creatorName || `user_${post.creatorId}`}
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 500, color: 'rgba(255,255,255,0.6)', textShadow: '0 1px 3px rgba(0,0,0,0.5)', lineHeight: '1.2' }}>
-            @{post.creatorUsername || (post.creatorName || `user_${post.creatorId}`).toLowerCase().replace(/\s+/g, '')}
-          </span>
-        </div>
+        <span
+          style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: '#ffffff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', lineHeight: '1.3', cursor: 'pointer' }}
+          onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId); }}
+        >
+          @{post.creatorUsername || (post.creatorName || `user_${post.creatorId}`).toLowerCase().replace(/\s+/g, '')}
+        </span>
 
         {/* Rank pill */}
         {rankTitle && (
@@ -150,7 +148,7 @@ export const BottomSection = ({
 
         {/* Badge pill */}
         {badgeTitle && (
-          <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', padding: '2px 6px', borderRadius: 4, letterSpacing: 0.5, background: 'linear-gradient(135deg, #9c27b0, #c51162)', color: '#fff', boxShadow: '0 1px 4px rgba(156,39,176,0.4)' }}>
+          <span style={{ fontSize: 9, fontWeight: 800, textTransform: 'uppercase', padding: '2px 6px', borderRadius: 4, letterSpacing: 0.5, background: 'rgba(255,255,255,0.12)', border: '1px solid rgba(255,255,255,0.2)', color: 'rgba(255,255,255,0.85)' }}>
             {badgeTitle}
           </span>
         )}

@@ -74,7 +74,7 @@ export default function SettingsHome({ onNavigate, isDesktop, activeSection }) {
   return (
     <div className="h-full flex flex-col bg-[var(--bg-primary)]">
       {!isDesktop && (
-        <header className="flex-none flex items-center gap-3 px-4 h-14 border-b border-[var(--border)] bg-[var(--bg-primary)] sticky top-0 z-10">
+        <header className="flex-none flex items-center gap-3 px-4 min-h-[56px] pt-[env(safe-area-inset-top)] pb-1 border-b border-[var(--border)] bg-[var(--bg-primary)] sticky top-0 z-10">
           <BackButton onClick={() => navigate(-1)} />
           <h1 className="text-[20px] font-semibold text-[var(--text-primary)]">Settings</h1>
         </header>
@@ -91,7 +91,7 @@ export default function SettingsHome({ onNavigate, isDesktop, activeSection }) {
           />
         </div>
       </div>
-      <div className="flex-1 overflow-y-auto">
+      <div className={`flex-1 overflow-y-auto ${!isDesktop ? 'pb-[calc(80px+env(safe-area-inset-bottom))]' : ''}`}>
         {Object.entries(SECTION_LABELS).map(([sId, label]) => {
           const rows = sections[sId];
           if (!rows || rows.length === 0) return null;

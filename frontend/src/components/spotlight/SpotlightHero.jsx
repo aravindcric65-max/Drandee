@@ -3,7 +3,7 @@ import { ChevronDown } from "lucide-react";
 
 export default function SpotlightHero({ onDiscoverClick, onNotifyClick }) {
   return (
-    <section className="spotlight-section animate-slide-in" aria-labelledby="hero-heading" style={{ justifyContent: 'center' }}>
+    <section className="spotlight-section animate-slide-in" aria-labelledby="hero-heading" style={{ justifyContent: 'center', padding: 'calc(64px + env(safe-area-inset-top)) 20px calc(64px + env(safe-area-inset-bottom))', textAlign: 'center' }}>
       <div style={styles.badge}>
         <span style={styles.badgeDot} aria-hidden="true" />
         <span style={styles.badgeText}>Something is coming</span>
@@ -34,7 +34,7 @@ export default function SpotlightHero({ onDiscoverClick, onNotifyClick }) {
       </div>
 
       {/* Swipe Up Hint */}
-      <div className="swipe-hint" style={{ bottom: '20px' }}>
+      <div className="swipe-hint">
         <span>Swipe Up</span>
         <ChevronDown size={24} className="animate-bounce-subtle" />
       </div>
@@ -81,7 +81,7 @@ const styles = {
     textTransform: "uppercase",
   },
   heroTitle: {
-    fontSize: "clamp(64px, 12vw, 120px)",
+    fontSize: "clamp(42px, 12vw, 120px)",
     fontWeight: "900",
     lineHeight: "1",
     letterSpacing: "-0.04em",

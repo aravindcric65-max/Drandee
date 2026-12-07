@@ -180,9 +180,11 @@ const Notifications = () => {
           { label: "Saved", val: totalSaves, icon: <SMetric /> },
         ].map((m, i) => (
           <div key={m.label} style={{ ...S.metricBox, borderRight: i < 3 ? "0.5px solid #E8E8EC" : "none" }}>
-            {unreadCount > 0 && <div style={S.redDot} />}
-            <div style={{ ...S.metricIcon, background: "rgba(127,119,221,0.15)" }}>{m.icon}</div>
-            <span style={{ ...S.metricVal, color: "#AFA9EC", textShadow: "0 0 10px rgba(127,119,221,0.5)" }}>
+            <div style={{ ...S.metricIcon, background: "rgba(127,119,221,0.15)", position: "relative" }}>
+              {m.icon}
+              {unreadCount > 0 && <div style={S.redDot} />}
+            </div>
+            <span style={{ ...S.metricVal, color: "#111111" }}>
               <AnimatedNumber value={m.val} />
             </span>
             <span style={S.metricLbl}>{m.label}</span>
@@ -338,17 +340,17 @@ const SMetric = () => (
 
 const S = {
   page: {
-    background: "#FFFFFF", minHeight: "100vh", color: "#111111",
+    background: "#FFFFFF", height: "100dvh", overflow: "hidden", color: "#111111",
     fontFamily: "-apple-system,system-ui,sans-serif",
     display: "flex", flexDirection: "column",
   },
   topbar: {
     display: "flex", alignItems: "center", justifyContent: "space-between",
-    padding: "14px 16px", borderBottom: "0.5px solid #E8E8EC",
-    position: "sticky", top: 0, background: "#FFFFFF", zIndex: 100,
+    padding: "calc(12px + env(safe-area-inset-top)) 16px 12px", borderBottom: "0.5px solid #E8E8EC",
+    flexShrink: 0, background: "#FFFFFF", zIndex: 100,
   },
   backBtn: {
-    width: 32, height: 32, background: "none", border: "none",
+    width: 44, height: 44, background: "none", border: "none",
     display: "flex", alignItems: "center", justifyContent: "center",
     cursor: "pointer", padding: 0,
   },
@@ -356,7 +358,7 @@ const S = {
   markAll: {
     background: "none", border: "none", fontSize: "13px",
     color: "#7F77DD", cursor: "pointer", padding: 0,
-    width: 60, textAlign: "right",
+    minWidth: 60, minHeight: 44, textAlign: "right",
   },
   toast: {
     display: "flex", alignItems: "center", gap: 8,
@@ -370,8 +372,8 @@ const S = {
     padding: "16px 6px 14px", position: "relative", cursor: "pointer", gap: 5,
   },
   redDot: {
-    position: "absolute", top: 10, right: 16,
-    width: 7, height: 7, borderRadius: "50%",
+    position: "absolute", top: -1, right: -1,
+    width: 8, height: 8, borderRadius: "50%",
     background: "#e05555", border: "1.5px solid #FFFFFF",
   },
   metricIcon: {

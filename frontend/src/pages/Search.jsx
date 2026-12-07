@@ -562,7 +562,7 @@ const Search = () => {
                 removeRecent(term);
               }}
               className="shrink-0 flex items-center justify-center rounded-full"
-              style={{ width: 32, height: 32, color: "var(--text-muted)" }}
+              style={{ width: 44, height: 44, color: "var(--text-muted)" }}
             >
               <X size={16} />
             </button>
@@ -754,19 +754,19 @@ const Search = () => {
 
   return (
     <div
-      className="min-h-screen flex flex-col lg:pl-[240px] lg:pt-16"
+      className="h-[100dvh] overflow-hidden flex flex-col lg:pl-[240px] lg:pt-16"
       style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}
     >
       {/* Top bar */}
       <div
-        className="sticky top-0 z-20"
+        className="flex-none z-20"
         style={{
           background: "var(--bg-primary)",
           borderBottom: "1px solid var(--border)",
           paddingTop: "env(safe-area-inset-top)",
         }}
       >
-        <div className="flex items-center gap-2.5 px-3 py-2.5">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 px-2.5 sm:px-3 py-2 sm:py-2.5">
           <button
             type="button"
             aria-label="Go back"
@@ -778,11 +778,11 @@ const Search = () => {
           </button>
 
           <form
-            className="flex-1 flex items-center gap-2 rounded-full"
+            className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 rounded-full"
             style={{
               background: "var(--bg-secondary)",
               border: "1px solid var(--border)",
-              padding: "8px 14px",
+              padding: "7px 12px",
             }}
             onSubmit={(e) => {
               e.preventDefault();
@@ -796,14 +796,14 @@ const Search = () => {
               id="search-input"
               ref={inputRef}
               type="text"
-              placeholder="Search creators, posts, hashtags"
+              placeholder="Search creators, posts, tags"
               value={inputValue}
               onChange={(e) => {
                 setInputValue(e.target.value);
                 setQuery(e.target.value);
               }}
               autoComplete="off"
-              className="flex-1 bg-transparent outline-none border-none text-[15px]"
+              className="flex-1 min-w-0 bg-transparent outline-none border-none text-[14px] sm:text-[15px]"
               style={{ color: "var(--text-primary)" }}
             />
             {inputValue && (
@@ -816,7 +816,7 @@ const Search = () => {
                   inputRef.current?.focus();
                 }}
                 className="shrink-0 flex items-center justify-center rounded-full"
-                style={{ width: 28, height: 28, color: "var(--text-muted)" }}
+                style={{ width: 32, height: 32, color: "var(--text-muted)" }}
               >
                 <X size={15} />
               </button>
@@ -826,8 +826,8 @@ const Search = () => {
           <button
             type="button"
             onClick={() => navigate(-1)}
-            className="shrink-0 text-[14px] font-medium"
-            style={{ color: "var(--primary)", minHeight: 44, padding: "0 2px" }}
+            className="shrink-0 text-[13px] sm:text-[14px] font-medium"
+            style={{ color: "var(--primary)", minHeight: 44, padding: "0 4px" }}
           >
             Cancel
           </button>
@@ -869,8 +869,8 @@ const Search = () => {
 
       {/* Content */}
       <main
-        className="flex-1 px-3 pt-3"
-        style={{ paddingBottom: "calc(64px + env(safe-area-inset-bottom))" }}
+        className="flex-1 overflow-y-auto px-3 pt-3"
+        style={{ WebkitOverflowScrolling: "touch", paddingBottom: "calc(80px + env(safe-area-inset-bottom))" }}
       >
         {renderTabContent()}
       </main>

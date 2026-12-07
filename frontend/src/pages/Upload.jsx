@@ -6,16 +6,16 @@ const Upload = () => {
   const [showStudio, setShowStudio] = useState(false);
 
   return (
-    <div className="min-h-screen bg-[#FFFFFF]">
+    <div className="h-[100dvh] overflow-y-auto bg-[#FFFFFF] pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-12">
       {!showStudio && <>
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-[#FFFFFF]/90 backdrop-blur-lg border-b border-[#E8E8EC]">
+      <header className="sticky top-0 z-40 bg-[#FFFFFF]/90 backdrop-blur-lg border-b border-[#E8E8EC] pt-[env(safe-area-inset-top)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <h1 className="text-xl font-bold text-[#111111]">Upload</h1>
             <button
               onClick={() => setShowStudio(true)}
-              className="px-4 py-2 bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-full hover:opacity-90 transition-all active:scale-98"
+              className="px-4 py-2 min-h-[44px] bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-full hover:opacity-90 transition-all active:scale-98"
             >
               Create Video
             </button>
@@ -24,16 +24,16 @@ const Upload = () => {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-12">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           className="text-center"
         >
           {/* Icon */}
-          <div className="w-24 h-24 mx-auto mb-6 rounded-full bg-gradient-to-br from-primary/20 to-secondary/20 flex items-center justify-center">
+          <div className="w-16 h-16 sm:w-24 sm:h-24 mx-auto mb-4 sm:mb-6 rounded-full bg-gradient-to-br from-primary/20 to-secondary/20 flex items-center justify-center">
             <svg
-              className="w-12 h-12 text-primary"
+              className="w-8 h-8 sm:w-12 sm:h-12 text-primary"
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
@@ -48,12 +48,12 @@ const Upload = () => {
           </div>
 
           {/* Title */}
-          <h2 className="text-4xl font-bold text-[#111111] mb-4">
+          <h2 className="text-2xl sm:text-4xl font-bold text-[#111111] mb-3 sm:mb-4">
             Create & Share Videos
           </h2>
 
           {/* Subtitle */}
-          <p className="text-[#666666] text-lg mb-8 max-w-2xl mx-auto">
+          <p className="text-[#666666] text-base sm:text-lg mb-6 sm:mb-8 max-w-2xl mx-auto">
             Upload your videos, add music, captions, and share with your followers.
             It's easy and fun!
           </p>
@@ -61,7 +61,7 @@ const Upload = () => {
           {/* CTA Button */}
           <button
             onClick={() => setShowStudio(true)}
-            className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-xl hover:opacity-90 transition-all active:scale-98 shadow-lg shadow-primary/25"
+            className="inline-flex items-center gap-2 px-7 py-3.5 sm:px-8 sm:py-4 min-h-[44px] bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-xl hover:opacity-90 transition-all active:scale-98 shadow-lg shadow-primary/25"
           >
             <svg
               className="w-5 h-5"
@@ -80,7 +80,7 @@ const Upload = () => {
           </button>
 
           {/* Features */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mt-16">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mt-10 sm:mt-16">
             {[
               {
                 icon: (

@@ -60,10 +60,10 @@ const Navbar = ({ onHomeTap } = {}) => {
 
   // ── Desktop sidebar items (separate array — 6 items) ──
   const desktopNavItems = [
-    { path: "/feed",         icon: <HomeNavIcon />,      label: "Home" },
-    { path: "/reels",        icon: <ReelNavIcon />,      label: "Reels" },
-    { path: "/spotlight",    icon: <SpotlightNavIcon />, label: "Spotlight" },
-    { path: "/profile",      icon: <UserNavIcon />,      label: "Profile" },
+    { path: "/feed",         icon: <HomeNavIcon inactiveStroke="currentColor" />,      label: "Home" },
+    { path: "/reels",        icon: <ReelNavIcon inactiveStroke="currentColor" />,      label: "Reels" },
+    { path: "/spotlight",    icon: <SpotlightNavIcon inactiveStroke="currentColor" />, label: "Spotlight" },
+    { path: "/profile",      icon: <UserNavIcon inactiveStroke="currentColor" />,      label: "Profile" },
     { path: "/notifications", icon: <Bell size={24} strokeWidth={1.8} />, label: "Notifications", badge: unreadCount },
     { path: "/settings",      icon: <Settings size={24} strokeWidth={1.8} />, label: "Settings" },
   ];
@@ -200,10 +200,10 @@ const Navbar = ({ onHomeTap } = {}) => {
             aria-label={item.label}
             aria-current={activeState ? 'page' : undefined}
           >
-            <div className="reels-nav-icon" style={{ opacity: activeState ? 1 : 0.85 }}>
+            <div className="reels-nav-icon" style={{ opacity: activeState ? 1 : 0.85, color: activeState ? '#ffffff' : 'inherit' }}>
               {React.cloneElement(item.icon, { active: activeState })}
             </div>
-            <span className="reels-nav-label" style={{ color: activeState ? 'var(--primary)' : 'rgba(255,255,255,0.55)', fontWeight: activeState ? 600 : 500 }}>
+            <span className="reels-nav-label" style={{ color: activeState ? '#ffffff' : 'rgba(255,255,255,0.55)', fontWeight: activeState ? 600 : 500 }}>
               {item.label}
             </span>
             {activeState && <div className="reels-nav-dot" />}

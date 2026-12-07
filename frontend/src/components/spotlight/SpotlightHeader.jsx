@@ -12,7 +12,7 @@ export default function SpotlightHeader() {
   };
 
   return (
-    <header style={styles.header}>
+    <header className="spotlight-header">
       {/* Ambient background orbs */}
       <div style={styles.orb1} aria-hidden="true" />
       <div style={styles.orb2} aria-hidden="true" />
@@ -21,59 +21,46 @@ export default function SpotlightHeader() {
       <div style={styles.gridOverlay} aria-hidden="true" />
       
       <div style={styles.content}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
           <button
             onClick={handleBack}
             aria-label="Go back"
             style={{
               background: 'none', border: 'none', cursor: 'pointer', padding: 8,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              minWidth: 44, minHeight: 44, borderRadius: 12,
+              minWidth: 44, minHeight: 44, borderRadius: 12, flexShrink: 0,
               color: '#111111',
             }}
           >
             <ArrowLeft size={22} />
           </button>
           <div style={styles.logoGroup}>
-            <DrandeeLogo className="w-8 h-8" />
-            <DrandeeWordmark className="text-xl" showGradient={false} />
+            <DrandeeLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+            <DrandeeWordmark className="text-base sm:text-xl" showGradient={false} />
           </div>
         </div>
         
-        <h1 style={styles.title}>
+        <h1 className="spotlight-header-title">
           SPOT<span style={styles.accent}>LIGHT</span>
         </h1>
         
-        {/* Empty div for flex balance */}
-        <div style={{ width: 72 }} />
+        {/* Empty div for flex balance — reserves right space for section counter */}
+        <div className="spotlight-header-spacer" />
       </div>
     </header>
   );
 }
 
 const styles = {
-  header: {
-    position: "absolute",
-    top: 0, left: 0, right: 0,
-    padding: "24px 32px",
-    zIndex: 10,
-  },
   content: { 
     display: "flex", 
     alignItems: "center", 
     justifyContent: "space-between",
+    gap: "8px",
     maxWidth: "1200px",
     margin: "0 auto"
   },
-  logoGroup: { display: "flex", alignItems: "center", gap: "12px" },
-  title: {
-    fontSize: "20px",
-    fontWeight: "800",
-    color: "#111111",
-    letterSpacing: "0.15em",
-    margin: 0,
-    textTransform: "uppercase"
-  },
+  logoGroup: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 },
   accent: {
     color: "var(--primary, #7F77DD)"
   },

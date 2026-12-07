@@ -117,30 +117,30 @@ export const DownloadIcon = () => svgI('M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-
 export const ShieldIcon = () => svgI('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 20, 'rgba(255,255,255,0.8)');
 // Nav icons — 24px, 1.75px stroke, outline (inactive) and filled (active) variants
 const navStroke = 'rgba(255,255,255,0.55)';
-const navStrokeActive = '#7F77DD';
+const navStrokeActive = 'currentColor';
 
-export const HomeNavIcon = ({ active }) => (
+export const HomeNavIcon = ({ active, inactiveStroke }) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10" stroke={active ? navStrokeActive : navStroke} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
+    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM9 22V12h6v10" stroke={active ? navStrokeActive : (inactiveStroke || navStroke)} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
   </svg>
 );
 
-export const ReelNavIcon = ({ active }) => (
+export const ReelNavIcon = ({ active, inactiveStroke }) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-    <rect x="3" y="6" width="14" height="12" rx="2" stroke={active ? navStrokeActive : navStroke} strokeWidth="1.75" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
-    <path d="M15 10l6-3v10l-6-3z" stroke={active ? navStrokeActive : navStroke} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
+    <rect x="3" y="6" width="14" height="12" rx="2" stroke={active ? navStrokeActive : (inactiveStroke || navStroke)} strokeWidth="1.75" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
+    <path d="M15 10l6-3v10l-6-3z" stroke={active ? navStrokeActive : (inactiveStroke || navStroke)} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
   </svg>
 );
 
-export const SpotlightNavIcon = ({ active }) => (
+export const SpotlightNavIcon = ({ active, inactiveStroke }) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke={active ? navStrokeActive : navStroke} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
+    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke={active ? navStrokeActive : (inactiveStroke || navStroke)} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
   </svg>
 );
 
-export const UserNavIcon = ({ active }) => (
+export const UserNavIcon = ({ active, inactiveStroke }) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" stroke={active ? navStrokeActive : navStroke} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
+    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z" stroke={active ? navStrokeActive : (inactiveStroke || navStroke)} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" fill={active ? navStrokeActive : 'none'} fillOpacity={active ? 0.15 : 0} />
   </svg>
 );
 

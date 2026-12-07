@@ -82,10 +82,10 @@ const Home = () => {
   
   return (
     <>
-      <main className="h-[100dvh] overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] pb-[64px] lg:pb-6 lg:pl-[240px] lg:pt-16">
-        <section className="mx-auto flex h-full w-full max-w-[640px] md:max-w-[760px] lg:max-w-[600px] flex-col border-x border-[var(--border)] bg-[var(--bg-primary)]">
+      <main className="h-[100dvh] overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] pb-[calc(64px+env(safe-area-inset-bottom,0px))] lg:pb-6 lg:pl-[240px] lg:pt-16">
+        <section className="mx-auto flex h-full w-full max-w-[640px] md:max-w-[760px] lg:max-w-[600px] flex-col lg:border-x lg:border-[var(--border)] bg-[var(--bg-primary)]">
           <header className="flex-none border-b border-[var(--border)] bg-[var(--bg-primary)]">
-            <div className="mx-auto flex h-16 w-full max-w-lg items-center justify-between px-4 lg:hidden">
+            <div className="mx-auto flex min-h-16 w-full max-w-lg items-center justify-between px-4 pt-[env(safe-area-inset-top)] lg:hidden">
               <div className="flex items-center gap-3">
                 <DrandeeLogo className="w-8 h-8" />
                 <DrandeeWordmark className="text-xl" showGradient={false} />
@@ -93,13 +93,13 @@ const Home = () => {
               <div className="flex items-center gap-2">
               <button 
                 onClick={() => navigate('/search')}
-                className="grid h-10 w-10 place-items-center rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-0 text-[var(--text-primary)]"
+                className="grid h-11 w-11 place-items-center rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-0 text-[var(--text-primary)]"
                 aria-label="Search posts and creators"
               >
                 <Search size={22} strokeWidth={2} />
               </button>
               <button 
-                className="relative grid h-10 w-10 place-items-center rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-0 text-[var(--text-primary)]"
+                className="relative grid h-11 w-11 place-items-center rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-0 text-[var(--text-primary)]"
                 onClick={() => navigate('/notifications')}
                 aria-label="Open notifications"
               >
@@ -111,7 +111,7 @@ const Home = () => {
                       animate={{ scale: [0, 1.2, 1], transition: { duration: 0.5, ease: 'easeOut' } }}
                       exit={{ scale: 0 }}
                       key={unreadCount}
-                      className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[#09090e] bg-red-500 px-1 text-[10px] font-bold text-white shadow-sm"
+                      className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[var(--bg-primary)] bg-red-500 px-1 text-[10px] font-bold text-white shadow-sm"
                     >
                       {unreadCount > 99 ? '99+' : unreadCount}
                     </motion.span>
