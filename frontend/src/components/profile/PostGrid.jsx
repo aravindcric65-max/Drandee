@@ -13,12 +13,12 @@ const TextPostCard = ({ post, onPostClick }) => {
     <button
       type="button"
       onClick={onPostClick}
-      className="w-full text-left bg-white border border-[#E8E8EC] rounded-2xl p-4 sm:p-5 mb-3 hover:border-[#6366F1]/30 transition-colors active:scale-[0.99]"
+      className="w-full text-left bg-[var(--bg-elevated,var(--bg-primary))] border border-[var(--border)] rounded-2xl p-4 sm:p-5 mb-3 hover:border-[var(--primary)]/40 transition-colors active:scale-[0.99]"
     >
-      <p className="text-[#111111] text-[15px] leading-relaxed line-clamp-6 whitespace-pre-wrap mb-3">
+      <p className="text-[var(--text-primary)] text-[15px] leading-relaxed line-clamp-6 whitespace-pre-wrap mb-3">
         {text || 'Text post'}
       </p>
-      <div className="flex items-center justify-between text-[#666666] text-[13px]">
+      <div className="flex items-center justify-between text-[var(--text-muted)] text-[13px]">
         <span>{time}</span>
         <div className="flex items-center gap-4">
           <span className="flex items-center gap-1">
@@ -67,7 +67,7 @@ export const PostGrid = ({ posts, tab, onPostClick }) => {
 
   if (filteredPosts.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 text-[#888888]">
+      <div className="flex flex-col items-center justify-center py-20 text-[var(--text-muted)]">
         <p className="text-[15px] font-medium">No posts yet</p>
       </div>
     );
@@ -84,7 +84,7 @@ export const PostGrid = ({ posts, tab, onPostClick }) => {
   }
 
   return (
-    <div className="grid grid-cols-3 gap-[1px] sm:gap-1 w-full bg-[#E8E8EC] sm:bg-transparent">
+    <div className="grid grid-cols-3 gap-[1px] sm:gap-1 w-full bg-[var(--border)] sm:bg-transparent">
       {filteredPosts.map((post, filteredIndex) => {
         const contentType = determineContentType(post);
         const isVideo = contentType === 'video';
@@ -95,7 +95,7 @@ export const PostGrid = ({ posts, tab, onPostClick }) => {
         return (
           <div
             key={post.id}
-            className="aspect-[3/4] sm:aspect-square relative group bg-[#F7F7F9] cursor-pointer overflow-hidden sm:rounded-md"
+            className="aspect-[3/4] sm:aspect-square relative group bg-[var(--bg-elevated,var(--bg-secondary))] cursor-pointer overflow-hidden sm:rounded-md"
             onClick={() => handlePostClick(filteredIndex)}
             role="button"
             tabIndex={0}
@@ -110,7 +110,7 @@ export const PostGrid = ({ posts, tab, onPostClick }) => {
                   alt="Video thumbnail"
                   loading="lazy"
                   onError={(e) => {
-                    e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100%" height="100%" fill="%23F7F7F9"/></svg>';
+                    e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100%" height="100%" fill="%231C1C22"/></svg>';
                   }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />

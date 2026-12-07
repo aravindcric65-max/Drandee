@@ -611,15 +611,15 @@ const Profile = () => {
   // Loading state while resolving identity
   if (!isOwn && resolveLoading) {
     return (
-      <div style={{ minHeight: '100dvh', background: '#ffffff', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 'calc(64px + env(safe-area-inset-top, 0px))' }}>
+      <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 'calc(64px + env(safe-area-inset-top, 0px))' }}>
         <div aria-busy="true" role="status" aria-label="Loading profile" style={{ width: '100%', maxWidth: 420, padding: '0 24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 8 }}>
-            <div style={{ width: 84, height: 84, borderRadius: '50%', background: '#f0f0f2', flexShrink: 0 }} />
-            <div style={{ width: 140, height: 16, borderRadius: 8, background: '#f0f0f2' }} />
-            <div style={{ width: 100, height: 12, borderRadius: 6, background: '#f2f2f4' }} />
+            <div style={{ width: 84, height: 84, borderRadius: '50%', background: 'var(--bg-elevated, var(--bg-secondary))', flexShrink: 0 }} />
+            <div style={{ width: 140, height: 16, borderRadius: 8, background: 'var(--bg-elevated, var(--bg-secondary))' }} />
+            <div style={{ width: 100, height: 12, borderRadius: 6, background: 'var(--bg-elevated, var(--bg-secondary))' }} />
             <div style={{ display: 'flex', gap: 8, marginTop: 6, width: '100%', justifyContent: 'center' }}>
               {[0, 1, 2, 3].map(i => (
-                <div key={i} style={{ flex: 1, maxWidth: 88, height: 64, borderRadius: 10, background: '#f0f0f2' }} />
+                <div key={i} style={{ flex: 1, maxWidth: 88, height: 64, borderRadius: 10, background: 'var(--bg-elevated, var(--bg-secondary))' }} />
               ))}
             </div>
           </div>
@@ -632,17 +632,17 @@ const Profile = () => {
   if (!isOwn && resolveError) {
     const isNotFound = resolveError === 'not_found';
     return (
-      <div style={{ minHeight: '100dvh', background: '#080808', color: '#fff', display: 'flex', flexDirection: 'column', fontFamily: '-apple-system,system-ui,sans-serif' }}>
-        <div style={{ display: 'flex', alignItems: 'center', padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px', borderBottom: '0.5px solid #111' }}>
-          <IBtn onClick={() => navigate(-1)}><BackIco color='#fff' /></IBtn>
+      <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)', color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', fontFamily: '-apple-system,system-ui,sans-serif' }}>
+        <div style={{ display: 'flex', alignItems: 'center', padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px', borderBottom: '1px solid var(--border)' }}>
+          <IBtn onClick={() => navigate(-1)}><BackIco color='var(--text-primary)' /></IBtn>
           <span style={{ flex: 1, textAlign: 'center', fontWeight: 600, fontSize: 15 }}>Profile</span>
           <div style={{ width: 44 }} />
         </div>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '0 24px' }}>
-          <span style={{ fontSize: 15, color: '#888', textAlign: 'center' }}>
+          <span style={{ fontSize: 15, color: 'var(--text-muted)', textAlign: 'center' }}>
             {isNotFound ? 'This account does not exist or has been removed.' : 'Could not load profile. Check your connection.'}
           </span>
-          <button style={{ padding: '10px 24px', background: '#1a1a1a', color: '#fff', border: '0.5px solid #333', borderRadius: 10, fontSize: 14, cursor: 'pointer' }} onClick={() => navigate(-1)}>Go back</button>
+          <button style={{ padding: '10px 24px', background: 'var(--bg-elevated, var(--bg-secondary))', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 14, cursor: 'pointer' }} onClick={() => navigate(-1)}>Go back</button>
         </div>
       </div>
     );
@@ -650,30 +650,30 @@ const Profile = () => {
 
   /* ═══════════════════ RENDER ═══════════════════ */
   return (
-    <div style={{ ...S.page, background: '#ffffff', color: '#000000' }}>
+    <div style={{ ...S.page, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
 
       {/* topbar */}
-      <div style={{...S.topbar, borderBottom: '1px solid #eeeeee'}}>
-        <IBtn onClick={() => navigate(-1)}><BackIco color="#000" /></IBtn>
-        <span style={{...S.tbTitle, color: '#000'}}>
+      <div style={{...S.topbar, borderBottom: '1px solid var(--border)'}}>
+        <IBtn onClick={() => navigate(-1)}><BackIco color="var(--text-primary)" /></IBtn>
+        <span style={{...S.tbTitle, color: 'var(--text-primary)'}}>
           @{isOwn ? (user?.username || user?.name) : (crUsername || crName)}
         </span>
         {isOwn
-          ? <IBtn onClick={() => navigate("/settings")}><SettingsIco color="#000" /></IBtn>
+          ? <IBtn onClick={() => navigate("/settings")}><SettingsIco color="var(--text-primary)" /></IBtn>
           : <div style={{ width: 44 }} />}
       </div>
 
       <div style={S.scroll}>
 
         {/* ── hero ── */}
-        <div style={{...S.hero, background: '#ffffff', paddingTop: 24}}>
+        <div style={{...S.hero, background: 'var(--bg-primary)', paddingTop: 24}}>
 
           {/* avatar */}
           <div style={{ position: "relative", marginBottom: 10 }}>
             {/* rank glow ring */}
             <div style={{ ...S.rankRing, borderColor: rank.color, boxShadow: `0 0 12px ${rank.color}30` }} />
             <div
-              style={{...S.picWrap, background: '#f5f5f5'}}
+              style={{...S.picWrap, background: 'var(--bg-elevated, var(--bg-secondary))'}}
               onContextMenu={(e) => { e.preventDefault(); setSheet("picOpts"); }}
               onTouchStart={() => { lpTimer.current = setTimeout(() => setSheet("picOpts"), 520); }}
               onTouchEnd={() => clearTimeout(lpTimer.current)}
@@ -686,18 +686,18 @@ const Profile = () => {
               />
             </div>
             {isOwn && (
-              <div style={{...S.camDot, background: '#fff', border: '1px solid #ddd'}} onClick={openEdit}><CamIco color="#000" /></div>
+              <div style={{...S.camDot, background: 'var(--bg-elevated, var(--bg-secondary))', border: '1px solid var(--border)'}} onClick={openEdit}><CamIco color="var(--text-primary)" /></div>
             )}
           </div>
 
           {/* name + username */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{...S.dispName, color: '#000'}}>
+            <span style={{...S.dispName, color: 'var(--text-primary)'}}>
               {isOwn ? (user?.nickname || user?.name || "—") : (profileData?.name || crName)}
             </span>
-            {isVerified && <CheckCircle2 size={16} color="#3B82F6" fill="#3B82F6" className="text-white" />}
+            {isVerified && <CheckCircle2 size={16} color="var(--accent-gold, #F59E0B)" fill="var(--accent-gold, #F59E0B)" className="text-white" />}
           </div>
-          <span style={{...S.dispUser, color: '#666'}}>
+          <span style={{...S.dispUser, color: 'var(--text-muted)'}}>
             @{isOwn ? (user?.username || "username") : (crUsername || crName)}
           </span>
 
@@ -708,8 +708,8 @@ const Profile = () => {
           </div>
 
           {/* bio + niche */}
-          {displayUser?.bio && <p style={{...S.bio, color: '#444'}}>{displayUser.bio}</p>}
-          {displayUser?.niche && <span style={{...S.nicheBadge, background: '#f0f0f0', color: '#000'}}>{displayUser.niche}</span>}
+          {displayUser?.bio && <p style={{...S.bio, color: 'var(--text-secondary)'}}>{displayUser.bio}</p>}
+          {displayUser?.niche && <span style={{...S.nicheBadge, background: 'var(--bg-elevated, var(--bg-secondary))', color: 'var(--text-primary)', border: '1px solid var(--border)'}}>{displayUser.niche}</span>}
 
           {/* Link in bio */}
           <div style={{ width: '100%', maxWidth: '400px' }}>
@@ -717,20 +717,20 @@ const Profile = () => {
           </div>
 
           {/* stats */}
-          <div style={{...S.statsRow, background: '#f8f9fa', borderRadius: 12, padding: '12px', border: '1px solid #eee'}}>
-            <StatBox label="Posts" value={crPosts.length} onClick={() => {}} color="#000" labelColor="#666" />
-            <StatBox label="Followers" value={fmt(followerCount)} onClick={() => setSheet("followers")} border color="#000" labelColor="#666" />
-            <StatBox label="Following" value={fmt(followingCount)} onClick={() => setSheet("following")} border color="#000" labelColor="#666" />
-            <StatBox label="Respects" value={fmt(totalResp)} onClick={() => {}} border color="#000" labelColor="#666" />
+          <div style={{...S.statsRow, background: 'var(--bg-elevated, var(--bg-secondary))', borderRadius: 12, padding: '12px', border: '1px solid var(--border)'}}>
+            <StatBox label="Posts" value={crPosts.length} onClick={() => {}} color="var(--text-primary)" labelColor="var(--text-muted)" />
+            <StatBox label="Followers" value={fmt(followerCount)} onClick={() => setSheet("followers")} border color="var(--text-primary)" labelColor="var(--text-muted)" />
+            <StatBox label="Following" value={fmt(followingCount)} onClick={() => setSheet("following")} border color="var(--text-primary)" labelColor="var(--text-muted)" />
+            <StatBox label="Respects" value={fmt(totalResp)} onClick={() => {}} border color="var(--text-primary)" labelColor="var(--text-muted)" />
           </div>
 
           {/* rank progress */}
           {nextRank && (
-            <div style={{...S.progWrap, background: '#f8f9fa', border: '1px solid #eee'}}>
-              <div style={{...S.progTrack, background: '#e0e0e0'}}>
+            <div style={{...S.progWrap, background: 'var(--bg-elevated, var(--bg-secondary))', border: '1px solid var(--border)'}}>
+              <div style={{...S.progTrack, background: 'var(--border)'}}>
                 <div style={{ ...S.progFill, width: `${prog}%`, background: `linear-gradient(90deg, ${rank.color}, ${nextRank.color})` }} />
               </div>
-              <span style={{...S.progLabel, color: '#666'}}>
+              <span style={{...S.progLabel, color: 'var(--text-muted)'}}>
                 {formatRespects(respectsNeeded)} more respects to <span style={{ color: nextRank.color, fontWeight: 'bold' }}>{nextRank.title}</span>
               </span>
             </div>
@@ -739,18 +739,18 @@ const Profile = () => {
           {/* achievements and badges */}
           {((rank.level > 1) || (displayUser?.customBadges?.length > 0)) && (
             <div style={{ width: '100%', marginTop: 20 }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: '#666', marginLeft: 4 }}>Achievements & Badges</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-muted)', marginLeft: 4 }}>Achievements & Badges</span>
               <div style={{ display: 'flex', gap: 10, marginTop: 8, overflowX: 'auto', paddingBottom: 6 }}>
                 {LEVELS.slice(0, rank.level).map(lvl => (
-                  <div key={lvl.level} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: '#f8f9fa', borderRadius: 12, padding: '10px 14px', flexShrink: 0, border: `1px solid #eee`, boxShadow: '0 2px 4px rgba(0,0,0,0.02)' }}>
-                    <span style={{ fontSize: 16, fontWeight: 700, color: '#000', background: lvl.gradient, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>{lvl.title}</span>
-                    <span style={{ fontSize: 10, color: '#666', marginTop: 4 }}>Level {lvl.level}</span>
+                  <div key={lvl.level} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'var(--bg-elevated, var(--bg-secondary))', borderRadius: 12, padding: '10px 14px', flexShrink: 0, border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
+                    <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--text-primary)', background: lvl.gradient, WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>{lvl.title}</span>
+                    <span style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4 }}>Level {lvl.level}</span>
                   </div>
                 ))}
                 {displayUser?.customBadges?.map((badge, idx) => (
-                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: '#f8f9fa', borderRadius: 12, padding: '10px 14px', flexShrink: 0, border: '1px solid #eee' }}>
+                  <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'var(--bg-elevated, var(--bg-secondary))', borderRadius: 12, padding: '10px 14px', flexShrink: 0, border: '1px solid var(--border)' }}>
                     <span style={{ fontSize: 20, marginBottom: 4 }}>{badge.icon || '🏆'}</span>
-                    <span style={{ fontSize: 11, fontWeight: 600, color: '#111111' }}>{badge.name}</span>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-primary)' }}>{badge.name}</span>
                   </div>
                 ))}
               </div>
@@ -779,7 +779,7 @@ const Profile = () => {
                   disabled={isFollowingLoading}
                   style={{
                     ...S.actBtn,
-                    background: isFollowing ? "var(--bg-secondary)" : "#6366F1",
+                    background: isFollowing ? "var(--bg-elevated, var(--bg-secondary))" : "var(--primary)",
                     border: isFollowing ? "1px solid var(--border)" : "none",
                     color: isFollowing ? "var(--text-primary)" : "#ffffff", 
                     flex: 1,
@@ -803,7 +803,7 @@ const Profile = () => {
               <div style={{ display: "flex" }}>
                 {starFriends.map((f, i) => (
                   <div key={f.id || i} style={{
-                    ...S.sfAv, background: f.bg || '#6366F1',
+                    ...S.sfAv, background: f.bg || 'var(--primary)',
                     marginLeft: i > 0 ? -8 : 0, zIndex: 5 - i,
                   }}>
                     {f.name ? f.name.charAt(0) : '?'}
@@ -848,16 +848,16 @@ const Profile = () => {
         <div style={S.gridSection}>
           <div style={S.gridTabRow}>
             {[
-              { id: "posts",    icon: <GridIco color={gridTab === "posts" ? "#000" : "#888"} />,    label: "Images",   count: imgPosts.length },
-              { id: "reels",    icon: <ReelIco color={gridTab === "reels" ? "#000" : "#888"} />,    label: "Reels",    count: videoPosts.length },
-              { id: "text",     icon: <TypeIco color={gridTab === "text" ? "#000" : "#888"} />,    label: "Text",     count: textPosts.length },
-              { id: "featured", icon: <StarIco color={gridTab === "featured" ? "#000" : "#888"} />,    label: "Featured", count: featPosts.length },
+              { id: "posts",    icon: <GridIco color={gridTab === "posts" ? "var(--text-primary)" : "var(--text-muted)"} />,    label: "Images",   count: imgPosts.length },
+              { id: "reels",    icon: <ReelIco color={gridTab === "reels" ? "var(--text-primary)" : "var(--text-muted)"} />,    label: "Reels",    count: videoPosts.length },
+              { id: "text",     icon: <TypeIco color={gridTab === "text" ? "var(--text-primary)" : "var(--text-muted)"} />,    label: "Text",     count: textPosts.length },
+              { id: "featured", icon: <StarIco color={gridTab === "featured" ? "var(--text-primary)" : "var(--text-muted)"} />,    label: "Featured", count: featPosts.length },
             ].map((t) => (
               <button key={t.id} type="button"
                 style={{
                   ...S.gridTab,
-                  color: gridTab === t.id ? "#000" : "#888",
-                  borderBottom: gridTab === t.id ? `2px solid #6366F1` : "2px solid transparent",
+                  color: gridTab === t.id ? "var(--text-primary)" : "var(--text-muted)",
+                  borderBottom: gridTab === t.id ? `2px solid var(--primary)` : "2px solid transparent",
                 }}
                 onClick={() => setGridTab(t.id)}
               >
@@ -886,7 +886,7 @@ const Profile = () => {
                   ) : (determineContentType(post) === 'image' || determineContentType(post) === 'carousel') ? (
                     <img src={resolveImage(post.imageUrl || post.content?.imageUrl, 400)} style={S.cellMedia} alt={post.caption || ''} loading="lazy" />
                   ) : determineContentType(post) === 'text' ? (
-                    <div style={{ ...S.cellBg, background: '#1a1a2e', flexDirection: 'column', padding: '8px', overflow: 'hidden' }}>
+                    <div style={{ ...S.cellBg, background: 'var(--bg-elevated, var(--bg-secondary))', flexDirection: 'column', padding: '8px', overflow: 'hidden' }}>
                       <span style={{ color: 'rgba(255,255,255,0.88)', fontSize: 11, lineHeight: 1.4, textAlign: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>
                         {post.content?.text || post.caption || post.overlayText || ''}
                       </span>
@@ -989,9 +989,9 @@ const Profile = () => {
                     <button key={n} type="button"
                       style={{
                         ...S.nichBtn,
-                        background: eNi === n ? "#6366F1" : "#f9f9f9",
-                        borderColor: eNi === n ? "#6366F1" : "#e0e0e0",
-                        color: eNi === n ? "#ffffff" : "#222222",
+                        background: eNi === n ? "var(--primary)" : "var(--bg-primary)",
+                        borderColor: eNi === n ? "var(--primary)" : "var(--border)",
+                        color: eNi === n ? "#ffffff" : "var(--text-primary)",
                       }}
                       onClick={() => setENi(eNi === n ? "" : n)}
                     >
@@ -1007,7 +1007,7 @@ const Profile = () => {
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <input style={{ ...S.inp, flex: 1 }} value={eCi}
                     onChange={(e) => setECi(e.target.value)} placeholder="Your city" />
-                  <button type="button" onClick={detectLocation} style={{ background: '#f0f0f0', border: 'none', padding: '12px 14px', borderRadius: 12, cursor: 'pointer', fontSize: 13, fontWeight: '600', color: '#6366F1' }}>
+                  <button type="button" onClick={detectLocation} style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)', padding: '12px 14px', borderRadius: 12, cursor: 'pointer', fontSize: 13, fontWeight: '600', color: 'var(--primary)' }}>
                     Detect
                   </button>
                 </div>
@@ -1017,7 +1017,7 @@ const Profile = () => {
                   onChange={(e) => setEBD(e.target.value)} />
               </Fld>
               <Fld label="Email (login)">
-                <input style={{ ...S.inp, color: "#888", background: "#f5f5f5" }}
+                <input style={{ ...S.inp, color: "var(--text-muted)", background: "var(--bg-primary)" }}
                   value={user?.email || ""} disabled />
                 <span style={S.hintTxt}>Change in Settings → Account</span>
               </Fld>
@@ -1057,7 +1057,7 @@ const Profile = () => {
               { label: "WhatsApp", platform: "whatsapp", color: "#25D366" },
               { label: "Telegram", platform: "telegram", color: "#0088cc" },
               { label: "Twitter",  platform: "twitter",  color: "#1DA1F2" },
-              { label: "More",     platform: "native",   color: "#6366F1" },
+              { label: "More",     platform: "native",   color: "var(--primary)" },
             ].map((s) => (
               <button key={s.label} type="button" style={S.shrOpt}
                 onClick={() => doShare(s.platform)}>
@@ -1071,7 +1071,7 @@ const Profile = () => {
           <button type="button" style={S.cpRow} onClick={() => doShare("copy")}>
             <LinkIco />
             <span style={S.cpUrl}>{SITE_HOST}/u/{user?.username || user?.id}</span>
-            <span style={{ ...S.cpBtn, color: copied ? "#1D9E75" : "#6366F1" }}>
+            <span style={{ ...S.cpBtn, color: copied ? "#1D9E75" : "var(--primary)" }}>
               {copied ? "Copied" : "Copy"}
             </span>
           </button>
@@ -1094,7 +1094,7 @@ const Profile = () => {
               onClick={() => setIsScannerOpen(true)}
               aria-label="Scan a QR Code"
               title="Scan QR Code"
-              style={{ background: 'none', border: 'none', color: '#333', cursor: 'pointer', padding: 6, display: 'flex', alignItems: 'center' }}
+              style={{ background: 'none', border: 'none', color: 'var(--text-primary)', cursor: 'pointer', padding: 6, display: 'flex', alignItems: 'center' }}
             >
               <ScanLine size={24} />
             </button>
@@ -1104,7 +1104,7 @@ const Profile = () => {
             <div className="flex flex-col items-center">
               <DrandeeWordmark className="text-2xl mb-4" showGradient={true} />
               <QRView userId={profileUrl(user?.username || user?.id)} size={200} />
-              <div style={{marginTop: 12, fontSize: 14, color: '#888', fontWeight: 500}}>Scan to view this profile</div>
+              <div style={{marginTop: 12, fontSize: 14, color: 'var(--text-muted)', fontWeight: 500}}>Scan to view this profile</div>
             </div>
           </div>
           <div style={S.qrInfo}>
@@ -1138,7 +1138,7 @@ const Profile = () => {
                 <button
                   type="button"
                   onClick={() => fetchSheetData("followers", targetId)}
-                  style={{ padding: "6px 16px", background: "#f0f0f0", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: "600" }}
+                  style={{ padding: "6px 16px", background: "var(--bg-primary)", color: "var(--text-primary)", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: "600" }}
                 >
                   Retry
                 </button>
@@ -1153,7 +1153,7 @@ const Profile = () => {
                   key={f.id}
                   style={S.uRow}
                   onClick={() => { setSheet(null); navigate(`/profile/${f.id}`); }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'var(--border-light)'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                 >
                   <DefaultAvatar size={44} src={f.profilePic || f.profile_pic} name={f.name} />
@@ -1184,7 +1184,7 @@ const Profile = () => {
                 <button
                   type="button"
                   onClick={() => fetchSheetData("following", targetId)}
-                  style={{ padding: "6px 16px", background: "#f0f0f0", border: "none", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: "600" }}
+                  style={{ padding: "6px 16px", background: "var(--bg-primary)", color: "var(--text-primary)", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: "600" }}
                 >
                   Retry
                 </button>
@@ -1199,7 +1199,7 @@ const Profile = () => {
                   key={f.id}
                   style={S.uRow}
                   onClick={() => { setSheet(null); navigate(`/profile/${f.id}`); }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'var(--border-light)'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                 >
                   <DefaultAvatar size={44} src={f.profilePic || f.profile_pic} name={f.name} />
@@ -1231,13 +1231,13 @@ const Profile = () => {
                   key={f.id || i}
                   style={S.uRow}
                   onClick={() => { if (f.id) { setSheet(null); navigate(`/profile/${f.id}`); } }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = '#f9f9f9'}
+                  onMouseEnter={(e) => e.currentTarget.style.background = 'var(--border-light)'}
                   onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
                 >
                   <DefaultAvatar size={44} src={f.profilePic || f.profile_pic} name={f.name || 'User'} />
                   <div style={S.uInfo}>
                     <span style={S.uName}>{f.name || 'Friend'}</span>
-                    <span style={{ ...S.uSub, color: "#FFD700" }}>★ #{i + 1} Star friend</span>
+                    <span style={{ ...S.uSub, color: "var(--accent-gold, #F59E0B)" }}>★ #{i + 1} Star friend</span>
                   </div>
                   <ChevIco />
                 </div>
@@ -1262,7 +1262,7 @@ const Profile = () => {
               <input type="file" ref={quickPicRef} hidden accept="image/jpeg, image/png, image/webp" onChange={quickChangePhoto} />
             </>
           )}
-          <button type="button" style={{ ...S.picOpt, color: "#666666" }}
+          <button type="button" style={{ ...S.picOpt, color: "var(--text-muted)" }}
             onClick={() => setSheet(null)}>
             Cancel
           </button>
@@ -1327,7 +1327,7 @@ const Fld = ({ label, children }) => (
 );
 
 const StatBox = ({ label, value, onClick, border, color, labelColor }) => (
-  <div style={{ ...S.statBox, borderLeft: border ? "1px solid #ddd" : "none" }} onClick={onClick}>
+  <div style={{ ...S.statBox, borderLeft: border ? "1px solid var(--border)" : "none" }} onClick={onClick}>
     <span style={{...S.statN, color: color || "var(--text-primary)"}}>{value}</span>
     <span style={{...S.statL, color: labelColor || "rgba(255,255,255,0.55)"}}>{label}</span>
   </div>
@@ -1415,122 +1415,122 @@ const PlayIco      = () => si("M6 4L20 12L6 20V4Z", 22, "rgba(255,255,255,0.2)")
 const ImgIco       = () => si("M21 19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3l2-3h4l2 3h3a2 2 0 0 1 2 2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", 22, "rgba(255,255,255,0.2)");
 const EyeTinyIco   = () => <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="rgba(255,255,255,0.6)" strokeWidth="2"/><circle cx="12" cy="12" r="3" stroke="rgba(255,255,255,0.6)" strokeWidth="2"/></svg>;
 const HandTinyIco  = () => <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M7 11v8a1 1 0 0 0 1 1h7.5a2.5 2.5 0 0 0 2.45-2L19 13.5a1.5 1.5 0 0 0-1.5-1.8h-3.6l.5-3A2 2 0 0 0 12.4 6.3L9 11H7zM3 11h4v9H3v-9z" stroke="rgba(255,255,255,0.6)" strokeWidth="2" strokeLinecap="round"/></svg>;
-const PlusSmIco    = () => si("M12 5v14M5 12h14", 15, "#6366F1");
+const PlusSmIco    = () => si("M12 5v14M5 12h14", 15, "var(--primary)");
 const SharePfIco   = ({ color }) => si("M15 5L20 10M20 10L15 15M20 10H9C6.79 10 5 11.79 5 14V19", 22, color);
 
 /* ─── styles ─────────────────────────────────────────── */
 const S = {
-  page:     { background:"#ffffff", height:"100dvh", overflowY:"auto", overflowX:"hidden", WebkitOverflowScrolling:"touch", color:"#000000", fontFamily:"-apple-system,system-ui,sans-serif" },
-  topbar:   { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"calc(12px + env(safe-area-inset-top)) 16px 8px", position:"sticky", top:0, background:"#ffffff", zIndex:50, borderBottom:"1px solid #eeeeee" },
-  tbTitle:  { fontSize:15, fontWeight:"600", color:"#000", letterSpacing:"0.2px" },
+  page:     { background:"var(--bg-primary)", height:"100dvh", overflowY:"auto", overflowX:"hidden", WebkitOverflowScrolling:"touch", color:"var(--text-primary)", fontFamily:"-apple-system,system-ui,sans-serif" },
+  topbar:   { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"calc(12px + env(safe-area-inset-top)) 16px 8px", position:"sticky", top:0, background:"var(--bg-primary)", zIndex:50, borderBottom:"1px solid var(--border)" },
+  tbTitle:  { fontSize:15, fontWeight:"600", color:"var(--text-primary)", letterSpacing:"0.2px" },
   iBtn:     { width:44, height:44, background:"none", border:"none", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", padding:0 },
   scroll:   { paddingBottom:"calc(env(safe-area-inset-bottom) + 80px)" },
   notFound: { display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", gap:16, minHeight:"60vh" },
-  notFoundTxt:{ fontSize:14, color:"#888" },
-  goBack:   { background:"#f0f0f0", border:"1px solid #e0e0e0", borderRadius:10, padding:"9px 20px", color:"#000", fontSize:13, cursor:"pointer" },
+  notFoundTxt:{ fontSize:14, color:"var(--text-muted)" },
+  goBack:   { background:"var(--bg-elevated, var(--bg-secondary))", border:"1px solid var(--border)", borderRadius:10, padding:"9px 20px", color:"var(--text-primary)", fontSize:13, cursor:"pointer" },
 
-  hero:     { display:"flex", flexDirection:"column", alignItems:"center", padding:"10px 20px 14px", background: '#ffffff', paddingTop: 24 },
+  hero:     { display:"flex", flexDirection:"column", alignItems:"center", padding:"10px 20px 14px", background: 'var(--bg-primary)', paddingTop: 24 },
   rankRing: { position:"absolute", inset:-5, borderRadius:"50%", border:"2.5px solid", pointerEvents:"none", zIndex:0 },
-  picWrap:  { position:"relative", zIndex:1, cursor:"pointer", background: '#f5f5f5', borderRadius: '50%' },
-  camDot:   { position:"absolute", bottom:0, right:-2, width:24, height:24, borderRadius:"50%", background:"#fff", border:"1px solid #ddd", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", zIndex:2 },
-  dispName: { fontSize:18, fontWeight:"600", color:"#000", marginTop:10 },
-  dispUser: { fontSize:13, color:"#666", marginTop:2 },
+  picWrap:  { position:"relative", zIndex:1, cursor:"pointer", background: 'var(--bg-elevated, var(--bg-secondary))', borderRadius: '50%' },
+  camDot:   { position:"absolute", bottom:0, right:-2, width:24, height:24, borderRadius:"50%", background:"var(--bg-elevated, var(--bg-secondary))", border:"1px solid var(--border)", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", zIndex:2 },
+  dispName: { fontSize:18, fontWeight:"600", color:"var(--text-primary)", marginTop:10 },
+  dispUser: { fontSize:13, color:"var(--text-muted)", marginTop:2 },
   rankPill: { display:"flex", alignItems:"center", gap:5, borderRadius:20, border:"1px solid", padding:"4px 11px", marginTop:9, fontSize:12, fontWeight:"500" },
-  bio:      { fontSize:13, color:"#444", textAlign:"center", marginTop:9, lineHeight:"1.55", maxWidth:280 },
-  nicheBadge:{ fontSize:11, color:"#000", background:"#f0f0f0", borderRadius:10, padding:"3px 10px", marginTop:7 },
-  statsRow: { display:"flex", width:"100%", background:"#f8f9fa", border:"1px solid #eee", borderRadius:14, overflow:"hidden", marginTop:14 },
+  bio:      { fontSize:13, color:"var(--text-secondary)", textAlign:"center", marginTop:9, lineHeight:"1.55", maxWidth:280 },
+  nicheBadge:{ fontSize:11, color:"var(--text-primary)", background:"var(--bg-elevated, var(--bg-secondary))", borderRadius:10, padding:"3px 10px", marginTop:7 },
+  statsRow: { display:"flex", width:"100%", background:"var(--bg-elevated, var(--bg-secondary))", border:"1px solid var(--border)", borderRadius:14, overflow:"hidden", marginTop:14 },
   statBox:  { flex:1, display:"flex", flexDirection:"column", alignItems:"center", padding:"12px 6px", cursor:"pointer" },
-  statN:    { fontSize:18, fontWeight:"600", color:"#000", lineHeight:1 },
-  statL:    { fontSize:10, color:"#666", marginTop:3, letterSpacing:"0.3px" },
-  progWrap: { width:"100%", marginTop:12, background: '#f8f9fa', border: '1px solid #eee', borderRadius: 8, padding: 8 },
-  progTrack:{ height:4, background:"#e0e0e0", borderRadius:2, overflow:"hidden" },
+  statN:    { fontSize:18, fontWeight:"600", color:"var(--text-primary)", lineHeight:1 },
+  statL:    { fontSize:10, color:"var(--text-muted)", marginTop:3, letterSpacing:"0.3px" },
+  progWrap: { width:"100%", marginTop:12, background: 'var(--bg-elevated, var(--bg-secondary))', border: '1px solid var(--border)', borderRadius: 8, padding: 8 },
+  progTrack:{ height:4, background:"var(--border)", borderRadius:2, overflow:"hidden" },
   progFill: { height:"100%", borderRadius:2, transition:"width 0.6s" },
-  progLabel:{ fontSize:10, color:"#666", marginTop:6, display:"block", textAlign:"center" },
+  progLabel:{ fontSize:10, color:"var(--text-muted)", marginTop:6, display:"block", textAlign:"center" },
   actRow:   { display:"flex", gap:10, marginTop:16, width:"100%", justifyContent:"center" },
   actBtn:   { display:"flex", alignItems:"center", justifyContent:"center", gap:6, height:44, borderRadius:24, fontSize:14, fontWeight:"600", cursor:"pointer", flex:1, transition: "all 0.2s ease" },
-  actPrimary:{ background:"linear-gradient(135deg, #6366F1, #8B5CF6)", border:"none", color:"#fff", boxShadow: "0 4px 12px rgba(99, 102, 241, 0.3)" },
-  actSecondary:{ background:"#f8f9fa", border:"1px solid #eee", color:"#000" },
-  starRow:  { display:"flex", alignItems:"center", gap:10, padding:"10px 14px", background:"#f8f9fa", border:"1px solid #eee", borderRadius:12, marginTop:12, cursor:"pointer", width:"100%" },
-  sfAv:     { width:26, height:26, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", fontSize:10, fontWeight:"600", color:"#fff", border:"1.5px solid #fff", position:"relative" },
-  sfLabel:  { flex:1, fontSize:12, color:"#666", fontWeight:"500" },
+  actPrimary:{ background:"var(--primary)", border:"none", color:"#fff", boxShadow: "var(--glow-subtle)" },
+  actSecondary:{ background:"var(--bg-elevated, var(--bg-secondary))", border:"1px solid var(--border)", color:"var(--text-primary)" },
+  starRow:  { display:"flex", alignItems:"center", gap:10, padding:"10px 14px", background:"var(--bg-elevated, var(--bg-secondary))", border:"1px solid var(--border)", borderRadius:12, marginTop:12, cursor:"pointer", width:"100%" },
+  sfAv:     { width:26, height:26, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", fontSize:10, fontWeight:"600", color:"#fff", border:"1.5px solid var(--bg-primary)", position:"relative" },
+  sfLabel:  { flex:1, fontSize:12, color:"var(--text-muted)", fontWeight:"500" },
 
   gridSection:{ marginTop:16 },
-  gridTabRow: { display:"flex", borderBottom:"1px solid #eee", padding:"0 12px", position: "relative" },
+  gridTabRow: { display:"flex", borderBottom:"1px solid var(--border)", padding:"0 12px", position: "relative" },
   gridTab:    { flex:1, display:"flex", alignItems:"center", justifyContent:"center", gap:6, fontSize:13, fontWeight:"600", background:"none", border:"none", padding:"12px 0", cursor:"pointer", transition: "color 0.2s ease" },
-  tabBadge:   { fontSize:10, background:"#f0f0f0", color:"#333", borderRadius:10, padding:"2px 6px" },
+  tabBadge:   { fontSize:10, background:"var(--bg-elevated, var(--bg-secondary))", color:"var(--text-secondary)", borderRadius:10, padding:"2px 6px" },
   grid:       { display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:"2px" },
-  cell:       { aspectRatio:"1", position:"relative", cursor:"pointer", overflow:"hidden", background: "#f5f5f5" },
+  cell:       { aspectRatio:"1", position:"relative", cursor:"pointer", overflow:"hidden", background: "var(--bg-elevated, var(--bg-secondary))" },
   cellMedia:  { position:"absolute", inset:0, width:"100%", height:"100%", objectFit:"cover" },
   cellBg:     { width:"100%", height:"100%", display:"flex", alignItems:"center", justifyContent:"center" },
   cellOv:     { position:"absolute", bottom:0, left:0, right:0, background:"linear-gradient(to top, rgba(0,0,0,0.75) 0%, transparent 100%)", padding:"6px", display:"flex", alignItems:"center", justifyContent:"flex-end", gap:8 },
-  cellRank:   { fontSize:11, color:"#FFD700", fontWeight:"700", marginBottom:2 },
+  cellRank:   { fontSize:11, color:"var(--accent-gold, #F59E0B)", fontWeight:"700", marginBottom:2 },
   cellStats:  { display:"flex", alignItems:"center", gap:4 },
   cStat:      { fontSize:10, color:"#fff", fontWeight:700, lineHeight:1 },
   noContent:  { gridColumn:"1/-1", padding:"40px 0", display:"flex", justifyContent:"center" },
-  noTxt:      { fontSize:14, color:"#888", fontWeight: "500" },
+  noTxt:      { fontSize:14, color:"var(--text-muted)", fontWeight: "500" },
 
-  ov:     { position:"fixed", inset:0, background:"rgba(0,0,0,0.4)", zIndex:200, display:"flex", alignItems:"flex-end" },
-  shWrap: { background:"#ffffff", borderRadius:"24px 24px 0 0", width:"100%", borderTop:"1px solid #eee", paddingBottom:"max(24px,env(safe-area-inset-bottom))", maxHeight:"88vh", display:"flex", flexDirection:"column", boxShadow: "0 -4px 20px rgba(0,0,0,0.1)" },
-  hdl:    { width:40, height:4, background:"#ddd", borderRadius:2, margin:"12px auto 16px", flexShrink:0 },
-  shHdr:  { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 20px 12px", borderBottom:"1px solid #eee", flexShrink:0 },
-  shTitle:{ fontSize:16, fontWeight:"700", color:"#000", padding:"0 20px 12px", display:"block", flexShrink:0 },
-  saveBtn:{ background:"#6366F1", border:"none", borderRadius:20, padding:"8px 20px", fontSize:13, fontWeight:"600", color:"#fff", cursor:"pointer" },
+  ov:     { position:"fixed", inset:0, background:"rgba(0,0,0,0.55)", zIndex:200, display:"flex", alignItems:"flex-end" },
+  shWrap: { background:"var(--bg-elevated, var(--bg-primary))", borderRadius:"24px 24px 0 0", width:"100%", borderTop:"1px solid var(--border)", paddingBottom:"max(24px,env(safe-area-inset-bottom))", maxHeight:"88vh", display:"flex", flexDirection:"column", boxShadow: "var(--shadow-lg)" },
+  hdl:    { width:40, height:4, background:"var(--border)", borderRadius:2, margin:"12px auto 16px", flexShrink:0 },
+  shHdr:  { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 20px 12px", borderBottom:"1px solid var(--border)", flexShrink:0 },
+  shTitle:{ fontSize:16, fontWeight:"700", color:"var(--text-primary)", padding:"0 20px 12px", display:"block", flexShrink:0 },
+  saveBtn:{ background:"var(--primary)", border:"none", borderRadius:20, padding:"8px 20px", fontSize:13, fontWeight:"600", color:"#fff", cursor:"pointer" },
 
-  editAvRow: { display:"flex", alignItems:"center", gap:14, padding:"10px 20px 16px", borderBottom:"1px solid #eee", flexShrink:0 },
-  chgPhotoBtn:{ background:"none", border:"none", color:"#6366F1", fontSize:13, fontWeight:"600", cursor:"pointer", padding:0 },
+  editAvRow: { display:"flex", alignItems:"center", gap:14, padding:"10px 20px 16px", borderBottom:"1px solid var(--border)", flexShrink:0 },
+  chgPhotoBtn:{ background:"none", border:"none", color:"var(--primary)", fontSize:13, fontWeight:"600", cursor:"pointer", padding:0 },
   editScroll: { overflowY:"auto", flex:1, paddingBottom:8 },
 
   sec:    { padding:"20px 20px 8px" },
-  secLbl: { fontSize:12, fontWeight:"700", color:"#888", textTransform:"uppercase", letterSpacing:"0.5px", display:"block", marginBottom:14 },
+  secLbl: { fontSize:12, fontWeight:"700", color:"var(--text-muted)", textTransform:"uppercase", letterSpacing:"0.5px", display:"block", marginBottom:14 },
   fld:    { marginBottom:16 },
-  fldLbl: { fontSize:13, fontWeight:"600", color:"#444", display:"block", marginBottom:6 },
-  inp:    { background:"#f9f9f9", border:"1px solid #e0e0e0", borderRadius:12, padding:"12px 16px", fontSize:14, color:"#000", outline:"none", width:"100%", boxSizing:"border-box", transition:"border-color 0.2s" },
-  inpFlat:{ background:"none", border:"none", padding:"10px 4px", fontSize:14, color:"#000", outline:"none", flex:1 },
-  ta:     { background:"#f9f9f9", border:"1px solid #e0e0e0", borderRadius:12, padding:"12px 16px", fontSize:14, color:"#000", outline:"none", width:"100%", resize:"none", fontFamily:"inherit", lineHeight:"1.5", boxSizing:"border-box" },
-  cc:     { fontSize:12, color:"#888", textAlign:"right", display:"block", marginTop:4 },
-  pfxWrap:{ display:"flex", alignItems:"center", background:"#f9f9f9", border:"1px solid #e0e0e0", borderRadius:12, padding:"0 16px" },
-  pfx:    { color:"#666", fontSize:14, fontWeight:"500" },
-  errTxt: { fontSize:12, color:"#e05555", marginTop:6, display:"block", fontWeight:"500" },
-  hintTxt:{ fontSize:12, color:"#888", marginTop:6, display:"block" },
+  fldLbl: { fontSize:13, fontWeight:"600", color:"var(--text-secondary)", display:"block", marginBottom:6 },
+  inp:    { background:"var(--bg-primary)", border:"1px solid var(--border)", borderRadius:12, padding:"12px 16px", fontSize:14, color:"var(--text-primary)", outline:"none", width:"100%", boxSizing:"border-box", transition:"border-color 0.2s" },
+  inpFlat:{ background:"none", border:"none", padding:"10px 4px", fontSize:14, color:"var(--text-primary)", outline:"none", flex:1 },
+  ta:     { background:"var(--bg-primary)", border:"1px solid var(--border)", borderRadius:12, padding:"12px 16px", fontSize:14, color:"var(--text-primary)", outline:"none", width:"100%", resize:"none", fontFamily:"inherit", lineHeight:"1.5", boxSizing:"border-box" },
+  cc:     { fontSize:12, color:"var(--text-muted)", textAlign:"right", display:"block", marginTop:4 },
+  pfxWrap:{ display:"flex", alignItems:"center", background:"var(--bg-primary)", border:"1px solid var(--border)", borderRadius:12, padding:"0 16px" },
+  pfx:    { color:"var(--text-muted)", fontSize:14, fontWeight:"500" },
+  errTxt: { fontSize:12, color:"var(--primary)", marginTop:6, display:"block", fontWeight:"500" },
+  hintTxt:{ fontSize:12, color:"var(--text-muted)", marginTop:6, display:"block" },
   nicheGrid:{ display:"flex", flexWrap:"wrap", gap:8 },
   nichBtn:  { borderRadius:20, padding:"8px 14px", fontSize:12, fontWeight:"500", cursor:"pointer", border:"1px solid" },
   gRow:   { display:"flex", alignItems:"center", gap:12, padding:"12px 16px", borderRadius:12, border:"1px solid", cursor:"pointer", background:"none", textAlign:"left", width:"100%" },
   radio:  { width:20, height:20, borderRadius:"50%", border:"2px solid", display:"flex", alignItems:"center", justifyContent:"center", flexShrink:0 },
-  radioDot:{ width:10, height:10, borderRadius:"50%", background:"#6366F1" },
-  accsWrap:{ background:"#f9f9f9", border:"1px solid #eee", borderRadius:12, overflow:"hidden" },
-  accRow: { display:"flex", alignItems:"center", gap:12, padding:"14px 16px", borderBottom:"1px solid #eee" },
-  accName:{ fontSize:14, fontWeight:"600", color:"#000", display:"block" },
-  accSub: { fontSize:12, color:"#666", display:"block" },
+  radioDot:{ width:10, height:10, borderRadius:"50%", background:"var(--primary)" },
+  accsWrap:{ background:"var(--bg-primary)", border:"1px solid var(--border)", borderRadius:12, overflow:"hidden" },
+  accRow: { display:"flex", alignItems:"center", gap:12, padding:"14px 16px", borderBottom:"1px solid var(--border)" },
+  accName:{ fontSize:14, fontWeight:"600", color:"var(--text-primary)", display:"block" },
+  accSub: { fontSize:12, color:"var(--text-muted)", display:"block" },
   accActive:{ fontSize:11, fontWeight:"600", color:"#1D9E75", background:"rgba(29,158,117,0.1)", borderRadius:10, padding:"4px 10px" },
-  addAccBtn:{ display:"flex", alignItems:"center", gap:8, padding:"14px 16px", background:"none", border:"none", color:"#6366F1", fontSize:14, fontWeight:"600", cursor:"pointer", width:"100%" },
+  addAccBtn:{ display:"flex", alignItems:"center", gap:8, padding:"14px 16px", background:"none", border:"none", color:"var(--primary)", fontSize:14, fontWeight:"600", cursor:"pointer", width:"100%" },
 
   shareGrid:{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:12, padding:"16px 20px 12px" },
   shrOpt:   { display:"flex", flexDirection:"column", alignItems:"center", gap:8, cursor:"pointer", background:"none", border:"none", padding:0, transition:"transform 0.2s hover:scale-105" },
   shrIco:   { width:56, height:56, borderRadius:18, border:"1px solid", display:"flex", alignItems:"center", justifyContent:"center" },
-  shrLabel: { fontSize:11, fontWeight:"600", color:"#444" },
-  cpRow:    { display:"flex", alignItems:"center", gap:12, margin:"8px 20px 12px", background:"#f9f9f9", border:"1px solid #eee", borderRadius:14, padding:"14px 16px", cursor:"pointer" },
-  cpUrl:    { flex:1, fontSize:13, color:"#666", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" },
+  shrLabel: { fontSize:11, fontWeight:"600", color:"var(--text-secondary)" },
+  cpRow:    { display:"flex", alignItems:"center", gap:12, margin:"8px 20px 12px", background:"var(--bg-primary)", border:"1px solid var(--border)", borderRadius:14, padding:"14px 16px", cursor:"pointer" },
+  cpUrl:    { flex:1, fontSize:13, color:"var(--text-muted)", overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" },
   cpBtn:    { fontSize:13, cursor:"pointer", whiteSpace:"nowrap", fontWeight:"700" },
-  qrHintBtn:{ display:"flex", alignItems:"center", gap:6, background:"none", border:"none", color:"#666", fontSize:13, fontWeight:"600", cursor:"pointer" },
+  qrHintBtn:{ display:"flex", alignItems:"center", gap:6, background:"none", border:"none", color:"var(--text-muted)", fontSize:13, fontWeight:"600", cursor:"pointer" },
 
-  qrSub:    { fontSize:14, color:"#666", textAlign:"center", padding:"0 20px 12px", display:"block" },
+  qrSub:    { fontSize:14, color:"var(--text-muted)", textAlign:"center", padding:"0 20px 12px", display:"block" },
   qrWrap:   { display:"flex", justifyContent:"center", padding:"20px 0 16px" },
   qrInfo:   { display:"flex", alignItems:"center", gap:14, padding:"0 24px 12px", justifyContent:"center" },
-  qrName:   { fontSize:16, fontWeight:"700", color:"#000", display:"block" },
-  qrUser:   { fontSize:13, color:"#666", display:"block" },
-  qrFoot:   { padding:"12px 24px 8px", borderTop:"1px solid #eee", textAlign:"center" },
-  qrFootTxt:{ fontSize:12, fontWeight:"500", color:"#888" },
+  qrName:   { fontSize:16, fontWeight:"700", color:"var(--text-primary)", display:"block" },
+  qrUser:   { fontSize:13, color:"var(--text-muted)", display:"block" },
+  qrFoot:   { padding:"12px 24px 8px", borderTop:"1px solid var(--border)", textAlign:"center" },
+  qrFootTxt:{ fontSize:12, fontWeight:"500", color:"var(--text-muted)" },
 
   listWrap: { overflowY:"auto", flex:1 },
-  uRow:     { display:"flex", alignItems:"center", gap:14, padding:"14px 20px", cursor:"pointer", borderBottom:"1px solid #f5f5f5", transition:"background 0.2s" },
+  uRow:     { display:"flex", alignItems:"center", gap:14, padding:"14px 20px", cursor:"pointer", borderBottom:"1px solid var(--border)", transition:"background 0.2s" },
   uAv:      { width:48, height:48, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", fontSize:18, fontWeight:"600", color:"#fff", flexShrink:0, boxShadow:"0 2px 8px rgba(0,0,0,0.1)" },
   uInfo:    { flex:1, minWidth:0 },
-  uName:    { fontSize:15, fontWeight:"600", color:"#000", display:"block" },
-  uSub:     { fontSize:13, color:"#666", display:"block", marginTop:2 },
-  starTag:  { color:"#FFD700", fontSize:14 },
+  uName:    { fontSize:15, fontWeight:"600", color:"var(--text-primary)", display:"block" },
+  uSub:     { fontSize:13, color:"var(--text-muted)", display:"block", marginTop:2 },
+  starTag:  { color:"var(--accent-gold, #F59E0B)", fontSize:14 },
   followBtn:{ padding:"6px 16px", borderRadius:"20px", fontSize:13, fontWeight:"600", border:"none", cursor:"pointer", transition:"all 0.2s ease" },
-  picOpt:   { background:"none", border:"none", borderBottom:"1px solid #eee", padding:"16px 20px", fontSize:15, color:"#000", cursor:"pointer", textAlign:"center", width:"100%" },
-  toast:    { display:"flex", alignItems:"center", gap:8, margin:"0 18px 10px", padding:"10px 14px", background:"#e8f5e9", border:"1px solid #c8e6c9", borderRadius:10, fontSize:13, color:"#2e7d32", flexShrink:0 },
+  picOpt:   { background:"none", border:"none", borderBottom:"1px solid var(--border)", padding:"16px 20px", fontSize:15, color:"var(--text-primary)", cursor:"pointer", textAlign:"center", width:"100%" },
+  toast:    { display:"flex", alignItems:"center", gap:8, margin:"0 18px 10px", padding:"10px 14px", background:"rgba(29,158,117,0.15)", border:"1px solid rgba(29,158,117,0.35)", borderRadius:10, fontSize:13, color:"#1D9E75", flexShrink:0 },
 };
 
 export default Profile;

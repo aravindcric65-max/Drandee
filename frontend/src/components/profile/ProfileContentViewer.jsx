@@ -223,9 +223,9 @@ export const ProfileContentViewer = ({
 
   if (viewerPosts.length === 0) {
     return (
-      <div className="fixed inset-0 z-[9999] bg-[#080808] flex flex-col items-center justify-center gap-4" style={{ height: '100dvh' }}>
-        <p className="text-white text-base">Post not found</p>
-        <button type="button" onClick={onClose} className="px-6 py-3 rounded-xl font-semibold text-white" style={{ background: '#7F77DD' }}>
+      <div className="fixed inset-0 z-[9999] bg-[var(--bg-primary)] flex flex-col items-center justify-center gap-4" style={{ height: '100dvh' }}>
+        <p className="text-[var(--text-primary)] text-base">Post not found</p>
+        <button type="button" onClick={onClose} className="px-6 py-3 rounded-xl font-semibold text-white" style={{ background: 'var(--primary)' }}>
           Close
         </button>
       </div>
@@ -235,7 +235,7 @@ export const ProfileContentViewer = ({
   return (
     <>
       {/* Main viewer overlay */}
-      <div className="fixed inset-0 z-[9999] bg-[#080808] flex justify-center" style={{ height: '100dvh' }}>
+      <div className="fixed inset-0 z-[9999] bg-[var(--bg-primary)] flex justify-center" style={{ height: '100dvh' }}>
         {/* Back button — pointer-events-none on parent, auto on button */}
         <div className="absolute top-0 left-0 right-0 p-4 flex items-center z-[10000] pt-[max(16px,env(safe-area-inset-top))] pointer-events-none">
           <button

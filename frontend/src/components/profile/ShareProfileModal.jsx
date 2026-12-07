@@ -50,7 +50,7 @@ const QRCode = ({ userId, size = 180 }) => {
       role="img"
       aria-label="Profile QR Code"
     >
-      <rect width={size} height={size} fill="#0a0a0a" rx={14} />
+      <rect width={size} height={size} fill="var(--bg-primary, #121215)" rx={14} />
       {cells.map(({ r, c }) => (
         <rect
           key={`${r}-${c}`}
@@ -58,13 +58,13 @@ const QRCode = ({ userId, size = 180 }) => {
           y={r * cell + 0.5}
           width={cell - 1}
           height={cell - 1}
-          fill="#7F77DD"
+          fill="var(--primary)"
           rx={1}
         />
       ))}
       {/* Center logo mark */}
-      <rect x={size / 2 - 14} y={size / 2 - 14} width={28} height={28} fill="#0a0a0a" rx={6} />
-      <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fill="#7F77DD" fontSize={12} fontWeight="700" fontFamily="system-ui">D</text>
+      <rect x={size / 2 - 14} y={size / 2 - 14} width={28} height={28} fill="var(--bg-primary, #121215)" rx={6} />
+      <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fill="var(--primary)" fontSize={12} fontWeight="700" fontFamily="system-ui">D</text>
     </svg>
   );
 };
@@ -144,7 +144,7 @@ const ShareProfileModal = ({ user, onClose }) => {
         {/* URL row */}
         <div style={S.urlRow}>
           <span style={S.urlText} title={profileUrl}>{profileUrl}</span>
-          <button type="button" style={{ ...S.copyBtn, background: copied ? "rgba(29,158,117,0.2)" : "#1a1a1a", borderColor: copied ? "rgba(29,158,117,0.5)" : "#2a2a2a", color: copied ? "#1D9E75" : "rgba(255,255,255,0.6)" }} onClick={copyLink}>
+          <button type="button" style={{ ...S.copyBtn, background: copied ? "rgba(29,158,117,0.2)" : "var(--bg-primary, #121215)", borderColor: copied ? "rgba(29,158,117,0.5)" : "var(--border, #2E2E38)", color: copied ? "#1D9E75" : "var(--text-secondary, rgba(255,255,255,0.6))" }} onClick={copyLink}>
             {copied ? "✓ Copied" : "Copy"}
           </button>
         </div>
@@ -189,23 +189,23 @@ const ShareProfileModal = ({ user, onClose }) => {
 
 const S = {
   backdrop: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.85)", zIndex: 1300, display: "flex", alignItems: "center", justifyContent: "center", backdropFilter: "blur(8px)", padding: "16px" },
-  modal: { width: "100%", maxWidth: 400, background: "#0c0c0c", border: "0.5px solid #1e1e1e", borderRadius: 24, maxHeight: "90vh", overflowY: "auto", WebkitOverflowScrolling: "touch" },
-  handle: { width: 36, height: 4, background: "#2a2a2a", borderRadius: 2, margin: "10px auto 0" },
+  modal: { width: "100%", maxWidth: 400, background: "var(--bg-elevated, #1C1C22)", border: "1px solid var(--border, #2E2E38)", borderRadius: 24, maxHeight: "90vh", overflowY: "auto", WebkitOverflowScrolling: "touch" },
+  handle: { width: 36, height: 4, background: "var(--border, #2E2E38)", borderRadius: 2, margin: "10px auto 0" },
   header: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 20px 0" },
-  title: { fontSize: "16px", fontWeight: "700", color: "#fff" },
-  closeBtn: { background: "none", border: "none", color: "rgba(255,255,255,0.4)", fontSize: "16px", cursor: "pointer", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center" },
+  title: { fontSize: "16px", fontWeight: "700", color: "var(--text-primary, #fff)" },
+  closeBtn: { background: "none", border: "none", color: "var(--text-muted, rgba(255,255,255,0.4))", fontSize: "16px", cursor: "pointer", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center" },
   qrSection: { display: "flex", flexDirection: "column", alignItems: "center", padding: "24px 20px 16px" },
-  qrCard: { position: "relative", padding: 16, background: "#111", border: "0.5px solid #222", borderRadius: 20, marginBottom: 12 },
-  qrGlow: { position: "absolute", inset: -10, borderRadius: 30, background: "radial-gradient(ellipse at center, rgba(127,119,221,0.15) 0%, transparent 70%)", pointerEvents: "none" },
-  qrName: { fontSize: "15px", fontWeight: "700", color: "#fff", marginBottom: 4 },
-  qrHint: { fontSize: "12px", color: "rgba(255,255,255,0.35)" },
-  urlRow: { display: "flex", alignItems: "center", margin: "0 16px 16px", background: "#111", border: "0.5px solid #222", borderRadius: 12, padding: "10px 12px", gap: 10 },
-  urlText: { flex: 1, fontSize: "12px", color: "rgba(255,255,255,0.5)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  copyBtn: { flexShrink: 0, padding: "6px 14px", borderRadius: 20, border: "0.5px solid", fontSize: "12px", fontWeight: "600", cursor: "pointer" },
+  qrCard: { position: "relative", padding: 16, background: "var(--bg-primary, #121215)", border: "1px solid var(--border, #2E2E38)", borderRadius: 20, marginBottom: 12 },
+  qrGlow: { position: "absolute", inset: -10, borderRadius: 30, background: "radial-gradient(ellipse at center, rgba(255,7,58,0.18) 0%, transparent 70%)", pointerEvents: "none" },
+  qrName: { fontSize: "15px", fontWeight: "700", color: "var(--text-primary, #fff)", marginBottom: 4 },
+  qrHint: { fontSize: "12px", color: "var(--text-muted, rgba(255,255,255,0.35))" },
+  urlRow: { display: "flex", alignItems: "center", margin: "0 16px 16px", background: "var(--bg-primary, #121215)", border: "1px solid var(--border, #2E2E38)", borderRadius: 12, padding: "10px 12px", gap: 10 },
+  urlText: { flex: 1, fontSize: "12px", color: "var(--text-muted, rgba(255,255,255,0.5))", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  copyBtn: { flexShrink: 0, padding: "6px 14px", borderRadius: 20, border: "1px solid", fontSize: "12px", fontWeight: "600", cursor: "pointer" },
   platformGrid: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, margin: "0 16px 14px" },
   platBtn: { display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "14px 10px", borderRadius: 14, cursor: "pointer", transition: "transform 0.15s" },
   platLabel: { fontSize: "12px", fontWeight: "600" },
-  nativeShareBtn: { width: "calc(100% - 32px)", margin: "0 16px", height: 46, background: "#1a1a1a", border: "0.5px solid #2a2a2a", borderRadius: 14, color: "#fff", fontSize: "14px", fontWeight: "600", cursor: "pointer" },
+  nativeShareBtn: { width: "calc(100% - 32px)", margin: "0 16px", height: 46, background: "var(--bg-primary, #121215)", border: "1px solid var(--border, #2E2E38)", borderRadius: 14, color: "var(--text-primary, #fff)", fontSize: "14px", fontWeight: "600", cursor: "pointer" },
 };
 
 export default ShareProfileModal;

@@ -131,9 +131,9 @@ const FollowersModal = ({
                       type="button"
                       style={{
                         ...S.starBtn,
-                        background: isStar ? "rgba(255,215,0,0.15)" : "#151515",
-                        border: isStar ? "0.5px solid rgba(255,215,0,0.4)" : "0.5px solid #252525",
-                        color: isStar ? "#FFD700" : "rgba(255,255,255,0.4)",
+                        background: isStar ? "rgba(245,158,11,0.15)" : "var(--bg-primary, #121215)",
+                        border: isStar ? "1px solid rgba(245,158,11,0.45)" : "1px solid var(--border, #2E2E38)",
+                        color: isStar ? "var(--accent-gold, #F59E0B)" : "var(--text-muted, rgba(255,255,255,0.4))",
                       }}
                       onClick={() => onToggleStar?.(u.id)}
                       aria-label={isStar ? "Remove star friend" : "Add star friend"}
@@ -161,7 +161,7 @@ const SearchIcon = () => (
   </svg>
 );
 const StarIcon = () => (
-  <svg width={14} height={14} viewBox="0 0 24 24" fill="#FFD700">
+  <svg width={14} height={14} viewBox="0 0 24 24" fill="var(--accent-gold, #F59E0B)">
     <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
   </svg>
 );
@@ -169,27 +169,27 @@ const StarIcon = () => (
 /* ── Styles ── */
 const S = {
   backdrop: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", zIndex: 1200, display: "flex", alignItems: "flex-end", backdropFilter: "blur(6px)" },
-  sheet: { width: "100%", maxWidth: 540, margin: "0 auto", background: "#0c0c0c", borderTop: "0.5px solid #222", borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "80vh", display: "flex", flexDirection: "column" },
-  handle: { width: 36, height: 4, background: "#2a2a2a", borderRadius: 2, alignSelf: "center", marginTop: 10, marginBottom: 0, flexShrink: 0 },
+  sheet: { width: "100%", maxWidth: 540, margin: "0 auto", background: "var(--bg-elevated, #1C1C22)", borderTop: "1px solid var(--border, #2E2E38)", borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "80vh", display: "flex", flexDirection: "column" },
+  handle: { width: 36, height: 4, background: "var(--border, #2E2E38)", borderRadius: 2, alignSelf: "center", marginTop: 10, marginBottom: 0, flexShrink: 0 },
   header: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px 10px", flexShrink: 0 },
-  title: { fontSize: "16px", fontWeight: "700", color: "#fff" },
-  closeBtn: { background: "none", border: "none", color: "rgba(255,255,255,0.4)", fontSize: "16px", cursor: "pointer", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center" },
-  searchRow: { display: "flex", alignItems: "center", gap: 10, margin: "0 16px 12px", background: "#151515", border: "0.5px solid #222", borderRadius: 12, padding: "10px 12px", flexShrink: 0 },
-  searchInput: { flex: 1, background: "none", border: "none", outline: "none", color: "#fff", fontSize: "14px" },
-  starBanner: { display: "flex", alignItems: "center", gap: 6, margin: "0 16px 10px", padding: "8px 12px", background: "rgba(255,215,0,0.08)", border: "0.5px solid rgba(255,215,0,0.2)", borderRadius: 10, flexShrink: 0 },
-  starBannerTxt: { fontSize: "12px", fontWeight: "600", color: "#FFD700" },
+  title: { fontSize: "16px", fontWeight: "700", color: "var(--text-primary, #fff)" },
+  closeBtn: { background: "none", border: "none", color: "var(--text-muted, rgba(255,255,255,0.4))", fontSize: "16px", cursor: "pointer", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center" },
+  searchRow: { display: "flex", alignItems: "center", gap: 10, margin: "0 16px 12px", background: "var(--bg-primary, #121215)", border: "1px solid var(--border, #2E2E38)", borderRadius: 12, padding: "10px 12px", flexShrink: 0 },
+  searchInput: { flex: 1, background: "none", border: "none", outline: "none", color: "var(--text-primary, #fff)", fontSize: "14px" },
+  starBanner: { display: "flex", alignItems: "center", gap: 6, margin: "0 16px 10px", padding: "8px 12px", background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: 10, flexShrink: 0 },
+  starBannerTxt: { fontSize: "12px", fontWeight: "600", color: "var(--accent-gold, #F59E0B)" },
   listWrap: { overflowY: "auto", flex: 1, padding: "0 16px 20px", WebkitOverflowScrolling: "touch" },
   center: { display: "flex", alignItems: "center", justifyContent: "center", padding: "40px 0" },
-  loader: { width: 28, height: 28, borderRadius: "50%", border: "3px solid #222", borderTopColor: "#7F77DD", animation: "spin 0.8s linear infinite" },
-  empty: { fontSize: "13px", color: "rgba(255,255,255,0.35)", textAlign: "center" },
+  loader: { width: 28, height: 28, borderRadius: "50%", border: "3px solid var(--border, #2E2E38)", borderTopColor: "var(--primary)", animation: "spin 0.8s linear infinite" },
+  empty: { fontSize: "13px", color: "var(--text-muted, rgba(255,255,255,0.35))", textAlign: "center" },
   row: { display: "flex", alignItems: "center", gap: 12, padding: "10px 8px", borderRadius: 12, marginBottom: 2 },
   avatarWrap: { position: "relative", cursor: "pointer", flexShrink: 0 },
   avatar: { width: 46, height: 46, borderRadius: "50%", objectFit: "cover" },
   starBadge: { position: "absolute", bottom: -2, right: -2, fontSize: 12, lineHeight: 1 },
   info: { flex: 1, display: "flex", flexDirection: "column", gap: 2, cursor: "pointer", minWidth: 0 },
-  name: { fontSize: "14px", fontWeight: "600", color: "#fff", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  username: { fontSize: "12px", color: "rgba(255,255,255,0.4)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  starLabel: { fontSize: "11px", color: "#FFD700", fontWeight: "600" },
+  name: { fontSize: "14px", fontWeight: "600", color: "var(--text-primary, #fff)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  username: { fontSize: "12px", color: "var(--text-muted, rgba(255,255,255,0.4))", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  starLabel: { fontSize: "11px", color: "var(--accent-gold, #F59E0B)", fontWeight: "600" },
   starBtn: { flexShrink: 0, padding: "6px 12px", borderRadius: 20, fontSize: "12px", cursor: "pointer", fontWeight: "600" },
 };
 

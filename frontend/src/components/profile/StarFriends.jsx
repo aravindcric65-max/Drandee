@@ -35,7 +35,7 @@ const StarFriends = ({ starFriends = [], allFollowing = [], isOwn, onToggleStar,
           {starFriends.map((sf, i) => (
             <div key={sf.id} style={S.starCard}>
               {/* rank badge */}
-              <div style={{ ...S.rankBadge, background: i === 0 ? "rgba(255,215,0,0.2)" : "rgba(127,119,221,0.15)" }}>
+              <div style={{ ...S.rankBadge, background: i === 0 ? "rgba(245,158,11,0.2)" : "rgba(255,7,58,0.15)" }}>
                 {i === 0 ? "👑" : `#${i + 1}`}
               </div>
 
@@ -47,7 +47,7 @@ const StarFriends = ({ starFriends = [], allFollowing = [], isOwn, onToggleStar,
                 onClick={() => navigate(`/profile/${sf.id}`)}
                 onKeyDown={(e) => e.key === "Enter" && navigate(`/profile/${sf.id}`)}
               >
-                <div style={{ ...S.avatarRing, border: i === 0 ? "2px solid #FFD700" : "2px solid rgba(127,119,221,0.6)" }}>
+                <div style={{ ...S.avatarRing, border: i === 0 ? "2px solid var(--accent-gold, #F59E0B)" : "2px solid var(--primary)" }}>
                   {sf.profilePic ? (
                     <img src={sf.profilePic} alt={sf.name} loading="lazy" style={S.avatarImg} />
                   ) : (
@@ -132,9 +132,9 @@ const StarFriends = ({ starFriends = [], allFollowing = [], isOwn, onToggleStar,
                   type="button"
                   style={{
                     ...S.starToggle,
-                    background: isStar ? "rgba(255,215,0,0.12)" : "#131313",
-                    border: isStar ? "0.5px solid rgba(255,215,0,0.35)" : "0.5px solid #222",
-                    color: isStar ? "#FFD700" : "rgba(255,255,255,0.4)",
+                    background: isStar ? "rgba(245,158,11,0.12)" : "var(--bg-primary, #121215)",
+                    border: isStar ? "1px solid rgba(245,158,11,0.4)" : "1px solid var(--border, #2E2E38)",
+                    color: isStar ? "var(--accent-gold, #F59E0B)" : "var(--text-muted, rgba(255,255,255,0.4))",
                     opacity: !isStar && starFriends.length >= 5 ? 0.35 : 1,
                   }}
                   onClick={() => onToggleStar?.(u.id)}
@@ -158,25 +158,25 @@ const S = {
   hdrLeft: { display: "flex", alignItems: "center", gap: 8 },
   hdrIcon: { fontSize: 16 },
   hdrTitle: { fontSize: "14px", fontWeight: "700", color: "#fff" },
-  hdrCount: { fontSize: "12px", color: "rgba(255,255,255,0.35)", background: "#1a1a1a", padding: "2px 8px", borderRadius: 20 },
-  editBtn: { background: "none", border: "0.5px solid #333", color: "#7F77DD", borderRadius: 20, padding: "5px 14px", fontSize: "12px", fontWeight: "600", cursor: "pointer" },
+  hdrCount: { fontSize: "12px", color: "var(--text-muted, rgba(255,255,255,0.35))", background: "var(--bg-elevated, #1C1C22)", padding: "2px 8px", borderRadius: 20 },
+  editBtn: { background: "none", border: "1px solid var(--border, #2E2E38)", color: "var(--primary)", borderRadius: 20, padding: "5px 14px", fontSize: "12px", fontWeight: "600", cursor: "pointer" },
   starsRow: { display: "flex", gap: 12, overflowX: "auto", paddingBottom: 8, WebkitOverflowScrolling: "touch" },
   starCard: { display: "flex", flexDirection: "column", alignItems: "center", gap: 6, minWidth: 72, position: "relative", cursor: "pointer" },
-  rankBadge: { fontSize: "11px", fontWeight: "700", padding: "2px 8px", borderRadius: 20, color: "#fff" },
+  rankBadge: { fontSize: "11px", fontWeight: "700", padding: "2px 8px", borderRadius: 20, color: "var(--text-primary, #fff)" },
   avatarWrap: { position: "relative" },
   avatarRing: { borderRadius: "50%", padding: 2, display: "inline-block" },
   avatarImg: { width: 54, height: 54, borderRadius: "50%", objectFit: "cover", display: "block" },
   starIcon: { position: "absolute", bottom: -2, right: -2, fontSize: 14 },
-  starName: { fontSize: "11px", color: "#fff", fontWeight: "600", textAlign: "center", maxWidth: 70, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" },
-  removeBtn: { background: "rgba(255,107,107,0.12)", border: "0.5px solid rgba(255,107,107,0.3)", color: "#FF6B6B", borderRadius: "50%", width: 20, height: 20, fontSize: 10, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" },
+  starName: { fontSize: "11px", color: "var(--text-primary, #fff)", fontWeight: "600", textAlign: "center", maxWidth: 70, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", cursor: "pointer" },
+  removeBtn: { background: "rgba(255,7,58,0.12)", border: "1px solid rgba(255,7,58,0.3)", color: "var(--primary)", borderRadius: "50%", width: 20, height: 20, fontSize: 10, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" },
   emptySlot: { display: "flex", flexDirection: "column", alignItems: "center", gap: 6, minWidth: 72, cursor: "pointer" },
-  emptyCircle: { width: 54, height: 54, borderRadius: "50%", border: "1.5px dashed #333", display: "flex", alignItems: "center", justifyContent: "center", background: "#111" },
-  emptyPlus: { fontSize: "22px", color: "rgba(255,255,255,0.2)", lineHeight: 1 },
-  emptyLabel: { fontSize: "11px", color: "rgba(255,255,255,0.3)" },
+  emptyCircle: { width: 54, height: 54, borderRadius: "50%", border: "1.5px dashed var(--border, #2E2E38)", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-elevated, #1C1C22)" },
+  emptyPlus: { fontSize: "22px", color: "var(--text-muted, rgba(255,255,255,0.2))", lineHeight: 1 },
+  emptyLabel: { fontSize: "11px", color: "var(--text-muted, rgba(255,255,255,0.3))" },
   emptyState: { display: "flex", flexDirection: "column", alignItems: "center", padding: "28px 0", gap: 8 },
-  emptyTitle: { fontSize: "14px", fontWeight: "600", color: "rgba(255,255,255,0.55)" },
-  emptyDesc: { fontSize: "12px", color: "rgba(255,255,255,0.3)", textAlign: "center", maxWidth: 220 },
-  addBtn: { marginTop: 4, background: "#7F77DD", color: "#fff", border: "none", borderRadius: 20, padding: "8px 20px", fontSize: "13px", fontWeight: "600", cursor: "pointer" },
+  emptyTitle: { fontSize: "14px", fontWeight: "600", color: "var(--text-secondary, rgba(255,255,255,0.55))" },
+  emptyDesc: { fontSize: "12px", color: "var(--text-muted, rgba(255,255,255,0.3))", textAlign: "center", maxWidth: 220 },
+  addBtn: { marginTop: 4, background: "var(--primary)", color: "#fff", border: "none", borderRadius: 20, padding: "8px 20px", fontSize: "13px", fontWeight: "600", cursor: "pointer" },
   followingHdr: { display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
   followingTitle: { fontSize: "12px", fontWeight: "700", color: "rgba(255,255,255,0.45)", textTransform: "uppercase", letterSpacing: "0.5px" },
   followingCount: { fontSize: "12px", color: "rgba(255,255,255,0.3)" },
