@@ -106,8 +106,8 @@ export const TextPost = ({ post, isActive, index, interactionProps }) => {
                 transition={{ duration: 0.4, delay: idx * 0.05 }}
                 className={`leading-[1.35] ${
                   idx === 0 
-                    ? 'text-[22px] sm:text-[24px] md:text-[28px] font-bold tracking-tight text-white' 
-                    : 'text-[16px] sm:text-[17px] md:text-[18px] font-medium tracking-normal text-white/70'
+                    ? 'text-[22px] sm:text-[24px] md:text-[28px] font-bold tracking-tight text-[var(--text-primary)]' 
+                    : 'text-[16px] sm:text-[17px] md:text-[18px] font-medium tracking-normal text-[var(--text-secondary)]'
                 }`}
                 style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}
               >
@@ -122,7 +122,7 @@ export const TextPost = ({ post, isActive, index, interactionProps }) => {
             <button 
               onClick={handleExpand}
               onKeyDown={handleKeyDown}
-              className="self-start font-medium text-white/50 hover:text-white transition-colors mt-2 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50 rounded px-2 py-1"
+              className="self-start font-medium text-[var(--text-link,var(--primary))] hover:opacity-80 transition-colors mt-2 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 rounded px-2 py-1"
               aria-label="Show more text"
             >
               more
@@ -132,7 +132,7 @@ export const TextPost = ({ post, isActive, index, interactionProps }) => {
             <button
               onClick={handleCollapse}
               onKeyDown={handleKeyDown}
-              className="self-start font-medium text-white/50 hover:text-white transition-colors mt-2 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50 rounded px-2 py-1"
+              className="self-start font-medium text-[var(--text-link,var(--primary))] hover:opacity-80 transition-colors mt-2 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 rounded px-2 py-1"
               aria-label="Show less text"
             >
               less
@@ -153,7 +153,7 @@ export const TextPost = ({ post, isActive, index, interactionProps }) => {
               return (
                 <span 
                   key={idx}
-                  className="text-[#7F77DD] text-[13px] sm:text-[14px] hover:underline cursor-pointer font-medium"
+                  className="text-[var(--text-link,var(--primary))] text-[13px] sm:text-[14px] hover:underline cursor-pointer font-medium"
                   role="listitem"
                   tabIndex={0}
                   aria-label={`Tag: ${tagText}`}

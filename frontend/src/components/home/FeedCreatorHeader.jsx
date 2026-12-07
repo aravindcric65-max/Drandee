@@ -101,7 +101,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
           src={resolveMediaUrl(creator?.avatarUrl || creator?.profile_pic)}
           creatorId={creator?.id}
           creatorName={creatorName}
-          className="flex-shrink-0 group-hover:ring-2 group-hover:ring-[#7F77DD]/50 transition-all duration-[150ms] focus:outline-none"
+          className="flex-shrink-0 group-hover:ring-2 group-hover:ring-[var(--primary)]/50 transition-all duration-[150ms] focus:outline-none"
         />
         
         {/* Name & Username & Follow */}
@@ -111,7 +111,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
               {creatorName}
             </span>
             {isVerified && (
-              <span className="text-[#7F77DD] mt-0.5 flex-shrink-0" aria-label="Verified">
+              <span className="text-[var(--primary)] mt-0.5 flex-shrink-0" aria-label="Verified">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" className="w-3.5 h-3.5 sm:w-4 sm:h-4">
                   <path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>
                 </svg>
@@ -124,10 +124,10 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
                 whileTap={{ scale: 0.95 }}
                 onClick={handleToggleFollow}
                 disabled={isFollowingPending}
-                className={`ml-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold transition-all duration-[150ms] focus:outline-none focus:ring-1 focus:ring-[#7F77DD]/50 relative before:absolute before:-inset-2 before:content-[''] ${
+                className={`ml-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold transition-all duration-[150ms] focus:outline-none focus:ring-1 focus:ring-[var(--primary)]/50 relative before:absolute before:-inset-2 before:content-[''] ${
                   isFollowing 
-                    ? 'bg-transparent text-[var(--text-secondary)] border border-[var(--border)] hover:bg-black/5' 
-                    : 'bg-[#7F77DD] text-white hover:bg-[#6A61C9]'
+                    ? 'bg-transparent text-[var(--text-secondary)] border border-[var(--border)] hover:bg-[var(--border-light)]' 
+                    : 'bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)]'
                 } ${isFollowingPending ? 'opacity-70 cursor-not-allowed' : ''}`}
                 aria-pressed={isFollowing}
                 aria-label={isFollowing ? `Unfollow ${creatorName}` : `Follow ${creatorName}`}
@@ -147,7 +147,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
         {/* Context Badges */}
         {isLocal && (
           <div 
-            className="flex items-center gap-1 px-2 py-1 rounded-full bg-black/5 border border-black/10"
+            className="flex items-center gap-1 px-2 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)]"
             aria-label="Local creator"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
@@ -156,7 +156,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
         )}
         {isForYou && (
           <div 
-            className="bg-[#7F77DD]/15 text-[#7F77DD] text-[length:var(--text-caption)] font-semibold px-2 py-1 rounded-md hidden xs:block"
+            className="bg-[var(--primary)]/15 text-[var(--primary)] text-[length:var(--text-caption)] font-semibold px-2 py-1 rounded-md hidden xs:block"
             aria-label="For you content"
           >
             For You
@@ -176,7 +176,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
             e.stopPropagation();
             onMore?.(post.id, post.creator?.id);
           }}
-          className="p-1.5 sm:p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-black/5 rounded-full transition-colors duration-[150ms] focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50 relative before:absolute before:-inset-2 before:content-['']"
+          className="p-1.5 sm:p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--border-light)] rounded-full transition-colors duration-[150ms] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 relative before:absolute before:-inset-2 before:content-['']"
           aria-label="More options"
         >
           <MoreHorizontal size={18} strokeWidth={2} className="sm:w-5 sm:h-5" />

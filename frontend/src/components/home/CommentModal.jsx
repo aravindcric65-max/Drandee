@@ -96,10 +96,10 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
         <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20" onClick={onClose}>
           <motion.div 
             variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
-            className={`w-full sm:max-w-[420px] h-[60vh] sm:h-[60vh] ${dark ? 'bg-[#1a1a1a]' : 'bg-[var(--bg-primary)]'} border-t sm:border ${dark ? 'border-[#252525]' : 'border-[var(--border)]'} rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative`}
+            className={`w-full sm:max-w-[420px] h-[60vh] sm:h-[60vh] ${dark ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative`}
           >
-            <div className={`w-full pt-4 pb-3 flex flex-col items-center border-b ${dark ? 'border-[#252525] bg-[#252525]' : 'border-[var(--border)] bg-[var(--bg-secondary)]'} relative shrink-0`}>
-              <div className="w-10 h-1.5 bg-black/20 rounded-full mb-3 sm:hidden cursor-pointer" onClick={onClose} />
+            <div className={`w-full pt-4 pb-3 flex flex-col items-center border-b border-[var(--border)] bg-[var(--bg-secondary)] relative shrink-0`}>
+              <div className="w-10 h-1.5 bg-[var(--border)] rounded-full mb-3 sm:hidden cursor-pointer" onClick={onClose} />
               <h3 className={`${dark ? 'text-white' : 'text-[var(--text-primary)]'} font-bold text-base tracking-wide`}>Comments</h3>
               <p className={`${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-[11px] mt-1 font-medium`}>{comments.length} comments</p>
             </div>
@@ -123,9 +123,9 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
                         </div>
                         <span className={`${dark ? 'text-white' : 'text-[var(--text-primary)]'} text-sm mt-0.5 whitespace-pre-wrap`}>{cmt.text}</span>
                         <div className="flex items-center gap-4 mt-1">
-                          <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[#111111]'} cursor-pointer`} onClick={() => { setReplyTo(cmt); inputRef.current?.focus(); }}>Reply</span>
+                          <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => { setReplyTo(cmt); inputRef.current?.focus(); }}>Reply</span>
                           {isPostAuthor && (
-                            <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[#111111]'} cursor-pointer`} onClick={() => handlePinToggle(cmt.id)}>{cmt.is_pinned ? 'Unpin' : 'Pin'}</span>
+                            <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => handlePinToggle(cmt.id)}>{cmt.is_pinned ? 'Unpin' : 'Pin'}</span>
                           )}
                         </div>
                       </div>
@@ -150,17 +150,17 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
             </div>
 
             {/* Input Box */}
-            <div className={`w-full flex flex-col ${dark ? 'bg-[#252525] border-t border-[#252525]' : 'bg-[var(--bg-secondary)] border-t border-[var(--border)]'} shrink-0 pb-[env(safe-area-inset-bottom)]`}>
+            <div className="w-full flex flex-col bg-[var(--bg-secondary)] border-t border-[var(--border)] shrink-0 pb-[env(safe-area-inset-bottom)]">
               {replyTo && (
-                <div className={`px-4 py-2 ${dark ? 'bg-[#1a1a1a] border-b border-[#252525]' : 'bg-[var(--bg-primary)] border-b border-[var(--border)]'} flex justify-between items-center`}>
-                  <span className={`text-xs ${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'}`}>Replying to @{replyTo.user}</span>
-                  <button onClick={() => setReplyTo(null)} className={`text-xs ${dark ? 'text-white' : 'text-[var(--text-primary)]'}`}>Cancel</button>
+                <div className="px-4 py-2 bg-[var(--bg-primary)] border-b border-[var(--border)] flex justify-between items-center">
+                  <span className="text-xs text-[var(--text-secondary)]">Replying to @{replyTo.user}</span>
+                  <button onClick={() => setReplyTo(null)} className="text-xs text-[var(--text-primary)]">Cancel</button>
                 </div>
               )}
               <div className="p-3 flex items-center gap-2">
                 <input 
                   ref={inputRef} type="text" placeholder="Add a comment..." value={cmtText} onChange={(e) => setCmtText(e.target.value)} onKeyDown={handleKeyDown} disabled={isSending}
-                  className={`flex-1 ${dark ? 'bg-[#252525] border-[#252525] text-white placeholder-white/40' : 'bg-[#F7F7F9] border-[var(--border)] text-[var(--text-primary)] placeholder-[var(--text-secondary)]'} border rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[var(--primary)]`}
+                  className="flex-1 bg-[var(--bg-primary)] border-[var(--border)] text-[var(--text-primary)] placeholder-[var(--text-muted)] border rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[var(--primary)]"
                 />
                 <button onClick={handleSend} disabled={!cmtText.trim() || isSending} className="w-10 h-10 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-50 transition-all hover:bg-[var(--primary-light)] shrink-0">
                   <SendIcon />

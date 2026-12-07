@@ -47,14 +47,14 @@ export const DiscussionPost = ({ post, isActive, interactionProps }) => {
         
         {/* Discussion Label */}
         <div className="flex items-center gap-2.5 mb-4" role="banner">
-          <div className="w-7 h-7 rounded-full bg-[#7F77DD]/15 flex items-center justify-center text-[#7F77DD] border border-[#7F77DD]/20">
+          <div className="w-7 h-7 rounded-full bg-[var(--primary)]/15 flex items-center justify-center text-[var(--primary)] border border-[var(--primary)]/20">
             {isLocal ? (
               <MapPin size={13} strokeWidth={2.5} />
             ) : (
               <MessageCircle size={13} strokeWidth={2.5} />
             )}
           </div>
-          <span className="text-[#7F77DD] text-[10px] font-bold tracking-[0.15em] uppercase">
+          <span className="text-[var(--primary)] text-[10px] font-bold tracking-[0.15em] uppercase">
             {isLocal ? 'Local Discussion' : 'Discussion'}
           </span>
         </div>
@@ -62,19 +62,19 @@ export const DiscussionPost = ({ post, isActive, interactionProps }) => {
         {/* Question Typography */}
         {hasText ? (
           <h2 
-            className="text-white text-[20px] sm:text-[22px] md:text-[24px] font-bold leading-[1.35] tracking-tight mb-6 relative z-10"
+            className="text-[var(--text-primary)] text-[20px] sm:text-[22px] md:text-[24px] font-bold leading-[1.35] tracking-tight mb-6 relative z-10"
             style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}
           >
             {fullText}
           </h2>
         ) : (
-          <div className="text-white/40 text-sm mb-6 italic">
+          <div className="text-[var(--text-muted)] text-sm mb-6 italic">
             No question text available
           </div>
         )}
         
         {/* Footer: Replies & CTA */}
-        <div className="flex items-center justify-between relative z-10 mt-auto pt-4 border-t border-white/5">
+        <div className="flex items-center justify-between relative z-10 mt-auto pt-4 border-t border-[var(--border)]">
           <div className="flex items-center gap-3">
             {/* Conversation Preview Avatars */}
             {replyCount > 0 ? (
@@ -83,26 +83,26 @@ export const DiscussionPost = ({ post, isActive, interactionProps }) => {
                   {[1, 2, 3].slice(0, Math.min(replyCount, 3)).map((n) => (
                     <div 
                       key={n} 
-                      className="w-7 h-7 rounded-full border-2 border-[#0a0a0a] bg-[#7F77DD]/20 overflow-hidden flex items-center justify-center"
+                      className="w-7 h-7 rounded-full border-2 border-[var(--bg-primary)] bg-[var(--primary)]/20 overflow-hidden flex items-center justify-center"
                     >
-                      <span className="text-[#7F77DD] font-bold text-[10px]">
+                      <span className="text-[var(--primary)] font-bold text-[10px]">
                         {String.fromCharCode(64 + n)}
                       </span>
                     </div>
                   ))}
                 </div>
                 
-                <div className="text-white/60 text-[13px] sm:text-[14px] font-medium" aria-live="polite">
-                  <span className="text-white font-bold">{replyCount}</span>{' '}
+                <div className="text-[var(--text-secondary)] text-[13px] sm:text-[14px] font-medium" aria-live="polite">
+                  <span className="text-[var(--text-primary)] font-bold">{replyCount}</span>{' '}
                   {replyCount === 1 ? 'reply' : 'replies'}
                 </div>
               </>
             ) : (
               <>
-                <div className="w-7 h-7 rounded-full border-2 border-[#0a0a0a] bg-white/5 overflow-hidden flex items-center justify-center" aria-hidden="true">
-                  <Users size={12} className="text-white/30" />
+                <div className="w-7 h-7 rounded-full border-2 border-[var(--bg-primary)] bg-[var(--border-light)] overflow-hidden flex items-center justify-center" aria-hidden="true">
+                  <Users size={12} className="text-[var(--text-muted)]" />
                 </div>
-                <div className="text-white/40 text-[13px] sm:text-[14px] font-medium">
+                <div className="text-[var(--text-muted)] text-[13px] sm:text-[14px] font-medium">
                   No replies yet
                 </div>
               </>
@@ -112,7 +112,7 @@ export const DiscussionPost = ({ post, isActive, interactionProps }) => {
           <button 
             onClick={handleJoinDiscussion}
             onKeyDown={handleKeyDown}
-            className="px-4 sm:px-5 py-1.5 sm:py-2 rounded-full bg-[#7F77DD] text-white text-[12px] sm:text-[13px] font-semibold hover:bg-[#7F77DD]/90 active:bg-[#7F77DD]/80 transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50 min-h-[36px] min-w-[100px]"
+            className="px-4 sm:px-5 py-1.5 sm:py-2 rounded-full bg-[var(--primary)] text-white text-[12px] sm:text-[13px] font-semibold hover:bg-[var(--primary-dark)] active:bg-[var(--primary-dark)] transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 min-h-[36px] min-w-[100px]"
             aria-label={`Join discussion with ${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}`}
           >
             Join discussion

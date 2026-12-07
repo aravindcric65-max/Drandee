@@ -30,21 +30,21 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
         <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20" onClick={onClose}>
           <motion.div 
             variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-[420px] bg-[var(--bg-primary)] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative"
+            className="w-full sm:max-w-[420px] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative"
           >
             <div className="w-full pt-4 pb-3 flex flex-col items-center border-b border-[var(--border)] relative shrink-0 bg-[var(--bg-secondary)]">
-              <div className="w-10 h-1.5 bg-black/20 rounded-full mb-3 sm:hidden cursor-pointer" onClick={onClose} />
+              <div className="w-10 h-1.5 bg-[var(--border)] rounded-full mb-3 sm:hidden cursor-pointer" onClick={onClose} />
               <h3 className="text-[var(--text-primary)] font-bold text-base tracking-wide">Save post</h3>
             </div>
             
             <div className="flex-1 overflow-y-auto px-5 py-6 flex flex-col gap-5">
               <button 
                 type="button" 
-                className="w-full flex items-center justify-between bg-white/5 hover:bg-white/10 p-4 rounded-[16px] transition-colors"
+                className="w-full flex items-center justify-between bg-[var(--bg-primary)] hover:bg-[var(--border-light)] border border-[var(--border)] p-4 rounded-[16px] transition-colors"
                 onClick={() => handleConfirmSave("Saved")}
               >
                 <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-[#7F77DD]/20 flex items-center justify-center text-[#7F77DD]">
+                  <div className="w-10 h-10 rounded-full bg-[var(--primary)]/20 flex items-center justify-center text-[var(--primary)]">
                     <BookmarkSolidIcon />
                   </div>
                   <div className="text-left">
@@ -52,13 +52,13 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
                     <div className="text-[var(--text-secondary)] text-[12px] font-medium">Added to your Saved list</div>
                   </div>
                 </div>
-                <div className="text-white/30"><ChevSmIcon /></div>
+                <div className="text-[var(--text-muted)]"><ChevSmIcon /></div>
               </button>
 
-              <div className="flex items-center gap-3 opacity-50">
-                <div className="h-[1px] flex-1 bg-white/20" />
-                <span className="text-[12px] font-semibold tracking-wide uppercase">or name your collection</span>
-                <div className="h-[1px] flex-1 bg-white/20" />
+              <div className="flex items-center gap-3 opacity-60">
+                <div className="h-[1px] flex-1 bg-[var(--border)]" />
+                <span className="text-[12px] font-semibold tracking-wide uppercase text-[var(--text-muted)]">or name your collection</span>
+                <div className="h-[1px] flex-1 bg-[var(--border)]" />
               </div>
 
               <div className="flex flex-col gap-2">
@@ -68,13 +68,13 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
                   value={collectionName} 
                   onChange={(e) => setCollectionName(e.target.value)} 
                   onKeyDown={(e) => e.key === "Enter" && collectionName.trim() && handleConfirmSave()}
-                  className="w-full bg-white/5 border border-white/10 rounded-[12px] p-4 text-[15px] font-medium text-white placeholder:text-white/30 focus:outline-none focus:border-[#7F77DD]/50 transition-colors"
+                  className="w-full bg-[var(--bg-primary)] border border-[var(--border)] rounded-[12px] p-4 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--primary)] transition-colors"
                   autoFocus
                 />
                 {collectionName.trim() && (
-                  <div className="flex items-center gap-1.5 px-1 mt-1 text-[12px] text-white/50 font-medium">
+                  <div className="flex items-center gap-1.5 px-1 mt-1 text-[12px] text-[var(--text-muted)] font-medium">
                     <BookmarkSmIcon />
-                    <span>Will save to <b className="text-[#AFA9EC]">"{collectionName.trim()}"</b></span>
+                    <span>Will save to <b className="text-[var(--text-link,var(--primary))]">"{collectionName.trim()}"</b></span>
                   </div>
                 )}
               </div>
@@ -82,7 +82,7 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
               <div className="flex flex-col gap-3 mt-2">
                 <button 
                   type="button" 
-                  className="w-full bg-[#7F77DD] text-white rounded-[14px] p-4 text-[15px] font-bold disabled:opacity-40 transition-opacity"
+                  className="w-full bg-[var(--primary)] hover:bg-[var(--primary-dark)] text-white rounded-[14px] p-4 text-[15px] font-bold disabled:opacity-40 transition-colors"
                   onClick={() => handleConfirmSave()} 
                   disabled={!collectionName.trim()}
                 >
@@ -90,7 +90,7 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
                 </button>
                 <button 
                   type="button" 
-                  className="w-full bg-white/5 text-white/70 hover:bg-white/10 rounded-[14px] p-4 text-[15px] font-bold transition-colors"
+                  className="w-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--border-light)] rounded-[14px] p-4 text-[15px] font-bold transition-colors"
                   onClick={onClose}
                 >
                   Cancel

@@ -111,7 +111,7 @@ const Home = () => {
                       animate={{ scale: [0, 1.2, 1], transition: { duration: 0.5, ease: 'easeOut' } }}
                       exit={{ scale: 0 }}
                       key={unreadCount}
-                      className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[var(--bg-primary)] bg-red-500 px-1 text-[10px] font-bold text-white shadow-sm"
+                      className="absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border border-[var(--bg-primary)] bg-[var(--primary)] px-1 text-[10px] font-bold text-white shadow-sm"
                     >
                       {unreadCount > 99 ? '99+' : unreadCount}
                     </motion.span>

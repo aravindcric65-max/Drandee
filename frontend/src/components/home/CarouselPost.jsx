@@ -161,7 +161,7 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
                     e.stopPropagation();
                     goToPrevious();
                   }}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center border border-white/15 text-white/80 hover:text-white hover:bg-black/60 transition-all duration-200 z-20 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center border border-white/15 text-white/80 hover:text-white hover:bg-black/60 transition-all duration-200 z-20 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
                   aria-label="Previous image"
                   disabled={isDragging}
                 >
@@ -177,7 +177,7 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
                     e.stopPropagation();
                     goToNext();
                   }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center border border-white/15 text-white/80 hover:text-white hover:bg-black/60 transition-all duration-200 z-20 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/40 backdrop-blur-md flex items-center justify-center border border-white/15 text-white/80 hover:text-white hover:bg-black/60 transition-all duration-200 z-20 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
                   aria-label="Next image"
                   disabled={isDragging}
                 >
@@ -199,9 +199,9 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
                     e.stopPropagation();
                     setCurrentIndex(idx);
                   }}
-                  className={`h-1.5 rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50 ${
+                  className={`h-1.5 rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 ${
                     idx === currentIndex 
-                      ? 'w-6 bg-[#7F77DD]' 
+                      ? 'w-6 bg-[var(--primary)]' 
                       : 'w-1.5 bg-white/30 hover:bg-white/50'
                   }`}
                   aria-label={`Go to image ${idx + 1}`}

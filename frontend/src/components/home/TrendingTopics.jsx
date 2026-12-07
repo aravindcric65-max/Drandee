@@ -23,21 +23,21 @@ export const TrendingTopics = ({ mode = 'global' }) => {
 
   return (
     <div 
-      className="w-full bg-[#F7F7F9] flex flex-col justify-center px-4 sm:px-6 py-6 sm:py-8 relative overflow-hidden my-2 sm:my-3 border-y border-[#E8E8EC]"
+      className="w-full bg-[var(--bg-primary)] flex flex-col justify-center px-4 sm:px-6 py-6 sm:py-8 relative overflow-hidden my-2 sm:my-3 border-y border-[var(--border)]"
       role="region"
       aria-label="Trending topics"
     >
       <div className="w-full max-w-[600px] mx-auto z-10">
         {/* Header */}
         <div className="flex items-center gap-2.5 sm:gap-3 mb-4 sm:mb-5" role="banner">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#7F77DD]/10 flex items-center justify-center text-[#7F77DD] border border-[#7F77DD]/20">
+          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[var(--accent-gold,#F59E0B)]/10 flex items-center justify-center text-[var(--accent-gold,#F59E0B)] border border-[var(--accent-gold,#F59E0B)]/20">
             {isLocal ? (
               <MapPin size={14} strokeWidth={2.5} />
             ) : (
               <TrendingUp size={14} strokeWidth={2.5} />
             )}
           </div>
-          <span className="text-[#7F77DD] text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase">
+          <span className="text-[var(--accent-gold,#F59E0B)] text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase">
             {isLocal ? 'Trending Around You' : 'Trending Now'}
           </span>
         </div>
@@ -53,7 +53,7 @@ export const TrendingTopics = ({ mode = 'global' }) => {
               key={i}
               onClick={() => handleTopicClick(topic)}
               onKeyDown={(e) => handleKeyDown(e, topic)}
-              className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-white border border-[#E8E8EC] text-[#666666] text-[12px] sm:text-[13px] font-medium hover:bg-black/5 hover:text-[#111111] transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30 min-h-[36px]"
+              className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] text-[var(--text-link,var(--primary))] text-[12px] sm:text-[13px] font-medium hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 min-h-[36px]"
               role="listitem"
               aria-label={`View trending topic: ${topic}`}
             >
@@ -64,9 +64,9 @@ export const TrendingTopics = ({ mode = 'global' }) => {
 
         {/* Decorative Sparkles */}
         <div className="flex items-center gap-1 mt-4 sm:mt-5" aria-hidden="true">
-          <Sparkles size={10} className="text-[#7F77DD]/30" strokeWidth={2} />
-          <Sparkles size={8} className="text-[#7F77DD]/20" strokeWidth={2} />
-          <Sparkles size={10} className="text-[#7F77DD]/30" strokeWidth={2} />
+          <Sparkles size={10} className="text-[var(--accent-gold,#F59E0B)]/30" strokeWidth={2} />
+          <Sparkles size={8} className="text-[var(--accent-gold,#F59E0B)]/20" strokeWidth={2} />
+          <Sparkles size={10} className="text-[var(--accent-gold,#F59E0B)]/30" strokeWidth={2} />
         </div>
       </div>
     </div>

@@ -115,8 +115,8 @@ export const PostActions = ({
 
   const actionStyle = useMemo(() =>
     vertical
-      ? "flex flex-col items-center gap-1 transition-colors duration-[150ms] group rounded-xl hover:bg-[#7F77DD]/10 px-0 py-2 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30 focus:ring-inset"
-      : "flex items-center gap-1.5 transition-colors duration-[150ms] group rounded-xl hover:bg-[#7F77DD]/10 py-2 px-2.5 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30 focus:ring-inset"
+      ? "flex flex-col items-center gap-1 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 px-0 py-2 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 focus:ring-inset"
+      : "flex items-center gap-1.5 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 py-2 px-2.5 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 focus:ring-inset"
   , [vertical]);
 
   const formatCount = useMemo(() => (count) => {
@@ -153,7 +153,7 @@ export const PostActions = ({
           className={actionStyle}
           aria-label="Viewers list"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <EyeIcon w={18} />
           </div>
           <span className="text-[length:var(--text-caption)] font-medium tabular-nums text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
@@ -169,14 +169,14 @@ export const PostActions = ({
           className={actionStyle}
           aria-label={hasRespected ? 'Remove respect' : 'Give respect'}
           aria-pressed={hasRespected}
-          style={{ color: hasRespected ? '#FF3B30' : 'currentColor' }}
+          style={{ color: hasRespected ? 'var(--primary)' : 'currentColor' }}
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <RespectIcon active={hasRespected} />
           </div>
           {(!post.privacy?.hideRespectCount) && (
             <span className={`text-[length:var(--text-caption)] font-semibold tabular-nums ${
-            hasRespected ? 'text-error' : 'text-[var(--text-secondary)]'
+            hasRespected ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
             }`}>
               {formatCount(respects)}
             </span>
@@ -191,7 +191,7 @@ export const PostActions = ({
           className={actionStyle}
           aria-label="Comment on post"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <CommentIcon />
           </div>
           <span className="text-[length:var(--text-caption)] font-semibold tabular-nums text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
@@ -207,7 +207,7 @@ export const PostActions = ({
           className={actionStyle}
           aria-label="Share post"
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <ShareIcon />
           </div>
           {(!post.privacy?.hideShareCount) && (
@@ -226,11 +226,11 @@ export const PostActions = ({
           aria-label={hasSaved ? 'Remove from saved' : 'Save post'}
           aria-pressed={hasSaved}
         >
-          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[#7F77DD]/15 transition-colors">
+          <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <BookmarkIcon active={hasSaved} />
           </div>
           <span className={`text-[length:var(--text-caption)] font-semibold tabular-nums ${
-            hasSaved ? 'text-secondary' : 'text-[var(--text-secondary)]'
+            hasSaved ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
           } transition-colors group-hover:text-[var(--text-primary)]`}>
             {formatCount(saves)}
           </span>

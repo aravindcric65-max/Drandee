@@ -90,8 +90,8 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
   const platforms = useMemo(() => [
     { id: 'whatsapp', name: 'WhatsApp', icon: <WAIcon />, color: 'hover:bg-[#25D366]/10 text-[#25D366]' },
     { id: 'telegram', name: 'Telegram', icon: <TGIcon />, color: 'hover:bg-[#0088cc]/10 text-[#0088cc]' },
-    { id: 'twitter', name: 'X (Twitter)', icon: <TWIcon />, color: 'hover:bg-black/5 text-[#111111]' },
-    { id: 'copy', name: copied ? 'Copied!' : 'Copy Link', icon: copied ? <CheckCircleIcon /> : <LinkIcon />, color: 'hover:bg-[#7F77DD]/10 text-[#111111]' }
+    { id: 'twitter', name: 'X (Twitter)', icon: <TWIcon />, color: 'hover:bg-[var(--border-light)] text-[var(--text-primary)]' },
+    { id: 'copy', name: copied ? 'Copied!' : 'Copy Link', icon: copied ? <CheckCircleIcon /> : <LinkIcon />, color: 'hover:bg-[var(--primary)]/10 text-[var(--text-primary)]' }
   ], [copied]);
 
   const modalVariants = {
@@ -140,11 +140,11 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className={`w-full sm:max-w-[340px] ${dark ? 'bg-[#1a1a1a]' : 'bg-[#FFFFFF]'} border-t sm:border ${dark ? 'border-[#252525]' : 'border-[#E8E8EC]'} rounded-t-[28px] sm:rounded-2xl pb-6 sm:pb-4 pt-3 sm:pt-4 overflow-hidden shadow-2xl`}
+            className="w-full sm:max-w-[340px] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl pb-6 sm:pb-4 pt-3 sm:pt-4 overflow-hidden shadow-2xl"
           >
             {/* Mobile Drag Handle */}
             <div 
-              className={`w-12 h-1.5 ${dark ? 'bg-white/20 hover:bg-white/30' : 'bg-black/20 hover:bg-black/30'} rounded-full mx-auto mb-4 sm:hidden mt-2 cursor-pointer transition-colors`}
+              className="w-12 h-1.5 bg-[var(--border)] rounded-full mx-auto mb-4 sm:hidden mt-2 cursor-pointer transition-colors"
               onClick={onClose}
               aria-label="Close modal"
               role="button"
@@ -152,10 +152,10 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
             />
             
             {/* Header */}
-            <div className={`px-4 sm:px-5 pb-2 sm:pb-3 border-b ${dark ? 'border-[#252525]' : 'border-[#E8E8EC]'} mb-3 sm:mb-4`}>
+            <div className="px-4 sm:px-5 pb-2 sm:pb-3 border-b border-[var(--border)] mb-3 sm:mb-4">
               <h3 
                 id="share-modal-title"
-                className={`${dark ? 'text-white' : 'text-[#111111]'} font-bold text-center text-base`}
+                className="text-[var(--text-primary)] font-bold text-center text-base"
               >
                 Share to
               </h3>
@@ -169,15 +169,15 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
                   ref={index === 0 ? firstButtonRef : null}
                   onClick={() => handleShare(p.id)}
                   onKeyDown={(e) => handleKeyDown(e, () => handleShare(p.id))}
-                  className={`flex flex-col items-center justify-center gap-2 p-2.5 sm:p-3 rounded-2xl transition-all focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/30 ${p.color} ${isSharing ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`flex flex-col items-center justify-center gap-2 p-2.5 sm:p-3 rounded-2xl transition-all focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 ${p.color} ${isSharing ? 'opacity-50 cursor-not-allowed' : ''}`}
                   role="listitem"
                   aria-label={`Share to ${p.name}`}
                   disabled={isSharing}
                 >
-                  <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full ${dark ? 'bg-white/10' : 'bg-black/5'} flex items-center justify-center`}>
+                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] flex items-center justify-center">
                     {p.icon}
                   </div>
-                  <span className={`text-[10px] sm:text-[11px] font-medium ${dark ? 'text-white/60' : 'text-[#666666]'} text-center`}>
+                  <span className="text-[10px] sm:text-[11px] font-medium text-[var(--text-secondary)] text-center">
                     {p.name}
                   </span>
                 </button>
@@ -185,11 +185,11 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
             </div>
             
             {/* Cancel Button */}
-            <div className={`px-4 sm:px-5 pt-4 sm:pt-5 mt-2 border-t ${dark ? 'border-[#252525]' : 'border-[#E8E8EC]'}`}>
+            <div className="px-4 sm:px-5 pt-4 sm:pt-5 mt-2 border-t border-[var(--border)]">
               <button
                 onClick={onClose}
                 onKeyDown={(e) => handleKeyDown(e, onClose)}
-                className={`w-full py-2.5 sm:py-3 rounded-full ${dark ? 'bg-white/10 text-white/60 hover:bg-white/20 hover:text-white' : 'bg-black/5 text-[#8A8A8F] hover:bg-black/10 hover:text-[#111111]'} font-semibold text-[13px] sm:text-[14px] transition-all focus:outline-none focus:ring-2 focus:ring-black/20`}
+                className="w-full py-2.5 sm:py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] font-semibold text-[13px] sm:text-[14px] transition-all focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                 aria-label="Cancel share"
               >
                 Cancel

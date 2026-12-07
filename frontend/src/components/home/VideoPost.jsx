@@ -375,7 +375,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             e.stopPropagation();
             interactionProps?.onAudioClick && interactionProps.onAudioClick(post);
           }}
-          className="inline-flex items-center gap-2 mt-2 px-3 py-1.5 min-h-[36px] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] rounded-lg max-w-[260px] cursor-pointer group hover:bg-black/5 transition-colors"
+          className="inline-flex items-center gap-2 mt-2 px-3 py-1.5 min-h-[36px] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] rounded-lg max-w-[260px] cursor-pointer group hover:bg-[var(--border-light)] transition-colors"
         >
           <div className={`shrink-0 text-[var(--text-primary)] ${isPlaying ? 'animate-[spin_3s_linear_infinite]' : ''}`}>
             <Music size={15} />

@@ -105,7 +105,7 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
       <div className="lg:flex lg:flex-row lg:gap-3 lg:items-center">
       <div 
         ref={containerRef}
-        className="relative w-full aspect-[4/5] max-h-[75vh] lg:flex-1 lg:aspect-auto lg:h-[calc(100dvh-220px)] lg:max-h-[720px] bg-black/40 border border-white/5 rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50"
+        className="relative w-full aspect-[4/5] max-h-[75vh] lg:flex-1 lg:aspect-auto lg:h-[calc(100dvh-220px)] lg:max-h-[720px] bg-black/40 border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
         onDoubleClick={handleDoubleClick}
         onClick={() => {
           if (clickTimerRef.current) {

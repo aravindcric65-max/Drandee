@@ -162,7 +162,7 @@ const Feed = () => {
                       <span
                         style={{
                           ...styles.actionCount,
-                          color: respected ? "#e05555" : "rgba(255,255,255,0.45)",
+                          color: respected ? "var(--primary)" : "var(--text-muted)",
                         }}
                       >
                         {formatCount(respectCount)}
@@ -197,7 +197,7 @@ const Feed = () => {
                       <span
                         style={{
                           ...styles.actionCount,
-                          color: saved ? "#AFA9EC" : "rgba(255,255,255,0.45)",
+                          color: saved ? "var(--primary)" : "var(--text-muted)",
                         }}
                       >
                         {formatCount(post.saves || 0)}
@@ -251,7 +251,7 @@ const HandIcon = ({ active }) => (
   <svg width="24" height="24" viewBox="0 0 28 28" fill="none">
     <path
       d="M10 20V10.5C10 9.67 10.67 9 11.5 9C12.33 9 13 9.67 13 10.5V15M13 15V9.5C13 8.67 13.67 8 14.5 8C15.33 8 16 8.67 16 9.5V15M16 15V10.5C16 9.67 16.67 9 17.5 9C18.33 9 19 9.67 19 10.5V15M19 15V12.5C19 11.67 19.67 11 20.5 11C21.33 11 22 11.67 22 12.5V17C22 20.31 19.31 23 16 23H14C11.79 23 9.85 21.73 8.9 19.87L6.5 15C6.06 14.18 6.36 13.16 7.18 12.72C8 12.28 9.02 12.58 9.46 13.4L10 14.5"
-      stroke={active ? "#e05555" : "rgba(255,255,255,0.7)"}
+      stroke={active ? "var(--primary)" : "rgba(255,255,255,0.7)"}
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -287,9 +287,9 @@ const BookmarkIcon = ({ active }) => (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
     <path
       d="M5 4C5 3.44772 5.44772 3 6 3H18C18.5523 3 19 3.44772 19 4V21L12 17.5L5 21V4Z"
-      stroke={active ? "#AFA9EC" : "rgba(255,255,255,0.7)"}
+      stroke={active ? "var(--primary)" : "rgba(255,255,255,0.7)"}
       strokeWidth="1.5"
-      fill={active ? "rgba(127,119,221,0.2)" : "none"}
+      fill={active ? "rgba(255, 7, 58, 0.2)" : "none"}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
@@ -323,8 +323,8 @@ const BellIcon = () => (
 const styles = {
   page: {
     minHeight: "100vh",
-    background: "#050505",
-    color: "#fff",
+    background: "var(--bg-primary, #121215)",
+    color: "var(--text-primary, #fff)",
     fontFamily: '-apple-system, BlinkMacSystemFont, "Inter", sans-serif',
   },
   topbar: {
@@ -357,7 +357,7 @@ const styles = {
     color: "#fff",
   },
   accent: {
-    color: "#7F77DD",
+    color: "var(--primary)",
   },
   feedWrap: {
     paddingTop: "56px",
@@ -415,7 +415,7 @@ const styles = {
     width: "32px",
     height: "32px",
     borderRadius: "50%",
-    background: "#7F77DD",
+    background: "var(--primary)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -428,8 +428,8 @@ const styles = {
     cursor: "pointer",
   },
   rankBadge: {
-    background: "rgba(127,119,221,0.2)",
-    color: "#AFA9EC",
+    background: "rgba(245, 158, 11, 0.16)",
+    color: "var(--accent-gold, #F59E0B)",
     padding: "2px 8px",
     borderRadius: "12px",
     fontSize: "11px",
@@ -446,7 +446,7 @@ const styles = {
     flexWrap: "wrap",
   },
   tag: {
-    color: "#AFA9EC",
+    color: "var(--text-link, #FF6B8B)",
     fontSize: "13px",
     fontWeight: "500",
   },
@@ -486,11 +486,11 @@ const styles = {
   },
   sheet: {
     width: "100%",
-    background: "#0f0f12",
+    background: "var(--bg-elevated, #1C1C22)",
     borderTopLeftRadius: "20px",
     borderTopRightRadius: "20px",
     padding: "20px",
-    borderTop: "1px solid rgba(255,255,255,0.05)",
+    borderTop: "1px solid var(--border, #2E2E38)",
   },
   handle: {
     width: "40px",
@@ -529,7 +529,7 @@ const styles = {
     width: "40px",
     height: "40px",
     borderRadius: "50%",
-    background: "#7F77DD",
+    background: "var(--primary)",
     border: "none",
     color: "#fff",
     fontSize: "16px",

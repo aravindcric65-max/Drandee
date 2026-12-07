@@ -65,10 +65,10 @@ export const ContinueWatching = () => {
         {/* Header */}
         <div className="flex items-center justify-between mb-4 sm:mb-5">
           <div className="flex items-center gap-2.5 sm:gap-3">
-            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#7F77DD]/10 flex items-center justify-center text-[#7F77DD] border border-[#7F77DD]/20">
+            <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[var(--primary)]/10 flex items-center justify-center text-[var(--primary)] border border-[var(--primary)]/20">
               <PlayCircle size={14} strokeWidth={2.5} />
             </div>
-            <span className="text-[#7F77DD] text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase">
+            <span className="text-[var(--primary)] text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase">
               Continue Watching
             </span>
           </div>
@@ -100,7 +100,7 @@ export const ContinueWatching = () => {
               key={session.id}
               onClick={() => handleCardClick(session)}
               onKeyDown={(e) => handleKeyDown(e, session)}
-              className="min-w-[240px] sm:min-w-[260px] max-w-[240px] sm:max-w-[260px] flex items-center p-2.5 sm:p-3 rounded-xl bg-white/[0.03] border border-white/[0.08] snap-start hover:bg-white/[0.05] transition-all cursor-pointer group relative focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50"
+              className="min-w-[240px] sm:min-w-[260px] max-w-[240px] sm:max-w-[260px] flex items-center p-2.5 sm:p-3 rounded-xl bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] snap-start hover:bg-[var(--border-light)] transition-all cursor-pointer group relative focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
               role="listitem"
               tabIndex={0}
               aria-label={`Continue watching ${session.title} at ${session.progress}%`}
@@ -130,7 +130,7 @@ export const ContinueWatching = () => {
                 {/* Progress bar */}
                 <div className="absolute bottom-0 left-0 w-full h-[3px] bg-white/20">
                   <div 
-                    className="h-full bg-[#7F77DD] transition-all duration-300" 
+                    className="h-full bg-[var(--primary)] transition-all duration-300" 
                     style={{ width: `${session.progress}%` }} 
                     role="progressbar"
                     aria-valuenow={session.progress}
@@ -141,7 +141,7 @@ export const ContinueWatching = () => {
 
                 {/* Play Overlay */}
                 <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-                  <div className="w-8 h-8 rounded-full bg-[#7F77DD]/90 backdrop-blur-sm flex items-center justify-center text-white">
+                  <div className="w-8 h-8 rounded-full bg-[var(--primary)]/90 backdrop-blur-sm flex items-center justify-center text-white">
                     <Play size={14} fill="currentColor" strokeWidth={2} />
                   </div>
                 </div>
@@ -149,14 +149,14 @@ export const ContinueWatching = () => {
 
               {/* Info */}
               <div className="flex flex-col flex-grow ml-3 overflow-hidden pr-6">
-                <h3 className="text-white/95 text-[12px] sm:text-[13px] font-semibold leading-tight whitespace-nowrap overflow-hidden text-ellipsis mb-1">
+                <h3 className="text-[var(--text-primary)] text-[12px] sm:text-[13px] font-semibold leading-tight whitespace-nowrap overflow-hidden text-ellipsis mb-1">
                   {session.title}
                 </h3>
-                <span className="text-white/40 text-[10px] sm:text-[11px] mb-2">
+                <span className="text-[var(--text-muted)] text-[10px] sm:text-[11px] mb-2">
                   {session.creator}
                 </span>
                 
-                <div className="flex items-center gap-1.5 text-[#7F77DD] text-[10px] sm:text-[11px] font-bold uppercase tracking-wide">
+                <div className="flex items-center gap-1.5 text-[var(--primary)] text-[10px] sm:text-[11px] font-bold uppercase tracking-wide">
                   <Play size={9} fill="currentColor" strokeWidth={2} /> 
                   <span>{session.progress}%</span>
                 </div>

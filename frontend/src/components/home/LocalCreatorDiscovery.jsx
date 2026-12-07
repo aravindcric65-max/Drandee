@@ -50,21 +50,21 @@ export const LocalCreatorDiscovery = ({ creator: initialCreator, onClose }) => {
 
   return (
     <div 
-      className="w-full bg-[#F7F7F9] flex flex-col justify-center px-4 sm:px-6 py-8 sm:py-10 relative overflow-hidden my-3 sm:my-4 border-y border-[#E8E8EC]"
+      className="w-full bg-[var(--bg-primary)] flex flex-col justify-center px-4 sm:px-6 py-8 sm:py-10 relative overflow-hidden my-3 sm:my-4 border-y border-[var(--border)]"
       role="region"
       aria-label="Local creator discovery"
     >
-      <div className="w-full max-w-[400px] mx-auto z-10 flex flex-col items-center text-center bg-[#FFFFFF] border border-[#E8E8EC] rounded-2xl sm:rounded-3xl p-6 sm:p-8 relative overflow-hidden shadow-sm">
+      <div className="w-full max-w-[400px] mx-auto z-10 flex flex-col items-center text-center bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] rounded-2xl sm:rounded-3xl p-6 sm:p-8 relative overflow-hidden shadow-sm">
         
         {/* Subtle decorative glow */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[80%] h-[1px] bg-gradient-to-r from-transparent via-[#7F77DD]/30 to-transparent" aria-hidden="true" />
+        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[80%] h-[1px] bg-gradient-to-r from-transparent via-[var(--primary)]/30 to-transparent" aria-hidden="true" />
         
         {/* Header */}
         <div className="flex items-center gap-2 mb-5 sm:mb-6" role="banner">
-          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[#7F77DD]/15 flex items-center justify-center">
-            <MapPin size={12} className="text-[#7F77DD]" strokeWidth={2.5} />
+          <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-[var(--primary)]/15 flex items-center justify-center">
+            <MapPin size={12} className="text-[var(--primary)]" strokeWidth={2.5} />
           </div>
-          <span className="text-[#7F77DD] text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase">
+          <span className="text-[var(--primary)] text-[10px] sm:text-[11px] font-bold tracking-[0.2em] uppercase">
             Discover Locally
           </span>
         </div>
@@ -74,23 +74,23 @@ export const LocalCreatorDiscovery = ({ creator: initialCreator, onClose }) => {
           size={64}
           src={displayCreator.avatarUrl}
           creatorName={creatorName}
-          className="border-2 border-[#FFFFFF] shadow-sm mb-3"
+          className="border-2 border-[var(--border)] shadow-sm mb-3"
         />
         
         {/* Name */}
-        <h3 className="text-[#111111] text-[18px] sm:text-[20px] font-bold tracking-tight mb-1">
+        <h3 className="text-[var(--text-primary)] text-[18px] sm:text-[20px] font-bold tracking-tight mb-1">
           {creatorName}
         </h3>
-        <span className="text-[#8A8A8F] text-[13px] sm:text-[14px] mb-5 sm:mb-6">
+        <span className="text-[var(--text-muted)] text-[13px] sm:text-[14px] mb-5 sm:mb-6">
           @{creatorUsername}
         </span>
         
         {/* Topics */}
         <div className="flex flex-col items-center gap-1.5 mb-6 sm:mb-8">
-          <span className="text-[#8A8A8F] text-[11px] sm:text-[12px] font-medium tracking-wide uppercase">
+          <span className="text-[var(--text-muted)] text-[11px] sm:text-[12px] font-medium tracking-wide uppercase">
             Creates content about
           </span>
-          <span className="text-[#666666] text-[13px] sm:text-[14px] font-medium">
+          <span className="text-[var(--text-secondary)] text-[13px] sm:text-[14px] font-medium">
             {creatorTopics}
           </span>
         </div>
@@ -100,10 +100,10 @@ export const LocalCreatorDiscovery = ({ creator: initialCreator, onClose }) => {
           onClick={handleFollow}
           onKeyDown={handleKeyDown}
           disabled={isPending}
-          className={`px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-[13px] sm:text-[14px] font-bold transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50 flex items-center gap-2 min-h-[44px] ${
+          className={`px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-[13px] sm:text-[14px] font-bold transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 flex items-center gap-2 min-h-[44px] ${
             isFollowing 
-              ? 'bg-[#E8E8EC] text-[#666666] hover:bg-[#E8E8EC]/80' 
-              : 'bg-[#7F77DD] text-white hover:bg-[#7F77DD]/90 shadow-[0_0_20px_rgba(127,119,221,0.3)]'
+              ? 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border)] hover:bg-[var(--border-light)]' 
+              : 'bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] shadow-[var(--glow-subtle)]'
           } ${isPending ? 'opacity-70 cursor-not-allowed' : ''}`}
           aria-pressed={isFollowing}
           aria-label={isFollowing ? `Following ${creatorName}` : `Follow ${creatorName}`}
@@ -131,9 +131,9 @@ export const LocalCreatorDiscovery = ({ creator: initialCreator, onClose }) => {
         
         {/* Decorative Sparkles */}
         <div className="flex items-center gap-1 mt-4 sm:mt-5" aria-hidden="true">
-          <Sparkles size={10} className="text-[#7F77DD]/30" strokeWidth={2} />
-          <Sparkles size={8} className="text-[#7F77DD]/20" strokeWidth={2} />
-          <Sparkles size={10} className="text-[#7F77DD]/30" strokeWidth={2} />
+          <Sparkles size={10} className="text-[var(--primary)]/30" strokeWidth={2} />
+          <Sparkles size={8} className="text-[var(--primary)]/20" strokeWidth={2} />
+          <Sparkles size={10} className="text-[var(--primary)]/30" strokeWidth={2} />
         </div>
       </div>
     </div>

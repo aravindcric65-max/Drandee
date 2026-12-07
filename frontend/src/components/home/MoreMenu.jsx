@@ -143,19 +143,19 @@ export const MoreMenu = ({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className={`w-full sm:max-w-[340px] ${dark ? 'bg-[#1a1a1a]' : 'bg-[#FFFFFF]'} border-t sm:border ${dark ? 'border-[#252525]' : 'border-[#E8E8EC]'} rounded-t-[28px] sm:rounded-2xl pb-6 sm:pb-4 pt-3 sm:pt-4 overflow-hidden shadow-2xl`}
+            className="w-full sm:max-w-[340px] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl pb-6 sm:pb-4 pt-3 sm:pt-4 overflow-hidden shadow-2xl"
           >
             {/* Header */}
-            <div className={`flex items-center justify-between px-4 sm:px-5 pb-2 sm:pb-3 border-b ${dark ? 'border-[#252525]' : 'border-[#E8E8EC]'} mb-2`}>
+            <div className="flex items-center justify-between px-4 sm:px-5 pb-2 sm:pb-3 border-b border-[var(--border)] mb-2">
               <h3 
                 id="more-menu-title"
-                className={`${dark ? 'text-white' : 'text-[#111111]'} font-bold text-base`}
+                className="text-[var(--text-primary)] font-bold text-base"
               >
                 More options
               </h3>
               <button
                 onClick={onClose}
-                className={`w-8 h-8 rounded-full flex items-center justify-center ${dark ? 'text-white/60 hover:text-white hover:bg-white/10' : 'text-[#666666] hover:text-[#111111] hover:bg-[#E8E8EC]'} transition-all focus:outline-none focus:ring-2 focus:ring-[#E8E8EC]`}
+                className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--border-light)] transition-all focus:outline-none focus:ring-2 focus:ring-[var(--border)]"
                 aria-label="Close menu"
               >
                 <X size={18} strokeWidth={2} />
@@ -167,13 +167,13 @@ export const MoreMenu = ({
               
               {isConfirmingDelete ? (
                 <div className="px-5 pb-2">
-                  <p className={`${dark ? 'text-white' : 'text-[#111111]'} font-semibold text-center mb-4`}>Delete this post?</p>
+                  <p className="text-[var(--text-primary)] font-semibold text-center mb-4">Delete this post?</p>
                   {error && <p className="text-red-500 text-sm text-center mb-2">{error}</p>}
                   <div className="flex gap-3">
                     <button 
                       onClick={() => setIsConfirmingDelete(false)}
                       disabled={isDeleting}
-                      className={`flex-1 py-3 rounded-full ${dark ? 'bg-white/10 text-white hover:bg-white/20' : 'bg-[#E8E8EC] text-[#111111] hover:bg-black/10'} font-semibold transition-colors`}
+                      className="flex-1 py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--border-light)] font-semibold transition-colors"
                     >
                       Cancel
                     </button>
@@ -209,38 +209,38 @@ export const MoreMenu = ({
                       <button 
                         onClick={handleNotInterested}
                         onKeyDown={(e) => handleKeyDown(e, handleNotInterested)}
-                        className={`flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left ${dark ? 'hover:bg-white/10 active:bg-white/20' : 'hover:bg-black/5 active:bg-black/10'} transition-colors group focus:outline-none`}
+                        className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus:outline-none"
                         role="menuitem"
                       >
-                        <div className={`w-10 h-10 rounded-full ${dark ? 'bg-white/10 group-hover:bg-white/20' : 'bg-black/5 group-hover:bg-black/10'} flex items-center justify-center`}>
-                          <Slash size={20} className={`${dark ? 'text-white/60 group-hover:text-white' : 'text-[#666666] group-hover:text-[#111111]'}`} strokeWidth={2} />
+                        <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
+                          <Slash size={20} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" strokeWidth={2} />
                         </div>
-                        <span className={`${dark ? 'text-white' : 'text-[#111111]'} font-semibold text-[14px] sm:text-[15px]`}>Not interested</span>
+                        <span className="text-[var(--text-primary)] font-semibold text-[14px] sm:text-[15px]">Not interested</span>
                       </button>
                       
                       <button 
                         onClick={handleReport}
                         onKeyDown={(e) => handleKeyDown(e, handleReport)}
-                        className={`flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left ${dark ? 'hover:bg-white/10 active:bg-white/20' : 'hover:bg-black/5 active:bg-black/10'} transition-colors group focus:outline-none`}
+                        className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus:outline-none"
                         role="menuitem"
                       >
-                        <div className={`w-10 h-10 rounded-full ${dark ? 'bg-white/10 group-hover:bg-white/20' : 'bg-black/5 group-hover:bg-black/10'} flex items-center justify-center`}>
-                          <Flag size={20} className={`${dark ? 'text-white/60 group-hover:text-white' : 'text-[#666666] group-hover:text-[#111111]'}`} strokeWidth={2} />
+                        <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
+                          <Flag size={20} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" strokeWidth={2} />
                         </div>
-                        <span className={`${dark ? 'text-white' : 'text-[#111111]'} font-semibold text-[14px] sm:text-[15px]`}>Report</span>
+                        <span className="text-[var(--text-primary)] font-semibold text-[14px] sm:text-[15px]">Report</span>
                       </button>
 
                       {onMute && creatorId && (
                         <button 
                           onClick={handleMute}
                           onKeyDown={(e) => handleKeyDown(e, handleMute)}
-                          className={`flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left ${dark ? 'hover:bg-white/10 active:bg-white/20' : 'hover:bg-black/5 active:bg-black/10'} transition-colors group focus:outline-none`}
+                          className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus:outline-none"
                           role="menuitem"
                         >
-                          <div className={`w-10 h-10 rounded-full ${dark ? 'bg-white/10 group-hover:bg-white/20' : 'bg-black/5 group-hover:bg-black/10'} flex items-center justify-center`}>
-                            <BellOff size={20} className={`${dark ? 'text-white/60 group-hover:text-white' : 'text-[#666666] group-hover:text-[#111111]'}`} strokeWidth={2} />
+                          <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
+                            <BellOff size={20} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" strokeWidth={2} />
                           </div>
-                          <span className={`${dark ? 'text-white' : 'text-[#111111]'} font-semibold text-[14px] sm:text-[15px]`}>Mute creator</span>
+                          <span className="text-[var(--text-primary)] font-semibold text-[14px] sm:text-[15px]">Mute creator</span>
                         </button>
                       )}
 
@@ -249,19 +249,19 @@ export const MoreMenu = ({
 
                   {/* Common Actions */}
                   {onShare && (
-                    <button onClick={() => { onShare(postId); onClose(); }} className={`flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left ${dark ? 'hover:bg-white/10 active:bg-white/20' : 'hover:bg-black/5 active:bg-black/10'} transition-colors group`} role="menuitem">
-                      <div className={`w-10 h-10 rounded-full ${dark ? 'bg-white/10 group-hover:bg-white/20' : 'bg-black/5 group-hover:bg-black/10'} flex items-center justify-center`}>
-                        <Share2 size={20} className={`${dark ? 'text-white/60 group-hover:text-white' : 'text-[#666666] group-hover:text-[#111111]'}`} strokeWidth={2} />
+                    <button onClick={() => { onShare(postId); onClose(); }} className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group" role="menuitem">
+                      <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
+                        <Share2 size={20} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" strokeWidth={2} />
                       </div>
-                      <span className={`${dark ? 'text-white' : 'text-[#111111]'} font-semibold text-[14px] sm:text-[15px]`}>Share</span>
+                      <span className="text-[var(--text-primary)] font-semibold text-[14px] sm:text-[15px]">Share</span>
                     </button>
                   )}
                   {onSave && (
-                    <button onClick={() => { onSave(postId); onClose(); }} className={`flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left ${dark ? 'hover:bg-white/10 active:bg-white/20' : 'hover:bg-black/5 active:bg-black/10'} transition-colors group`} role="menuitem">
-                      <div className={`w-10 h-10 rounded-full ${dark ? 'bg-white/10 group-hover:bg-white/20' : 'bg-black/5 group-hover:bg-black/10'} flex items-center justify-center`}>
-                        <Bookmark size={20} className={`${dark ? 'text-white/60 group-hover:text-white' : 'text-[#666666] group-hover:text-[#111111]'}`} strokeWidth={2} />
+                    <button onClick={() => { onSave(postId); onClose(); }} className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group" role="menuitem">
+                      <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
+                        <Bookmark size={20} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" strokeWidth={2} />
                       </div>
-                      <span className={`${dark ? 'text-white' : 'text-[#111111]'} font-semibold text-[14px] sm:text-[15px]`}>Save / Unsave</span>
+                      <span className="text-[var(--text-primary)] font-semibold text-[14px] sm:text-[15px]">Save / Unsave</span>
                     </button>
                   )}
                 </>
@@ -270,11 +270,11 @@ export const MoreMenu = ({
 
             {/* Cancel Button */}
             {!isConfirmingDelete && (
-              <div className={`px-4 sm:px-5 pt-3 sm:pt-4 mt-2 border-t ${dark ? 'border-[#252525]' : 'border-[#E8E8EC]'}`}>
+              <div className="px-4 sm:px-5 pt-3 sm:pt-4 mt-2 border-t border-[var(--border)]">
                 <button
                   onClick={onClose}
                   onKeyDown={(e) => handleKeyDown(e, onClose)}
-                  className={`w-full py-3 rounded-full ${dark ? 'bg-white/10 text-white/40 hover:bg-white/20 hover:text-white' : 'bg-black/5 text-[#8A8A8F] hover:bg-black/10 hover:text-[#111111]'} font-semibold text-[14px] transition-all focus:outline-none`}
+                  className="w-full py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] font-semibold text-[14px] transition-all focus:outline-none"
                   aria-label="Cancel"
                 >
                   Cancel

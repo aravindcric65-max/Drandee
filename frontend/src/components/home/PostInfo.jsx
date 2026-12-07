@@ -85,7 +85,7 @@ export const PostInfo = ({ post, onTagClick }) => {
           key={`h-${partIdx++}`}
           onClick={(e) => { e.stopPropagation(); if (onTagClick) onTagClick(tagText); else navigate(`/tag/${tagText}`); }}
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); if (onTagClick) onTagClick(tagText); else navigate(`/tag/${tagText}`); }}}
-          className="text-[#7F77DD] font-medium cursor-pointer hover:underline"
+          className="text-[var(--text-link,var(--primary))] font-medium cursor-pointer hover:underline"
           role="link"
           tabIndex={0}
           aria-label={`Hashtag: ${tagText}`}
@@ -143,7 +143,7 @@ export const PostInfo = ({ post, onTagClick }) => {
               layout
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="inline-block mt-1 font-medium text-[#8A8A8F] hover:text-[#111111] transition-colors"
+              className="inline-block mt-1 font-medium text-[var(--text-link,var(--primary))] hover:opacity-80 transition-colors"
             >
               more
             </motion.span>
@@ -153,7 +153,7 @@ export const PostInfo = ({ post, onTagClick }) => {
               layout
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="inline-block mt-1 font-medium text-[#8A8A8F] hover:text-[#111111] transition-colors"
+              className="inline-block mt-1 font-medium text-[var(--text-link,var(--primary))] hover:opacity-80 transition-colors"
             >
               less
             </motion.span>
@@ -190,7 +190,7 @@ export const PostInfo = ({ post, onTagClick }) => {
                     else navigate(`/tag/${tagText}`);
                   }
                 }}
-                className="text-[#7F77DD] text-[13px] sm:text-[14px] hover:underline cursor-pointer font-medium"
+                className="text-[var(--text-link,var(--primary))] text-[13px] sm:text-[14px] hover:underline cursor-pointer font-medium"
                 role="listitem"
                 tabIndex={0}
                 aria-label={`Tag: ${tagText}`}
