@@ -9,7 +9,7 @@ export const GrowthIndicator = ({ value, label }) => {
   return (
     <div className="flex flex-col gap-1">
       <div className={`flex items-center gap-1.5 text-sm font-medium ${
-        isPositive ? 'text-green-500' : isNegative ? 'text-red-500' : 'text-[#8A8A8F]'
+        isPositive ? 'text-green-500' : isNegative ? 'text-red-500' : 'text-[var(--text-muted)]'
       }`}>
         {isPositive && <TrendingUp className="w-4 h-4" />}
         {isNegative && <TrendingDown className="w-4 h-4" />}
@@ -19,7 +19,7 @@ export const GrowthIndicator = ({ value, label }) => {
           {isPositive ? '+' : ''}{value}%
         </span>
       </div>
-      {label && <span className="text-xs text-[#8A8A8F]">{label}</span>}
+      {label && <span className="text-xs text-[var(--text-muted)]">{label}</span>}
     </div>
   );
 };

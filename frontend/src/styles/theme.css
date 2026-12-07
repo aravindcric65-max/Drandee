@@ -5,8 +5,8 @@
 }
 
 body {
-  background-color: #0a0a0a;
-  color: #ffffff;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
   font-family: "Inter", Arial, sans-serif;
   line-height: 1.4;
 }
@@ -194,7 +194,7 @@ video {
   left: 8px;
   font-size: 12px;
   font-weight: 600;
-  color: #7F77DD;
+  color: var(--accent-gold, #F59E0B);
   background: rgba(0,0,0,0.6);
   padding: 2px 7px;
   border-radius: 8px;
@@ -209,7 +209,7 @@ video {
 
 .spotlight-label {
   font-size: 11px;
-  color: #7F77DD;
+  color: var(--primary);
   margin-top: 2px;
 }
 
@@ -486,14 +486,14 @@ select {
 
 /* Edit profile field focus ring */
 .profile-input:focus {
-  border-color: rgba(127, 119, 221, 0.6) !important;
-  box-shadow: 0 0 0 3px rgba(127, 119, 221, 0.12);
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
   outline: none;
 }
 
 /* QR code card glow */
 .qr-card-glow {
-  box-shadow: 0 0 40px rgba(127, 119, 221, 0.18);
+  box-shadow: 0 0 40px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
 /* Platform share button hover */
@@ -530,9 +530,9 @@ select {
 .skeleton-pulse {
   background: linear-gradient(
     90deg,
-    #141414 25%,
-    #1e1e1e 50%,
-    #141414 75%
+    var(--bg-primary) 25%,
+    var(--bg-elevated) 50%,
+    var(--bg-primary) 75%
   );
   background-size: 200% 100%;
   animation: shimmer 1.4s infinite;

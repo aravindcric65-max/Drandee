@@ -4,10 +4,10 @@ import PublicPageShell from '../components/public/PublicPageShell';
 import { useSeo } from '../hooks/useSeo';
 
 const C = {
-  muted:   'rgba(255,255,255,0.65)',
-  faint:   'rgba(255,255,255,0.45)',
-  border:  'rgba(255,255,255,0.08)',
-  primary: '#7F77DD',
+  muted:   'var(--text-secondary)',
+  faint:   'var(--text-muted)',
+  border:  'var(--border)',
+  primary: 'var(--primary)',
   serif:   "Georgia,'Times New Roman',Times,serif",
 };
 
@@ -19,7 +19,7 @@ const S = {
     lineHeight: 1.15,
     letterSpacing: '-0.02em',
     margin: '0 0 28px 0',
-    color: '#fff',
+    color: 'var(--text-primary)',
   },
   h2: {
     fontFamily: C.serif,
@@ -27,7 +27,7 @@ const S = {
     fontWeight: 700,
     lineHeight: 1.2,
     margin: '40px 0 14px 0',
-    color: '#fff',
+    color: 'var(--text-primary)',
   },
   p: {
     fontSize: 15,
@@ -58,7 +58,7 @@ const S = {
     width: 28,
     height: 28,
     borderRadius: '50%',
-    border: '1px solid rgba(127,119,221,0.45)',
+    border: '1px solid color-mix(in srgb, var(--primary) 45%, transparent)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
@@ -68,7 +68,7 @@ const S = {
     marginTop: 2,
   },
   strong: {
-    color: 'rgba(255,255,255,0.88)',
+    color: 'var(--text-primary)',
     fontWeight: 600,
   },
 };

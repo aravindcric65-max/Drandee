@@ -39,8 +39,8 @@ export default function Analytics() {
   return (
     <div style={{ 
       minHeight: '100vh', 
-      background: '#000', 
-      color: '#fff',
+      background: 'var(--bg-primary)', 
+      color: 'var(--text-primary)',
       paddingBottom: 'max(env(safe-area-inset-bottom), 80px)'
     }}>
       {/* Header */}
@@ -48,12 +48,12 @@ export default function Analytics() {
         display: 'flex',
         alignItems: 'center',
         padding: '16px 24px',
-        background: 'rgba(0,0,0,0.9)',
+        background: 'var(--bg-primary)',
         backdropFilter: 'blur(12px)',
         position: 'sticky',
         top: 0,
         zIndex: 50,
-        borderBottom: '1px solid rgba(255,255,255,0.1)'
+        borderBottom: '1px solid var(--border)'
       }}>
         <button 
           onClick={() => navigate(-1)}
@@ -63,7 +63,7 @@ export default function Analytics() {
             padding: 8,
             cursor: 'pointer',
             display: 'flex',
-            color: '#fff'
+            color: 'var(--text-primary)'
           }}
         >
           <ArrowLeft size={24} />
@@ -84,9 +84,9 @@ export default function Analytics() {
               key={r}
               onClick={() => setRange(r)}
               style={{
-                background: range === r ? '#7F77DD' : '#111111',
-                color: '#fff',
-                border: `1px solid ${range === r ? '#7F77DD' : 'rgba(255,255,255,0.1)'}`,
+                background: range === r ? 'var(--primary)' : 'var(--bg-elevated)',
+                color: range === r ? '#fff' : 'var(--text-primary)',
+                border: `1px solid ${range === r ? 'var(--primary)' : 'var(--border)'}`,
                 borderRadius: 20,
                 padding: '8px 20px',
                 fontSize: 14,
@@ -139,16 +139,16 @@ export default function Analytics() {
         {/* Empty State */}
         {!isLoading && !error && analytics.length === 0 && (
           <div style={{
-            background: '#111111',
-            border: '1px solid rgba(255,255,255,0.1)',
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border)',
             borderRadius: 16,
             padding: 48,
             textAlign: 'center',
             marginTop: 24
           }}>
-            <TrendingUp style={{ width: 48, height: 48, color: '#8A8A8F', margin: '0 auto 16px' }} />
+            <TrendingUp style={{ width: 48, height: 48, color: 'var(--text-muted)', margin: '0 auto 16px' }} />
             <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>No analytics data yet</h3>
-            <p style={{ color: '#8A8A8F', fontSize: 14 }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
               Start posting and engaging to see your trends
             </p>
           </div>

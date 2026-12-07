@@ -39,8 +39,8 @@ export default function Audience() {
   return (
     <div style={{ 
       minHeight: '100vh', 
-      background: '#000', 
-      color: '#fff',
+      background: 'var(--bg-primary)', 
+      color: 'var(--text-primary)',
       paddingBottom: 'max(env(safe-area-inset-bottom), 80px)'
     }}>
       {/* Header */}
@@ -48,12 +48,12 @@ export default function Audience() {
         display: 'flex',
         alignItems: 'center',
         padding: '16px 24px',
-        background: 'rgba(0,0,0,0.9)',
+        background: 'var(--bg-primary)',
         backdropFilter: 'blur(12px)',
         position: 'sticky',
         top: 0,
         zIndex: 50,
-        borderBottom: '1px solid rgba(255,255,255,0.1)'
+        borderBottom: '1px solid var(--border)'
       }}>
         <button 
           onClick={() => navigate(-1)}
@@ -63,7 +63,7 @@ export default function Audience() {
             padding: 8,
             cursor: 'pointer',
             display: 'flex',
-            color: '#fff'
+            color: 'var(--text-primary)'
           }}
         >
           <ArrowLeft size={24} />
@@ -107,8 +107,8 @@ export default function Audience() {
         {!error && (
           <>
             <div style={{
-              background: '#111111',
-              border: '1px solid rgba(255,255,255,0.1)',
+              background: 'var(--bg-elevated)',
+              border: '1px solid var(--border)',
               borderRadius: 16,
               padding: 24,
               marginBottom: 24
@@ -147,8 +147,8 @@ export default function Audience() {
                     gap: 8,
                     marginBottom: 16
                   }}>
-                    <Users className="w-5 h-5 text-[#7F77DD]" />
-                    <h2 style={{ fontSize: 16, fontWeight: 600, color: '#8A8A8F' }}>Total Followers</h2>
+                    <Users className="w-5 h-5 text-[var(--primary)]" />
+                    <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--text-muted)' }}>Total Followers</h2>
                   </div>
                   <div style={{ fontSize: 40, fontWeight: 700, marginBottom: 16 }}>
                     {audience?.followerCount?.toLocaleString() || 0}
@@ -169,16 +169,16 @@ export default function Audience() {
         {/* Empty State */}
         {!isLoading && !error && audience && audience.followerCount === 0 && (
           <div style={{
-            background: '#111111',
-            border: '1px solid rgba(255,255,255,0.1)',
+            background: 'var(--bg-elevated)',
+            border: '1px solid var(--border)',
             borderRadius: 16,
             padding: 48,
             textAlign: 'center',
             marginTop: 24
           }}>
-            <Users style={{ width: 48, height: 48, color: '#8A8A8F', margin: '0 auto 16px' }} />
+            <Users style={{ width: 48, height: 48, color: 'var(--text-muted)', margin: '0 auto 16px' }} />
             <h3 style={{ fontSize: 18, fontWeight: 700, marginBottom: 8 }}>No followers yet</h3>
-            <p style={{ color: '#8A8A8F', fontSize: 14 }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
               Share your content and grow your audience to see insights
             </p>
           </div>

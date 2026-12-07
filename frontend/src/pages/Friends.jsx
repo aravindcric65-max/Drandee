@@ -152,8 +152,9 @@ const CreatorRow = ({ creator, navigate, isFollowing, onFollow, fmt }) => (
     <button
       style={{
         ...S.followBtn,
-        background: isFollowing ? "#f0f0f0" : "#7F77DD",
-        color: isFollowing ? "#333" : "#fff",
+        background: isFollowing ? "var(--bg-elevated)" : "var(--primary)",
+        color: isFollowing ? "var(--text-primary)" : "#fff",
+        border: isFollowing ? "1px solid var(--border)" : "none",
       }}
       onClick={(e) => {
         e.stopPropagation();
@@ -170,7 +171,7 @@ const BackIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
     <path
       d="M19 12H5M5 12L12 19M5 12L12 5"
-      stroke="#000"
+      stroke="var(--text-primary)"
       strokeWidth="1.6"
       strokeLinecap="round"
       strokeLinejoin="round"
@@ -178,12 +179,11 @@ const BackIcon = () => (
   </svg>
 );
 
-/* ===== STYLES — White, pure, minimal ===== */
 const S = {
   page: {
-    background: "#ffffff",
+    background: "var(--bg-primary)",
     minHeight: "100vh",
-    color: "#000",
+    color: "var(--text-primary)",
     fontFamily: "-apple-system,system-ui,sans-serif",
     display: "flex",
     flexDirection: "column",
@@ -193,10 +193,10 @@ const S = {
     alignItems: "center",
     justifyContent: "space-between",
     padding: "16px 16px",
-    borderBottom: "0.5px solid #eaeaea",
+    borderBottom: "0.5px solid var(--border)",
     position: "sticky",
     top: 0,
-    background: "#ffffff",
+    background: "var(--bg-primary)",
     zIndex: 100,
   },
   backBtn: {
@@ -213,13 +213,13 @@ const S = {
   title: {
     fontSize: "17px",
     fontWeight: "600",
-    color: "#000",
+    color: "var(--text-primary)",
   },
   scroll: { flex: 1, overflowY: "auto" },
   sectionLabel: {
     fontSize: "13px",
     fontWeight: "600",
-    color: "#000",
+    color: "var(--text-primary)",
     padding: "16px 16px 8px",
   },
 
@@ -243,7 +243,7 @@ const S = {
     width: "48px",
     height: "48px",
     borderRadius: "50%",
-    background: "#7F77DD",
+    background: "var(--primary)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -260,14 +260,14 @@ const S = {
   username: {
     fontSize: "14px",
     fontWeight: "600",
-    color: "#000",
+    color: "var(--text-primary)",
     overflow: "hidden",
     whiteSpace: "nowrap",
     textOverflow: "ellipsis",
   },
   respectCount: {
     fontSize: "12px",
-    color: "#888",
+    color: "var(--text-muted)",
     marginTop: "2px",
   },
   followBtn: {
@@ -286,7 +286,7 @@ const S = {
   },
   emptyText: {
     fontSize: "13px",
-    color: "#999",
+    color: "var(--text-muted)",
   },
 };
 

@@ -11,12 +11,12 @@ import { Link } from 'react-router-dom';
 import { SITE_URL } from '../../config/seo';
 
 const C = {
-  bg:        '#080808',
-  text:      '#ffffff',
-  muted:     'rgba(255,255,255,0.72)',
-  faint:     'rgba(255,255,255,0.65)',
-  border:    'rgba(255,255,255,0.08)',
-  primary:   '#7F77DD',
+  bg:        'var(--bg-primary)',
+  text:      'var(--text-primary)',
+  muted:     'var(--text-secondary)',
+  faint:     'var(--text-muted)',
+  border:    'var(--border)',
+  primary:   'var(--primary)',
   font:      "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
   serif:     "Georgia,'Times New Roman',Times,serif",
 };
@@ -225,7 +225,7 @@ export default function PublicPageShell({ breadcrumbs = [], noscriptH1 = '', nos
 
       <style>{`
         a:focus-visible, button:focus-visible {
-          outline: 2px solid #7F77DD;
+          outline: 2px solid var(--primary);
           outline-offset: 3px;
           border-radius: 4px;
         }

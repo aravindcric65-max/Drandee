@@ -41,7 +41,7 @@ export const TopPostCard = ({ post, rank }) => {
       );
     }
     return (
-      <div className="relative w-24 h-32 flex-shrink-0 rounded-lg overflow-hidden bg-gradient-to-br from-[#7F77DD] to-[#9B4DCA] flex items-center justify-center p-3">
+      <div className="relative w-24 h-32 flex-shrink-0 rounded-lg overflow-hidden bg-gradient-to-br from-[var(--primary)] to-[var(--primary-dark)] flex items-center justify-center p-3">
         <span className="text-xs text-white font-medium line-clamp-4 text-center">
           {post.caption || 'Text Post'}
         </span>
@@ -55,25 +55,25 @@ export const TopPostCard = ({ post, rank }) => {
   return (
     <div 
       onClick={handlePostClick}
-      className="bg-[#111111] border border-white/10 rounded-xl p-4 flex gap-4 hover:border-white/20 transition-all cursor-pointer items-center"
+      className="bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl p-4 flex gap-4 hover:border-[var(--primary)]/40 transition-all cursor-pointer items-center"
     >
       <div className="flex flex-col items-center justify-center w-8">
-        <span className="text-[#8A8A8F] text-sm font-medium">#{rank}</span>
+        <span className="text-[var(--accent-gold)] text-sm font-bold">#{rank}</span>
       </div>
 
       {getThumbnail()}
 
       <div className="flex-1 min-w-0 py-1 flex flex-col h-full justify-between gap-3">
         <div>
-          <p className="text-white text-sm line-clamp-2 leading-relaxed">
+          <p className="text-[var(--text-primary)] text-sm line-clamp-2 leading-relaxed">
             {post.caption || 'No caption'}
           </p>
-          <p className="text-[#8A8A8F] text-xs mt-1">
+          <p className="text-[var(--text-muted)] text-xs mt-1">
             {new Date(post.createdAt).toLocaleDateString()}
           </p>
         </div>
 
-        <div className="flex items-center gap-4 text-[#8A8A8F] text-xs font-medium">
+        <div className="flex items-center gap-4 text-[var(--text-muted)] text-xs font-medium">
           <div className="flex items-center gap-1.5">
             <Heart className="w-3.5 h-3.5" />
             {post.respects.toLocaleString()}

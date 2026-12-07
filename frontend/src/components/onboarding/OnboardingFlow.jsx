@@ -171,7 +171,7 @@ const OnboardingFlow = ({ onComplete }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#0A0A0A] text-white flex flex-col items-center justify-center px-4 py-8 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-[var(--bg-primary)] text-[var(--text-primary)] flex flex-col items-center justify-center px-4 py-8 overflow-y-auto">
       <AnimatePresence mode="wait">
         {step === 'username' && (
           <motion.div
@@ -185,21 +185,21 @@ const OnboardingFlow = ({ onComplete }) => {
             <h1 className="text-[length:var(--text-h1)] sm:text-[length:var(--text-display)] font-bold tracking-[-0.02em] mb-3 text-center">
               Welcome to Drandee
             </h1>
-            <p className="text-[#A0A0A8] text-[length:var(--text-body)] leading-[1.6] mb-8 text-center px-4">
+            <p className="text-[var(--text-muted)] text-[length:var(--text-body)] leading-[1.6] mb-8 text-center px-4">
               Choose your unique username to get started.
             </p>
 
             <form onSubmit={handleUsernameSubmit} className="w-full relative px-2">
               <label htmlFor="username-input" className="sr-only">Choose a username</label>
               <div className="relative flex items-center mb-2">
-                <span className="absolute left-4 text-[#6E6E76] font-medium text-lg select-none">@</span>
+                <span className="absolute left-4 text-[var(--text-muted)] font-medium text-lg select-none">@</span>
                 <input
                   id="username-input"
                   type="text"
                   value={usernameInput}
                   onChange={(e) => setUsernameInput(e.target.value)}
                   placeholder="yourname"
-                  className="w-full bg-[#14151A] border-2 border-[#2A2B30] focus:border-[#7F77DD] rounded-[var(--radius-md)] py-4 pl-10 pr-12 text-[length:var(--text-body)] font-medium outline-none transition-[border-color] duration-[150ms] placeholder-[#6E6E76]"
+                  className="w-full bg-[var(--bg-elevated)] border-2 border-[var(--border)] focus:border-[var(--primary)] rounded-[var(--radius-md)] py-4 pl-10 pr-12 text-[length:var(--text-body)] text-[var(--text-primary)] font-medium outline-none transition-[border-color] duration-[150ms] placeholder-[var(--text-muted)]"
                   autoComplete="off"
                   autoCorrect="off"
                   spellCheck="false"
@@ -209,7 +209,7 @@ const OnboardingFlow = ({ onComplete }) => {
                 {/* Status Indicator */}
                 <div className="absolute right-4 flex items-center justify-center">
                   {usernameStatus === 'checking' && (
-                    <div className="w-5 h-5 border-2 border-[#6E6E76] border-t-[#7F77DD] rounded-full animate-spin" />
+                    <div className="w-5 h-5 border-2 border-[var(--border)] border-t-[var(--primary)] rounded-full animate-spin" />
                   )}
                   {usernameStatus === 'available' && (
                     <svg className="w-6 h-6 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
@@ -232,7 +232,7 @@ const OnboardingFlow = ({ onComplete }) => {
               <button
                 type="submit"
                 disabled={usernameStatus !== 'available' || isSubmitting}
-                className="w-full py-4 min-h-[44px] rounded-[var(--radius-md)] font-semibold text-[length:var(--text-body)] bg-[#7F77DD] text-white hover:bg-[#6A61C9] disabled:opacity-50 disabled:cursor-not-allowed transition-[background] duration-[150ms] mb-4"
+                className="w-full py-4 min-h-[44px] rounded-[var(--radius-md)] font-semibold text-[length:var(--text-body)] bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] disabled:opacity-50 disabled:cursor-not-allowed transition-[background] duration-[150ms] mb-4"
               >
                 {isSubmitting ? 'Confirming...' : 'Confirm username'}
               </button>
@@ -241,7 +241,7 @@ const OnboardingFlow = ({ onComplete }) => {
                 type="button"
                 onClick={handleSkipUsername}
                 disabled={isSubmitting}
-                className="w-full py-3 min-h-[44px] rounded-[var(--radius-md)] font-medium text-[#A0A0A8] hover:text-white text-[length:var(--text-body)] transition-[color] duration-[150ms]"
+                className="w-full py-3 min-h-[44px] rounded-[var(--radius-md)] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] text-[length:var(--text-body)] transition-[color] duration-[150ms]"
               >
                 Skip for now
               </button>
@@ -259,7 +259,7 @@ const OnboardingFlow = ({ onComplete }) => {
             <h1 className="text-[length:var(--text-h1)] sm:text-[length:var(--text-display)] font-bold tracking-[-0.02em] mb-3 text-center mt-8">
               What are you into?
             </h1>
-            <p className="text-[#A0A0A8] text-[length:var(--text-body)] leading-[1.6] mb-8 text-center px-4">
+            <p className="text-[var(--text-muted)] text-[length:var(--text-body)] leading-[1.6] mb-8 text-center px-4">
               Choose your interests to personalize your Drandee experience.
             </p>
 
@@ -274,15 +274,15 @@ const OnboardingFlow = ({ onComplete }) => {
                     className={`
                       flex items-center gap-2 px-4 py-3 rounded-full font-medium transition-all duration-[150ms]
                       ${isSelected
-                        ? 'bg-[#7F77DD]/15 border border-[#7F77DD] text-white'
-                        : 'bg-[#14151A] border border-[#2A2B30] text-[#A0A0A8] hover:bg-[#1A1B20] hover:text-white'
+                        ? 'bg-[var(--primary)]/15 border border-[var(--primary)] text-[var(--text-primary)]'
+                        : 'bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-muted)] hover:border-[var(--primary)]/50 hover:text-[var(--text-primary)]'
                       }
                     `}
                   >
                     <span>{interest.icon}</span>
                     <span>{interest.label}</span>
                     {isSelected && (
-                      <svg className="w-4 h-4 ml-1 text-[#7F77DD]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
+                      <svg className="w-4 h-4 ml-1 text-[var(--primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7"></path></svg>
                     )}
                   </motion.button>
                 );
@@ -298,7 +298,7 @@ const OnboardingFlow = ({ onComplete }) => {
               <button
                 onClick={handleInterestsSubmit}
                 disabled={isSubmitting}
-                className="w-full py-4 min-h-[44px] rounded-[var(--radius-md)] font-semibold text-[length:var(--text-body)] bg-[#7F77DD] text-white hover:bg-[#6A61C9] disabled:opacity-50 disabled:cursor-not-allowed transition-[background] duration-[150ms]"
+                className="w-full py-4 min-h-[44px] rounded-[var(--radius-md)] font-semibold text-[length:var(--text-body)] bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] disabled:opacity-50 disabled:cursor-not-allowed transition-[background] duration-[150ms]"
               >
                 {isSubmitting ? 'Saving...' : (selectedInterests.length > 0 ? 'Continue' : 'Skip')}
               </button>

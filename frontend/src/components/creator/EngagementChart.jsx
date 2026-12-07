@@ -2,23 +2,19 @@ import React from 'react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
 export const EngagementChart = ({ data, isLoading, lightMode = false }) => {
-  const textColor = lightMode ? '#111111' : '#ffffff';
-  const mutedColor = lightMode ? '#8A8A8F' : '#8A8A8F';
-  const gridColor = lightMode ? '#E8E8EC' : 'rgba(255,255,255,0.1)';
-  const tooltipBg = lightMode ? '#ffffff' : '#111111';
-  const tooltipBorder = lightMode ? '#E8E8EC' : 'rgba(255,255,255,0.1)';
-  const containerClass = lightMode 
-    ? "bg-white border border-[#E8E8EC] rounded-xl p-4 sm:p-6" 
-    : "bg-white/5 border border-white/10 rounded-xl p-4 sm:p-6";
-  const emptyClass = lightMode
-    ? "bg-white border border-[#E8E8EC] rounded-xl p-6 flex items-center justify-center h-[300px] sm:h-[400px]"
-    : "bg-white/5 border border-white/10 rounded-xl p-6 flex items-center justify-center h-[300px] sm:h-[400px]";
+  const textColor = lightMode ? '#111111' : 'var(--text-primary)';
+  const mutedColor = 'var(--text-muted)';
+  const gridColor = lightMode ? '#E8E8EC' : 'var(--border)';
+  const tooltipBg = lightMode ? '#ffffff' : 'var(--bg-elevated)';
+  const tooltipBorder = lightMode ? '#E8E8EC' : 'var(--border)';
+  const containerClass = "bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl p-4 sm:p-6";
+  const emptyClass = "bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl p-6 flex items-center justify-center h-[300px] sm:h-[400px]";
 
   if (isLoading) {
     return (
       <div className={containerClass}>
-        <div className={`h-8 w-48 rounded mb-6 animate-pulse ${lightMode ? 'bg-gray-200' : 'bg-white/10'}`} />
-        <div className={`h-[300px] sm:h-[400px] rounded animate-pulse ${lightMode ? 'bg-gray-100' : 'bg-white/10'}`} />
+        <div className="h-8 w-48 rounded mb-6 animate-pulse bg-[var(--bg-primary)]" />
+        <div className="h-[300px] sm:h-[400px] rounded animate-pulse bg-[var(--bg-primary)]" />
       </div>
     );
   }
@@ -66,9 +62,9 @@ export const EngagementChart = ({ data, isLoading, lightMode = false }) => {
           <Line 
             type="monotone" 
             dataKey="respects" 
-            stroke="#7F77DD" 
+            stroke="var(--primary)" 
             strokeWidth={2}
-            dot={{ fill: '#7F77DD', r: 4 }}
+            dot={{ fill: 'var(--primary)', r: 4 }}
             activeDot={{ r: 6 }}
             name="Respects"
           />

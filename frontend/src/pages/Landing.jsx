@@ -11,8 +11,8 @@ const styles = {
     height: '100dvh',
     overflowY: 'auto',
     WebkitOverflowScrolling: 'touch',
-    background: '#080808',
-    color: '#fff',
+    background: 'var(--bg-primary)',
+    color: 'var(--text-primary)',
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
     display: 'flex',
     flexDirection: 'column',
@@ -40,12 +40,12 @@ const styles = {
     lineHeight: 1.1,
     letterSpacing: '-0.02em',
     margin: '0 0 24px 0',
-    color: '#ffffff',
+    color: 'var(--text-primary)',
   },
   lead: {
     fontSize: 'clamp(1rem, 2vw, 1.125rem)',
     lineHeight: 1.7,
-    color: 'rgba(255,255,255,0.72)',
+    color: 'var(--text-secondary)',
     margin: '0 0 36px 0',
     maxWidth: 540,
   },
@@ -58,7 +58,7 @@ const styles = {
   btnPrimary: {
     display: 'inline-block',
     padding: '14px 28px',
-    background: '#7F77DD',
+    background: 'var(--primary)',
     color: '#fff',
     borderRadius: 10,
     fontWeight: 600,
@@ -74,12 +74,12 @@ const styles = {
     display: 'inline-block',
     padding: '14px 28px',
     background: 'transparent',
-    color: 'rgba(255,255,255,0.72)',
+    color: 'var(--text-secondary)',
     borderRadius: 10,
     fontWeight: 500,
     fontSize: 15,
     textDecoration: 'none',
-    border: '1px solid rgba(255,255,255,0.18)',
+    border: '1px solid var(--border)',
     cursor: 'pointer',
     transition: 'transform 120ms ease, border-color 120ms ease',
     minHeight: 44,
@@ -87,7 +87,7 @@ const styles = {
   },
   separator: {
     border: 'none',
-    borderTop: '1px solid rgba(255,255,255,0.08)',
+    borderTop: '1px solid var(--border)',
     margin: '0',
   },
   section: {
@@ -100,12 +100,12 @@ const styles = {
     fontWeight: 700,
     lineHeight: 1.2,
     margin: '0 0 20px 0',
-    color: '#ffffff',
+    color: 'var(--text-primary)',
   },
   bodyText: {
     fontSize: 15,
     lineHeight: 1.75,
-    color: 'rgba(255,255,255,0.65)',
+    color: 'var(--text-secondary)',
     margin: '0 0 16px 0',
   },
   orderedList: {
@@ -126,13 +126,13 @@ const styles = {
     width: 28,
     height: 28,
     borderRadius: '50%',
-    border: '1px solid rgba(127,119,221,0.5)',
+    border: '1px solid color-mix(in srgb, var(--primary) 50%, transparent)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
     fontSize: 12,
     fontWeight: 600,
-    color: '#7F77DD',
+    color: 'var(--primary)',
     marginTop: 2,
   },
   rankLadder: {
@@ -148,7 +148,7 @@ const styles = {
     top: 10,
     bottom: 10,
     width: 1,
-    background: 'rgba(255,255,255,0.1)',
+    background: 'var(--border)',
   },
   rankItem: {
     display: 'flex',
@@ -163,15 +163,15 @@ const styles = {
     borderRadius: '50%',
     flexShrink: 0,
     marginLeft: -6,
-    border: '2px solid #080808',
+    border: '2px solid var(--bg-primary)',
   },
   rankLabel: {
     fontSize: 14,
-    color: 'rgba(255,255,255,0.65)',
+    color: 'var(--text-secondary)',
     lineHeight: 1.4,
   },
   footer: {
-    borderTop: '1px solid rgba(255,255,255,0.08)',
+    borderTop: '1px solid var(--border)',
     padding: '28px 24px',
     maxWidth: 1120,
     width: '100%',
@@ -186,7 +186,7 @@ const styles = {
   footerBrand: {
     fontSize: 15,
     fontWeight: 700,
-    color: '#fff',
+    color: 'var(--text-primary)',
     letterSpacing: '-0.01em',
   },
   footerLinks: {
@@ -198,7 +198,7 @@ const styles = {
     padding: 0,
   },
   footerLink: {
-    color: 'rgba(255,255,255,0.68)',
+    color: 'var(--text-muted)',
     textDecoration: 'none',
     fontSize: 13,
     padding: '6px 2px',
@@ -272,7 +272,7 @@ const Landing = () => {
 
           {/* Rank ladder — right column on wide screens via CSS */}
           <aside aria-label="Creator rank ladder" className="landing-rank-aside">
-            <p style={{ ...styles.bodyText, marginBottom: 20, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'rgba(255,255,255,0.68)' }}>
+            <p style={{ ...styles.bodyText, marginBottom: 20, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
               Creator ranks
             </p>
             <div style={styles.rankLadder} role="list">
@@ -316,7 +316,7 @@ const Landing = () => {
               <li key={n} style={styles.numberedItem}>
                 <div style={styles.numberedIndex} aria-hidden="true">{n}</div>
                 <p style={{ ...styles.bodyText, margin: 0 }}>
-                  <strong style={{ color: 'rgba(255,255,255,0.88)', fontWeight: 600 }}>{title}</strong>{' '}
+                  <strong style={{ color: 'var(--text-primary)', fontWeight: 600 }}>{title}</strong>{' '}
                   {body}
                 </p>
               </li>
@@ -367,38 +367,38 @@ const Landing = () => {
         {/* TODO: Add creator showcase once platform has active creators — do not feature low-activity accounts */}
 
         {/* Founder section — TODO: Add real founder details */}
-        <section style={{ padding: '48px 0 32px', borderTop: '1px solid rgba(255,255,255,0.08)', marginTop: 48 }}>
+        <section style={{ padding: '48px 0 32px', borderTop: '1px solid var(--border)', marginTop: 48 }}>
           <div style={{ maxWidth: 1120, margin: '0 auto', padding: '0 24px' }}>
-            <h2 style={{ fontFamily: "Georgia,'Times New Roman',Times,serif", fontSize: 'clamp(1.1rem,2.5vw,1.4rem)', fontWeight: 700, color: '#fff', margin: '0 0 12px 0' }}>
+            <h2 style={{ fontFamily: "Georgia,'Times New Roman',Times,serif", fontSize: 'clamp(1.1rem,2.5vw,1.4rem)', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 12px 0' }}>
               Built by a creator, for creators.
             </h2>
-            <p style={{ fontSize: 15, lineHeight: 1.72, color: 'rgba(255,255,255,0.65)', margin: '0 0 16px 0', maxWidth: 540 }}>
+            <p style={{ fontSize: 15, lineHeight: 1.72, color: 'var(--text-secondary)', margin: '0 0 16px 0', maxWidth: 540 }}>
               Drandee was built on a simple belief: talent should be discoverable. Not just followers.
             </p>
             {/* TODO: founder to provide LinkedIn URL — replace href="#" */}
             {/* TODO: founder to provide X (Twitter) URL — replace href="#" */}
             {/* TODO: founder to provide Instagram handle — replace @drandeeapp */}
-            <p style={{ fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>
+            <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
               {/* Uncomment and fill in real links when ready: */}
-              {/* <a href="https://linkedin.com/in/TODO" style={{ color: '#7F77DD', marginRight: 16 }}>LinkedIn</a> */}
-              {/* <a href="https://x.com/TODO" style={{ color: '#7F77DD', marginRight: 16 }}>X / Twitter</a> */}
-              {/* <a href="https://instagram.com/drandeeapp" style={{ color: '#7F77DD' }}>Instagram @drandeeapp</a> */}
+              {/* <a href="https://linkedin.com/in/TODO" style={{ color: 'var(--text-link)', marginRight: 16 }}>LinkedIn</a> */}
+              {/* <a href="https://x.com/TODO" style={{ color: 'var(--text-link)', marginRight: 16 }}>X / Twitter</a> */}
+              {/* <a href="https://instagram.com/drandeeapp" style={{ color: 'var(--text-link)' }}>Instagram @drandeeapp</a> */}
             </p>
           </div>
         </section>
       </main>
 
       {/* ── FOOTER ────────────────────────────────────────── */}
-      <footer style={{ borderTop: '1px solid rgba(255,255,255,0.08)', padding: '24px', textAlign: 'center' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', justifyContent: 'center', fontSize: 13, color: 'rgba(255,255,255,0.45)' }}>
-          <a href="/about" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>About</a>
-          <a href="/terms" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Terms</a>
-          <a href="/privacy" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Privacy</a>
-          <a href="/grievance" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Grievance</a>
-          <a href="/support" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Support</a>
-          <a href="/creator-guidelines" style={{ color: 'rgba(255,255,255,0.45)', textDecoration: 'none' }}>Guidelines</a>
+      <footer style={{ borderTop: '1px solid var(--border)', padding: '24px', textAlign: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', justifyContent: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+          <a href="/about" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>About</a>
+          <a href="/terms" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Terms</a>
+          <a href="/privacy" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Privacy</a>
+          <a href="/grievance" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Grievance</a>
+          <a href="/support" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Support</a>
+          <a href="/creator-guidelines" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Guidelines</a>
         </div>
-        <p style={{ marginTop: 12, fontSize: 12, color: 'rgba(255,255,255,0.25)' }}>© {new Date().getFullYear()} Drandee. All rights reserved.</p>
+        <p style={{ marginTop: 12, fontSize: 12, color: 'var(--text-muted)' }}>© {new Date().getFullYear()} Drandee. All rights reserved.</p>
       </footer>
 
       {/* ── RESPONSIVE GRID: two-column at ≥900px ─────────── */}
@@ -414,13 +414,13 @@ const Landing = () => {
         }
         @media (max-width: 899px) {
           .landing-rank-aside {
-            border-top: 1px solid rgba(255,255,255,0.08);
+            border-top: 1px solid var(--border);
             padding-top: 32px;
             margin-top: 8px;
           }
         }
         a:focus-visible, button:focus-visible {
-          outline: 2px solid #7F77DD;
+          outline: 2px solid var(--primary);
           outline-offset: 3px;
           border-radius: 6px;
         }

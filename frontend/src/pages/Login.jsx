@@ -146,7 +146,7 @@ export default function Login() {
         {/* ── Form ── */}
         <form onSubmit={handleEmail} noValidate aria-label={isSignup ? 'Sign up form' : 'Login form'}>
           {/* Email */}
-          <div style={{ ...S.field, borderColor: emailFocus ? 'var(--primary)' : 'rgba(255,255,255,0.1)', boxShadow: emailFocus ? '0 0 0 3px rgba(127,119,221,0.18)' : 'none' }}>
+          <div style={{ ...S.field, borderColor: emailFocus ? 'var(--primary)' : 'var(--border)', boxShadow: emailFocus ? '0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent)' : 'none' }}>
             <svg style={S.fieldIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/>
               <polyline points="22,6 12,13 2,6"/>
@@ -167,7 +167,7 @@ export default function Login() {
           </div>
 
           {/* Password */}
-          <div style={{ ...S.field, marginTop: 12, borderColor: passFocus ? 'var(--primary)' : 'rgba(255,255,255,0.1)', boxShadow: passFocus ? '0 0 0 3px rgba(127,119,221,0.18)' : 'none' }}>
+          <div style={{ ...S.field, marginTop: 12, borderColor: passFocus ? 'var(--primary)' : 'var(--border)', boxShadow: passFocus ? '0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent)' : 'none' }}>
             <svg style={S.fieldIcon} width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
               <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
@@ -227,14 +227,14 @@ export default function Login() {
       <style>{`
         @keyframes login-spin { to { transform: rotate(360deg); } }
         #login-email,
-        #login-password { color: #fff !important; }
+        #login-password { color: var(--text-primary) !important; }
         #login-email::placeholder,
-        #login-password::placeholder { color: rgba(255,255,255,0.35); }
+        #login-password::placeholder { color: var(--text-muted); opacity: 0.75; }
         #login-email:-webkit-autofill,
         #login-password:-webkit-autofill {
-          -webkit-box-shadow: 0 0 0 40px #1a1a2e inset !important;
-          -webkit-text-fill-color: #fff !important;
-          caret-color: #fff;
+          -webkit-box-shadow: 0 0 0 40px var(--bg-primary) inset !important;
+          -webkit-text-fill-color: var(--text-primary) !important;
+          caret-color: var(--text-primary);
         }
       `}</style>
     </div>
@@ -245,32 +245,32 @@ export default function Login() {
 const S = {
   page: {
     minHeight: '100dvh', display: 'flex', alignItems: 'center',
-    justifyContent: 'center', background: '#050505',
+    justifyContent: 'center', background: 'var(--bg-primary)',
     padding: '24px 16px', position: 'relative', overflow: 'hidden',
     fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', 'Roboto', sans-serif",
   },
   orb1: {
     position: 'fixed', top: '-20%', left: '50%', transform: 'translateX(-50%)',
     width: '100vw', height: '55vh',
-    background: 'radial-gradient(ellipse at center, rgba(127,119,221,0.22) 0%, transparent 70%)',
+    background: 'radial-gradient(ellipse at center, color-mix(in srgb, var(--primary) 18%, transparent) 0%, transparent 70%)',
     pointerEvents: 'none', zIndex: 0,
   },
   orb2: {
     position: 'fixed', bottom: '-15%', right: '-15%', width: '65vw', height: '55vh',
-    background: 'radial-gradient(ellipse at center, rgba(175,169,236,0.1) 0%, transparent 70%)',
+    background: 'radial-gradient(ellipse at center, color-mix(in srgb, var(--primary-dark) 12%, transparent) 0%, transparent 70%)',
     pointerEvents: 'none', zIndex: 0,
   },
   card: {
     width: '100%', maxWidth: 380, position: 'relative', zIndex: 1,
-    background: 'rgba(255,255,255,0.04)',
+    background: 'var(--bg-elevated)',
     backdropFilter: 'blur(32px)',
     WebkitBackdropFilter: 'blur(32px)',
-    border: '1px solid rgba(255,255,255,0.08)',
+    border: '1px solid var(--border)',
     borderRadius: 24, padding: '40px 32px',
-    boxShadow: '0 8px 40px rgba(0,0,0,0.55), 0 0 0 1px rgba(127,119,221,0.08)',
+    boxShadow: '0 8px 40px rgba(0,0,0,0.45), 0 0 0 1px color-mix(in srgb, var(--primary) 10%, transparent)',
   },
   logoArea: { textAlign: 'center', marginBottom: 32, display: 'flex', flexDirection: 'column', alignItems: 'center' },
-  logoSub: { fontSize: 13, color: 'rgba(255,255,255,0.38)', margin: '8px 0 0' },
+  logoSub: { fontSize: 13, color: 'var(--text-muted)', margin: '8px 0 0' },
   errorBox: {
     display: 'flex', alignItems: 'flex-start', gap: 8,
     background: 'rgba(255,59,48,0.1)', border: '1px solid rgba(255,59,48,0.22)',
@@ -279,40 +279,40 @@ const S = {
   errorText: { fontSize: 13, color: '#FF6B6B', lineHeight: 1.5, flex: 1 },
   googleBtn: {
     width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    gap: 10, background: 'rgba(255,255,255,0.07)',
-    border: '1px solid rgba(255,255,255,0.13)', borderRadius: 14,
-    padding: '13px 20px', color: '#fff', fontSize: 15, fontWeight: 600,
+    gap: 10, background: 'var(--bg-primary)',
+    border: '1px solid var(--border)', borderRadius: 14,
+    padding: '13px 20px', color: 'var(--text-primary)', fontSize: 15, fontWeight: 600,
     transition: 'all 0.2s ease', minHeight: 50, letterSpacing: '-0.01em',
     cursor: 'pointer',
   },
   divider: { display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' },
-  divLine: { flex: 1, height: 1, background: 'rgba(255,255,255,0.08)' },
-  divText: { fontSize: 12, color: 'rgba(255,255,255,0.3)', whiteSpace: 'nowrap', letterSpacing: '0.04em' },
+  divLine: { flex: 1, height: 1, background: 'var(--border)' },
+  divText: { fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap', letterSpacing: '0.04em' },
   field: {
     display: 'flex', alignItems: 'center',
-    background: 'rgba(255,255,255,0.06)',
-    border: '1.5px solid rgba(255,255,255,0.1)',
+    background: 'var(--bg-primary)',
+    border: '1.5px solid var(--border)',
     borderRadius: 14, padding: '0 16px', minHeight: 52,
     transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
   },
-  fieldIcon: { color: 'rgba(255,255,255,0.3)', flexShrink: 0, marginRight: 10 },
+  fieldIcon: { color: 'var(--text-muted)', flexShrink: 0, marginRight: 10 },
   input: {
     flex: 1, background: 'transparent', border: 'none', outline: 'none',
-    color: '#fff', fontSize: 15, padding: '0', fontFamily: 'inherit',
-    caretColor: '#9F99E8',
+    color: 'var(--text-primary)', fontSize: 15, padding: '0', fontFamily: 'inherit',
+    caretColor: 'var(--primary)',
   },
   eyeBtn: {
     background: 'none', border: 'none', cursor: 'pointer',
-    color: 'rgba(255,255,255,0.3)', padding: '4px',
+    color: 'var(--text-muted)', padding: '4px',
     display: 'flex', alignItems: 'center', marginLeft: 4, flexShrink: 0,
     transition: 'color 0.2s ease',
   },
   submitBtn: {
     width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    gap: 8, background: 'linear-gradient(135deg, #7F77DD 0%, #6A61C9 100%)',
+    gap: 8, background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
     color: '#fff', fontWeight: 700, fontSize: 16, padding: '14px 20px',
     borderRadius: 14, border: 'none', marginTop: 16, minHeight: 52,
-    boxShadow: '0 0 28px rgba(127,119,221,0.35)',
+    boxShadow: '0 0 28px color-mix(in srgb, var(--primary) 35%, transparent)',
     letterSpacing: '-0.01em', transition: 'opacity 0.2s ease',
   },
   spinner: {
@@ -321,9 +321,9 @@ const S = {
     animation: 'login-spin 0.7s linear infinite',
   },
   toggle: { display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 6, marginTop: 24, flexWrap: 'wrap' },
-  toggleLabel: { fontSize: 13, color: 'rgba(255,255,255,0.38)' },
+  toggleLabel: { fontSize: 13, color: 'var(--text-muted)' },
   toggleBtn: {
-    fontSize: 13, fontWeight: 700, color: '#9F99E8',
+    fontSize: 13, fontWeight: 700, color: 'var(--text-link, var(--primary))',
     background: 'none', border: 'none', cursor: 'pointer', padding: 0,
   },
 };

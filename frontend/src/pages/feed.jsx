@@ -553,7 +553,7 @@ const styles = {
     width: "48px",
     height: "48px",
     borderRadius: "12px",
-    background: "rgba(127,119,221,0.2)",
+    background: "color-mix(in srgb, var(--primary) 20%, transparent)",
   },
   shareLabel: {
     fontSize: "12px",
