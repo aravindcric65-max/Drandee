@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
+import { resolveImage } from '../../utils/mediaUrl';
 
 export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
   const [isLoaded, setIsLoaded] = useState(false);
@@ -14,7 +15,7 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
   const burstTimersRef = useRef([]);
 
   const imageUrl = useMemo(() => {
-    return post.content?.imageUrl || post.imageUrl;
+    return resolveImage(post.content?.imageUrl || post.imageUrl, 640);
   }, [post.content, post.imageUrl]);
 
   const imageAlt = useMemo(() => {

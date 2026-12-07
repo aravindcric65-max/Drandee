@@ -4,6 +4,7 @@ import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { motion, AnimatePresence } from 'framer-motion';
+import { resolveImage } from '../../utils/mediaUrl';
 
 export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const videoRef = useRef(null);
@@ -26,7 +27,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     if (url && url.includes('via.placeholder.com')) {
       url = url.replace('via.placeholder.com', 'placehold.co');
     }
-    return url;
+    return resolveImage(url, 640);
   }, [post.content, post.thumbnailUrl]);
 
   // Autoplay when active

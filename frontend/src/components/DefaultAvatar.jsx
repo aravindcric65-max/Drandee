@@ -1,5 +1,6 @@
 // src/components/DefaultAvatar.jsx
 import React, { useState, useEffect } from 'react';
+import { isImageKitUrl, ikTransform } from '../utils/mediaUrl';
 
 // Generate a consistent hue (0-360) from a string
 function stringToHue(str) {
@@ -42,6 +43,14 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
 
   const showImage = src && !imgError;
 
+  // Responsive ImageKit sizing: 2x the slot for retina, capped for big slots
+  const imgSrc = showImage && isImageKitUrl(src)
+    ? ikTransform(src, Math.min(Math.round(size * 2), 440))
+    : src;
+  const srcSet = showImage && isImageKitUrl(src)
+    ? `${ikTransform(src, 96)} 96w, ${ikTransform(src, 220)} 220w`
+    : null;
+
   // Seed hue from the more stable creatorId, falling back to name
   const hueSeed = String(creatorId || '') || creatorName || '';
   const hue = stringToHue(hueSeed);
@@ -80,7 +89,9 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
       {/* Image layer — on top, hidden when no src or on error */}
       {showImage && (
         <img
-          src={src}
+          src={imgSrc}
+          srcSet={srcSet || undefined}
+          sizes={`${Math.round(size)}px`}
           alt=""
           width={size}
           height={size}

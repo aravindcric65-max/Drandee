@@ -13,7 +13,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { motion } from 'framer-motion';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import { SITE_URL, SITE_HOST, profileUrl, extractProfileIdentifierFromUrl } from '../config/seo';
-import { resolveMediaUrl } from '../utils/mediaUrl';
+import { resolveMediaUrl, resolveImage } from '../utils/mediaUrl';
 
 /* ─── data ───────────────────────────────────────────── */
 const NICHES = [
@@ -611,8 +611,19 @@ const Profile = () => {
   // Loading state while resolving identity
   if (!isOwn && resolveLoading) {
     return (
-      <div style={{ minHeight: '100dvh', background: '#080808', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: 36, height: 36, border: '3px solid #333', borderTopColor: '#7F77DD', borderRadius: '50%', animation: 'spin 0.8s linear infinite' }} />
+      <div style={{ minHeight: '100dvh', background: '#ffffff', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 'calc(64px + env(safe-area-inset-top, 0px))' }}>
+        <div aria-busy="true" role="status" aria-label="Loading profile" style={{ width: '100%', maxWidth: 420, padding: '0 24px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 8 }}>
+            <div style={{ width: 84, height: 84, borderRadius: '50%', background: '#f0f0f2', flexShrink: 0 }} />
+            <div style={{ width: 140, height: 16, borderRadius: 8, background: '#f0f0f2' }} />
+            <div style={{ width: 100, height: 12, borderRadius: 6, background: '#f2f2f4' }} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 6, width: '100%', justifyContent: 'center' }}>
+              {[0, 1, 2, 3].map(i => (
+                <div key={i} style={{ flex: 1, maxWidth: 88, height: 64, borderRadius: 10, background: '#f0f0f2' }} />
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -822,7 +833,7 @@ const Profile = () => {
                   }}
                   style={{ width: 120, height: 160, borderRadius: 12, flexShrink: 0, overflow: 'hidden', position: 'relative', cursor: 'pointer' }}
                 >
-                  <img src={fp.thumbnailUrl || fp.imageUrl} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  <img src={resolveImage(fp.thumbnailUrl || fp.imageUrl, 160)} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                   <div style={{ position: 'absolute', bottom: 6, left: 6, display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(0,0,0,0.6)', padding: '2px 6px', borderRadius: 8 }}>
                     <PlayIco width={10} height={10} />
                     <span style={{ color: '#fff', fontSize: 10, fontWeight: 700 }}>{fmt(fp.totalRespects)}</span>
@@ -871,9 +882,9 @@ const Profile = () => {
               gridData.map((post, i) => (
                 <div key={post.id} style={S.cell} onClick={() => setViewingPostIndex(i)}>
                   {determineContentType(post) === 'video' ? (
-                    <video src={post.videoUrl || post.content?.videoUrl} style={S.cellMedia} muted playsInline poster={post.thumbnailUrl || post.content?.thumbnailUrl || undefined} />
+                    <video src={post.videoUrl || post.content?.videoUrl} style={S.cellMedia} muted playsInline poster={resolveImage(post.thumbnailUrl || post.content?.thumbnailUrl, 400) || undefined} />
                   ) : (determineContentType(post) === 'image' || determineContentType(post) === 'carousel') ? (
-                    <img src={post.imageUrl || post.content?.imageUrl} style={S.cellMedia} alt={post.caption || ''} loading="lazy" />
+                    <img src={resolveImage(post.imageUrl || post.content?.imageUrl, 400)} style={S.cellMedia} alt={post.caption || ''} loading="lazy" />
                   ) : determineContentType(post) === 'text' ? (
                     <div style={{ ...S.cellBg, background: '#1a1a2e', flexDirection: 'column', padding: '8px', overflow: 'hidden' }}>
                       <span style={{ color: 'rgba(255,255,255,0.88)', fontSize: 11, lineHeight: 1.4, textAlign: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>
