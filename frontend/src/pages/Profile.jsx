@@ -611,7 +611,7 @@ const Profile = () => {
   // Loading state while resolving identity
   if (!isOwn && resolveLoading) {
     return (
-      <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 'calc(64px + env(safe-area-inset-top, 0px))' }}>
+      <div className="lg:pl-[240px] lg:pt-16" style={{ minHeight: '100dvh', background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 'calc(64px + env(safe-area-inset-top, 0px))' }}>
         <div aria-busy="true" role="status" aria-label="Loading profile" style={{ width: '100%', maxWidth: 420, padding: '0 24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 8 }}>
             <div style={{ width: 84, height: 84, borderRadius: '50%', background: 'var(--bg-elevated, var(--bg-secondary))', flexShrink: 0 }} />
@@ -632,7 +632,7 @@ const Profile = () => {
   if (!isOwn && resolveError) {
     const isNotFound = resolveError === 'not_found';
     return (
-      <div style={{ minHeight: '100dvh', background: 'var(--bg-primary)', color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', fontFamily: '-apple-system,system-ui,sans-serif' }}>
+      <div className="lg:pl-[240px] lg:pt-16" style={{ minHeight: '100dvh', background: 'var(--bg-primary)', color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', fontFamily: '-apple-system,system-ui,sans-serif' }}>
         <div style={{ display: 'flex', alignItems: 'center', padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px', borderBottom: '1px solid var(--border)' }}>
           <IBtn onClick={() => navigate(-1)}><BackIco color='var(--text-primary)' /></IBtn>
           <span style={{ flex: 1, textAlign: 'center', fontWeight: 600, fontSize: 15 }}>Profile</span>
@@ -650,7 +650,7 @@ const Profile = () => {
 
   /* ═══════════════════ RENDER ═══════════════════ */
   return (
-    <div style={{ ...S.page, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+    <div className="lg:pl-[240px] lg:pt-16" style={{ ...S.page, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
 
       {/* topbar */}
       <div style={{...S.topbar, borderBottom: '1px solid var(--border)'}}>
@@ -683,6 +683,8 @@ const Profile = () => {
               <DefaultAvatar
                 size={84}
                 src={resolveMediaUrl(displayUser?.profilePic || displayUser?.profile_pic)}
+                creatorId={targetId}
+                creatorName={crName || displayUser?.name}
               />
             </div>
             {isOwn && (
@@ -709,7 +711,11 @@ const Profile = () => {
 
           {/* bio + niche */}
           {displayUser?.bio && <p style={{...S.bio, color: 'var(--text-secondary)'}}>{displayUser.bio}</p>}
-          {displayUser?.niche && <span style={{...S.nicheBadge, background: 'var(--bg-elevated, var(--bg-secondary))', color: 'var(--text-primary)', border: '1px solid var(--border)'}}>{displayUser.niche}</span>}
+          {(Array.isArray(displayUser?.niche) ? displayUser.niche.length > 0 : Boolean(String(displayUser?.niche || '').trim())) && (
+            <span style={{...S.nicheBadge, background: 'var(--bg-elevated, var(--bg-secondary))', color: 'var(--text-primary)', border: '1px solid var(--border)'}}>
+              {Array.isArray(displayUser.niche) ? displayUser.niche.join(' · ') : displayUser.niche}
+            </span>
+          )}
 
           {/* Link in bio */}
           <div style={{ width: '100%', maxWidth: '400px' }}>

@@ -4,7 +4,7 @@ import { isImageKitUrl, ikTransform } from '../utils/mediaUrl';
 
 // Generate a consistent hue (0-360) from a string
 function stringToHue(str) {
-  if (!str) return 270; // default purple
+  if (!str) return 348; // default crimson fallback when identity is absent
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     hash = str.charCodeAt(i) + ((hash << 5) - hash);
