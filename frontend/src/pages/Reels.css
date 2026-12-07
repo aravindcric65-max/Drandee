@@ -639,8 +639,8 @@
   left: 0;
   right: 0;
   height: calc(64px + env(safe-area-inset-bottom));
-  background: #000000;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
   display: flex;
   justify-content: space-around;
   align-items: flex-start;
@@ -689,19 +689,19 @@
   width: 16px;
   height: 3px;
   border-radius: 2px;
-  background: #ffffff;
+  background: var(--primary);
 }
 
 .reels-upload-btn {
   width: 46px;
   height: 46px;
   border-radius: 14px;
-  background: #1a1a1a;
+  background: var(--primary);
   border: 1px solid rgba(255, 255, 255, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: transform var(--transition-fast);
+  transition: transform var(--transition-fast), background var(--transition-fast);
   margin-top: -4px;
 }
 
@@ -710,7 +710,7 @@
 }
 
 .reels-upload-btn:hover {
-  background: #2a2a2a;
+  background: var(--primary-dark);
 }
 
 /* ── Empty State ── */

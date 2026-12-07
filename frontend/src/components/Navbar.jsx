@@ -200,10 +200,10 @@ const Navbar = ({ onHomeTap } = {}) => {
             aria-label={item.label}
             aria-current={activeState ? 'page' : undefined}
           >
-            <div className="reels-nav-icon" style={{ opacity: activeState ? 1 : 0.85, color: activeState ? '#ffffff' : 'inherit' }}>
-              {React.cloneElement(item.icon, { active: activeState })}
+            <div className="reels-nav-icon" style={{ opacity: activeState ? 1 : 0.85, color: activeState ? 'var(--text-primary)' : 'var(--text-muted)' }}>
+              {React.cloneElement(item.icon, { active: activeState, inactiveStroke: 'var(--text-muted)' })}
             </div>
-            <span className="reels-nav-label" style={{ color: activeState ? '#ffffff' : 'rgba(255,255,255,0.55)', fontWeight: activeState ? 600 : 500 }}>
+            <span className="reels-nav-label" style={{ color: activeState ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: activeState ? 600 : 500 }}>
               {item.label}
             </span>
             {activeState && <div className="reels-nav-dot" />}

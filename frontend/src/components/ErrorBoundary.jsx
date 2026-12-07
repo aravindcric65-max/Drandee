@@ -45,8 +45,8 @@ class ErrorBoundary extends React.Component {
           alignItems: 'center',
           justifyContent: 'center',
           minHeight: '100dvh',
-          background: '#080808',
-          color: '#ffffff',
+          background: 'var(--bg-primary)',
+          color: 'var(--text-primary)',
           padding: '24px',
           textAlign: 'center',
           gap: '14px',
@@ -56,7 +56,7 @@ class ErrorBoundary extends React.Component {
         <h1 style={{ fontSize: '20px', fontWeight: 700, margin: 0 }}>
           {isAppLevel ? 'Something went wrong' : 'This page could not load'}
         </h1>
-        <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.68)', maxWidth: '360px', margin: 0, lineHeight: 1.5 }}>
+        <p style={{ fontSize: '14px', color: 'var(--text-muted)', maxWidth: '360px', margin: 0, lineHeight: 1.5 }}>
           {isAppLevel
             ? 'An unexpected error occurred. Reloading usually resolves this.'
             : 'Please try again or return to the home page.'}
@@ -68,7 +68,7 @@ class ErrorBoundary extends React.Component {
             style={{
               padding: '10px 20px',
               borderRadius: '10px',
-              background: '#7F77DD',
+              background: 'var(--primary)',
               color: '#ffffff',
               fontSize: '14px',
               fontWeight: 600,

@@ -34,7 +34,7 @@ const SupportContact = lazy(() => import('../pages/SupportContact'));
 
 const RouteSkeleton = () => (
   <div
-    style={{ minHeight: '100dvh', background: '#080808' }}
+    style={{ minHeight: '100dvh', background: 'var(--bg-primary)' }}
     role="status"
     aria-busy="true"
     aria-label="Loading page"
@@ -55,8 +55,8 @@ const ProtectedRoute = ({ children }) => {
   // 1. Firebase auth still initializing
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-[#080808]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
+      <div className="flex items-center justify-center min-h-screen bg-[var(--bg-primary)]">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[var(--primary)]"></div>
       </div>
     );
   }
@@ -70,8 +70,8 @@ const ProtectedRoute = ({ children }) => {
   // 3. Backend sync in progress — show spinner, NOT a login redirect
   if (backendSyncStatus === 'idle' || backendSyncStatus === 'syncing') {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-[#080808]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-indigo-500"></div>
+      <div className="flex items-center justify-center min-h-screen bg-[var(--bg-primary)]">
+        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[var(--primary)]"></div>
       </div>
     );
   }
@@ -79,14 +79,14 @@ const ProtectedRoute = ({ children }) => {
   // 4. Backend sync failed — show retry, NOT a login redirect
   if (backendSyncStatus === 'error') {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen bg-[#080808] gap-4" style={{ fontFamily: 'Inter, sans-serif' }}>
-        <p className="text-white text-base">
+      <div className="flex flex-col items-center justify-center min-h-screen bg-[var(--bg-primary)] gap-4" style={{ fontFamily: 'Inter, sans-serif' }}>
+        <p className="text-[var(--text-primary)] text-base">
           {backendSyncError || 'Could not load your profile. Check your connection.'}
         </p>
         <button
           onClick={retryBackendSync}
           className="px-6 py-3 rounded-xl font-semibold text-white"
-          style={{ background: '#7F77DD' }}
+          style={{ background: 'var(--primary)' }}
         >
           Retry
         </button>
@@ -140,10 +140,10 @@ const NotFound = () => {
     return () => { meta.content = isProductionHost() ? 'index,follow' : 'noindex,nofollow'; };
   }, []);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', background: '#080808', color: '#fff', gap: 16, fontFamily: 'Inter, sans-serif' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', background: 'var(--bg-primary)', color: 'var(--text-primary)', gap: 16, fontFamily: 'Inter, sans-serif' }}>
       <h1 style={{ fontSize: 24, fontWeight: 700 }}>Page not found</h1>
-      <p style={{ fontSize: 14, color: '#a1a1aa' }}>The page you're looking for doesn't exist.</p>
-      <a href="/" style={{ color: '#7F77DD', textDecoration: 'underline', fontSize: 14 }}>Go home</a>
+      <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>The page you're looking for doesn't exist.</p>
+      <a href="/" style={{ color: 'var(--text-link, var(--primary))', textDecoration: 'underline', fontSize: 14 }}>Go home</a>
     </div>
   );
 };
