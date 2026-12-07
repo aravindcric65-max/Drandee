@@ -531,7 +531,7 @@ const Reels = () => {
         @keyframes slideUp   { from { transform:translateY(100%); } to { transform:translateY(0); } }
         @keyframes fadeIn    { from { opacity:0; } to { opacity:1; } }
         @keyframes spinDisc  { from { transform:rotate(0deg); } to { transform:rotate(360deg); } }
-        @keyframes pulseGlow { 0%,100% { box-shadow:0 0 8px rgba(156,39,176,0.4); } 50% { box-shadow:0 0 22px rgba(156,39,176,0.8), 0 0 40px rgba(197,17,98,0.3); } }
+        @keyframes pulseGlow { 0%,100% { box-shadow:0 0 8px rgba(255,7,58,0.35); } 50% { box-shadow:0 0 22px rgba(255,7,58,0.75), 0 0 40px rgba(153,27,27,0.35); } }
         @keyframes floatUp   { 0% { transform:scale(0) rotate(-15deg); opacity:0; } 20% { transform:scale(1.2) rotate(10deg); opacity:1; } 100% { transform:scale(1) translateY(-120px); opacity:0; } }
         @keyframes badgeGlow { 0%,100% { background-position:0% 50%; } 50% { background-position:100% 50%; } }
         
@@ -539,27 +539,27 @@ const Reels = () => {
         .mute-btn { width: 40px; height: 40px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(255, 255, 255, 0.3); display: flex; align-items: center; justify-content: center; cursor: pointer; }
         .pause-icon { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 150; animation: fadeInOut 0.3s ease-out; }
         
-        .speed-indicator { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.8); padding: 8px 16px; border-radius: 20px; border: 1px solid rgba(156, 39, 176, 0.5); z-index: 300; animation: fadeIn 0.2s; }
+        .speed-indicator { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.8); padding: 8px 16px; border-radius: 20px; border: 1px solid rgba(255, 7, 58, 0.5); z-index: 300; animation: fadeIn 0.2s; }
         .speed-indicator span { font-size: 13px; color: #FFFFFF; font-weight: 600; }
 
         /* Speed Modal */
         .speed-modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); display: flex; align-items: flex-end; justify-content: center; z-index: 1000; animation: fadeIn 0.2s ease-out; }
-        .speed-modal-content { background: rgba(9, 10, 15, 0.98); width: 100%; max-width: 500px; padding: 24px; border-radius: 16px 16px 0 0; border-top: 1px solid rgba(156, 39, 176, 0.3); animation: slideUp 0.3s ease-out; }
+        .speed-modal-content { background: var(--bg-elevated, #1C1C22); width: 100%; max-width: 500px; padding: 24px; border-radius: 16px 16px 0 0; border-top: 1px solid var(--border, #2E2E38); animation: slideUp 0.3s ease-out; }
         .speed-modal-content h4 { font-size: 18px; color: #FFFFFF; margin-bottom: 16px; text-align: center; font-weight: 700; margin-top: 0; }
         .speed-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 16px; }
-        .speed-grid button { padding: 12px 8px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(156, 39, 176, 0.3); border-radius: 8px; color: #FFFFFF; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
-        .speed-grid button.active { background: linear-gradient(135deg, #9c27b0, #c51162); border-color: #9c27b0; box-shadow: 0 0 10px rgba(156, 39, 176, 0.5); }
-        .speed-grid button:hover { background: rgba(156, 39, 176, 0.2); transform: scale(1.05); }
-        .speed-modal-content .close-btn { width: 100%; padding: 12px; background: linear-gradient(135deg, #9c27b0, #c51162); border: none; border-radius: 8px; color: #FFFFFF; font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+        .speed-grid button { padding: 12px 8px; background: rgba(255, 255, 255, 0.08); border: 1px solid var(--border, #2E2E38); border-radius: 8px; color: #FFFFFF; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+        .speed-grid button.active { background: linear-gradient(135deg, var(--primary), var(--primary-dark)); border-color: var(--primary); box-shadow: 0 0 10px rgba(255, 7, 58, 0.45); }
+        .speed-grid button:hover { background: rgba(255, 7, 58, 0.18); transform: scale(1.05); }
+        .speed-modal-content .close-btn { width: 100%; padding: 12px; background: linear-gradient(135deg, var(--primary), var(--primary-dark)); border: none; border-radius: 8px; color: #FFFFFF; font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
         .speed-modal-content .close-btn:hover { opacity: 0.9; }
 
         /* Caption */
         .caption-container { max-width: 85%; background: rgba(0, 0, 0, 0.6); padding: 10px 14px; border-radius: 8px; margin: 8px 0; cursor: pointer; }
         .caption-text { font-size: 14px; color: #FFFFFF; line-height: 1.5; word-wrap: break-word; margin-bottom: 8px; max-height: 60px; overflow: hidden; }
         .caption-text.expanded { max-height: none; overflow: visible; }
-        .more-less-btn { font-size: 12px; color: #9c27b0; background: none; border: none; cursor: pointer; font-weight: 600; display: block; margin-top: 4px; padding: 0; }
+        .more-less-btn { font-size: 12px; color: var(--text-link, #FF6B8B); background: none; border: none; cursor: pointer; font-weight: 600; display: block; margin-top: 4px; padding: 0; }
         .hashtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-        .hashtag { font-size: 13px; color: #9c27b0; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+        .hashtag { font-size: 13px; color: var(--text-link, #FF6B8B); font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
         .hashtag:hover { opacity: 0.8; text-decoration: underline; }
         /* Tag Page */
         .tag-page-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); display: flex; align-items: center; justify-content: center; z-index: 1000; animation: fadeIn 0.2s ease; }
@@ -599,7 +599,7 @@ const Reels = () => {
       <div className="reels-viewport" {...swipeHandlers} onClick={handleViewportClick}>
         {feedLoading ? (
           <div className="reels-empty-wrap">
-            <div style={{ width: 40, height: 40, border: '3px solid rgba(156,39,176,0.3)', borderTopColor: '#9c27b0', borderRadius: '50%', animation: 'spinDisc 0.8s linear infinite', marginBottom: 16 }} />
+            <div style={{ width: 40, height: 40, border: '3px solid rgba(255,7,58,0.25)', borderTopColor: 'var(--primary)', borderRadius: '50%', animation: 'spinDisc 0.8s linear infinite', marginBottom: 16 }} />
             <p className="reels-empty-txt">Loading feed...</p>
           </div>
         ) : feedError && !feedLoading ? (
@@ -651,7 +651,7 @@ const Reels = () => {
               <div
                 key={p.id}
                 className="reels-card"
-                style={{ transform: `translateY(${(i - cur) * 100}%)`, background: "#090A0F" }}
+                style={{ transform: `translateY(${(i - cur) * 100}%)`, background: "var(--bg-primary, #121215)" }}
               >
                 {/* Video — only mount adjacent for performance */}
                 {Math.abs(i - cur) <= 1 && (
@@ -851,7 +851,7 @@ const Reels = () => {
                 { label: "WhatsApp", platform: "whatsapp", icon: <WAIcon />, color: "#25D366" },
                 { label: "Telegram", platform: "telegram", icon: <TGIcon />, color: "#0088cc" },
                 { label: "Twitter",  platform: "twitter",  icon: <TWIcon />, color: "#1DA1F2" },
-                { label: "More",     platform: "more",     icon: <MoreIcon />, color: "#7F77DD" },
+                { label: "More",     platform: "more",     icon: <MoreIcon />, color: "var(--primary)" },
               ].map((s) => (
                 <button key={s.label} type="button" aria-label={`Share via ${s.label}`} className="reels-share-opt" onClick={() => handleShare(s.platform, openShare)}>
                   <div className="reels-share-ico" style={{ background: `${s.color}15`, border: `0.5px solid ${s.color}30` }}>{s.icon}</div>
@@ -862,7 +862,7 @@ const Reels = () => {
             <button type="button" aria-label="Copy link" className="reels-copy-row" onClick={() => handleShare("copy", openShare)}>
               <LinkIcon />
               <span className="reels-copy-url">{SITE_HOST}/v/{openShare}</span>
-              <span className="reels-copy-btn" style={{ color: copied ? "#1D9E75" : "#7F77DD" }}>{copied ? "Copied" : "Copy"}</span>
+              <span className="reels-copy-btn" style={{ color: copied ? "#1D9E75" : "var(--primary)" }}>{copied ? "Copied" : "Copy"}</span>
             </button>
           </div>
         </div>
@@ -895,7 +895,7 @@ const Reels = () => {
               {collectionName.trim() && (
                 <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 2 }}>
                   <BookmarkSmIcon />
-                  <span style={{ fontSize: 11.5, color: "rgba(255,255,255,0.5)" }}>Will save to <b style={{ color: "#AFA9EC" }}>"{collectionName.trim()}"</b></span>
+                  <span style={{ fontSize: 11.5, color: "rgba(255,255,255,0.5)" }}>Will save to <b style={{ color: "var(--text-link, #FF6B8B)" }}>"{collectionName.trim()}"</b></span>
                 </div>
               )}
               <button type="button" className="reels-save-confirm" onClick={() => handleConfirmSave()} disabled={!collectionName.trim()} style={{ opacity: collectionName.trim() ? 1 : 0.4 }}>

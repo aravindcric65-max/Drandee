@@ -69,7 +69,7 @@ export const TopSection = ({ activeTab, onTabChange, onSearch, onViewsClick, cur
         <div style={{ display: 'flex', gap: 12, marginTop: 10, overflowX: 'auto', paddingBottom: 4 }}>
           {friends.map((friendId, i) => (
             <div key={friendId || i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flexShrink: 0, cursor: 'pointer' }}>
-              <div style={{ position: 'relative', width: 40, height: 40, borderRadius: '50%', border: '2px solid #9c27b0', overflow: 'hidden' }}>
+              <div style={{ position: 'relative', width: 40, height: 40, borderRadius: '50%', border: '2px solid var(--primary)', overflow: 'hidden' }}>
                 <img 
                    src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friendId}`} 
                    alt=""
@@ -86,7 +86,7 @@ export const TopSection = ({ activeTab, onTabChange, onSearch, onViewsClick, cur
                   </svg>
                 </div>
                 {i % 3 !== 0 && (
-                  <div style={{ position: 'absolute', bottom: 0, right: 0, width: 10, height: 10, background: '#4CAF50', borderRadius: '50%', border: '2px solid #090A0F' }} />
+                  <div style={{ position: 'absolute', bottom: 0, right: 0, width: 10, height: 10, background: '#4CAF50', borderRadius: '50%', border: '2px solid var(--bg-primary, #121215)' }} />
                 )}
               </div>
               <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.65)', maxWidth: 44, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

@@ -110,11 +110,11 @@ export const RightActionBar = ({
           style={{
             width: 18, height: 18, borderRadius: '50%',
             background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center',
-            border: '1.5px solid #090A0F', marginTop: -10, zIndex: 2,
+            border: '1.5px solid var(--bg-primary, #121215)', marginTop: -10, zIndex: 2,
             boxShadow: '0 1px 4px rgba(0,0,0,0.5)',
             cursor: 'pointer'
           }}>
-          <span style={{ fontSize: 12, fontWeight: 800, color: '#090A0F', lineHeight: 1 }}>+</span>
+          <span style={{ fontSize: 12, fontWeight: 800, color: 'var(--bg-primary, #121215)', lineHeight: 1 }}>+</span>
         </div>
       </div>
 
@@ -123,7 +123,7 @@ export const RightActionBar = ({
         icon={<RespectIcon active={respected} />}
         count={fmt(liveRespects)}
         active={respected}
-        activeColor="#FF3B30"
+        activeColor="var(--primary)"
         isRespect
         onPress={onRespect}
         ariaLabel={respected ? 'Remove respect' : 'Give respect'}

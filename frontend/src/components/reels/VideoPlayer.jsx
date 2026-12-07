@@ -49,7 +49,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, on
   const canonicalThumbnail = post?.thumbnailUrl || post?.content?.thumbnailUrl || post?.thumbnail || post?.imageUrl || post?.content?.imageUrl;
 
   return (
-    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: '#090A0F' }}>
+    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: 'var(--bg-primary, #121215)' }}>
       {canonicalVideoUrl?.trim() ? (
         !videoError ? (
           <video

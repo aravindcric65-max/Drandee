@@ -50,13 +50,13 @@ export const BookmarkIcon = ({ active }) => (
 );
 
 export const BookmarkSolidIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="#7F77DD">
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--primary)">
     <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
   </svg>
 );
 
 export const BookmarkSmIcon = () => (
-  <svg width="11" height="11" viewBox="0 0 24 24" fill="#AFA9EC">
+  <svg width="11" height="11" viewBox="0 0 24 24" fill="var(--text-link, #FF6B8B)">
     <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
   </svg>
 );
@@ -85,10 +85,10 @@ export const CheckCircleIcon = () => (
 
 export const EmojiIcon = ({ active }) => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-    <circle cx="12" cy="12" r="10" stroke={active ? '#7F77DD' : 'rgba(255,255,255,0.55)'} strokeWidth="1.5" />
-    <path d="M8 13s1.5 2 4 2 4-2 4-2" stroke={active ? '#7F77DD' : 'rgba(255,255,255,0.55)'} strokeWidth="1.5" strokeLinecap="round" />
-    <circle cx="9" cy="9" r="1" fill={active ? '#7F77DD' : 'rgba(255,255,255,0.55)'} />
-    <circle cx="15" cy="9" r="1" fill={active ? '#7F77DD' : 'rgba(255,255,255,0.55)'} />
+    <circle cx="12" cy="12" r="10" stroke={active ? 'var(--primary)' : 'rgba(255,255,255,0.55)'} strokeWidth="1.5" />
+    <path d="M8 13s1.5 2 4 2 4-2 4-2" stroke={active ? 'var(--primary)' : 'rgba(255,255,255,0.55)'} strokeWidth="1.5" strokeLinecap="round" />
+    <circle cx="9" cy="9" r="1" fill={active ? 'var(--primary)' : 'rgba(255,255,255,0.55)'} />
+    <circle cx="15" cy="9" r="1" fill={active ? 'var(--primary)' : 'rgba(255,255,255,0.55)'} />
   </svg>
 );
 
@@ -107,12 +107,12 @@ export const DoubleTapIcon = ({ color }) => (
 
 export const SendIcon = () => svgI('M22 2L11 13M22 2L15 22L11 13M11 13L2 9L22 2', 16, '#fff');
 export const LinkIcon = () => svgI('M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71', 14, 'rgba(255,255,255,0.35)');
-export const LoopIcon = () => svgI('M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3', 16, '#7F77DD');
+export const LoopIcon = () => svgI('M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3', 16, 'var(--primary)');
 export const ChevSmIcon = () => svgI('M9 18L15 12L9 6', 16, 'rgba(255,255,255,0.35)');
 export const PlaySmIcon = () => svgI('M6 4L20 12L6 20V4Z', 20, 'rgba(255,255,255,0.2)');
 export const SlashIcon = () => svgI('M18.364 18.364A9 9 0 0 0 5.636 5.636m12.728 12.728A9 9 0 0 1 5.636 5.636m12.728 12.728L5.636 5.636', 20, 'rgba(255,255,255,0.6)');
 export const MuteIcon = () => svgI('M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6', 20, 'rgba(255,255,255,0.6)');
-export const FlagIcon = () => svgI('M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7', 20, '#e05555');
+export const FlagIcon = () => svgI('M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7', 20, 'var(--primary)');
 export const DownloadIcon = () => svgI('M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3', 20, 'rgba(255,255,255,0.8)');
 export const ShieldIcon = () => svgI('M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 20, 'rgba(255,255,255,0.8)');
 // Nav icons — 24px, 1.75px stroke, outline (inactive) and filled (active) variants

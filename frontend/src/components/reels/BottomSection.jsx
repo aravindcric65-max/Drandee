@@ -37,7 +37,7 @@ export const BottomSection = ({
 
   // Rank pill colors
   const RANK_COLORS = {
-    legend: { bg: 'rgba(255,215,0,0.15)', border: 'rgba(255,215,0,0.4)', color: '#ffd700' },
+    legend: { bg: 'rgba(245,158,11,0.15)', border: 'rgba(245,158,11,0.45)', color: 'var(--accent-gold, #F59E0B)' },
     icon: { bg: 'rgba(229,228,226,0.15)', border: 'rgba(229,228,226,0.4)', color: '#E5E4E2' },
     master: { bg: 'rgba(192,192,192,0.15)', border: 'rgba(192,192,192,0.4)', color: '#C0C0C0' },
     expert: { bg: 'rgba(205,127,50,0.15)', border: 'rgba(205,127,50,0.4)', color: '#CD7F32' },
@@ -157,7 +157,7 @@ export const BottomSection = ({
         {!isSelf && (
           <button
             type="button"
-            style={{ fontSize: 'var(--text-caption)', fontWeight: 600, border: `1px solid ${following ? 'rgba(255,255,255,0.15)' : '#fff'}`, borderRadius: 14, padding: '5px 12px', minHeight: 32, cursor: 'pointer', outline: 'none', transition: `all var(--transition-fast)`, background: following ? 'rgba(255,255,255,0.08)' : '#fff', color: following ? 'rgba(255,255,255,0.65)' : '#000' }}
+            style={{ fontSize: 'var(--text-caption)', fontWeight: 600, border: `1px solid ${following ? 'var(--border, rgba(255,255,255,0.15))' : 'var(--primary)'}`, borderRadius: 14, padding: '5px 12px', minHeight: 32, cursor: 'pointer', outline: 'none', transition: `all var(--transition-fast)`, background: following ? 'rgba(255,255,255,0.08)' : 'var(--primary)', color: following ? 'var(--text-muted, rgba(255,255,255,0.65))' : '#fff' }}
             aria-label={following ? `Unfollow creator` : `Follow creator`}
             aria-pressed={following}
             onClick={(e) => { e.stopPropagation(); onFollow(post.creatorId); }}

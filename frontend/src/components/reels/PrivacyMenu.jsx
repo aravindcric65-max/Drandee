@@ -36,7 +36,7 @@ const Row = ({ icon, label, sub, labelStyle = {}, onClick, right, danger }) => (
       {icon}
     </div>
     <div style={{ flex: 1 }}>
-      <div style={{ fontSize: 14, fontWeight: 500, color: danger ? '#e05555' : '#fff', ...labelStyle }}>{label}</div>
+      <div style={{ fontSize: 14, fontWeight: 500, color: danger ? 'var(--primary)' : '#fff', ...labelStyle }}>{label}</div>
       {sub && <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{sub}</div>}
     </div>
     {right}
@@ -129,7 +129,7 @@ export const PrivacyMenu = ({
       onClick={onClose}
     >
       <div
-        style={{ width: '100%', background: '#10101a', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTop: '1px solid rgba(255,255,255,0.07)', padding: '0 20px 32px', maxHeight: '85vh', overflowY: 'auto', animation: 'slideUp 0.28s cubic-bezier(0.4,0,0.2,1)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}
+        style={{ width: '100%', background: 'var(--bg-elevated, #1C1C22)', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTop: '1px solid var(--border, #2E2E38)', padding: '0 20px 32px', maxHeight: '85vh', overflowY: 'auto', animation: 'slideUp 0.28s cubic-bezier(0.4,0,0.2,1)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}
         onClick={e => e.stopPropagation()}
       >
         {/* Handle */}
@@ -229,11 +229,11 @@ export const PrivacyMenu = ({
                 <button key={opt} type="button" onClick={() => setSelectedPrivacy(opt)}
                   style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', background: 'none', border: 'none', borderBottom: i < PRIVACY_OPTIONS.length - 1 ? '1px solid rgba(255,255,255,0.04)' : 'none', padding: '14px 16px', cursor: 'pointer' }}>
                   <span style={{ fontSize: 14, color: '#fff' }}>{opt}</span>
-                  {selectedPrivacy === opt && <span style={{ color: '#9c27b0', fontSize: 18, fontWeight: 700 }}>✓</span>}
+                  {selectedPrivacy === opt && <span style={{ color: 'var(--primary)', fontSize: 18, fontWeight: 700 }}>✓</span>}
                 </button>
               ))}
             </div>
-            <button type="button" onClick={() => setView('main')} style={{ background: 'linear-gradient(135deg, #9c27b0, #c51162)', color: '#fff', border: 'none', borderRadius: 12, padding: '13px', fontSize: 14, fontWeight: 600, cursor: 'pointer', width: '100%', marginBottom: 8 }}>
+            <button type="button" onClick={() => setView('main')} style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))', color: '#fff', border: 'none', borderRadius: 12, padding: '13px', fontSize: 14, fontWeight: 600, cursor: 'pointer', width: '100%', marginBottom: 8 }}>
               Save
             </button>
             <button type="button" onClick={() => setView('main')} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', padding: '10px', fontSize: 14, cursor: 'pointer', width: '100%', textAlign: 'center' }}>
@@ -298,7 +298,7 @@ export const PrivacyMenu = ({
                 label={isMuted ? `Unmute @${post.creatorName || 'creator'}` : `Mute @${post.creatorName || 'creator'}`}
                 sub={isMuted ? "You'll see their posts again" : "Their reels won't appear in your feed"}
                 right={
-                  <div style={{ width: 38, height: 22, borderRadius: 11, background: isMuted ? '#9c27b0' : 'rgba(255,255,255,0.1)', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
+                  <div style={{ width: 38, height: 22, borderRadius: 11, background: isMuted ? 'var(--primary)' : 'rgba(255,255,255,0.1)', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
                     <div style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', position: 'absolute', top: 2, left: isMuted ? 18 : 2, transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.3)' }} />
                   </div>
                 }

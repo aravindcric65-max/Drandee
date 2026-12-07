@@ -1,6 +1,6 @@
 /* ================================================================
    DRANDEE REELS — Styles & Animations
-   Brand: var(--primary) purple, #c51162 pink, #6366F1 indigo, #090A0F bg
+   Brand: var(--primary) Electric Neon Red, var(--primary-dark) Deep Crimson, var(--bg-primary) Matte Charcoal
 ================================================================ */
 
 /* ── Animations ── */
@@ -17,8 +17,8 @@
 }
 
 @keyframes pulseGlow {
-  0%, 100% { box-shadow: 0 0 8px rgba(156, 39, 176, 0.4); }
-  50% { box-shadow: 0 0 20px rgba(156, 39, 176, 0.8), 0 0 40px rgba(197, 17, 98, 0.3); }
+  0%, 100% { box-shadow: 0 0 8px rgba(255, 7, 58, 0.35); }
+  50% { box-shadow: 0 0 20px rgba(255, 7, 58, 0.75), 0 0 40px rgba(153, 27, 27, 0.35); }
 }
 
 @keyframes respectPulse {
@@ -55,7 +55,7 @@
 /* ── Base ── */
 
 .reels-page {
-  background: #090A0F;
+  background: var(--bg-primary, #121215);
   height: 100vh;
   height: 100dvh;
   width: 100vw;
@@ -619,7 +619,7 @@
   height: 10px;
   border-radius: 50%;
   background: #4CAF50;
-  border: 2px solid #090A0F;
+  border: 2px solid var(--bg-primary, #121215);
 }
 
 .reels-friend-name {
@@ -759,10 +759,10 @@
 
 .reels-sheet {
   width: 100%;
-  background: #12121c;
+  background: var(--bg-elevated, #1C1C22);
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--border, #2E2E38);
   padding: 0 16px 24px;
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
   display: flex;
@@ -773,10 +773,10 @@
 .reels-sheet-tall {
   width: 100%;
   height: 65vh;
-  background: #12121c;
+  background: var(--bg-elevated, #1C1C22);
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid var(--border, #2E2E38);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -867,7 +867,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: #7F77DD;
+  background: var(--primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -920,8 +920,8 @@
   align-items: center;
   gap: 8px;
   padding: 10px 16px 20px;
-  background: #12121c;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
+  background: var(--bg-elevated, #1C1C22);
+  border-top: 1px solid var(--border, #2E2E38);
   flex-shrink: 0;
 }
 
@@ -938,11 +938,11 @@
 }
 
 .reels-cmt-input:focus {
-  border-color: rgba(156, 39, 176, 0.5);
+  border-color: var(--primary);
 }
 
 .reels-cmt-send {
-  background: linear-gradient(135deg, var(--primary), #c51162);
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
   border: none;
   width: 32px;
   height: 32px;
@@ -1058,7 +1058,7 @@
   width: 36px;
   height: 36px;
   border-radius: 8px;
-  background: rgba(156, 39, 176, 0.15);
+  background: rgba(255, 7, 58, 0.15);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1092,10 +1092,10 @@
   box-sizing: border-box;
 }
 
-.reels-input:focus { border-color: rgba(156, 39, 176, 0.5); }
+.reels-input:focus { border-color: var(--primary); }
 
 .reels-save-confirm {
-  background: linear-gradient(135deg, var(--primary), #c51162);
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
   color: var(--text-primary);
   border: none;
   border-radius: 10px;
@@ -1232,7 +1232,7 @@
   width: 56px;
   height: 56px;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--primary), #c51162);
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1255,7 +1255,7 @@
 .reels-audio-stat-label { font-size: 11px; color: rgba(255, 255, 255, 0.5); margin-top: 2px; }
 
 .reels-audio-use-btn {
-  background: linear-gradient(135deg, var(--primary), #c51162);
+  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
   color: var(--text-primary);
   border: none;
   border-radius: 12px;

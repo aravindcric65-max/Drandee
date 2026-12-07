@@ -56,7 +56,7 @@ export const ProgressBar = ({ current, total, onSeek }) => {
     >
       <div style={{
         height: '100%', width: `${width}%`,
-        background: 'linear-gradient(90deg, #9c27b0, #c51162)',
+        background: 'linear-gradient(90deg, var(--primary), var(--primary-dark))',
         borderRadius: '0 1px 1px 0',
         transition: dragging ? 'none' : 'width 0.3s cubic-bezier(0.4,0,0.2,1)',
       }} />
