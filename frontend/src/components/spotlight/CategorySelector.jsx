@@ -63,12 +63,12 @@ const styles = {
   title: {
     fontSize: "24px",
     fontWeight: "700",
-    color: "#111111",
+    color: "var(--text-primary)",
     margin: "0 0 8px 0",
   },
   subtitle: {
     fontSize: "16px",
-    color: "#666666",
+    color: "var(--text-muted)",
     margin: "0 0 32px 0",
   },
   chipGroup: {
@@ -87,15 +87,15 @@ const styles = {
     border: "1px solid transparent",
   },
   chipInactive: {
-    background: "#F7F7F9",
-    color: "#666666",
-    borderColor: "#E8E8EC",
+    background: "var(--bg-elevated, var(--bg-secondary))",
+    color: "var(--text-secondary)",
+    borderColor: "var(--border)",
   },
   chipActive: {
-    background: "var(--primary, #7F77DD)",
+    background: "var(--primary)",
     color: "#fff",
-    borderColor: "var(--primary-light, #9F99E8)",
-    boxShadow: "0 0 20px rgba(127,119,221,0.4)",
+    borderColor: "var(--primary-dark)",
+    boxShadow: "0 0 20px color-mix(in srgb, var(--primary) 40%, transparent)",
     transform: "scale(1.05)",
   },
 };

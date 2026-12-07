@@ -58,7 +58,7 @@ const styles = {
   blurBackdrop: {
     position: "absolute",
     inset: 0,
-    background: "radial-gradient(circle at center, rgba(127,119,221,0.2) 0%, transparent 70%)",
+    background: "radial-gradient(circle at center, color-mix(in srgb, var(--primary) 22%, transparent) 0%, transparent 70%)",
     filter: "blur(20px)",
     borderRadius: "50%",
   },
@@ -77,7 +77,7 @@ const styles = {
     width: "80px",
     height: "100px",
     borderRadius: "40px",
-    background: "linear-gradient(180deg, #9F99E8 0%, #7F77DD 100%)",
+    background: "linear-gradient(180deg, var(--text-link, var(--primary)) 0%, var(--primary) 100%)",
     marginBottom: "10px",
   },
   abstractBody: {
@@ -85,7 +85,7 @@ const styles = {
     height: "140px",
     borderTopLeftRadius: "80px",
     borderTopRightRadius: "80px",
-    background: "linear-gradient(180deg, #7F77DD 0%, rgba(106,97,201,0.2) 100%)",
+    background: "linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary-dark) 25%, transparent) 100%)",
   },
   badge: {
     position: "absolute",
@@ -111,21 +111,21 @@ const styles = {
   heading: {
     fontSize: "clamp(28px, 6vw, 42px)",
     fontWeight: "800",
-    color: "#111111",
+    color: "var(--text-primary)",
     margin: "0 0 16px 0",
     lineHeight: "1.1",
     letterSpacing: "-0.03em",
   },
   subheading: {
     fontSize: "clamp(16px, 4vw, 20px)",
-    color: "#666666",
+    color: "var(--text-muted)",
     fontWeight: "500",
     margin: "0 0 40px 0",
   },
   ctaButton: {
-    background: "#F7F7F9",
-    color: "#111111",
-    border: "1px solid #E8E8EC",
+    background: "var(--bg-elevated, var(--bg-secondary))",
+    color: "var(--text-primary)",
+    border: "1px solid var(--border)",
     padding: "16px 40px",
     borderRadius: "100px",
     fontSize: "15px",

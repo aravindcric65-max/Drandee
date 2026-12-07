@@ -6,13 +6,13 @@ const Upload = () => {
   const [showStudio, setShowStudio] = useState(false);
 
   return (
-    <div className="h-[100dvh] overflow-y-auto bg-[#FFFFFF] pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-12">
+    <div className="h-[100dvh] overflow-y-auto bg-[var(--bg-primary)] pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-12">
       {!showStudio && <>
       {/* Header */}
-      <header className="sticky top-0 z-40 bg-[#FFFFFF]/90 backdrop-blur-lg border-b border-[#E8E8EC] pt-[env(safe-area-inset-top)]">
+      <header className="sticky top-0 z-40 bg-[var(--bg-primary)]/90 backdrop-blur-lg border-b border-[var(--border)] pt-[env(safe-area-inset-top)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            <h1 className="text-xl font-bold text-[#111111]">Upload</h1>
+            <h1 className="text-xl font-bold text-[var(--text-primary)]">Upload</h1>
             <button
               onClick={() => setShowStudio(true)}
               className="px-4 py-2 min-h-[44px] bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-full hover:opacity-90 transition-all active:scale-98"
@@ -48,12 +48,12 @@ const Upload = () => {
           </div>
 
           {/* Title */}
-          <h2 className="text-2xl sm:text-4xl font-bold text-[#111111] mb-3 sm:mb-4">
+          <h2 className="text-2xl sm:text-4xl font-bold text-[var(--text-primary)] mb-3 sm:mb-4">
             Create & Share Videos
           </h2>
 
           {/* Subtitle */}
-          <p className="text-[#666666] text-base sm:text-lg mb-6 sm:mb-8 max-w-2xl mx-auto">
+          <p className="text-[var(--text-muted)] text-base sm:text-lg mb-6 sm:mb-8 max-w-2xl mx-auto">
             Upload your videos, add music, captions, and share with your followers.
             It's easy and fun!
           </p>
@@ -115,15 +115,15 @@ const Upload = () => {
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: index * 0.1 }}
-                className="bg-[#F7F7F9] rounded-2xl p-6 border border-[#E8E8EC]"
+                className="bg-[var(--bg-elevated)] rounded-2xl p-6 border border-[var(--border)]"
               >
-                <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-4">
+                <div className="w-12 h-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-4">
                   {feature.icon}
                 </div>
-                <h3 className="text-[#111111] font-semibold text-lg mb-2">
+                <h3 className="text-[var(--text-primary)] font-semibold text-lg mb-2">
                   {feature.title}
                 </h3>
-                <p className="text-[#666666]">{feature.description}</p>
+                <p className="text-[var(--text-muted)]">{feature.description}</p>
               </motion.div>
             ))}
           </div>

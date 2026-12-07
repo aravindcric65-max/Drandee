@@ -203,7 +203,7 @@ const Camera = ({ onClose, onRecordComplete, onGalleryClick }) => {
                 <circle 
                   cx="50" cy="50" r="48" 
                   fill="none" 
-                  stroke="var(--primary, #9c27b0)" 
+                  stroke="var(--primary)" 
                   strokeWidth="4" 
                   strokeDasharray={`${progressPercentage * 3.01} 301`} 
                   strokeLinecap="round" 

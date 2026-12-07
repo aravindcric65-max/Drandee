@@ -31,7 +31,7 @@ const UploadStudio = () => {
     { id: 'photo', label: 'Photo', icon: Image, color: '#4ECDC4', description: 'Single image' },
     { id: 'carousel', label: 'Carousel', icon: Image, color: '#45B7D1', description: 'Multiple images' },
     { id: 'text', label: 'Text', icon: Type, color: '#FFD93D', description: 'Share your thoughts' },
-    { id: 'discussion', label: 'Discussion', icon: MessageSquare, color: '#7F77DD', description: 'Ask the community' },
+    { id: 'discussion', label: 'Discussion', icon: MessageSquare, color: 'var(--primary)', description: 'Ask the community' },
   ];
   
   const handleSelectType = (type) => {
@@ -215,7 +215,7 @@ const UploadStudio = () => {
       {/* Header */}
       <div style={S.header}>
         <button onClick={() => navigate(-1)} style={S.iconBtn}>
-          <X size={24} color="#111111" />
+          <X size={24} className="text-[var(--text-primary)]" color="var(--text-primary)" />
         </button>
         <span style={S.title}>Create</span>
         <div style={{ width: 24 }} />
@@ -233,10 +233,10 @@ const UploadStudio = () => {
                 onClick={() => handleSelectType(type.id)}
                 style={{
                   ...S.typeCard,
-                  border: `1px solid ${type.color}40`
+                  border: `1px solid color-mix(in srgb, ${type.color} 25%, transparent)`
                 }}
               >
-                <div style={{ ...S.typeIcon, background: `${type.color}20` }}>
+                <div style={{ ...S.typeIcon, background: `color-mix(in srgb, ${type.color} 12%, transparent)` }}>
                   <type.icon size={28} color={type.color} />
                 </div>
                 <span style={S.typeLabel}>{type.label}</span>
@@ -295,9 +295,9 @@ const UploadStudio = () => {
                   onClick={() => setVisibility(v)}
                   style={{
                     ...S.visibilityBtn,
-                    background: visibility === v ? '#7F77DD' : '#F7F7F9',
-                    borderColor: visibility === v ? '#7F77DD' : '#E8E8EC',
-                    color: visibility === v ? '#FFFFFF' : '#111111'
+                    background: visibility === v ? 'var(--primary)' : 'var(--bg-elevated, var(--bg-secondary))',
+                    borderColor: visibility === v ? 'var(--primary)' : 'var(--border)',
+                    color: visibility === v ? '#FFFFFF' : 'var(--text-primary)'
                   }}
                 >
                   {v.charAt(0).toUpperCase() + v.slice(1)}
@@ -333,7 +333,7 @@ const UploadStudio = () => {
       {step === 'success' && (
         <div style={S.successWrap}>
           <div style={S.successIcon}>
-            <Check size={48} color="#7F77DD" />
+            <Check size={48} color="var(--primary)" />
           </div>
           <h2 style={S.successTitle}>Published successfully!</h2>
           <p style={S.successText}>Your post is now ready for discovery</p>
@@ -350,8 +350,8 @@ const UploadStudio = () => {
 const S = {
   container: {
     minHeight: '100dvh',
-    background: '#FFFFFF',
-    color: '#111111',
+    background: 'var(--bg-primary)',
+    color: 'var(--text-primary)',
     display: 'flex',
     flexDirection: 'column'
   },
@@ -361,7 +361,7 @@ const S = {
     alignItems: 'center',
     justifyContent: 'space-between',
     padding: '0 16px',
-    borderBottom: '0.5px solid #E8E8EC'
+    borderBottom: '0.5px solid var(--border)'
   },
   iconBtn: {
     background: 'none',
@@ -389,7 +389,7 @@ const S = {
     gap: 16
   },
   typeCard: {
-    background: '#F7F7F9',
+    background: 'var(--bg-elevated, var(--bg-secondary))',
     borderRadius: 16,
     padding: 24,
     display: 'flex',
@@ -414,7 +414,7 @@ const S = {
   },
   typeDesc: {
     fontSize: 12,
-    color: '#666666'
+    color: 'var(--text-muted)'
   },
   progressWrap: {
     display: 'flex',
@@ -426,18 +426,18 @@ const S = {
   progressTrack: {
     width: '100%',
     height: 4,
-    background: '#E8E8EC',
+    background: 'var(--border)',
     borderRadius: 2,
     overflow: 'hidden'
   },
   progressFill: {
     height: '100%',
-    background: '#7F77DD',
+    background: 'var(--primary)',
     transition: 'width 0.3s'
   },
   progressText: {
     fontSize: 14,
-    color: '#666666'
+    color: 'var(--text-muted)'
   },
   field: {
     marginBottom: 24
@@ -447,15 +447,15 @@ const S = {
     fontSize: 14,
     fontWeight: 600,
     marginBottom: 8,
-    color: '#666666'
+    color: 'var(--text-muted)'
   },
   textarea: {
     width: '100%',
-    background: '#F7F7F9',
-    border: '0.5px solid #E8E8EC',
+    background: 'var(--bg-elevated, var(--bg-secondary))',
+    border: '0.5px solid var(--border)',
     borderRadius: 12,
     padding: 16,
-    color: '#111111',
+    color: 'var(--text-primary)',
     fontSize: 16,
     resize: 'none',
     fontFamily: 'inherit'
@@ -471,17 +471,17 @@ const S = {
     fontSize: 14,
     fontWeight: 600,
     border: '0.5px solid',
-    background: '#F7F7F9',
-    color: '#111111',
+    background: 'var(--bg-elevated, var(--bg-secondary))',
+    color: 'var(--text-primary)',
     cursor: 'pointer'
   },
   locationBtn: {
     width: '100%',
     padding: '12px 16px',
-    background: '#F7F7F9',
-    border: '0.5px solid #E8E8EC',
+    background: 'var(--bg-elevated, var(--bg-secondary))',
+    border: '0.5px solid var(--border)',
     borderRadius: 12,
-    color: '#111111',
+    color: 'var(--text-primary)',
     fontSize: 14,
     textAlign: 'left',
     cursor: 'pointer'
@@ -489,7 +489,7 @@ const S = {
   publishBtn: {
     width: '100%',
     padding: '16px 24px',
-    background: '#7F77DD',
+    background: 'var(--primary)',
     border: 'none',
     borderRadius: 14,
     color: '#fff',
@@ -514,7 +514,7 @@ const S = {
     width: 80,
     height: 80,
     borderRadius: 40,
-    background: '#7F77DD20',
+    background: 'color-mix(in srgb, var(--primary) 15%, transparent)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center'
@@ -525,7 +525,7 @@ const S = {
   },
   successText: {
     fontSize: 14,
-    color: '#666666',
+    color: 'var(--text-muted)',
     textAlign: 'center'
   }
 };

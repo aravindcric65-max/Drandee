@@ -121,12 +121,12 @@ const Notifications = () => {
 
   const getBadge = (type) =>
     ({
-      respect: { icon: <HBadge />, bg: "#e05555" },
-      follow: { icon: <UBadge />, bg: "#7F77DD" },
+      respect: { icon: <HBadge />, bg: "var(--primary)" },
+      follow: { icon: <UBadge />, bg: "var(--primary)" },
       comment: { icon: <CBadge />, bg: "#1D9E75" },
-      spotlight: { icon: <SBadge />, bg: "#D85A30" },
-      milestone: { icon: <TBadge />, bg: "#D85A30" },
-    }[type] || { icon: <BellBadge />, bg: "#7F77DD" });
+      spotlight: { icon: <SBadge />, bg: "var(--accent-gold, #F59E0B)" },
+      milestone: { icon: <TBadge />, bg: "var(--accent-gold, #F59E0B)" },
+    }[type] || { icon: <BellBadge />, bg: "var(--primary)" });
 
   const getText = (n) => {
     const B = ({ c }) => <b style={S.bold}>{c}</b>;
@@ -179,12 +179,12 @@ const Notifications = () => {
           { label: "Followers", val: totalFollowers, icon: <FMetric /> },
           { label: "Saved", val: totalSaves, icon: <SMetric /> },
         ].map((m, i) => (
-          <div key={m.label} style={{ ...S.metricBox, borderRight: i < 3 ? "0.5px solid #E8E8EC" : "none" }}>
-            <div style={{ ...S.metricIcon, background: "rgba(127,119,221,0.15)", position: "relative" }}>
+          <div key={m.label} style={{ ...S.metricBox, borderRight: i < 3 ? "0.5px solid var(--border)" : "none" }}>
+            <div style={{ ...S.metricIcon, background: "color-mix(in srgb, var(--primary) 15%, transparent)", position: "relative" }}>
               {m.icon}
               {unreadCount > 0 && <div style={S.redDot} />}
             </div>
-            <span style={{ ...S.metricVal, color: "#111111" }}>
+            <span style={{ ...S.metricVal, color: "var(--text-primary)" }}>
               <AnimatedNumber value={m.val} />
             </span>
             <span style={S.metricLbl}>{m.label}</span>
@@ -241,7 +241,7 @@ const Group = ({ label, items, getBadge, getText, timeAgo, onTap, onFollow, isFo
           key={n.id}
           role="button"
           tabIndex={0}
-          style={{ ...S.row, background: n.read ? "transparent" : "rgba(127,119,221,0.04)" }}
+          style={{ ...S.row, background: n.read ? "transparent" : "color-mix(in srgb, var(--primary) 6%, transparent)" }}
           onClick={() => onTap(n)}
           onKeyDown={(e) => e.key === "Enter" && onTap(n)}
         >
@@ -268,8 +268,9 @@ const Group = ({ label, items, getBadge, getText, timeAgo, onTap, onFollow, isFo
                 aria-label={following ? "Unfollow" : "Follow back"}
                 style={{
                   ...S.followBtn,
-                  background: following ? "#E8E8EC" : "#111111",
-                  color: following ? "#111111" : "#FFFFFF",
+                  background: following ? "var(--bg-elevated, var(--bg-secondary))" : "var(--primary)",
+                  color: following ? "var(--text-primary)" : "#FFFFFF",
+                  border: following ? "1px solid var(--border)" : "none",
                   opacity: followLoading[n.actorId] ? 0.6 : 1
                 }}
                 onClick={(e) => onFollow(e, n)}
@@ -304,7 +305,7 @@ const TBadge = () => ic("M8 21h8M12 17v4M17 4H7v6a5 5 0 0 0 10 0V4zM7 4H4v2a3 3 
 const BellBadge = () => ic("M15 17H9V18.5C9 19.88 10.12 21 11.5 21H12.5C13.88 21 15 19.88 15 18.5V17ZM18 17H6V10C6 7.24 8.24 5 11 5H13C15.76 5 18 7.24 18 10V17Z");
 const BackIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-    <path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="#111" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M19 12H5M5 12L12 19M5 12L12 5" stroke="var(--text-primary)" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 const ChkIcon = () => (
@@ -316,57 +317,57 @@ const ChkIcon = () => (
 const HMetric = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
     <path d="M7 11v8a1 1 0 0 0 1 1h7.5a2.5 2.5 0 0 0 2.45-2L19 13.5a1.5 1.5 0 0 0-1.5-1.8h-3.6l.5-3A2 2 0 0 0 12.4 6.3L9 11H7zM3 11h4v9H3v-9z"
-      stroke="#7F77DD" fill="rgba(127,119,221,0.15)" strokeWidth="1.6" strokeLinecap="round" />
+      stroke="var(--primary)" fill="color-mix(in srgb, var(--primary) 15%, transparent)" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 const CMetric = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
     <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
-      stroke="#7F77DD" fill="rgba(127,119,221,0.15)" strokeWidth="1.6" strokeLinecap="round" />
+      stroke="var(--primary)" fill="color-mix(in srgb, var(--primary) 15%, transparent)" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 const FMetric = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="#7F77DD" strokeWidth="1.6" strokeLinecap="round" />
-    <circle cx="9" cy="7" r="4" stroke="#7F77DD" strokeWidth="1.6" />
-    <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke="#7F77DD" strokeWidth="1.6" strokeLinecap="round" />
+    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="var(--primary)" strokeWidth="1.6" strokeLinecap="round" />
+    <circle cx="9" cy="7" r="4" stroke="var(--primary)" strokeWidth="1.6" />
+    <path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--primary)" strokeWidth="1.6" strokeLinecap="round" />
   </svg>
 );
 const SMetric = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" stroke="#7F77DD" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" stroke="var(--primary)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
 const S = {
   page: {
-    background: "#FFFFFF", height: "100dvh", overflow: "hidden", color: "#111111",
+    background: "var(--bg-primary)", height: "100dvh", overflow: "hidden", color: "var(--text-primary)",
     fontFamily: "-apple-system,system-ui,sans-serif",
     display: "flex", flexDirection: "column",
   },
   topbar: {
     display: "flex", alignItems: "center", justifyContent: "space-between",
-    padding: "calc(12px + env(safe-area-inset-top)) 16px 12px", borderBottom: "0.5px solid #E8E8EC",
-    flexShrink: 0, background: "#FFFFFF", zIndex: 100,
+    padding: "calc(12px + env(safe-area-inset-top)) 16px 12px", borderBottom: "0.5px solid var(--border)",
+    flexShrink: 0, background: "var(--bg-primary)", zIndex: 100,
   },
   backBtn: {
     width: 44, height: 44, background: "none", border: "none",
     display: "flex", alignItems: "center", justifyContent: "center",
     cursor: "pointer", padding: 0,
   },
-  title: { fontSize: "17px", fontWeight: "600", color: "#111111" },
+  title: { fontSize: "17px", fontWeight: "600", color: "var(--text-primary)" },
   markAll: {
     background: "none", border: "none", fontSize: "13px",
-    color: "#7F77DD", cursor: "pointer", padding: 0,
+    color: "var(--primary)", cursor: "pointer", padding: 0,
     minWidth: 60, minHeight: 44, textAlign: "right",
   },
   toast: {
     display: "flex", alignItems: "center", gap: 8,
     margin: "10px 16px 0", padding: "10px 14px",
     background: "rgba(29,158,117,0.1)", border: "0.5px solid rgba(29,158,117,0.25)",
-    borderRadius: 10, fontSize: "13px", color: "#111111",
+    borderRadius: 10, fontSize: "13px", color: "var(--text-primary)",
   },
-  metricBar: { display: "flex", background: "#FFFFFF", borderBottom: "0.5px solid #E8E8EC" },
+  metricBar: { display: "flex", background: "var(--bg-elevated, var(--bg-secondary))", borderBottom: "0.5px solid var(--border)" },
   metricBox: {
     flex: 1, display: "flex", flexDirection: "column", alignItems: "center",
     padding: "16px 6px 14px", position: "relative", cursor: "pointer", gap: 5,
@@ -374,25 +375,25 @@ const S = {
   redDot: {
     position: "absolute", top: -1, right: -1,
     width: 8, height: 8, borderRadius: "50%",
-    background: "#e05555", border: "1.5px solid #FFFFFF",
+    background: "var(--primary)", border: "1.5px solid var(--bg-elevated, var(--bg-secondary))",
   },
   metricIcon: {
     width: 42, height: 42, borderRadius: "50%",
     display: "flex", alignItems: "center", justifyContent: "center",
   },
   metricVal: { fontSize: "20px", fontWeight: "700", lineHeight: 1 },
-  metricLbl: { fontSize: "10px", color: "#8A8A8F", letterSpacing: "0.3px" },
+  metricLbl: { fontSize: "10px", color: "var(--text-muted)", letterSpacing: "0.3px" },
   tabStrip: {
     display: "flex", padding: "0 16px",
-    borderBottom: "0.5px solid #E8E8EC",
+    borderBottom: "0.5px solid var(--border)",
   },
   tabActive: {
-    fontSize: "13px", fontWeight: "600", color: "#111111",
-    padding: "10px 0", borderBottom: "2px solid #111111", cursor: "pointer",
+    fontSize: "13px", fontWeight: "600", color: "var(--text-primary)",
+    padding: "10px 0", borderBottom: "2px solid var(--primary)", cursor: "pointer",
   },
   scroll: { flex: 1, overflowY: "auto", paddingBottom: "calc(env(safe-area-inset-bottom) + 80px)" },
   secLabel: {
-    fontSize: "11px", fontWeight: "600", color: "#8A8A8F",
+    fontSize: "11px", fontWeight: "600", color: "var(--text-muted)",
     padding: "14px 16px 4px", letterSpacing: "0.8px", textTransform: "uppercase",
   },
   row: {
@@ -401,25 +402,25 @@ const S = {
   },
   avWrap: { position: "relative", flexShrink: 0 },
   av: {
-    width: 48, height: 48, borderRadius: "50%", background: "#534AB7",
+    width: 48, height: 48, borderRadius: "50%", background: "var(--primary-dark)",
     display: "flex", alignItems: "center", justifyContent: "center",
     fontSize: "17px", fontWeight: "600", color: "#fff",
   },
   badge: {
     position: "absolute", bottom: -2, right: -2,
     width: 20, height: 20, borderRadius: "50%",
-    border: "2px solid #FFFFFF",
+    border: "2px solid var(--bg-primary)",
     display: "flex", alignItems: "center", justifyContent: "center",
   },
   rowContent: { flex: 1, minWidth: 0 },
   rowText: {
-    fontSize: "13.5px", color: "#111111",
+    fontSize: "13.5px", color: "var(--text-primary)",
     lineHeight: "1.45", display: "block",
   },
-  bold: { fontWeight: "700", color: "#111111" },
-  dim: { color: "#666666", fontStyle: "italic" },
+  bold: { fontWeight: "700", color: "var(--text-primary)" },
+  dim: { color: "var(--text-secondary)", fontStyle: "italic" },
   rowTime: {
-    fontSize: "11px", color: "#8A8A8F",
+    fontSize: "11px", color: "var(--text-muted)",
     marginTop: 3, display: "block",
   },
   rowRight: { display: "flex", alignItems: "center", gap: 8, flexShrink: 0 },
@@ -429,7 +430,7 @@ const S = {
     transition: "background 0.15s",
   },
   unreadDot: {
-    width: 8, height: 8, borderRadius: "50%", background: "#7F77DD", flexShrink: 0,
+    width: 8, height: 8, borderRadius: "50%", background: "var(--primary)", flexShrink: 0,
   },
   empty: {
     display: "flex", flexDirection: "column", alignItems: "center",
@@ -437,11 +438,11 @@ const S = {
   },
   emptyCircle: {
     width: 64, height: 64, borderRadius: "50%",
-    background: "#F7F7F9", border: "0.5px solid #E8E8EC",
+    background: "var(--bg-elevated, var(--bg-secondary))", border: "0.5px solid var(--border)",
     display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 8,
   },
-  emptyTitle: { fontSize: "15px", fontWeight: "600", color: "#111111" },
-  emptySub: { fontSize: "13px", color: "#666666", lineHeight: "1.6", maxWidth: 280 },
+  emptyTitle: { fontSize: "15px", fontWeight: "600", color: "var(--text-primary)" },
+  emptySub: { fontSize: "13px", color: "var(--text-muted)", lineHeight: "1.6", maxWidth: 280 },
 };
 
 export default Notifications;

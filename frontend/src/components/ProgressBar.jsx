@@ -57,7 +57,7 @@ const ProgressBar = ({ progress, status = 'uploading' }) => {
         .progress-percentage {
           font-size: 14px;
           font-weight: 700;
-          color: #6366f1;
+          color: var(--primary);
         }
 
         .progress-bar-wrapper {
@@ -71,7 +71,7 @@ const ProgressBar = ({ progress, status = 'uploading' }) => {
 
         .progress-bar {
           height: 100%;
-          background: linear-gradient(90deg, #6366f1, #a855f7);
+          background: linear-gradient(90deg, var(--primary), var(--primary-dark));
           border-radius: 10px;
           position: relative;
           overflow: hidden;

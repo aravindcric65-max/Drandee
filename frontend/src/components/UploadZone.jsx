@@ -123,12 +123,8 @@ const UploadZone = ({ onFileSelect, isUploading }) => {
         }
 
         .upload-zone.drag-active {
-          border-color: #6366f1;
-          background: linear-gradient(
-            135deg,
-            rgba(99, 102, 241, 0.1) 0%,
-            rgba(168, 85, 247, 0.05) 100%
-          );
+          border-color: var(--primary);
+          background: color-mix(in srgb, var(--primary) 10%, transparent);
           transform: scale(1.02);
         }
 
@@ -142,7 +138,7 @@ const UploadZone = ({ onFileSelect, isUploading }) => {
           background: linear-gradient(
             90deg,
             transparent,
-            rgba(99, 102, 241, 0.1),
+            color-mix(in srgb, var(--primary) 12%, transparent),
             transparent
           );
           transition: left 0.5s ease;
@@ -163,11 +159,11 @@ const UploadZone = ({ onFileSelect, isUploading }) => {
           width: 80px;
           height: 80px;
           border-radius: 50%;
-          background: linear-gradient(135deg, #6366f1, #a855f7);
+          background: linear-gradient(135deg, var(--primary), var(--primary-dark));
           display: flex;
           align-items: center;
           justify-content: center;
-          box-shadow: 0 10px 30px rgba(99, 102, 241, 0.3);
+          box-shadow: 0 10px 30px color-mix(in srgb, var(--primary) 30%, transparent);
         }
 
         .upload-icon svg {
@@ -201,7 +197,7 @@ const UploadZone = ({ onFileSelect, isUploading }) => {
           width: 8px;
           height: 8px;
           border-radius: 50%;
-          background: #6366f1;
+          background: var(--primary);
           animation: pulse 1.5s infinite;
         }
 

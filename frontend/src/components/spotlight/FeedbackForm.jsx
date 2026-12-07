@@ -87,12 +87,12 @@ const styles = {
   heading: {
     fontSize: "24px",
     fontWeight: "700",
-    color: "#111111",
+    color: "var(--text-primary)",
     margin: "0 0 8px 0",
   },
   subheading: {
     fontSize: "16px",
-    color: "#666666",
+    color: "var(--text-muted)",
     margin: "0 0 24px 0",
   },
   form: {
@@ -108,11 +108,11 @@ const styles = {
   textarea: {
     width: "100%",
     minHeight: "120px",
-    background: "#F7F7F9",
-    border: "1px solid #E8E8EC",
+    background: "var(--bg-elevated, var(--bg-secondary))",
+    border: "1px solid var(--border)",
     borderRadius: "16px",
     padding: "16px",
-    color: "#111111",
+    color: "var(--text-primary)",
     fontSize: "15px",
     lineHeight: "1.5",
     resize: "vertical",
@@ -125,11 +125,11 @@ const styles = {
     bottom: "16px",
     right: "16px",
     fontSize: "12px",
-    color: "#8A8A8F",
+    color: "var(--text-muted)",
     pointerEvents: "none",
   },
   submitBtn: {
-    background: "linear-gradient(135deg, var(--primary, #7F77DD) 0%, var(--primary-dark, #6A61C9) 100%)",
+    background: "linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)",
     color: "#fff",
     border: "none",
     padding: "16px",

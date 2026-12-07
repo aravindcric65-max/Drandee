@@ -245,7 +245,7 @@ const VideoUploadStudio = ({ initialStep = 'gallery', onClose }) => {
             <div className="flex flex-col gap-3">
               <button 
                 onClick={handleKeepEditing}
-                className="w-full py-3 bg-[#6366F1] text-white font-semibold rounded-xl hover:bg-[#4F46E5] transition-colors"
+                className="w-full py-3 bg-[var(--primary)] text-white font-semibold rounded-xl hover:bg-[var(--primary-dark)] transition-colors"
               >
                 Keep Editing
               </button>

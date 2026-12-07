@@ -161,8 +161,8 @@ const UploadProgress = ({
             />
             <defs>
               <linearGradient id="gradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#9c27b0" />
-                <stop offset="100%" stopColor="#c51162" />
+                <stop offset="0%" stopColor="var(--primary)" />
+                <stop offset="100%" stopColor="var(--primary-dark)" />
               </linearGradient>
             </defs>
           </svg>

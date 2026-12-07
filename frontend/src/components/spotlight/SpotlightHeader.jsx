@@ -29,7 +29,7 @@ export default function SpotlightHeader() {
               background: 'none', border: 'none', cursor: 'pointer', padding: 8,
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               minWidth: 44, minHeight: 44, borderRadius: 12, flexShrink: 0,
-              color: '#111111',
+              color: 'var(--text-primary)',
             }}
           >
             <ArrowLeft size={22} />
@@ -62,18 +62,18 @@ const styles = {
   },
   logoGroup: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 },
   accent: {
-    color: "var(--primary, #7F77DD)"
+    color: "var(--primary)"
   },
   orb1: {
     position: "fixed", top: "-20%", left: "50%", transform: "translateX(-50%)",
     width: "100vw", height: "60vh",
-    background: "radial-gradient(ellipse at center, rgba(127,119,221,0.12) 0%, transparent 70%)",
+    background: "radial-gradient(ellipse at center, color-mix(in srgb, var(--primary) 12%, transparent) 0%, transparent 70%)",
     pointerEvents: "none", zIndex: 0,
   },
   orb2: {
     position: "fixed", bottom: "-20%", right: "-10%",
     width: "70vw", height: "60vh",
-    background: "radial-gradient(ellipse at center, rgba(175,169,236,0.08) 0%, transparent 70%)",
+    background: "radial-gradient(ellipse at center, color-mix(in srgb, var(--primary-dark) 10%, transparent) 0%, transparent 70%)",
     pointerEvents: "none", zIndex: 0,
   },
   gridOverlay: {

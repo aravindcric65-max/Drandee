@@ -49,16 +49,16 @@ const DropZone = ({ onFileSelect, onBack }) => {
         {...getRootProps()}
         className={`border-2 border-dashed rounded-3xl p-12 text-center cursor-pointer transition-colors
           ${isDragActive 
-            ? 'border-[#6366F1] bg-[#6366F1]/10' 
-            : 'border-white/10 hover:border-[#6366F1]/50'}`}
+            ? 'border-[var(--primary)] bg-[var(--primary)]/10' 
+            : 'border-white/10 hover:border-[var(--primary)]/50'}`}
       >
         <input {...getInputProps()} />
 
         <motion.div
-          className="w-20 h-20 mx-auto mb-6 rounded-2xl bg-gradient-to-br from-[#6366F1]/20 to-[#A855F7]/20 flex items-center justify-center"
+          className="w-20 h-20 mx-auto mb-6 rounded-2xl bg-[var(--primary)]/15 flex items-center justify-center"
           animate={{ scale: isDragActive ? 1.1 : 1 }}
         >
-          <Upload className="w-10 h-10 text-[#6366F1]" />
+          <Upload className="w-10 h-10 text-[var(--primary)]" />
         </motion.div>
 
         <h3 className="text-white font-semibold text-xl mb-2">
@@ -70,7 +70,7 @@ const DropZone = ({ onFileSelect, onBack }) => {
         </p>
 
         <motion.button
-          className="px-8 py-4 bg-gradient-to-r from-[#6366F1] to-[#A855F7] rounded-2xl text-white font-semibold"
+          className="px-8 py-4 bg-gradient-to-r from-[var(--primary)] to-[var(--primary-dark)] rounded-2xl text-white font-semibold"
           whileHover={{ scale: 1.05 }}
           whileTap={{ scale: 0.95 }}
         >
@@ -89,8 +89,8 @@ const DropZone = ({ onFileSelect, onBack }) => {
           className="mt-8 p-6 bg-[#151820] rounded-2xl"
         >
           <div className="flex items-center gap-4">
-            <div className="w-16 h-16 rounded-xl bg-[#6366F1]/20 flex items-center justify-center">
-              <FileVideo className="w-8 h-8 text-[#6366F1]" />
+            <div className="w-16 h-16 rounded-xl bg-[var(--primary)]/20 flex items-center justify-center">
+              <FileVideo className="w-8 h-8 text-[var(--primary)]" />
             </div>
             <div className="flex-1">
               <h4 className="text-white font-semibold truncate">

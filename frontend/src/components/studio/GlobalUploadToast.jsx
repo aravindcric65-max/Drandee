@@ -29,7 +29,7 @@ const GlobalUploadToast = () => {
                     <circle cx="20" cy="20" r="18" stroke="rgba(255,255,255,0.1)" strokeWidth="3" fill="none" />
                     <circle 
                       cx="20" cy="20" r="18" 
-                      stroke="#AFA9EC" strokeWidth="3" fill="none" 
+                      stroke="var(--primary)" strokeWidth="3" fill="none" 
                       strokeDasharray={2 * Math.PI * 18}
                       strokeDashoffset={2 * Math.PI * 18 * (1 - upload.progress / 100)}
                       className="transition-all duration-300 ease-out"

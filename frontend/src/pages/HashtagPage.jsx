@@ -154,24 +154,24 @@ export const HashtagPage = () => {
   const isContentTab = !['accounts', 'audio'].includes(activeTab);
 
   return (
-    <div className="w-full h-[100dvh] bg-[#F7F7F9] flex flex-col overflow-hidden lg:pl-[240px] lg:pt-16">
+    <div className="w-full h-[100dvh] bg-[var(--bg-primary)] flex flex-col overflow-hidden lg:pl-[240px] lg:pt-16">
       {/* Header */}
-      <div className="flex-none z-30 bg-white border-b border-[#E8E8EC] px-4 pt-[calc(12px+env(safe-area-inset-top))] lg:pt-3 pb-0">
+      <div className="flex-none z-30 bg-[var(--bg-primary)] border-b border-[var(--border)] px-4 pt-[calc(12px+env(safe-area-inset-top))] lg:pt-3 pb-0">
         <div className="flex items-center gap-3 mb-2">
           <button
             onClick={() => navigate(-1)}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[#F7F7F9] rounded-full transition-colors"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center shrink-0 hover:bg-[var(--bg-elevated)] rounded-full transition-colors"
             aria-label="Back"
           >
-            <ArrowLeft size={24} color="#111111" />
+            <ArrowLeft size={24} className="text-[var(--text-primary)]" />
           </button>
-          <div className="w-10 h-10 rounded-full bg-[#7F77DD]/10 flex items-center justify-center text-[#7F77DD]">
+          <div className="w-10 h-10 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] flex items-center justify-center text-[var(--primary)]">
             <Hash size={20} strokeWidth={2.5} />
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-[18px] font-bold text-[#111111] truncate">#{tagStr}</h1>
+            <h1 className="text-[18px] font-bold text-[var(--text-primary)] truncate">#{tagStr}</h1>
             {!summaryLoading && summary && (
-              <p className="text-[12px] text-[#666666]">
+              <p className="text-[12px] text-[var(--text-muted)]">
                 {fmt(summary.postCount)} posts · {fmt(summary.totalViews)} views · {fmt(summary.totalRespects)} respects
               </p>
             )}
@@ -185,7 +185,7 @@ export const HashtagPage = () => {
               <button
                 key={rt.tag}
                 onClick={() => navigate(`/tag/${rt.tag}`)}
-                className="shrink-0 px-3 py-1 rounded-full bg-[#7F77DD]/10 text-[#7F77DD] text-[13px] font-medium hover:bg-[#7F77DD]/20 transition-colors"
+                className="shrink-0 px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-link)] text-[13px] font-medium hover:border-[var(--primary)] transition-colors"
               >
                 #{rt.tag}
               </button>
@@ -194,15 +194,15 @@ export const HashtagPage = () => {
         )}
 
         {/* Tabs */}
-        <div className="flex overflow-x-auto hide-scrollbar border-t border-[#E8E8EC]">
+        <div className="flex overflow-x-auto hide-scrollbar border-t border-[var(--border)]">
           {TABS.map(tab => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
               className={`shrink-0 px-4 py-2.5 text-[13px] font-semibold border-b-2 transition-colors whitespace-nowrap ${
                 activeTab === tab.id
-                  ? 'border-[#7F77DD] text-[#7F77DD]'
-                  : 'border-transparent text-[#666666] hover:text-[#111111]'
+                  ? 'border-[var(--primary)] text-[var(--text-primary)]'
+                  : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               {tab.label}
@@ -220,26 +220,26 @@ export const HashtagPage = () => {
             {postsLoading && posts.length === 0 ? (
               <div className="grid grid-cols-3 gap-1">
                 {Array.from({ length: 9 }).map((_, i) => (
-                  <div key={i} className="aspect-square bg-[#E8E8EC] rounded-lg animate-pulse" />
+                  <div key={i} className="aspect-square bg-[var(--bg-elevated)] rounded-lg animate-pulse" />
                 ))}
               </div>
             ) : postsError && posts.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-20 gap-4">
-                <p className="text-[#666666] text-[14px]">{postsError}</p>
+                <p className="text-[var(--text-muted)] text-[14px]">{postsError}</p>
                 <button
                   onClick={() => { setPosts([]); setOffset(0); fetchPosts(true); }}
-                  className="flex items-center gap-2 px-5 py-2 rounded-full bg-[#E8E8EC] text-[#111111] text-[13px] font-semibold"
+                  className="flex items-center gap-2 px-5 py-2 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-primary)] text-[13px] font-semibold"
                 >
                   <RefreshCw size={14} />Retry
                 </button>
               </div>
             ) : posts.length === 0 && !postsLoading ? (
               <div className="flex flex-col items-center justify-center py-20">
-                <div className="w-16 h-16 rounded-full bg-[#E8E8EC] flex items-center justify-center mb-4">
-                  <Hash size={32} color="#666666" />
+                <div className="w-16 h-16 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] flex items-center justify-center mb-4 text-[var(--text-muted)]">
+                  <Hash size={32} />
                 </div>
-                <p className="text-[20px] font-bold text-[#111111] mb-1">No posts yet</p>
-                <p className="text-[#666666] text-[14px]">Be the first to post with #{tagStr}</p>
+                <p className="text-[20px] font-bold text-[var(--text-primary)] mb-1">No posts yet</p>
+                <p className="text-[var(--text-muted)] text-[14px]">Be the first to post with #{tagStr}</p>
               </div>
             ) : (
               <>
@@ -252,19 +252,19 @@ export const HashtagPage = () => {
                       <button
                         key={post.id}
                         onClick={() => setOpenPostIndex(idx)}
-                        className="relative aspect-square rounded-lg overflow-hidden bg-[#E8E8EC] focus:outline-none focus:ring-2 focus:ring-[#7F77DD]/50"
+                        className="relative aspect-square rounded-lg overflow-hidden bg-[var(--bg-elevated)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
                         aria-label={`Open post ${idx + 1}`}
                       >
                         {isText ? (
-                          <div className="w-full h-full bg-[#1a1a2e] flex items-center justify-center p-2">
-                            <p className="text-white text-[10px] line-clamp-4 text-center leading-tight">
+                          <div className="w-full h-full bg-[var(--bg-elevated)] border border-[var(--border)] flex items-center justify-center p-2">
+                            <p className="text-[var(--text-primary)] text-[10px] line-clamp-4 text-center leading-tight">
                               {post.caption || post.content?.text || ''}
                             </p>
                           </div>
                         ) : thumb ? (
                           <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" />
                         ) : (
-                          <div className="w-full h-full bg-[#1a1a2e] flex items-center justify-center">
+                          <div className="w-full h-full bg-[var(--bg-elevated)] flex items-center justify-center">
                             {isVid
                               ? <Video size={24} color="rgba(255,255,255,0.4)" />
                               : <ImageIcon size={24} color="rgba(255,255,255,0.4)" />}
@@ -291,7 +291,7 @@ export const HashtagPage = () => {
                   <button
                     onClick={() => fetchPosts(false)}
                     disabled={postsLoading}
-                    className="w-full mt-4 py-3 rounded-xl bg-[#E8E8EC] text-[#111111] text-[14px] font-semibold hover:bg-[#d8d8dc] transition-colors disabled:opacity-50"
+                    className="w-full mt-4 py-3 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-primary)] text-[14px] font-semibold hover:border-[var(--primary)] transition-colors disabled:opacity-50"
                   >
                     {postsLoading ? 'Loading...' : 'Load more'}
                   </button>
@@ -306,33 +306,33 @@ export const HashtagPage = () => {
           <div className="flex flex-col gap-3">
             {summaryLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-3 p-3 bg-white rounded-xl animate-pulse">
-                  <div className="w-11 h-11 rounded-full bg-[#E8E8EC] shrink-0" />
+                <div key={i} className="flex items-center gap-3 p-3 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl animate-pulse">
+                  <div className="w-11 h-11 rounded-full bg-[var(--bg-primary)] shrink-0" />
                   <div className="flex-1 space-y-2">
-                    <div className="h-3 w-32 bg-[#E8E8EC] rounded" />
-                    <div className="h-2 w-20 bg-[#E8E8EC] rounded" />
+                    <div className="h-3 w-32 bg-[var(--bg-primary)] rounded" />
+                    <div className="h-2 w-20 bg-[var(--bg-primary)] rounded" />
                   </div>
                 </div>
               ))
             ) : !summary?.topCreators?.length ? (
-              <p className="text-center py-12 text-[#666666]">No creators for #{tagStr}</p>
+              <p className="text-center py-12 text-[var(--text-muted)]">No creators for #{tagStr}</p>
             ) : summary.topCreators.map(c => {
               const isFollowing = followedMap[c.id] !== undefined ? followedMap[c.id] : c.isFollowing;
               const isSelf = String(c.id) === String(currentUser?.id);
               return (
-                <div key={c.id} className="flex items-center gap-3 p-3 bg-white rounded-xl">
+                <div key={c.id} className="flex items-center gap-3 p-3 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl">
                   <button onClick={() => navigate(`/profile/${c.id}`)} className="shrink-0">
                     <DefaultAvatar src={c.avatarUrl} creatorName={c.displayName || c.username} size={44} />
                   </button>
                   <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/profile/${c.id}`)}>
-                    <p className="text-[#111111] font-semibold text-[14px] truncate">{c.displayName || c.username}</p>
-                    <p className="text-[#666666] text-[12px]">@{c.username} · {c.postCount} posts</p>
+                    <p className="text-[var(--text-primary)] font-semibold text-[14px] truncate">{c.displayName || c.username}</p>
+                    <p className="text-[var(--text-muted)] text-[12px]">@{c.username} · {c.postCount} posts</p>
                   </div>
                   {!isSelf && (
                     <button
                       onClick={() => handleFollow(c.id, isFollowing)}
                       className={`px-4 py-1.5 rounded-full text-[13px] font-bold transition-colors ${
-                        isFollowing ? 'bg-[#E8E8EC] text-[#111111]' : 'bg-[#7F77DD] text-white'
+                        isFollowing ? 'bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-primary)]' : 'bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)]'
                       }`}
                     >
                       {isFollowing ? 'Following' : 'Follow'}
@@ -349,29 +349,29 @@ export const HashtagPage = () => {
           <div className="flex flex-col gap-3">
             {summaryLoading ? (
               Array.from({ length: 3 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-3 p-3 bg-white rounded-xl animate-pulse">
-                  <div className="w-11 h-11 rounded-xl bg-[#E8E8EC] shrink-0" />
+                <div key={i} className="flex items-center gap-3 p-3 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl animate-pulse">
+                  <div className="w-11 h-11 rounded-xl bg-[var(--bg-primary)] shrink-0" />
                   <div className="flex-1 space-y-2">
-                    <div className="h-3 w-32 bg-[#E8E8EC] rounded" />
-                    <div className="h-2 w-20 bg-[#E8E8EC] rounded" />
+                    <div className="h-3 w-32 bg-[var(--bg-primary)] rounded" />
+                    <div className="h-2 w-20 bg-[var(--bg-primary)] rounded" />
                   </div>
                 </div>
               ))
             ) : !summary?.topAudio?.length ? (
               <div className="flex flex-col items-center justify-center py-12 gap-2">
-                <Music size={40} color="#E8E8EC" />
-                <p className="text-[#666666] text-[14px]">No audio for #{tagStr}</p>
+                <Music size={40} className="text-[var(--text-muted)]" />
+                <p className="text-[var(--text-muted)] text-[14px]">No audio for #{tagStr}</p>
               </div>
             ) : summary.topAudio.map(a => (
-              <div key={a.audioId} className="flex items-center gap-3 p-3 bg-white rounded-xl">
-                <div className="w-11 h-11 rounded-xl bg-[#7F77DD]/10 flex items-center justify-center shrink-0 overflow-hidden">
+              <div key={a.audioId} className="flex items-center gap-3 p-3 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl">
+                <div className="w-11 h-11 rounded-xl bg-[var(--bg-primary)] border border-[var(--border)] flex items-center justify-center shrink-0 overflow-hidden text-[var(--primary)]">
                   {a.thumbnailUrl
                     ? <img src={a.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
-                    : <Music size={20} color="#7F77DD" />}
+                    : <Music size={20} />}
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-[#111111] font-semibold text-[14px] truncate">{a.audioName}</p>
-                  <p className="text-[#666666] text-[12px]">{a.artist || 'Unknown'} · {fmt(a.usageCount)} uses</p>
+                  <p className="text-[var(--text-primary)] font-semibold text-[14px] truncate">{a.audioName}</p>
+                  <p className="text-[var(--text-muted)] text-[12px]">{a.artist || 'Unknown'} · {fmt(a.usageCount)} uses</p>
                 </div>
               </div>
             ))}

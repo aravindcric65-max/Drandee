@@ -9,7 +9,7 @@
   overflow-y: scroll;
   scroll-snap-type: y mandatory;
   scroll-behavior: smooth;
-  background-color: #FFFFFF;
+  background-color: var(--bg-primary);
   /* Hide scrollbar for immersive feel */
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
@@ -31,7 +31,7 @@
 .spotlight-header-title {
   font-size: 15px;
   font-weight: 800;
-  color: #111111;
+  color: var(--text-primary);
   letter-spacing: 0.1em;
   margin: 0;
   text-transform: uppercase;
@@ -75,14 +75,14 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgba(17, 17, 17, 0.2);
+  background: var(--border);
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .swipe-dot.active {
-  background: var(--primary, #7F77DD);
+  background: var(--primary);
   transform: scale(1.4);
-  box-shadow: 0 0 12px var(--primary, #7F77DD);
+  box-shadow: 0 0 12px var(--primary);
 }
 
 /* Optional: Show "1/5", "2/5" etc */
@@ -92,7 +92,7 @@
   right: 16px;
   font-size: 13px;
   font-weight: 700;
-  color: #666666;
+  color: var(--text-muted);
   letter-spacing: 0.08em;
   z-index: 50;
   pointer-events: none;
@@ -106,7 +106,7 @@
   flex-direction: column;
   align-items: center;
   gap: 8px;
-  color: #666666;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -168,8 +168,8 @@
 }
 
 @keyframes pulse-glow {
-  0%, 100% { filter: drop-shadow(0 0 10px rgba(127,119,221,0.2)) blur(12px) contrast(1.2); }
-  50% { filter: drop-shadow(0 0 30px rgba(127,119,221,0.6)) blur(16px) contrast(1.4); }
+  0%, 100% { filter: drop-shadow(0 0 10px color-mix(in srgb, var(--primary) 20%, transparent)) blur(12px) contrast(1.2); }
+  50% { filter: drop-shadow(0 0 30px color-mix(in srgb, var(--primary) 55%, transparent)) blur(16px) contrast(1.4); }
 }
 
 .animate-heartbeat {

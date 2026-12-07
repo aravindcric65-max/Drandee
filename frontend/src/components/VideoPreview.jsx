@@ -148,7 +148,7 @@ const VideoPreview = ({ videoUrl, thumbnailUrl, title, onCaptionGenerated }) => 
           align-items: center;
           gap: 8px;
           padding: 12px 20px;
-          background: linear-gradient(135deg, #6366f1, #a855f7);
+          background: linear-gradient(135deg, var(--primary), var(--primary-dark));
           border: none;
           border-radius: 12px;
           color: white;
@@ -160,7 +160,7 @@ const VideoPreview = ({ videoUrl, thumbnailUrl, title, onCaptionGenerated }) => 
 
         .ai-caption-btn:hover {
           transform: translateY(-2px);
-          box-shadow: 0 10px 20px rgba(99, 102, 241, 0.4);
+          box-shadow: 0 10px 20px color-mix(in srgb, var(--primary) 35%, transparent);
         }
 
         .ai-icon {
