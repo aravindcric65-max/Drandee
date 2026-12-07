@@ -615,7 +615,7 @@ module.exports = (pool) => {
 
       const result = await pool.query(
         `SELECT
-          is_private,
+          is_protected,
           show_activity_status,
           allow_mentions,
           allow_dms
@@ -634,7 +634,7 @@ module.exports = (pool) => {
       return res.json({
         success: true,
         privacy: {
-          isPrivate: result.rows[0].is_private,
+          isPrivate: Boolean(result.rows[0].is_protected),
           showActivityStatus: result.rows[0].show_activity_status,
           allowMentions: result.rows[0].allow_mentions,
           allowDms: result.rows[0].allow_dms,
@@ -677,20 +677,20 @@ module.exports = (pool) => {
       const result = await pool.query(
         `UPDATE users
          SET
-           is_private = COALESCE($1, is_private),
+           is_protected = COALESCE($1, is_protected),
            show_activity_status = COALESCE($2, show_activity_status),
            allow_mentions = COALESCE($3, allow_mentions),
            allow_dms = COALESCE($4, allow_dms),
            updated_at = NOW()
          WHERE id = $5
-         RETURNING is_private, show_activity_status, allow_mentions, allow_dms`,
+         RETURNING is_protected, show_activity_status, allow_mentions, allow_dms`,
         [isPrivate, showActivityStatus, allowMentions, allowDms, userId]
       );
 
       return res.json({
         success: true,
         privacy: {
-          isPrivate: result.rows[0].is_private,
+          isPrivate: Boolean(result.rows[0].is_protected),
           showActivityStatus: result.rows[0].show_activity_status,
           allowMentions: result.rows[0].allow_mentions,
           allowDms: result.rows[0].allow_dms,
