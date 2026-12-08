@@ -4,6 +4,7 @@ import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { SafeImage } from '../common/SafeImage';
 
 export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -57,13 +58,6 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
     }
   }, [goToPrevious, goToNext]);
 
-  const handleImageError = useCallback((e) => {
-    if (e.target.dataset.error !== 'true') {
-      e.target.dataset.error = 'true';
-      e.target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400' viewBox='0 0 400 400'%3E%3Crect width='100%25' height='100%25' fill='%230a0a0f'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%237F77DD' font-family='sans-serif' font-size='20' font-weight='bold'%3EImage Unavailable%3C/text%3E%3C/svg%3E";
-    }
-  }, []);
-
   return (
     <div 
       className="w-full bg-transparent flex flex-col overflow-hidden"
@@ -110,28 +104,29 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
             {images.map((img, idx) => (
               <div 
                 key={idx} 
-                className="min-w-full h-full flex-shrink-0 relative bg-[#0a0a0f]"
+                className="min-w-full h-full flex-shrink-0 relative bg-[var(--bg-secondary)]"
                 role="group"
                 aria-label={`Slide ${idx + 1}`}
               >
-                <img 
-                  src={img.url || img} 
-                  alt={img.alt || `Post image ${idx + 1}`}
+                <SafeImage
+                  src={typeof img === 'string' ? img : (img?.url || img?.imageUrl)}
+                  alt={img?.alt || `Post image ${idx + 1}`}
                   width={400}
                   height={500}
+                  transformWidth={640}
                   loading={index < 2 && idx === 0 ? "eager" : "lazy"}
                   decoding="async"
-                  onError={handleImageError}
                   className="w-full h-full object-contain select-none"
+                  fallbackText="Media not available"
                   draggable={false}
                 />
               </div>
             ))}
           </motion.div>
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-white/50 bg-[#0a0a0f]">
+          <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] bg-[var(--bg-secondary)]">
             <div className="text-center">
-              <p className="text-sm font-medium">No images available</p>
+              <p className="text-sm font-medium">Media not available</p>
             </div>
           </div>
         )}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiCall } from '../../../utils/apiCall';
+import { useSettings } from '../../../context/SettingsContext';
 import SettingsToggle from '../SettingsToggle';
 import SettingsSection from '../SettingsSection';
 
@@ -13,7 +13,7 @@ function Spinner() {
 
 function Toast({ msg, type = 'success' }) {
   return (
-    <div className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-5 py-3 rounded-2xl text-[14px] font-medium shadow-xl ${type === 'error' ? 'bg-[var(--error)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border)]'}`}>
+    <div role="status" className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-5 py-3 rounded-2xl text-[14px] font-medium shadow-xl ${type === 'error' ? 'bg-[var(--error)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border)]'}`}>
       {msg}
     </div>
   );
@@ -31,8 +31,7 @@ const TOGGLES = [
 ];
 
 export default function NotificationPrefs() {
-  const [notifs, setNotifs] = useState({});
-  const [loading, setLoading] = useState(true);
+  const { notifications, notificationsLoaded, refreshSlice, updateNotificationPref } = useSettings();
   const [toast, setToast] = useState(null);
 
   const showToast = (msg, type = 'success') => {
@@ -41,24 +40,19 @@ export default function NotificationPrefs() {
   };
 
   useEffect(() => {
-    apiCall('/settings/notifications').then(res => {
-      if (res.success) setNotifs(res.notifications || {});
-      setLoading(false);
-    }).catch(() => setLoading(false));
-  }, []);
+    if (!notificationsLoaded) {
+      refreshSlice('notifications').catch(() => {});
+    }
+  }, [notificationsLoaded, refreshSlice]);
 
-  const updateNotif = async (key, val) => {
-    const prev = notifs;
-    const payload = { ...notifs, [key]: val };
-    setNotifs(payload); // optimistic
-    const res = await apiCall('/settings/notifications', 'PUT', payload);
-    if (!res.success) {
-      setNotifs(prev);
+  const handleUpdate = async (key, val) => {
+    const res = await updateNotificationPref(key, val);
+    if (!res?.success) {
       showToast('Failed to update notification preference', 'error');
     }
   };
 
-  if (loading) return <Spinner />;
+  if (!notificationsLoaded) return <Spinner />;
 
   return (
     <div className="p-4 md:p-8 overflow-y-auto">
@@ -67,8 +61,8 @@ export default function NotificationPrefs() {
           {TOGGLES.map(({ key, label, desc }) => (
             <SettingsToggle
               key={key}
-              active={!!notifs[key]}
-              onChange={() => updateNotif(key, !notifs[key])}
+              active={!!notifications?.[key]}
+              onChange={() => handleUpdate(key, !notifications?.[key])}
               label={label}
               description={desc}
             />

@@ -5,14 +5,28 @@ import FeedSkeleton from './FeedSkeleton';
 import FeedError from './FeedError';
 import FeedEmpty from './FeedEmpty';
 import FeedEnd from './FeedEnd';
-import { applyEngagementEventToPosts } from '../../utils/engagementSync';
+import { applyEngagementEventToPosts, getRecentPublishedPosts } from '../../utils/engagementSync';
 import { UserContext } from '../../context/UserContext';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 
 const feedCache = {
   for_you: { posts: null, cursor: null, hasMore: true, scrollTop: 0 },
   following: { posts: null, cursor: null, hasMore: true, scrollTop: 0 },
-  local: { posts: null, cursor: null, hasMore: true, scrollTop: 0 }};
+  local: { posts: null, cursor: null, hasMore: true, scrollTop: 0 }
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('new_post_published', (e) => {
+    const newPost = e?.detail;
+    if (!newPost || !newPost.id) return;
+    ['for_you', 'local'].forEach((cacheMode) => {
+      const entry = feedCache[cacheMode];
+      if (entry?.posts && !entry.posts.some((p) => String(p.id) === String(newPost.id))) {
+        entry.posts = [newPost, ...entry.posts];
+      }
+    });
+  });
+}
 
 export const Feed = ({ 
   mode = 'for_you', 
@@ -30,7 +44,21 @@ export const Feed = ({
   refreshTrigger = 0,
 }) => {
   const { user } = useContext(UserContext) || {};
-  const [posts, setPosts] = useState(() => feedCache[mode]?.posts || []);
+  const [posts, setPosts] = useState(() => {
+    const base = feedCache[mode]?.posts;
+    if (!base) return [];
+    if (mode === 'for_you' || mode === 'local') {
+      const recent = getRecentPublishedPosts().filter(
+        (rp) => !base.some((p) => String(p.id) === String(rp.id))
+      );
+      if (recent.length > 0) {
+        const merged = [...recent, ...base];
+        feedCache[mode].posts = merged;
+        return merged;
+      }
+    }
+    return base;
+  });
   const [loading, setLoading] = useState(() => !feedCache[mode]?.posts);
   const [error, setError] = useState(false);
   const [networkLow, setNetworkLow] = useState(false);

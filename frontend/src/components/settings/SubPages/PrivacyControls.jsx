@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiCall } from '../../../utils/apiCall';
+import { useSettings } from '../../../context/SettingsContext';
 import SettingsToggle from '../SettingsToggle';
 import SettingsSection from '../SettingsSection';
 
@@ -13,15 +13,14 @@ function Spinner() {
 
 function Toast({ msg, type = 'success' }) {
   return (
-    <div className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-5 py-3 rounded-2xl text-[14px] font-medium shadow-xl ${type === 'error' ? 'bg-[var(--error)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border)]'}`}>
+    <div role="status" className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-5 py-3 rounded-2xl text-[14px] font-medium shadow-xl ${type === 'error' ? 'bg-[var(--error)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border)]'}`}>
       {msg}
     </div>
   );
 }
 
 export default function PrivacyControls() {
-  const [privacy, setPrivacy] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { privacy, privacyLoaded, refreshSlice, updatePrivacy } = useSettings();
   const [toast, setToast] = useState(null);
 
   const showToast = (msg, type = 'success') => {
@@ -30,24 +29,19 @@ export default function PrivacyControls() {
   };
 
   useEffect(() => {
-    apiCall('/settings/privacy').then(res => {
-      if (res.success) setPrivacy(res.privacy);
-      setLoading(false);
-    }).catch(() => setLoading(false));
-  }, []);
+    if (!privacyLoaded) {
+      refreshSlice('privacy').catch(() => {});
+    }
+  }, [privacyLoaded, refreshSlice]);
 
-  const updatePrivacy = async (key, val) => {
-    const prev = privacy;
-    const updated = { ...privacy, [key]: val };
-    setPrivacy(updated); // optimistic
-    const res = await apiCall('/settings/privacy', 'PUT', updated);
-    if (!res.success) {
-      setPrivacy(prev); // rollback
+  const handleUpdate = async (key, val) => {
+    const res = await updatePrivacy(key, val);
+    if (!res?.success) {
       showToast("Couldn't update this setting. Try again.", 'error');
     }
   };
 
-  if (loading) return <Spinner />;
+  if (!privacyLoaded) return <Spinner />;
 
   const selectCls = "w-full bg-[var(--bg-secondary)] border border-[var(--border)] rounded-xl px-4 py-2.5 text-[14px] text-[var(--text-primary)] outline-none focus:ring-2 focus:ring-[var(--primary)]/30 appearance-none cursor-pointer";
 
@@ -57,13 +51,13 @@ export default function PrivacyControls() {
         <SettingsSection label="Account privacy">
           <SettingsToggle
             active={!!privacy?.isPrivate}
-            onChange={() => updatePrivacy('isPrivate', !privacy?.isPrivate)}
+            onChange={() => handleUpdate('isPrivate', !privacy?.isPrivate)}
             label="Private account"
             description="Only approved followers can see your posts."
           />
           <SettingsToggle
             active={!!privacy?.showActivityStatus}
-            onChange={() => updatePrivacy('showActivityStatus', !privacy?.showActivityStatus)}
+            onChange={() => handleUpdate('showActivityStatus', !privacy?.showActivityStatus)}
             label="Activity status"
             description="Let followers see when you are active."
           />
@@ -76,7 +70,7 @@ export default function PrivacyControls() {
               <select
                 className={selectCls}
                 value={privacy?.allowDms === false ? 'false' : 'true'}
-                onChange={e => updatePrivacy('allowDms', e.target.value === 'true')}
+                onChange={e => handleUpdate('allowDms', e.target.value === 'true')}
               >
                 <option value="true">Everyone</option>
                 <option value="false">No one</option>
@@ -87,7 +81,7 @@ export default function PrivacyControls() {
               <select
                 className={selectCls}
                 value={privacy?.allowMentions === false ? 'false' : 'true'}
-                onChange={e => updatePrivacy('allowMentions', e.target.value === 'true')}
+                onChange={e => handleUpdate('allowMentions', e.target.value === 'true')}
               >
                 <option value="true">Everyone</option>
                 <option value="false">No one</option>

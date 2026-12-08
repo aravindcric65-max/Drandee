@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PlayCircle, Play, X } from 'lucide-react';
+import { SafeImage } from '../common/SafeImage';
 
 export const ContinueWatching = () => {
   const navigate = useNavigate();
@@ -43,10 +44,6 @@ export const ContinueWatching = () => {
       handleCardClick(session);
     }
   }, [handleCardClick]);
-
-  const handleImageError = useCallback((e) => {
-    e.target.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='200' viewBox='0 0 150 200'%3E%3Crect width='100%25' height='100%25' fill='%231a1a1a'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%237F77DD' font-family='sans-serif' font-size='14' font-weight='bold'%3ENo Preview%3C/text%3E%3C/svg%3E";
-  }, []);
 
   const hasSessions = useMemo(() => sessions.length > 0, [sessions.length]);
 
@@ -116,14 +113,16 @@ export const ContinueWatching = () => {
               </button>
               
               {/* Thumbnail & Progress */}
-              <div className="w-[52px] h-[72px] rounded-lg bg-white/5 overflow-hidden relative flex-shrink-0 border border-white/10 group-hover:border-white/20 transition-colors">
-                <img 
-                  src={session.thumbnail} 
-                  alt={session.title} 
+              <div className="w-[52px] h-[72px] rounded-lg bg-[var(--bg-secondary)] overflow-hidden relative flex-shrink-0 border border-[var(--border)] group-hover:border-[var(--text-muted)] transition-colors">
+                <SafeImage
+                  src={session.thumbnail}
+                  alt={session.title}
+                  transformWidth={240}
                   loading="lazy"
                   decoding="async"
-                  onError={handleImageError}
-                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity" 
+                  showSkeleton={false}
+                  fallbackText=""
+                  className="w-full h-full object-cover opacity-80 group-hover:opacity-100 transition-opacity"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent" />
                 

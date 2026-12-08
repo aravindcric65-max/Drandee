@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
+import { resolveMediaUrl, resolveImage, isMediaFailed } from '../../utils/mediaUrl';
+import { SafeImage } from '../common/SafeImage';
+import { useSettings } from '../../context/SettingsContext';
 
 export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, onLoadedData }, ref) => {
+  const { preferences } = useSettings() || {};
+  const autoplayEnabled = preferences?.autoplayVideos !== false;
+  const dataSaverMode = !!preferences?.dataSaverMode;
   const videoRef = useRef(null);
   const [videoError, setVideoError] = useState(false);
 
@@ -9,12 +15,12 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, on
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (isActive && !paused) {
+    if (isActive && !paused && autoplayEnabled) {
       v.play().catch(() => {});
     } else {
       v.pause();
     }
-  }, [isActive, paused]);
+  }, [isActive, paused, autoplayEnabled]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -45,8 +51,11 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, on
     return () => observer.disconnect();
   }, []);
 
-  const canonicalVideoUrl = post?.videoUrl || post?.content?.videoUrl;
-  const canonicalThumbnail = post?.thumbnailUrl || post?.content?.thumbnailUrl || post?.thumbnail || post?.imageUrl || post?.content?.imageUrl;
+  const canonicalVideoUrl = resolveMediaUrl(post?.videoUrl || post?.content?.videoUrl);
+  const canonicalThumbnail = resolveImage(
+    post?.thumbnailUrl || post?.content?.thumbnailUrl || post?.thumbnail || post?.imageUrl || post?.content?.imageUrl,
+    640
+  );
 
   return (
     <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: 'var(--bg-primary, #121215)' }}>
@@ -55,21 +64,29 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, on
           <video
             ref={videoRef}
             src={canonicalVideoUrl}
-            poster={canonicalThumbnail}
+            poster={isMediaFailed(canonicalThumbnail) ? undefined : canonicalThumbnail}
             loop muted playsInline
-            preload="metadata"
+            preload={dataSaverMode ? "none" : "metadata"}
             controls={false}
             onLoadedData={onLoadedData}
             onError={() => setVideoError(true)}
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
           />
         ) : (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#0a0a16', gap: 8 }}>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-secondary)', gap: 8 }}>
             {canonicalThumbnail ? (
-              <img src={canonicalThumbnail} alt="Post" style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.5, position: 'absolute', inset: 0 }} />
+              <SafeImage
+                src={canonicalThumbnail}
+                alt="Post"
+                transformWidth={640}
+                showSkeleton={false}
+                fallback="none"
+                containerClassName="absolute inset-0"
+                style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.45 }}
+              />
             ) : null}
-            <div style={{ position: 'relative', zIndex: 1, color: 'rgba(255,255,255,0.7)', fontSize: 13, textAlign: 'center', padding: '0 24px' }}>
-              Video unavailable
+            <div style={{ position: 'relative', zIndex: 1, color: 'var(--text-secondary)', fontSize: 13, textAlign: 'center', padding: '0 24px' }}>
+              Media not available
             </div>
           </div>
         )
@@ -78,13 +95,16 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, on
            <p style={{ color: '#fff', fontSize: '1.2rem', textAlign: 'center', fontWeight: '500', lineHeight: '1.5', textShadow: '0 2px 4px rgba(0,0,0,0.5)' }}>{post.caption || post.content?.text || post.content?.caption || ''}</p>
         </div>
       ) : canonicalThumbnail ? (
-        <img
+        <SafeImage
           src={canonicalThumbnail}
           alt="Reel content"
-          style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+          transformWidth={640}
+          containerClassName="absolute inset-0"
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          fallbackText="Media not available"
         />
       ) : (
-        <div style={{ position: 'absolute', inset: 0, background: '#0a0a16' }} />
+        <div style={{ position: 'absolute', inset: 0, background: 'var(--bg-secondary)' }} />
       )}
       {/* Gradient vignette */}
       <div style={{

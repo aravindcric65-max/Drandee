@@ -48,11 +48,7 @@ const StarFriends = ({ starFriends = [], allFollowing = [], isOwn, onToggleStar,
                 onKeyDown={(e) => e.key === "Enter" && navigate(`/profile/${sf.id}`)}
               >
                 <div style={{ ...S.avatarRing, border: i === 0 ? "2px solid var(--accent-gold, #F59E0B)" : "2px solid var(--primary)" }}>
-                  {sf.profilePic ? (
-                    <img src={sf.profilePic} alt={sf.name} loading="lazy" style={S.avatarImg} />
-                  ) : (
-                    <DefaultAvatar size={54} creatorId={sf.id} creatorName={sf.name} />
-                  )}
+                  <DefaultAvatar size={54} src={sf.profilePic} creatorId={sf.id} creatorName={sf.name} />
                 </div>
                 <div style={S.starIcon}>⭐</div>
               </div>
@@ -118,11 +114,7 @@ const StarFriends = ({ starFriends = [], allFollowing = [], isOwn, onToggleStar,
                   onClick={() => navigate(`/profile/${u.id}`)}
                   onKeyDown={(e) => e.key === "Enter" && navigate(`/profile/${u.id}`)}
                 >
-                  {u.profilePic ? (
-                    <img src={u.profilePic} alt={u.name} loading="lazy" style={S.followAvatar} />
-                  ) : (
-                    <DefaultAvatar size={42} creatorId={u.id} creatorName={u.name} />
-                  )}
+                  <DefaultAvatar size={42} src={u.profilePic} creatorId={u.id} creatorName={u.name} />
                 </div>
                 <div style={S.followInfo} onClick={() => navigate(`/profile/${u.id}`)}>
                   <span style={S.followName}>{u.name}</span>

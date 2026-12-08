@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import DefaultAvatar from "../components/DefaultAvatar";
 import { resolveMediaUrl } from "../utils/mediaUrl";
+import { SafeImage } from "../components/common/SafeImage";
 import Navbar from "../components/Navbar";
 import {
   Search as SearchIcon,
@@ -63,6 +64,8 @@ const Search = () => {
 
   const [query, setQuery] = useState("");
   const [activeTab, setActiveTab] = useState("top");
+
+  useEffect(() => { document.title = 'Search — Drandee'; }, []);
 
   const [results, setResults] = useState({ users: [], posts: [], hashtags: [] });
   const [trendingData, setTrendingData] = useState([]);
@@ -336,13 +339,24 @@ const Search = () => {
         style={{ minHeight: 56 }}
       >
         {thumbUrl ? (
-          <img
-            src={thumbUrl}
-            alt=""
-            loading="lazy"
-            className="shrink-0 object-cover rounded-lg"
+          <div
+            className="shrink-0 rounded-lg overflow-hidden relative"
             style={{ width: 44, height: 44, background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
-          />
+          >
+            <SafeImage
+              src={thumbUrl}
+              alt=""
+              transformWidth={128}
+              loading="lazy"
+              showSkeleton={false}
+              fallback={
+                <span className="w-full h-full flex items-center justify-center" aria-hidden="true">
+                  <FileText size={20} style={{ color: "var(--text-muted)" }} />
+                </span>
+              }
+              className="w-full h-full object-cover"
+            />
+          </div>
         ) : (
           <span
             className="shrink-0 flex items-center justify-center rounded-lg"

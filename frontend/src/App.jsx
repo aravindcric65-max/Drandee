@@ -4,6 +4,7 @@ import AppRoutes from './routes/AppRoutes';
 import { UploadProvider } from './context/UploadContext';
 import { AuthProvider } from './context/AuthContext';
 import { UserProvider } from './context/UserContext';
+import { SettingsProvider } from './context/SettingsContext';
 import GlobalUploadToast from './components/studio/GlobalUploadToast';
 import PushNotification from './components/notifications/PushNotification';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -15,14 +16,16 @@ function App() {
     <ErrorBoundary variant="app">
       <AuthProvider>
         <UserProvider>
-          <UploadProvider>
-            <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-              <OfflineBanner />
-              <AppRoutes />
-              <GlobalUploadToast />
-              <PushNotification />
-            </Router>
-          </UploadProvider>
+          <SettingsProvider>
+            <UploadProvider>
+              <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                <OfflineBanner />
+                <AppRoutes />
+                <GlobalUploadToast />
+                <PushNotification />
+              </Router>
+            </UploadProvider>
+          </SettingsProvider>
         </UserProvider>
       </AuthProvider>
     </ErrorBoundary>

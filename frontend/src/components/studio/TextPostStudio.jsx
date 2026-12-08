@@ -3,6 +3,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, Type } from 'lucide-react';
 import PrivacyPanel from './PrivacyPanel';
 import { parseApiResponse } from '../../utils/apiHelper';
+import { dispatchNewPostPublished } from '../../utils/engagementSync';
+
+const MAX_TEXT_LENGTH = 2000;
 
 const FONTS = [
   { name: 'System', value: 'system-ui, sans-serif' },
@@ -24,12 +27,14 @@ const GRADIENTS = [
   'linear-gradient(135deg, #FF0099, #493240)'
 ];
 
-const TextPostStudio = ({ onClose }) => {
-  const [currentStep, setCurrentStep] = useState('editor'); // 'editor', 'publish', 'uploading', 'success'
+const TextPostStudio = ({ onClose, onPublished }) => {
+  const [currentStep, setCurrentStep] = useState('editor'); // 'editor', 'publish'
   const [text, setText] = useState('');
   const [font, setFont] = useState(FONTS[0]);
   const [background, setBackground] = useState(GRADIENTS[0]);
   const [showFonts, setShowFonts] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const isSubmittingRef = useRef(false);
   
   const [settings, setSettings] = useState({
     caption: '',
@@ -49,50 +54,98 @@ const TextPostStudio = ({ onClose }) => {
     }
   }, [text, font]);
 
+  const trimmedLength = text.trim().length;
+  const isOverLimit = text.length > MAX_TEXT_LENGTH;
+
   const handlePublishClick = (finalSettings) => {
-    setSettings(prev => ({ ...prev, ...finalSettings }));
+    if (trimmedLength === 0) {
+      setErrorMsg('Please write something before continuing.');
+      return;
+    }
+    if (isOverLimit) {
+      setErrorMsg(`Text posts must be ${MAX_TEXT_LENGTH} characters or less.`);
+      return;
+    }
+    setErrorMsg('');
+    setSettings(prev => ({
+      ...prev,
+      ...finalSettings,
+      caption: text,
+    }));
     setCurrentStep('publish');
   };
 
-  const handleConfirmPublish = async () => {
+  const handleConfirmPublish = async (finalSettings) => {
+    if (isSubmittingRef.current) return;
+
+    const rawText = (finalSettings?.caption ?? text).trim();
+    if (!rawText) {
+      setErrorMsg('Please write something before publishing.');
+      return;
+    }
+    if (rawText.length > MAX_TEXT_LENGTH) {
+      setErrorMsg(`Text posts must be ${MAX_TEXT_LENGTH} characters or less.`);
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    setErrorMsg('');
     try {
-      // Send directly to post endpoint for text posts
+      const extracted = (rawText.match(/#([\p{L}\p{N}_]+)/gu) || []).map((t) =>
+        t.slice(1).toLowerCase()
+      );
+      const mergedTags = [
+        ...new Set([...extracted, ...(Array.isArray(finalSettings?.hashtags) ? finalSettings.hashtags : [])]),
+      ];
+
       const response = await fetch('/api/upload/posts', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'},
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           type: 'text',
-          caption: text, // Use the typed text, not settings.caption which is empty
-          hashtags: [...new Set((text.match(/#([a-zA-Z0-9_]+)/g) || []).map(t => t.replace('#', '').toLowerCase()))],
-          visibility: settings.privacy || 'public'
-        })
+          caption: rawText,
+          hashtags: mergedTags,
+          visibility: finalSettings?.privacy || settings.privacy || 'public',
+        }),
       });
-      
-      const result = await parseApiResponse(response, "Text Post Publishing");
-      
+
+      const result = await parseApiResponse(response, 'Text Post Publishing');
+
       if (result.success && result.data) {
-        // Dispatch global event for live feed update
-        window.dispatchEvent(new CustomEvent('new_post_published', { detail: result.data }));
+        dispatchNewPostPublished(result.data);
+        onPublished?.(result.data);
+        onClose?.();
       } else {
-        throw new Error(result.error?.message || 'Failed to create text post');
+        throw new Error(result.error?.message || result.error || 'Failed to create text post');
       }
-      
-      onClose(); // Close the studio and return to feed
     } catch (err) {
       console.error('Upload Error:', err);
-      alert(err.message);
+      setErrorMsg(err?.message || 'Failed to publish text post. Please try again.');
+    } finally {
+      isSubmittingRef.current = false;
     }
   };
 
   if (currentStep === 'publish') {
     return (
-      <div className="fixed inset-0 z-[9999] bg-black text-white pointer-events-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="fixed inset-0 z-[9999] bg-[var(--bg-primary)] text-[var(--text-primary)] pointer-events-auto" onClick={(e) => e.stopPropagation()}>
         <PrivacyPanel 
-          initialSettings={settings}
-          onBack={() => setCurrentStep('editor')}
+          mode="text"
+          error={errorMsg}
+          initialSettings={{ ...settings, caption: settings.caption || text }}
+          onBack={() => {
+            setErrorMsg('');
+            setCurrentStep('editor');
+          }}
           onClose={onClose}
-          onSave={(newSettings) => setSettings(prev => ({ ...prev, ...newSettings }))}
+          onSave={(newSettings) => {
+            if (typeof newSettings?.caption === 'string') {
+              setText(newSettings.caption);
+            }
+            setSettings(prev => ({ ...prev, ...newSettings }));
+          }}
           onNext={handleConfirmPublish}
         />
       </div>
@@ -103,20 +156,38 @@ const TextPostStudio = ({ onClose }) => {
     <div className="fixed inset-0 z-[9999] bg-black text-white flex flex-col h-[100dvh] pointer-events-auto" onClick={(e) => e.stopPropagation()}>
       {/* Header */}
       <header className="flex items-center justify-between p-4 z-10">
-        <button 
+        <button
+          type="button"
           onClick={onClose}
           className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center active:scale-95"
+          aria-label="Close text post editor"
         >
           <X size={20} />
         </button>
-        <button 
-          onClick={() => handlePublishClick(settings)}
-          disabled={!text.trim()}
-          className="px-6 py-2 rounded-full bg-primary font-bold text-sm disabled:opacity-50 disabled:bg-white/10 active:scale-95"
-        >
-          Next
-        </button>
+        <div className="flex items-center gap-3">
+          <span
+            className={`text-xs font-medium tabular-nums ${
+              isOverLimit ? 'text-red-400' : 'text-white/60'
+            }`}
+          >
+            {text.length} / {MAX_TEXT_LENGTH}
+          </span>
+          <button 
+            type="button"
+            onClick={() => handlePublishClick(settings)}
+            disabled={trimmedLength === 0 || isOverLimit}
+            className="px-6 py-2 rounded-full bg-primary font-bold text-sm disabled:opacity-50 disabled:bg-white/10 active:scale-95"
+          >
+            Next
+          </button>
+        </div>
       </header>
+
+      {errorMsg && (
+        <div role="alert" className="mx-4 mb-2 px-3 py-2 rounded-xl bg-red-500/20 border border-red-400/40 text-red-200 text-xs font-medium text-center">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Editor Canvas */}
       <div 
@@ -130,7 +201,10 @@ const TextPostStudio = ({ onClose }) => {
           name="textPostContent"
           ref={textareaRef}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            if (errorMsg) setErrorMsg('');
+          }}
           placeholder="Start typing..."
           className="w-full bg-transparent border-none outline-none text-center resize-none text-white placeholder-white/50 leading-tight"
           style={{ 

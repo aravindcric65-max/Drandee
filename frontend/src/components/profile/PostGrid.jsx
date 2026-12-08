@@ -3,6 +3,7 @@ import { Play, Layers, Heart, MessageCircle } from 'lucide-react';
 import { determineContentType, getPostMediaUrl } from '../../utils/contentType';
 import { normalizeEngagement } from '../../utils/normalizePost';
 import { useRelativeTime } from '../../hooks/useRelativeTime';
+import { SafeImage } from '../common/SafeImage';
 
 const TextPostCard = ({ post, onPostClick }) => {
   const engagement = normalizeEngagement(post);
@@ -104,14 +105,14 @@ export const PostGrid = ({ posts, tab, onPostClick }) => {
           >
             {isVideo ? (
               <>
-                <img
+                <SafeImage
                   src={post.content?.thumbnailUrl || post.thumbnailUrl || mediaUrl}
+                  transformWidth={480}
                   className="w-full h-full object-cover"
                   alt="Video thumbnail"
                   loading="lazy"
-                  onError={(e) => {
-                    e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100%" height="100%" fill="%231C1C22"/></svg>';
-                  }}
+                  showSkeleton={false}
+                  fallbackText="Media not available"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
                 <div className="absolute bottom-2 left-2 flex items-center gap-1 text-white">
@@ -123,14 +124,14 @@ export const PostGrid = ({ posts, tab, onPostClick }) => {
               </>
             ) : (
               <>
-                <img
+                <SafeImage
                   src={mediaUrl}
+                  transformWidth={480}
                   className="w-full h-full object-cover"
                   alt="Post"
                   loading="lazy"
-                  onError={(e) => {
-                    e.target.src = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100%" height="100%" fill="%23F7F7F9"/></svg>';
-                  }}
+                  showSkeleton={false}
+                  fallbackText="Media not available"
                 />
                 {isCarousel && (
                   <div className="absolute top-2 right-2 text-white drop-shadow-md">

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiCall } from '../../../utils/apiCall';
+import { useSettings } from '../../../context/SettingsContext';
 import SettingsToggle from '../SettingsToggle';
 import SettingsSection from '../SettingsSection';
 
@@ -13,15 +13,14 @@ function Spinner() {
 
 function Toast({ msg, type = 'success' }) {
   return (
-    <div className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-5 py-3 rounded-2xl text-[14px] font-medium shadow-xl ${type === 'error' ? 'bg-[var(--error)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border)]'}`}>
+    <div role="status" className={`fixed bottom-24 left-1/2 -translate-x-1/2 z-[300] px-5 py-3 rounded-2xl text-[14px] font-medium shadow-xl ${type === 'error' ? 'bg-[var(--error)] text-white' : 'bg-[var(--bg-secondary)] text-[var(--text-primary)] border border-[var(--border)]'}`}>
       {msg}
     </div>
   );
 }
 
 export default function FeedPreferences() {
-  const [prefs, setPrefs] = useState({ autoplayVideos: true, dataSaverMode: false });
-  const [loading, setLoading] = useState(true);
+  const { preferences, preferencesLoaded, refreshSlice, updateFeedPreference } = useSettings();
   const [toast, setToast] = useState(null);
 
   const showToast = (msg, type = 'success') => {
@@ -30,43 +29,35 @@ export default function FeedPreferences() {
   };
 
   useEffect(() => {
-    apiCall('/settings/preferences').then(res => {
-      if (res.success) setPrefs({
-        autoplayVideos: res.preferences?.autoplayVideos !== false,
-        dataSaverMode: !!res.preferences?.dataSaverMode,
-      });
-      setLoading(false);
-    }).catch(() => setLoading(false));
-  }, []);
+    if (!preferencesLoaded) {
+      refreshSlice('preferences').catch(() => {});
+    }
+  }, [preferencesLoaded, refreshSlice]);
 
-  const updatePref = async (key, val) => {
-    const prev = prefs;
-    const updated = { ...prefs, [key]: val };
-    setPrefs(updated);
-    const res = await apiCall('/settings/preferences', 'PUT', updated);
-    if (res.success) {
+  const handleUpdate = async (key, val) => {
+    const res = await updateFeedPreference(key, val);
+    if (res?.success) {
       showToast('Preference updated');
     } else {
-      setPrefs(prev);
       showToast('Failed to update preference', 'error');
     }
   };
 
-  if (loading) return <Spinner />;
+  if (!preferencesLoaded) return <Spinner />;
 
   return (
     <div className="p-4 md:p-8 overflow-y-auto">
       <div className="max-w-[600px] mx-auto">
         <SettingsSection label="Feed preferences">
           <SettingsToggle
-            active={prefs.autoplayVideos}
-            onChange={() => updatePref('autoplayVideos', !prefs.autoplayVideos)}
+            active={preferences?.autoplayVideos !== false}
+            onChange={() => handleUpdate('autoplayVideos', !(preferences?.autoplayVideos !== false))}
             label="Autoplay videos"
             description="Videos play automatically as you scroll."
           />
           <SettingsToggle
-            active={prefs.dataSaverMode}
-            onChange={() => updatePref('dataSaverMode', !prefs.dataSaverMode)}
+            active={!!preferences?.dataSaverMode}
+            onChange={() => handleUpdate('dataSaverMode', !preferences?.dataSaverMode)}
             label="Data saver mode"
             description="Reduces video quality to save mobile data."
           />

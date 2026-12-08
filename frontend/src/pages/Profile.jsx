@@ -269,7 +269,18 @@ const Profile = () => {
         const res = await fetch(`/api/posts/user/${targetId}`, { signal: controller.signal });
         const data = await res.json();
         if (data.success) {
-          setPosts(data.posts || []);
+          const fetched = data.posts || [];
+          if (isOwn && typeof window !== 'undefined') {
+            import('../utils/engagementSync').then(({ getRecentPublishedPosts }) => {
+              const recentOwn = getRecentPublishedPosts().filter((rp) => {
+                const cid = rp.creatorId ?? rp.user_id ?? rp.creator?.id;
+                return String(cid) === String(targetId) && !fetched.some((p) => String(p.id) === String(rp.id));
+              });
+              setPosts(recentOwn.length > 0 ? [...recentOwn, ...fetched] : fetched);
+            }).catch(() => setPosts(fetched));
+          } else {
+            setPosts(fetched);
+          }
         }
       } catch (err) {
         if (err?.name !== 'AbortError') {
@@ -298,7 +309,7 @@ const Profile = () => {
     };
   }, [targetId, isOwn]);
 
-  const crPosts   = posts.filter((p) => p.creatorId === targetId || p.user_id === targetId);
+  const crPosts   = posts.filter((p) => String(p.creatorId ?? p.user_id ?? p.creator?.id) === String(targetId));
   const totalResp = crPosts.reduce((s, p) => s + (p.totalRespects || 0), 0) + (user?.respects || 0); // Include user respects
   const rank      = calculateRank(totalResp);
   const prog      = getRankProgress(totalResp);
@@ -401,6 +412,15 @@ const Profile = () => {
       if (cancel) cancel();
     };
   }, [sheet, targetId, fetchSheetData]);
+
+  // Dynamic page title
+  useEffect(() => {
+    const name = isOwn
+      ? (user?.username || user?.name || 'Profile')
+      : (crUsername || crName || 'Profile');
+    document.title = name ? `${name} — Drandee` : 'Profile — Drandee';
+  }, [isOwn, user?.username, user?.name, crUsername, crName]);
+
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [gridTab, setGridTab]   = useState("posts");
   const lpTimer                  = useRef(null);

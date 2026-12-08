@@ -52,8 +52,20 @@ export function normalizePost(post) {
       thumbnailUrl: resolveMediaUrl(post.content?.thumbnailUrl || post.thumbnailUrl),
       caption: post.content?.caption || post.caption,
       text: post.content?.text || post.text_content || post.text,
-      media: post.content?.media || post.content?.images || post.images || post.media,
-      images: post.content?.images || post.images,
+      media: Array.isArray(post.content?.media || post.content?.images || post.images || post.media)
+        ? (post.content?.media || post.content?.images || post.images || post.media).map((item) =>
+            typeof item === 'string'
+              ? resolveMediaUrl(item)
+              : { ...item, url: resolveMediaUrl(item?.url || item?.imageUrl) }
+          )
+        : (post.content?.media || post.content?.images || post.images || post.media),
+      images: Array.isArray(post.content?.images || post.images)
+        ? (post.content?.images || post.images).map((item) =>
+            typeof item === 'string'
+              ? resolveMediaUrl(item)
+              : { ...item, url: resolveMediaUrl(item?.url || item?.imageUrl) }
+          )
+        : (post.content?.images || post.images),
       audio: post.content?.audio || post.audio,
     },
     engagement,

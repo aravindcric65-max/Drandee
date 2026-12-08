@@ -3,19 +3,17 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
-import { resolveImage } from '../../utils/mediaUrl';
+import { SafeImage } from '../common/SafeImage';
 
 export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [imgError, setImgError] = useState(false);
   const [bursts, setBursts] = useState([]);
   const lastTapRef = useRef(0);
   const containerRef = useRef(null);
   const clickTimerRef = useRef(null);
   const burstTimersRef = useRef([]);
 
-  const imageUrl = useMemo(() => {
-    return resolveImage(post.content?.imageUrl || post.imageUrl, 640);
+  const rawImageUrl = useMemo(() => {
+    return post.content?.imageUrl || post.imageUrl || null;
   }, [post.content, post.imageUrl]);
 
   const imageAlt = useMemo(() => {
@@ -58,15 +56,6 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
     burstTimersRef.current.push(tid);
   }, [interactionProps, post.id]);
 
-  const handleImageLoad = useCallback(() => {
-    setIsLoaded(true);
-  }, []);
-
-  const handleImageError = useCallback(() => {
-    setImgError(true);
-    setIsLoaded(true);
-  }, []);
-
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -105,7 +94,7 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
       <div className="lg:flex lg:flex-row lg:gap-3 lg:items-center">
       <div 
         ref={containerRef}
-        className="relative w-full aspect-[4/5] max-h-[75vh] lg:flex-1 lg:aspect-auto lg:h-[calc(100dvh-220px)] lg:max-h-[720px] bg-black/40 border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+        className="relative w-full aspect-[4/5] max-h-[75vh] lg:flex-1 lg:aspect-auto lg:h-[calc(100dvh-220px)] lg:max-h-[720px] bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
         onDoubleClick={handleDoubleClick}
         onClick={() => {
           if (clickTimerRef.current) {
@@ -123,44 +112,19 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
         role="button"
         aria-label={`View photo post by ${post.creator?.displayName || 'user'}`}
       >
-        {/* Loading Placeholder */}
-        {!isLoaded && !imgError && (
-          <div 
-            className="absolute inset-0 flex items-center justify-center bg-[#0a0a0f]"
-            aria-label="Loading image"
-          >
-            <div className="w-8 h-8 border-2 border-white/20 border-t-white/80 rounded-full animate-spin" />
-          </div>
-        )}
-
-        {/* Media unavailable fallback — shown when image fails to load */}
-        {imgError && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a0f] gap-3" aria-label="Image not available">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="3" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5"/>
-              <path d="M3 15l5-5 4 4 3-3 6 6" stroke="rgba(255,255,255,0.2)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-              <circle cx="8.5" cy="8.5" r="1.5" fill="rgba(255,255,255,0.2)"/>
-            </svg>
-            <span className="text-[13px] text-white/30 font-medium">Media not available</span>
-          </div>
-        )}
-
-        {/* The Image — hidden when error */}
-        {!imgError && (
-          <img 
-            src={imageUrl} 
-            alt={imageAlt}
-            width={400}
-            height={500}
-            loading={index < 2 ? "eager" : "lazy"}
-            fetchPriority={index === 0 ? "high" : undefined}
-            decoding="async"
-            onLoad={handleImageLoad}
-            onError={handleImageError}
-            className={`w-full h-full object-contain transition-opacity duration-500 ease-in-out ${isLoaded ? 'opacity-100' : 'opacity-0'}`}
-            draggable={false}
-          />
-        )}
+        <SafeImage
+          src={rawImageUrl}
+          alt={imageAlt}
+          width={400}
+          height={500}
+          transformWidth={640}
+          loading={index < 2 ? "eager" : "lazy"}
+          fetchPriority={index === 0 ? "high" : undefined}
+          decoding="async"
+          className="w-full h-full object-contain"
+          fallbackText="Media not available"
+          draggable={false}
+        />
 
         {/* Unique Drandee Respect Animation Bursts */}
         <AnimatePresence>

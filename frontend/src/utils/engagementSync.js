@@ -54,7 +54,17 @@ export function dispatchPostDeleted(postId) {
   );
 }
 
+const RECENT_PUBLISHED_POSTS = [];
+
+export function getRecentPublishedPosts() {
+  return [...RECENT_PUBLISHED_POSTS];
+}
+
 export function dispatchNewPostPublished(post) {
+  if (post && post.id && !RECENT_PUBLISHED_POSTS.some((p) => String(p.id) === String(post.id))) {
+    RECENT_PUBLISHED_POSTS.unshift(post);
+    if (RECENT_PUBLISHED_POSTS.length > 20) RECENT_PUBLISHED_POSTS.pop();
+  }
   window.dispatchEvent(
     new CustomEvent('new_post_published', {
       detail: post,

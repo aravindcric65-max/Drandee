@@ -1,3 +1,5 @@
+import { resolveMediaUrl } from './mediaUrl';
+
 /**
  * Canonical content type detection for posts.
  * Returns: "video" | "image" | "carousel" | "text"
@@ -103,20 +105,22 @@ export function getContentTypeIcon(contentType) {
 export function getCarouselImages(post) {
   const raw = post.content?.images || post.content?.media || post.images || post.media || [];
   if (Array.isArray(raw) && raw.length > 0) {
-    return raw.map((item) => (typeof item === 'string' ? item : item?.url || item?.imageUrl)).filter(Boolean);
+    return raw
+      .map((item) => resolveMediaUrl(typeof item === 'string' ? item : item?.url || item?.imageUrl))
+      .filter(Boolean);
   }
-  const single = post.content?.imageUrl || post.imageUrl;
+  const single = resolveMediaUrl(post.content?.imageUrl || post.imageUrl);
   return single ? [single] : [];
 }
 
 export function getPostMediaUrl(post) {
   const type = determineContentType(post);
   if (type === 'video') {
-    return post.content?.videoUrl || post.videoUrl || post.thumbnailUrl || post.content?.thumbnailUrl;
+    return resolveMediaUrl(post.content?.videoUrl || post.videoUrl || post.thumbnailUrl || post.content?.thumbnailUrl);
   }
   if (type === 'carousel') {
     const images = getCarouselImages(post);
-    return images[0] || post.thumbnailUrl;
+    return images[0] || resolveMediaUrl(post.thumbnailUrl || post.content?.thumbnailUrl);
   }
-  return post.content?.imageUrl || post.imageUrl || post.thumbnailUrl || post.content?.thumbnailUrl;
+  return resolveMediaUrl(post.content?.imageUrl || post.imageUrl || post.thumbnailUrl || post.content?.thumbnailUrl);
 }

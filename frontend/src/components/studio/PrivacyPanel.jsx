@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Globe, Users, Lock, ChevronLeft, Image as ImageIcon, Check } from 'lucide-react';
 
-const PrivacyPanel = ({ initialSettings = {}, onBack, onClose, onSave, onNext }) => {
+const PrivacyPanel = ({ initialSettings = {}, mode = 'video', error = '', onBack, onClose, onSave, onNext }) => {
+  const isTextPost = mode === 'text';
   const [caption, setCaption] = useState(initialSettings.caption || '');
   const [privacy, setPrivacy] = useState(initialSettings.privacy || 'public');
   const [allowComments, setAllowComments] = useState(initialSettings.allowComments ?? true);
@@ -63,47 +64,57 @@ const PrivacyPanel = ({ initialSettings = {}, onBack, onClose, onSave, onNext })
       initial={{ opacity: 0, x: 20 }}
       animate={{ opacity: 1, x: 0 }}
       exit={{ opacity: 0, x: -20 }}
-      className="flex flex-col h-screen bg-[#0a0a0f] text-white"
+      className="flex flex-col h-screen bg-[var(--bg-primary)] text-[var(--text-primary)]"
     >
       {/* Header */}
-      <div className="flex items-center justify-between p-4 pt-safe border-b border-white/5">
-        <button onClick={onBack} className="p-2 rounded-full bg-white/5 hover:bg-white/10">
+      <div className="flex items-center justify-between p-4 pt-safe border-b border-[var(--border)]">
+        <button onClick={onBack} className="p-2 rounded-full bg-[var(--bg-secondary)] hover:bg-[var(--border-light)]" aria-label="Back">
           <ChevronLeft className="w-6 h-6" />
         </button>
-        <h2 className="font-bold text-lg">Post</h2>
+        <h2 className="font-bold text-lg">{isTextPost ? 'Publish Text Post' : 'Post'}</h2>
         <div className="w-10" /> {/* Spacer */}
       </div>
 
       <div className="flex-1 overflow-y-auto pb-[100px]">
+        {error && (
+          <div role="alert" className="mx-4 mt-4 p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-500 text-sm font-medium">
+            {error}
+          </div>
+        )}
         
         {/* Caption & Cover Area */}
-        <div className="p-4 flex gap-4 border-b border-white/5">
+        <div className="p-4 flex gap-4 border-b border-[var(--border)]">
           <label htmlFor="caption-input" className="sr-only">Caption</label>
           <textarea
             id="caption-input"
             name="caption"
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
-            placeholder="Describe your post, add hashtags..."
-            className="flex-1 bg-transparent text-white placeholder-gray-500 resize-none outline-none h-32"
+            maxLength={isTextPost ? 2000 : undefined}
+            placeholder={isTextPost ? "Write your text post, add hashtags..." : "Describe your post, add hashtags..."}
+            className="flex-1 bg-transparent text-[var(--text-primary)] placeholder-[var(--text-muted)] resize-none outline-none h-32"
           />
-          <label htmlFor="cover-upload" className="relative w-24 h-32 bg-black rounded-xl overflow-hidden border border-white/10 group cursor-pointer block">
-            {initialSettings.thumbnail_url ? (
-              <img src={initialSettings.thumbnail_url} alt="Cover" className="w-full h-full object-cover" />
-            ) : (
-              <div className="absolute inset-0 bg-white/5 flex flex-col items-center justify-center gap-1">
-                <ImageIcon className="w-6 h-6 text-gray-400 group-hover:text-white transition-colors" />
-                <span className="text-[10px] text-gray-400 group-hover:text-white transition-colors">Select Cover</span>
-              </div>
-            )}
-            <input id="cover-upload" name="coverUpload" type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />
-          </label>
+          {!isTextPost && (
+            <label htmlFor="cover-upload" className="relative w-24 h-32 bg-[var(--bg-secondary)] rounded-xl overflow-hidden border border-[var(--border)] group cursor-pointer block">
+              {initialSettings.thumbnail_url ? (
+                <img src={initialSettings.thumbnail_url} alt="Cover" className="w-full h-full object-cover" />
+              ) : (
+                <div className="absolute inset-0 bg-[var(--bg-secondary)] flex flex-col items-center justify-center gap-1">
+                  <ImageIcon className="w-6 h-6 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
+                  <span className="text-[10px] text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors">Select Cover</span>
+                </div>
+              )}
+              <input id="cover-upload" name="coverUpload" type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} />
+            </label>
+          )}
         </div>
 
         {/* Privacy Setting */}
-        <div className="p-4 border-b border-white/5">
-          <h3 className="font-semibold mb-4 text-gray-300">Who can watch this video</h3>
-          <div className="flex bg-white/5 rounded-xl p-1">
+        <div className="p-4 border-b border-[var(--border)]">
+          <h3 className="font-semibold mb-4 text-[var(--text-secondary)]">
+            {isTextPost ? 'Who can see this post' : 'Who can watch this video'}
+          </h3>
+          <div className="flex bg-[var(--bg-secondary)] rounded-xl p-1">
             {[
               { id: 'public', label: 'Public', icon: Globe },
               { id: 'friends', label: 'Friends', icon: Users },
@@ -111,9 +122,12 @@ const PrivacyPanel = ({ initialSettings = {}, onBack, onClose, onSave, onNext })
             ].map(opt => (
               <button
                 key={opt.id}
+                type="button"
                 onClick={() => setPrivacy(opt.id)}
                 className={`flex-1 py-2 flex flex-col items-center gap-1 rounded-lg transition-all ${
-                  privacy === opt.id ? 'bg-white/10 shadow-lg' : 'text-gray-400 hover:text-gray-300'
+                  privacy === opt.id
+                    ? 'bg-[var(--bg-elevated)] text-[var(--text-primary)] shadow-sm border border-[var(--border)]'
+                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <opt.icon className="w-4 h-4" />
@@ -127,31 +141,35 @@ const PrivacyPanel = ({ initialSettings = {}, onBack, onClose, onSave, onNext })
         <div className="p-4 space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h4 className="font-medium text-white">Allow comments</h4>
-              <p className="text-xs text-gray-400">People can comment on this video</p>
+              <h4 className="font-medium text-[var(--text-primary)]">Allow comments</h4>
+              <p className="text-xs text-[var(--text-muted)]">People can comment on this post</p>
             </div>
             <Toggle enabled={allowComments} onChange={setAllowComments} />
           </div>
           
-          <div className="flex items-center justify-between">
-            <div>
-              <h4 className="font-medium text-white">Allow duet & stitch</h4>
-              <p className="text-xs text-gray-400">Other users can create videos with yours</p>
+          {!isTextPost && (
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="font-medium text-[var(--text-primary)]">Allow duet & stitch</h4>
+                <p className="text-xs text-[var(--text-muted)]">Other users can create videos with yours</p>
+              </div>
+              <Toggle enabled={allowDuet} onChange={setAllowDuet} />
             </div>
-            <Toggle enabled={allowDuet} onChange={setAllowDuet} />
-          </div>
+          )}
         </div>
       </div>
 
       {/* Bottom Action Bar */}
-      <div className="fixed bottom-0 left-0 right-0 p-4 pb-safe bg-gradient-to-t from-black via-black/90 to-transparent flex gap-3">
+      <div className="fixed bottom-0 left-0 right-0 p-4 pb-safe bg-[var(--bg-primary)]/95 backdrop-blur-md border-t border-[var(--border)] flex gap-3">
         <button 
+          type="button"
           onClick={handleSaveDraft}
-          className="flex-1 py-4 rounded-xl bg-white/10 hover:bg-white/20 font-semibold text-white transition-colors"
+          className="flex-1 py-4 rounded-xl bg-[var(--bg-secondary)] hover:bg-[var(--border-light)] font-semibold text-[var(--text-primary)] transition-colors border border-[var(--border)]"
         >
           Drafts
         </button>
         <button 
+          type="button"
           onClick={handlePost}
           disabled={isPublishing}
           className={`flex-[2] py-4 rounded-xl bg-gradient-to-r from-primary to-secondary font-bold text-white transition-opacity flex items-center justify-center gap-2 shadow-lg shadow-primary/30 ${isPublishing ? 'opacity-50 cursor-not-allowed' : 'hover:opacity-90'}`}
@@ -161,7 +179,7 @@ const PrivacyPanel = ({ initialSettings = {}, onBack, onClose, onSave, onNext })
           ) : (
             <>
               <Check className="w-5 h-5" />
-              Post Video
+              {isTextPost ? 'Publish Post' : 'Post Video'}
             </>
           )}
         </button>

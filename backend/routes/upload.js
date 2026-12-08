@@ -492,8 +492,15 @@ router.post('/posts', authMiddleware, async (req, res) => {
     });
   }
   
-  // Validate caption length
-  if (caption && caption.length > 2000) {
+  // Validate caption for text posts and length for all posts
+  const trimmedCaption = typeof caption === 'string' ? caption.trim() : '';
+  if ((type === 'text' || type === 'discussion') && !trimmedCaption) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'CAPTION_REQUIRED', message: 'Text post content cannot be empty' }
+    });
+  }
+  if (trimmedCaption.length > 2000) {
     return res.status(400).json({
       success: false,
       error: { code: 'CAPTION_TOO_LONG', message: 'Caption must be less than 2000 characters' }
@@ -566,6 +573,13 @@ router.post('/posts', authMiddleware, async (req, res) => {
       [userId]
     );
     const creator = creatorResult.rows[0];
+    if (!creator) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({
+        success: false,
+        error: { code: 'USER_NOT_FOUND', message: 'Creator account not found' }
+      });
+    }
     
     // Determine canonical content_type
     let canonicalContentType = 'text';
@@ -593,7 +607,7 @@ router.post('/posts', authMiddleware, async (req, res) => {
         creator.name || creator.username || 'User',
         type,
         canonicalContentType,
-        caption || null,
+        trimmedCaption || null,
         normalizedTags,
         content?.videoUrl ? normalizeMediaUrl(content.videoUrl) : null,
         content?.imageUrl ? normalizeMediaUrl(content.imageUrl) : null,

@@ -28,7 +28,7 @@ function Toast({ msg, type = 'success' }) {
   );
 }
 
-export default function AccountCentre({ initialSection = 'account' }) {
+export default function AccountCentre({ initialSection = 'account', onSelectSection }) {
   const navigate = useNavigate();
   const [profile, setProfile] = useState(null);
   const [providers, setProviders] = useState([]);
@@ -43,6 +43,8 @@ export default function AccountCentre({ initialSection = 'account' }) {
 
   const [sessions, setSessions] = useState([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
+  const [loginHistory, setLoginHistory] = useState([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
@@ -67,6 +69,12 @@ export default function AccountCentre({ initialSection = 'account' }) {
         if (res.success) setSessions(res.sessions || []);
         setSessionsLoading(false);
       }).catch(() => setSessionsLoading(false));
+    } else if (initialSection === 'activity') {
+      setHistoryLoading(true);
+      apiCall('/security/login-history').then(res => {
+        if (res.success) setLoginHistory(res.history || []);
+        setHistoryLoading(false);
+      }).catch(() => setHistoryLoading(false));
     }
   }, [initialSection]);
 
@@ -161,14 +169,16 @@ export default function AccountCentre({ initialSection = 'account' }) {
         </div>
 
         {/* Quick nav */}
-        <SettingsSection label="Manage">
-          <SettingsRow icon={<User size={18}/>} title="Personal details" description="Name, bio, city" onClick={() => document.getElementById('section-personal')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-          <SettingsRow icon={<Key size={18}/>} title="Password & security" description="Change password" onClick={() => document.getElementById('section-password')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-          <SettingsRow icon={<Key size={18}/>} title="Connected sign-in" description="Linked providers" onClick={() => document.getElementById('section-providers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-          <SettingsRow icon={<Monitor size={18}/>} title="Active sessions" description="Signed-in devices" onClick={() => document.getElementById('section-sessions')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-          <SettingsRow icon={<Activity size={18}/>} title="Activity log" description="Respects, saves, comments" onClick={() => navigate('/settings')} />
-          <SettingsRow icon={<TrendingUp size={18}/>} title="Creator tools" description="Analytics, dashboard" onClick={() => navigate('/creator/dashboard')} />
-        </SettingsSection>
+        {initialSection === 'account' && (
+          <SettingsSection label="Manage">
+            <SettingsRow icon={<User size={18}/>} title="Personal details" description="Name, bio, city" onClick={() => onSelectSection ? onSelectSection('personal') : document.getElementById('section-personal')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <SettingsRow icon={<Key size={18}/>} title="Password & security" description="Change password" onClick={() => onSelectSection ? onSelectSection('password') : document.getElementById('section-password')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <SettingsRow icon={<Key size={18}/>} title="Connected sign-in" description="Linked providers" onClick={() => onSelectSection ? onSelectSection('providers') : document.getElementById('section-providers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <SettingsRow icon={<Monitor size={18}/>} title="Active sessions" description="Signed-in devices" onClick={() => onSelectSection?.('sessions')} />
+            <SettingsRow icon={<Activity size={18}/>} title="Activity log" description="Respects, saves, sign-in history" onClick={() => onSelectSection?.('activity')} />
+            <SettingsRow icon={<TrendingUp size={18}/>} title="Creator tools" description="Analytics, dashboard" onClick={() => onSelectSection ? onSelectSection('creator') : navigate('/creator/dashboard')} />
+          </SettingsSection>
+        )}
 
         {/* Personal details */}
         {(initialSection === 'account' || initialSection === 'personal') && (
@@ -240,27 +250,28 @@ export default function AccountCentre({ initialSection = 'account' }) {
         )}
 
         {/* Connected providers */}
-        <div id="section-providers" />
-        <SettingsSection label="Connected sign-in">
-          <div className="px-4 py-2 space-y-3">
-            {['password', 'google.com', 'apple.com'].map(p => {
-              const isLinked = providers.includes(p);
-              return (
-                <div key={p} className="flex items-center justify-between py-2 border-b border-[var(--border)] last:border-0">
-                  <div>
-                    <p className="text-[15px] font-medium text-[var(--text-primary)] capitalize">{p.replace('.com', '')}</p>
-                    <p className="text-[13px] text-[var(--text-secondary)]">{isLinked ? 'Connected' : 'Not connected'}</p>
+        {(initialSection === 'account' || initialSection === 'providers') && (
+          <><div id="section-providers" /><SettingsSection label="Connected sign-in">
+            <div className="px-4 py-2 space-y-3">
+              {['password', 'google.com', 'apple.com'].map(p => {
+                const isLinked = providers.includes(p);
+                return (
+                  <div key={p} className="flex items-center justify-between py-2 border-b border-[var(--border)] last:border-0">
+                    <div>
+                      <p className="text-[15px] font-medium text-[var(--text-primary)] capitalize">{p.replace('.com', '')}</p>
+                      <p className="text-[13px] text-[var(--text-secondary)]">{isLinked ? 'Connected' : 'Not connected'}</p>
+                    </div>
+                    {isLinked ? (
+                      <button className={btnSecondary + ' text-[var(--error)] border-[var(--error)]/30'} onClick={() => unlinkProvider(p)}>Unlink</button>
+                    ) : (
+                      <button className={btnSecondary} disabled>Link</button>
+                    )}
                   </div>
-                  {isLinked ? (
-                    <button className={btnSecondary + ' text-[var(--error)] border-[var(--error)]/30'} onClick={() => unlinkProvider(p)}>Unlink</button>
-                  ) : (
-                    <button className={btnSecondary} disabled>Link</button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </SettingsSection>
+                );
+              })}
+            </div>
+          </SettingsSection></>
+        )}
 
         {/* Password */}
         {(initialSection === 'account' || initialSection === 'password') && (
@@ -338,6 +349,84 @@ export default function AccountCentre({ initialSection = 'account' }) {
               )}
             </div>
           </SettingsSection></>
+        )}
+
+        {/* Activity log */}
+        {initialSection === 'activity' && (
+          <>
+            <SettingsSection label="Quick links">
+              <SettingsRow
+                icon={<User size={18} />}
+                title="View your posts & saved items"
+                description="Open your profile to manage posts and saved collections"
+                onClick={() => navigate(profile?.username ? `/u/${profile.username}` : '/profile')}
+              />
+              <SettingsRow
+                icon={<Activity size={18} />}
+                title="Download account archive"
+                description="Request a full export of your Drandee data"
+                onClick={() => onSelectSection?.('data')}
+              />
+            </SettingsSection>
+
+            <SettingsSection label="Recent sign-in history">
+              <div className="px-4 py-4">
+                {historyLoading ? (
+                  <Spinner />
+                ) : loginHistory.length === 0 ? (
+                  <p className="text-[var(--text-muted)] text-[14px]">No recent sign-in activity recorded.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {loginHistory.map((item) => (
+                      <div key={item.id} className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)]">
+                        <div className="min-w-0">
+                          <p className="text-[14px] font-medium text-[var(--text-primary)] truncate">
+                            {item.device || 'Device'} · {item.browser || item.provider || 'Sign-in'}
+                          </p>
+                          <p className="text-[12px] text-[var(--text-muted)]">
+                            {item.ip_address || 'Unknown IP'} · {new Date(item.created_at).toLocaleString()}
+                          </p>
+                        </div>
+                        <span className="text-[11px] font-semibold uppercase tracking-wide px-2.5 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-secondary)]">
+                          {item.status || 'SUCCESS'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </SettingsSection>
+          </>
+        )}
+
+        {/* Creator tools */}
+        {initialSection === 'creator' && (
+          <SettingsSection label="Creator tools">
+            <div className="p-4 space-y-4">
+              <div className="p-4 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] space-y-2">
+                <p className="text-[16px] font-semibold text-[var(--text-primary)]">Creator Dashboard</p>
+                <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+                  Track views, Respects, audience growth, and top posts across your content.
+                </p>
+                <div className="pt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    className={btnPrimary}
+                    onClick={() => navigate('/creator/dashboard')}
+                  >
+                    Open Creator Dashboard
+                  </button>
+                  <button
+                    type="button"
+                    className={btnSecondary}
+                    onClick={() => navigate('/creator-guidelines')}
+                  >
+                    Creator Guidelines
+                  </button>
+                </div>
+              </div>
+            </div>
+          </SettingsSection>
         )}
 
       </div>

@@ -1,24 +1,39 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import VideoUploadStudio from '../components/studio/VideoUploadStudio';
+import TextPostStudio from '../components/studio/TextPostStudio';
+import CreateChoice from '../components/studio/CreateChoice';
 
 const Upload = () => {
-  const [showStudio, setShowStudio] = useState(false);
+  const navigate = useNavigate();
+  const [studioMode, setStudioMode] = useState(null); // null | 'choice' | 'video' | 'text'
+  React.useEffect(() => { document.title = 'Upload — Drandee'; }, []);
 
   return (
-    <div className="h-[100dvh] overflow-y-auto bg-[var(--bg-primary)] pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-12">
-      {!showStudio && <>
+    <div className="h-[100dvh] overflow-y-auto bg-[var(--bg-primary)] lg:pl-[240px] pb-[calc(80px+env(safe-area-inset-bottom))] lg:pb-12">
+      {(!studioMode || studioMode === 'choice') && <>
       {/* Header */}
       <header className="sticky top-0 z-40 bg-[var(--bg-primary)]/90 backdrop-blur-lg border-b border-[var(--border)] pt-[env(safe-area-inset-top)]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
-            <h1 className="text-xl font-bold text-[var(--text-primary)]">Upload</h1>
-            <button
-              onClick={() => setShowStudio(true)}
-              className="px-4 py-2 min-h-[44px] bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-full hover:opacity-90 transition-all active:scale-98"
-            >
-              Create Video
-            </button>
+            <h1 className="text-xl font-bold text-[var(--text-primary)]">Create</h1>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStudioMode('text')}
+                className="px-4 py-2 min-h-[44px] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] font-semibold rounded-full hover:bg-[var(--border-light)] transition-all active:scale-98"
+              >
+                Create Text
+              </button>
+              <button
+                type="button"
+                onClick={() => setStudioMode('video')}
+                className="px-4 py-2 min-h-[44px] bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-full hover:opacity-90 transition-all active:scale-98"
+              >
+                Create Video
+              </button>
+            </div>
           </div>
         </div>
       </header>
@@ -49,35 +64,44 @@ const Upload = () => {
 
           {/* Title */}
           <h2 className="text-2xl sm:text-4xl font-bold text-[var(--text-primary)] mb-3 sm:mb-4">
-            Create & Share Videos
+            Create & Share Posts
           </h2>
 
           {/* Subtitle */}
           <p className="text-[var(--text-muted)] text-base sm:text-lg mb-6 sm:mb-8 max-w-2xl mx-auto">
-            Upload your videos, add music, captions, and share with your followers.
-            It's easy and fun!
+            Share videos, photos, or write a text post with hashtags for your followers.
           </p>
 
-          {/* CTA Button */}
-          <button
-            onClick={() => setShowStudio(true)}
-            className="inline-flex items-center gap-2 px-7 py-3.5 sm:px-8 sm:py-4 min-h-[44px] bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-xl hover:opacity-90 transition-all active:scale-98 shadow-lg shadow-primary/25"
-          >
-            <svg
-              className="w-5 h-5"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
+          {/* CTA Buttons */}
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => setStudioMode('choice')}
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 sm:px-8 sm:py-4 min-h-[44px] w-full sm:w-auto bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-xl hover:opacity-90 transition-all active:scale-98 shadow-lg shadow-primary/25"
             >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 4v16m8-8H4"
-              />
-            </svg>
-            Start Creating
-          </button>
+              <svg
+                className="w-5 h-5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M12 4v16m8-8H4"
+                />
+              </svg>
+              Start Creating
+            </button>
+            <button
+              type="button"
+              onClick={() => setStudioMode('text')}
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 sm:px-8 sm:py-4 min-h-[44px] w-full sm:w-auto bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-primary)] font-semibold rounded-xl hover:bg-[var(--bg-secondary)] transition-all active:scale-98"
+            >
+              Write Text Post
+            </button>
+          </div>
 
           {/* Features */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 mt-10 sm:mt-16">
@@ -131,10 +155,25 @@ const Upload = () => {
       </main>
       </>}
 
-      {/* Upload Studio Modal */}
+      <CreateChoice
+        isOpen={studioMode === 'choice'}
+        onClose={() => setStudioMode(null)}
+        onSelectType={(type) => {
+          if (type === 'text') setStudioMode('text');
+          else setStudioMode('video');
+        }}
+      />
+
+      {/* Upload Studio Modals */}
       <AnimatePresence>
-        {showStudio && (
-          <VideoUploadStudio onClose={() => setShowStudio(false)} />
+        {studioMode === 'video' && (
+          <VideoUploadStudio onClose={() => setStudioMode(null)} />
+        )}
+        {studioMode === 'text' && (
+          <TextPostStudio
+            onClose={() => setStudioMode(null)}
+            onPublished={() => navigate('/feed')}
+          />
         )}
       </AnimatePresence>
     </div>

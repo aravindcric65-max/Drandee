@@ -4,9 +4,14 @@ import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { motion, AnimatePresence } from 'framer-motion';
-import { resolveImage } from '../../utils/mediaUrl';
+import { resolveImage, resolveMediaUrl, isMediaFailed } from '../../utils/mediaUrl';
+import { SafeImage } from '../common/SafeImage';
+import { useSettings } from '../../context/SettingsContext';
 
 export const VideoPost = ({ post, isActive, index, interactionProps }) => {
+  const { preferences } = useSettings() || {};
+  const autoplayEnabled = preferences?.autoplayVideos !== false;
+  const dataSaverMode = !!preferences?.dataSaverMode;
   const videoRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
@@ -19,7 +24,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const burstTimersRef = useRef([]);
 
   const videoUrl = useMemo(() => {
-    return post.content?.videoUrl || post.videoUrl;
+    return resolveMediaUrl(post.content?.videoUrl || post.videoUrl);
   }, [post.content, post.videoUrl]);
 
   const thumbnailUrl = useMemo(() => {
@@ -30,12 +35,12 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     return resolveImage(url, 640);
   }, [post.content, post.thumbnailUrl]);
 
-  // Autoplay when active
+  // Autoplay when active and enabled in Feed Preferences
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
 
-    if (isActive) {
+    if (isActive && autoplayEnabled) {
       const playPromise = video.play();
       if (playPromise !== undefined) {
         playPromise
@@ -50,10 +55,12 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     } else {
       video.pause();
       setIsPlaying(false);
-      video.currentTime = 0;
-      firedEvents.current = new Set();
+      if (!isActive) {
+        video.currentTime = 0;
+        firedEvents.current = new Set();
+      }
     }
-  }, [isActive, post]);
+  }, [isActive, autoplayEnabled, post]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -232,8 +239,8 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
           <video
             ref={videoRef}
             src={videoUrl}
-            poster={thumbnailUrl}
-            preload={isActive ? "auto" : "metadata"}
+            poster={isMediaFailed(thumbnailUrl) ? undefined : thumbnailUrl}
+            preload={dataSaverMode ? "none" : (isActive ? "auto" : "metadata")}
             playsInline
             width={400}
             height={500}
@@ -248,12 +255,24 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             aria-label={post.caption || 'Video content'}
           />
         ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0a0a16] gap-2 p-6 text-center">
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--bg-secondary)] gap-2 p-6 text-center">
             {thumbnailUrl ? (
-              <img src={thumbnailUrl} alt="Thumbnail" width={400} height={500} loading="lazy" decoding="async" className="w-full h-full object-cover opacity-40 absolute inset-0" />
+              <SafeImage
+                src={thumbnailUrl}
+                alt="Thumbnail"
+                width={400}
+                height={500}
+                transformWidth={640}
+                loading="lazy"
+                decoding="async"
+                showSkeleton={false}
+                fallback="none"
+                containerClassName="absolute inset-0"
+                className="w-full h-full object-cover opacity-40"
+              />
             ) : null}
-            <div className="relative z-10 text-white/70 text-sm font-medium">
-              Video unavailable
+            <div className="relative z-10 text-[var(--text-secondary)] text-sm font-medium">
+              Media not available
             </div>
           </div>
         )}

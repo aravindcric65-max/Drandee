@@ -1,6 +1,6 @@
 // src/components/DefaultAvatar.jsx
 import React, { useState, useEffect } from 'react';
-import { isImageKitUrl, ikTransform } from '../utils/mediaUrl';
+import { isImageKitUrl, ikTransform, resolveMediaUrl, isMediaFailed, markMediaFailed } from '../utils/mediaUrl';
 
 // Generate a consistent hue (0-360) from a string
 function stringToHue(str) {
@@ -33,22 +33,23 @@ function SilhouetteIcon({ size }) {
 }
 
 const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style = {}, onClick = null, creatorId = null, creatorName = "" }) => {
-  const [imgError, setImgError] = useState(false);
+  const resolvedSrc = resolveMediaUrl(src);
+  const [imgError, setImgError] = useState(() => !resolvedSrc || isMediaFailed(resolvedSrc));
 
   // Reset error state when src changes — allows recovery if a broken URL
   // is replaced with a valid one on the same mounted instance.
   useEffect(() => {
-    setImgError(false);
-  }, [src]);
+    setImgError(!resolvedSrc || isMediaFailed(resolvedSrc));
+  }, [resolvedSrc]);
 
-  const showImage = src && !imgError;
+  const showImage = resolvedSrc && !imgError;
 
   // Responsive ImageKit sizing: 2x the slot for retina, capped for big slots
-  const imgSrc = showImage && isImageKitUrl(src)
-    ? ikTransform(src, Math.min(Math.round(size * 2), 440))
-    : src;
-  const srcSet = showImage && isImageKitUrl(src)
-    ? `${ikTransform(src, 96)} 96w, ${ikTransform(src, 220)} 220w`
+  const imgSrc = showImage && isImageKitUrl(resolvedSrc)
+    ? ikTransform(resolvedSrc, Math.min(Math.round(size * 2), 440))
+    : resolvedSrc;
+  const srcSet = showImage && isImageKitUrl(resolvedSrc)
+    ? `${ikTransform(resolvedSrc, 96)} 96w, ${ikTransform(resolvedSrc, 220)} 220w`
     : null;
 
   // Seed hue from the more stable creatorId, falling back to name
@@ -107,7 +108,7 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
             zIndex: 1,
           }}
           onError={() => {
-            if (!imgError) console.warn('[DefaultAvatar] Image failed to load:', src);
+            if (resolvedSrc) markMediaFailed(resolvedSrc);
             setImgError(true);
           }}
         />

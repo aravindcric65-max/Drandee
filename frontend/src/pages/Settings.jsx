@@ -43,6 +43,8 @@ export default function Settings() {
   const [showLogout, setShowLogout] = useState(false);
   const { logout } = useContext(UserContext) || {};
 
+  React.useEffect(() => { document.title = 'Settings — Drandee'; }, []);
+
   React.useEffect(() => {
     if (isDesktop && !activeSection) setActiveSection('account');
   }, [isDesktop]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -59,20 +61,20 @@ export default function Settings() {
       case 'password':
       case 'providers':
       case 'sessions':
-        return <AccountCentre initialSection={activeSection} />;
+        return <AccountCentre initialSection={activeSection} onSelectSection={setActiveSection} />;
       case 'privacy':     return <PrivacyControls />;
       case 'blocks':      return <BlocksList />;
       case 'mutes':       return <MutesList />;
       case 'notifications': return <NotificationPrefs />;
       case 'feed':        return <FeedPreferences />;
-      case 'activity':    return <AccountCentre initialSection="activity" />;
-      case 'creator':     return <AccountCentre initialSection="creator" />;
+      case 'activity':    return <AccountCentre initialSection="activity" onSelectSection={setActiveSection} />;
+      case 'creator':     return <AccountCentre initialSection="creator" onSelectSection={setActiveSection} />;
       case 'data':
       case 'delete':      return <DataActivity defaultSection={activeSection} />;
       case 'report':      return <FeedbackForm defaultCategory="bug" title="Report a problem" />;
       case 'feedback':    return <FeedbackForm defaultCategory="bug" title="Send feedback" />;
       case 'help':        return <FeedbackForm defaultCategory="other" title="Help & support" />;
-      default:            return <AccountCentre initialSection="account" />;
+      default:            return <AccountCentre initialSection="account" onSelectSection={setActiveSection} />;
     }
   };
 
@@ -105,7 +107,7 @@ export default function Settings() {
 
   // Desktop two-pane
   return (
-    <div className="flex h-[100dvh] overflow-hidden bg-[var(--bg-primary)] lg:pl-[240px] lg:pt-16">
+    <div className="flex h-[100dvh] overflow-hidden bg-[var(--bg-primary)] pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0 lg:pl-[240px] lg:pt-16">
       <nav className="w-[280px] flex-shrink-0 border-r border-[var(--border)] overflow-y-auto">
         <header className="flex items-center gap-3 px-4 h-14 border-b border-[var(--border)] sticky top-0 z-10 bg-[var(--bg-primary)]">
           <BackButton onClick={() => navigate(-1)} />
@@ -114,6 +116,16 @@ export default function Settings() {
         <SettingsHome onNavigate={handleNavigate} isDesktop activeSection={activeSection} />
       </nav>
       <main className="flex-1 overflow-y-auto">
+        {activeSection && SECTION_TITLES[activeSection] && (
+          <div className="sticky top-0 z-10 flex items-center gap-3 px-6 h-14 border-b border-[var(--border)] bg-[var(--bg-primary)]/95 backdrop-blur-sm">
+            {activeSection !== 'account' && (
+              <BackButton onClick={() => setActiveSection('account')} />
+            )}
+            <h2 className="text-[18px] font-semibold text-[var(--text-primary)]">
+              {SECTION_TITLES[activeSection]}
+            </h2>
+          </div>
+        )}
         {renderDetail()}
       </main>
       {showLogout && <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />}

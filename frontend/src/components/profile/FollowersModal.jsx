@@ -104,11 +104,12 @@ const FollowersModal = ({
                     onClick={() => { onClose(); navigate(`/profile/${u.id}`); }}
                     onKeyDown={(e) => e.key === "Enter" && (onClose(), navigate(`/profile/${u.id}`))}
                   >
-                    {u.profilePic ? (
-                      <img src={u.profilePic} alt={u.name} loading="lazy" style={S.avatar} />
-                    ) : (
-                      <DefaultAvatar size={46} creatorId={u.id} creatorName={u.name} />
-                    )}
+                    <DefaultAvatar
+                      size={46}
+                      src={u.profilePic}
+                      creatorId={u.id}
+                      creatorName={u.name}
+                    />
                     {isStar && <div style={S.starBadge}>⭐</div>}
                   </div>
 
