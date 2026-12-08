@@ -53,6 +53,7 @@ const exportsRoutes = require('./routes/exports');
 const healthRoutes = require('./routes/health')(pool, redisClient);
 const searchRoutes = require('./routes/search');
 const hashtagsRoutes = require('./routes/hashtags');
+const nichesRoutes = require('./routes/niches');
 const abuseRoutes = require('./routes/abuse')(pool, redisClient);
 const adminRoutes = require('./routes/admin')(pool);
 const aiCaptionRoutes = require('./routes/ai-caption');
@@ -291,6 +292,7 @@ app.use('/api/media', mediaRoutes);
 app.use('/api/search', searchRoutes(pool));
 app.use('/api/hashtags', hashtagsRoutes(pool));
 app.use('/api/hashtag', hashtagsRoutes(pool)); // Alias
+app.use('/api/niches', nichesRoutes(pool));
 app.use('/api/discover', discoverRoutes(pool));
 app.use('/api/bookmarks', bookmarksRoutes(pool));
 app.use('/api/exports', exportsRoutes(pool, redisClient));
@@ -381,7 +383,8 @@ const seoInterceptor = async (req, res, next) => {
   try {
     const staticMeta = STATIC_PAGE_META[req.path];
     const isReel = req.path.startsWith('/reel/');
-    const isCreator = req.path.startsWith('/creator/');
+    const isCreator = req.path.startsWith('/creator/') || req.path.startsWith('/u/');
+    const isTag = req.path.startsWith('/tag/');
     const id = req.params.id;
 
     let indexPath = path.join(__dirname, '../frontend/build/index.html');
@@ -399,38 +402,88 @@ const seoInterceptor = async (req, res, next) => {
     const SEO_BASE = getSiteUrl();
     let imageUrl = `${SEO_BASE}/og-image.png`;
     let ogUrl = `${SEO_BASE}${req.path}`;
-    let type = staticMeta ? 'website' : (isReel ? 'video.other' : 'profile');
+    let type = staticMeta ? 'website' : (isReel ? 'video.other' : (isCreator ? 'profile' : 'website'));
+    let allowIndex = true;
+    let jsonLdObj = null;
 
     if (staticMeta) {
       title = staticMeta.title;
       description = staticMeta.description;
+    } else if (isTag && id) {
+      const cleanTag = decodeURIComponent(String(id)).replace(/^#+/, '').toLowerCase();
+      title = `#${cleanTag} Creators & Posts | Drandee`;
+      description = `Explore top #${cleanTag} videos, photos, and creators on Drandee.`;
+      ogUrl = `${SEO_BASE}/tag/${encodeURIComponent(cleanTag)}`;
+      jsonLdObj = {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: `#${cleanTag} on Drandee`,
+        description,
+        url: ogUrl,
+      };
     } else if (isReel && !isNaN(id)) {
       try {
         const postResult = await pool.query(
-          'SELECT id, caption, image_url, video_url, created_at, creator_name, creator_id FROM posts WHERE id = $1 LIMIT 1',
+          'SELECT id, caption, image_url, thumbnail_url, video_url, content_type, created_at, creator_name, creator_id, is_private, is_deleted FROM posts WHERE id = $1 LIMIT 1',
           [id]
         );
         if (postResult.rows.length > 0) {
           const post = postResult.rows[0];
-          title = 'Drandee Reel';
-          description = post.caption || description;
-          imageUrl = post.image_url || `${SEO_BASE}/og-image.png`;
+          if (post.is_private || post.is_deleted) {
+            allowIndex = false;
+          } else {
+            const creatorLabel = post.creator_name || 'Creator';
+            title = post.caption ? `${creatorLabel} on Drandee — "${post.caption.slice(0, 60)}"` : `${creatorLabel} on Drandee`;
+            description = post.caption || description;
+            imageUrl = post.thumbnail_url || post.image_url || `${SEO_BASE}/og-image.png`;
+            ogUrl = `${SEO_BASE}/v/${post.id}`;
+            jsonLdObj = {
+              '@context': 'https://schema.org',
+              '@type': post.video_url ? 'VideoObject' : 'SocialMediaPosting',
+              name: title,
+              description,
+              thumbnailUrl: imageUrl,
+              url: ogUrl,
+            };
+          }
         }
       } catch (e) {}
     } else if (isCreator) {
       try {
+        const db = req.app.get('db') || pool;
         let userResult;
         if (isNaN(id)) {
-          userResult = await pool.query('SELECT id, name, username, bio, profile_pic FROM users WHERE username = $1 LIMIT 1', [id]);
+          userResult = await db.query(
+            'SELECT id, name, username, bio, profile_pic, niche, is_protected, account_status FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1',
+            [id]
+          );
         } else {
-          userResult = await pool.query('SELECT id, name, username, bio, profile_pic FROM users WHERE id = $1 LIMIT 1', [id]);
+          userResult = await db.query(
+            'SELECT id, name, username, bio, profile_pic, niche, is_protected, account_status FROM users WHERE id = $1 LIMIT 1',
+            [id]
+          );
         }
         if (userResult.rows.length > 0) {
           const user = userResult.rows[0];
-          const displayName = user.name || user.username || 'Creator';
-          title = `${displayName} on Drandee`;
-          description = user.bio || `Check out ${displayName}'s profile on Drandee!`;
-          imageUrl = user.profile_pic || imageUrl;
+          if (user.is_protected || (user.account_status && user.account_status !== 'ACTIVE')) {
+            allowIndex = false;
+          } else {
+            const displayName = user.name || user.username || 'Creator';
+            const handle = user.username || id;
+            title = `${displayName} (@${handle}) | Drandee Creator`;
+            description = user.bio || `Discover ${displayName} (@${handle}) on Drandee — short videos, posts, and creator rank.`;
+            imageUrl = user.profile_pic || imageUrl;
+            ogUrl = `${SEO_BASE}/u/${encodeURIComponent(handle)}`;
+            jsonLdObj = {
+              '@context': 'https://schema.org',
+              '@type': 'Person',
+              name: displayName,
+              alternateName: `@${handle}`,
+              description,
+              image: imageUrl,
+              url: ogUrl,
+            };
+          }
         }
       } catch (e) {}
     }
@@ -439,7 +492,7 @@ const seoInterceptor = async (req, res, next) => {
     const eDesc = escapeHtml(description);
     const eImage = escapeHtml(imageUrl);
     const eUrl = escapeHtml(ogUrl);
-    const robotsValue = IS_PROD ? 'index,follow' : 'noindex,nofollow';
+    const robotsValue = (IS_PROD && allowIndex) ? 'index,follow' : 'noindex,nofollow';
 
     html = html
       .replace(/<title>[\s\S]*?<\/title>/i, `<title>${eTitle}</title>`)
@@ -464,6 +517,11 @@ const seoInterceptor = async (req, res, next) => {
     if (staticMeta) {
       const noscriptHtml = `<noscript><main><h1>${escapeHtml(staticMeta.heading)}</h1><p>${escapeHtml(staticMeta.summary)}</p><nav><a href="/">Home</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/creator-guidelines">Creator guidelines</a> · <a href="/faq">FAQ</a></nav></main></noscript>`;
       html = html.replace(/<noscript>[\s\S]*?<\/noscript>/i, noscriptHtml);
+    }
+
+    if (jsonLdObj) {
+      const ldScript = `  <script type="application/ld+json">${JSON.stringify(jsonLdObj).replace(/</g, '\\u003c')}</script>\n`;
+      html = html.replace(/<\/head>/i, `${ldScript}  </head>`);
     }
 
     res.setHeader('Cache-Control', staticMeta ? 'public, max-age=3600' : 'public, max-age=300');
@@ -492,6 +550,8 @@ app.get('/post/:id', (req, res) => {
   return res.redirect(301, `${baseUrl}/feed`);
 });
 app.get('/creator/:id', seoInterceptor);
+app.get('/u/:id', seoInterceptor);
+app.get('/tag/:id', seoInterceptor);
 app.get('/about', seoInterceptor);
 app.get('/how-it-works', seoInterceptor);
 app.get('/creator-guidelines', seoInterceptor);
@@ -605,7 +665,7 @@ async function generateSitemapData(db, baseUrl) {
   });
 
   const videoResult = await db.query(
-    `SELECT p.id, p.created_at
+    `SELECT p.id, p.created_at, p.tags, p.content_type, COALESCE(p.total_respects, 0) AS total_respects
      FROM posts p
      LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
      WHERE p.is_deleted = false
@@ -613,17 +673,32 @@ async function generateSitemapData(db, baseUrl) {
        AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
        AND (u.is_protected = false OR u.is_protected IS NULL)
        AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
-     ORDER BY p.created_at DESC
+     ORDER BY (COALESCE(p.total_respects, 0) * 3 + COALESCE(p.watch_count, 0) + COALESCE(p.comment_count, 0) * 2) DESC, p.created_at DESC
      LIMIT $1`,
     [1000]
   );
 
+  const seenTags = new Set();
   videoResult.rows.forEach(p => {
+    const isReel = p.content_type === 'video' || p.content_type === 'reel';
     urls.push({
       loc: `${baseUrl}/v/${encodeURIComponent(String(p.id))}`,
       lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
-      priority: '0.8',
+      priority: isReel && Number(p.total_respects || 0) > 0 ? '0.9' : '0.8',
     });
+    if (Array.isArray(p.tags)) {
+      for (const rawTag of p.tags) {
+        const cleanTag = String(rawTag || '').replace(/^#+/, '').trim().toLowerCase();
+        if (cleanTag && seenTags.size < 200 && !seenTags.has(cleanTag)) {
+          seenTags.add(cleanTag);
+          urls.push({
+            loc: `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`,
+            lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
+            priority: '0.6',
+          });
+        }
+      }
+    }
   });
 
   const singleXml = buildUrlsetXml(urls);
@@ -642,7 +717,7 @@ app.get('/robots.txt', (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /settings\nDisallow: /login\n\nSitemap: ${baseUrl}/sitemap.xml\n`
+    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /settings\nDisallow: /login\nDisallow: /upload\nDisallow: /notifications\nDisallow: /onboarding\nDisallow: /creator/\nDisallow: /profile\n\nSitemap: ${baseUrl}/sitemap.xml\n`
   );
 });
 

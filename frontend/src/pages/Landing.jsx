@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { LEVELS } from '../utils/badgeSystem';
+import { applySeoHead } from '../utils/seoHead';
 
 // Rank ladder — names only, top-to-bottom reversed so Legend is at top
 const RANK_NAMES = [...LEVELS].reverse().map((l) => l.title);
@@ -212,6 +213,16 @@ const RANK_COLORS = [...LEVELS].reverse().map((l) => l.color);
 const Landing = () => {
   const navigate = useNavigate();
 
+  useEffect(() => {
+    applySeoHead({
+      title: 'Drandee — Creator Discovery Without Algorithmic Clutter',
+      description:
+        'Discover authentic voices and original creators without algorithmic clutter. Rank by genuine respect on Drandee — from Emerging Voice to Legend.',
+      canonicalPath: '/',
+      type: 'website',
+    });
+  }, []);
+
   const handleBtnHover = (e, enter) => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
@@ -392,13 +403,20 @@ const Landing = () => {
       <footer style={{ borderTop: '1px solid var(--border)', padding: '24px', textAlign: 'center' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', justifyContent: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
           <a href="/about" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>About</a>
+          <a href="/how-it-works" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>How It Works</a>
+          <a href="/faq" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>FAQ</a>
           <a href="/terms" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Terms</a>
           <a href="/privacy" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Privacy</a>
           <a href="/grievance" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Grievance</a>
           <a href="/support" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Support</a>
           <a href="/creator-guidelines" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Guidelines</a>
         </div>
-        <p style={{ marginTop: 12, fontSize: 12, color: 'var(--text-muted)' }}>© {new Date().getFullYear()} Drandee. All rights reserved.</p>
+        <p style={{ marginTop: 10, fontSize: 12, color: 'var(--text-muted)' }}>
+          Trust &amp; Community Safety: Every creator rank is earned through verified community respect ·{' '}
+          <a href="/creator-guidelines" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Creator Guidelines</a> ·{' '}
+          <a href="/privacy" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Privacy Policy</a>
+        </p>
+        <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>© {new Date().getFullYear()} Drandee. All rights reserved.</p>
       </footer>
 
       {/* ── RESPONSIVE GRID: two-column at ≥900px ─────────── */}

@@ -4,5 +4,10 @@ Disallow: /api/
 Disallow: /admin/
 Disallow: /settings
 Disallow: /login
+Disallow: /upload
+Disallow: /notifications
+Disallow: /onboarding
+Disallow: /creator/
+Disallow: /profile
 
 Sitemap: https://drandee.in/sitemap.xml

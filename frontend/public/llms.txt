@@ -1,11 +1,25 @@
 # Drandee
 
-Drandee is a creator discovery platform where creator rank is earned through community respects rather than follower count or ad spend. Creators share short videos, images, and text posts, earn respects, and advance through ten named levels from Newcomer to Legend.
+Drandee (https://drandee.in) is a creator discovery platform where creator rank is earned through community **Respects** rather than follower count or ad spend. Creators share short videos (Reels), images, and text posts, earn Respects, and advance through ten levels from **Newcomer** to **Legend**.
 
-## Public Documentation & Pages
+## Core Concepts (Plain-Language Overview)
+- **Respects (not Likes):** Intentional community appreciation given to original videos, photos, and text posts.
+- **Merit-First Discovery:** Ranking emphasizes Respects, watch completion, and niche strength over follower count.
+- **Niche Strength Score:** `score = (creator_count * 0.3) + (avg_engagement * 0.4) + (content_volume * 0.3)`
+- **Trust & Moderation:** Verified creator ticks, clear content rules, and built-in Report / Block / Mute controls on every post.
 
-- [Home](https://drandee.in/): Creator discovery platform overview and rank ladder.
-- [About Drandee](https://drandee.in/about): Why Drandee was built, post formats, creator tools, and privacy controls.
-- [How Drandee Works](https://drandee.in/how-it-works): Plain-language explanation of posting, respects, feed ordering, ranks, and Spotlights.
-- [Creator Guidelines](https://drandee.in/creator-guidelines): Content rules, prohibited material, reporting categories, and moderation.
-- [Drandee FAQ](https://drandee.in/faq): Answers to common questions on accounts, respects, ranks, privacy, reporting, and support.
+## Public Discovery & Indexable URLs
+- [Home](https://drandee.in/): Creator discovery overview, rank ladder, and onboarding entry.
+- [Public Creators](https://drandee.in/u/): Creator profile pages (`/u/<username>`).
+- [Public Posts & Reels](https://drandee.in/v/): Shareable post and reel pages (`/v/<id>`).
+- [Topic & Niche Feeds](https://drandee.in/tag/): Public hashtag & topic discovery pages (`/tag/<tag>`).
+- [Sitemap](https://drandee.in/sitemap.xml): XML sitemap of public creators, top respected reels, top posts, and topics.
+
+## Public Documentation & Policies
+- [About Drandee](https://drandee.in/about): Platform mission, post formats, and privacy principles.
+- [How Drandee Works](https://drandee.in/how-it-works): Posting, Respects, ranking, and Spotlights explained simply.
+- [Creator Guidelines](https://drandee.in/creator-guidelines): Community standards, reporting categories, and moderation policy.
+- [Drandee FAQ](https://drandee.in/faq): Accounts, Respects, ranks, privacy controls, and support.
+- [Privacy Policy](https://drandee.in/privacy): How Drandee protects and handles user data.
+- [Terms of Service](https://drandee.in/terms): Platform terms and conditions.
+- [Grievance Officer](https://drandee.in/grievance): Compliance and escalation contact.

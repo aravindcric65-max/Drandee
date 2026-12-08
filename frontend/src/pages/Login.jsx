@@ -43,6 +43,7 @@ export default function Login() {
   const [passFocus, setPF]          = useState(false);
   const { signInWithGoogle, signInWithEmail, signUpWithEmail, syncWithBackend } = useAuth();
   const navigate = useNavigate();
+  React.useEffect(() => { document.title = 'Log In — Drandee'; }, []);
   const syncBackend = React.useCallback(async (firebaseUser) => {
     // AuthContext auto-syncs on onAuthStateChanged; here we call it explicitly
     // so we can await completion before navigating (avoids race with ProtectedRoute).

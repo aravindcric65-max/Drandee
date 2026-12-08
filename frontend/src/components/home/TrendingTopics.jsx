@@ -1,17 +1,44 @@
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { TrendingUp, MapPin, Sparkles } from 'lucide-react';
+import { fetchNicheScores, normalizeNicheKey } from '../common/NicheStrengthBadge';
 
 export const TrendingTopics = ({ mode = 'global' }) => {
   const navigate = useNavigate();
   const isLocal = useMemo(() => mode === 'local', [mode]);
 
+  const [nicheScores, setNicheScores] = useState([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchNicheScores().then((list) => {
+      if (active && Array.isArray(list) && list.length > 0) {
+        setNicheScores(list);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const topics = useMemo(() => [
     '#AI', '#CollegeLife', '#Photography', '#Music', '#Technology', '#LocalFood'
   ], []);
 
+  const scoreByKey = useMemo(() => {
+    const map = new Map();
+    nicheScores.forEach((item) => {
+      const k1 = normalizeNicheKey(item.niche);
+      const k2 = normalizeNicheKey(item.slug);
+      if (k1) map.set(k1, item);
+      if (k2) map.set(k2, item);
+    });
+    return map;
+  }, [nicheScores]);
+
   const handleTopicClick = useCallback((topic) => {
-    navigate(`/tag/${encodeURIComponent(topic.replace('#', ''))}`);
+    const slug = normalizeNicheKey(topic);
+    if (slug) navigate(`/tag/${encodeURIComponent(slug)}`);
   }, [navigate]);
 
   const handleKeyDown = useCallback((e, topic) => {
@@ -48,18 +75,37 @@ export const TrendingTopics = ({ mode = 'global' }) => {
           role="list"
           aria-label="Trending topics list"
         >
-          {topics.map((topic, i) => (
-            <button 
-              key={i}
-              onClick={() => handleTopicClick(topic)}
-              onKeyDown={(e) => handleKeyDown(e, topic)}
-              className="px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] text-[var(--text-link,var(--primary))] text-[12px] sm:text-[13px] font-medium hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 min-h-[36px]"
-              role="listitem"
-              aria-label={`View trending topic: ${topic}`}
-            >
-              {topic}
-            </button>
-          ))}
+          {topics.map((topic, i) => {
+            const match = scoreByKey.get(normalizeNicheKey(topic));
+            const scoreVal =
+              match && Number.isFinite(Number(match.strengthScore))
+                ? Number(match.strengthScore)
+                : null;
+            return (
+              <button
+                key={i}
+                onClick={() => handleTopicClick(topic)}
+                onKeyDown={(e) => handleKeyDown(e, topic)}
+                className="inline-flex items-center gap-1.5 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] text-[var(--text-link,var(--primary))] text-[12px] sm:text-[13px] font-medium hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 min-h-[36px]"
+                role="listitem"
+                aria-label={
+                  scoreVal !== null
+                    ? `View trending topic: ${topic}, Niche Strength Score ${scoreVal.toFixed(1)}`
+                    : `View trending topic: ${topic}`
+                }
+              >
+                <span>{topic}</span>
+                {scoreVal !== null && (
+                  <span
+                    className="text-[11px] font-bold text-[var(--text-muted)] pl-1.5 border-l border-[var(--border)] tabular-nums"
+                    title={`Niche Strength Score: ${scoreVal.toFixed(1)}`}
+                  >
+                    {scoreVal.toFixed(1)}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {/* Decorative Sparkles */}

@@ -4,6 +4,9 @@ import { ArrowLeft, Hash, Eye, Heart, Video, Image as ImageIcon, Music, RefreshC
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import DefaultAvatar from '../components/DefaultAvatar';
 import { UserContext } from '../context/UserContext';
+import { applySeoHead } from '../utils/seoHead';
+import { SITE_URL } from '../config/seo';
+import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
 
 const fmt = (n) => {
   if (n == null || n === 0) return '0';
@@ -153,6 +156,41 @@ export const HashtagPage = () => {
 
   const isContentTab = !['accounts', 'audio'].includes(activeTab);
 
+  // SEO metadata & CollectionPage JSON-LD for public topic pages
+  useEffect(() => {
+    if (!tagStr) return;
+    const postCountText = summary?.postCount ? ` · ${fmt(summary.postCount)} posts` : '';
+    const respectsText = summary?.totalRespects ? ` · ${fmt(summary.totalRespects)} respects` : '';
+    const canonicalPath = `/tag/${encodeURIComponent(tagStr)}`;
+    const baseUrl = (SITE_URL || 'https://drandee.in').replace(/\/+$/, '');
+
+    applySeoHead({
+      title: `#${tagStr} — Creators & Posts | Drandee`,
+      description: `Explore #${tagStr} posts, reels, and authentic creators on Drandee${postCountText}${respectsText}.`,
+      canonicalPath,
+      type: 'website',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: `#${tagStr} on Drandee`,
+        url: `${baseUrl}${canonicalPath}`,
+        about: {
+          '@type': 'Thing',
+          name: tagStr,
+        },
+        ...(summary?.topCreators?.length
+          ? {
+              hasPart: summary.topCreators.slice(0, 6).map((c) => ({
+                '@type': 'Person',
+                name: c.displayName || c.username,
+                url: `${baseUrl}/u/${encodeURIComponent(c.username || c.id)}`,
+              })),
+            }
+          : {}),
+      },
+    });
+  }, [tagStr, summary?.postCount, summary?.totalRespects, summary?.topCreators]);
+
   return (
     <div className="w-full h-[100dvh] bg-[var(--bg-primary)] flex flex-col overflow-hidden lg:pl-[240px] lg:pt-16">
       {/* Header */}
@@ -169,7 +207,10 @@ export const HashtagPage = () => {
             <Hash size={20} strokeWidth={2.5} />
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-[18px] font-bold text-[var(--text-primary)] truncate">#{tagStr}</h1>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-[18px] font-bold text-[var(--text-primary)] truncate">#{tagStr}</h1>
+              <NicheStrengthBadge niche={tagStr} compact />
+            </div>
             {!summaryLoading && summary && (
               <p className="text-[12px] text-[var(--text-muted)]">
                 {fmt(summary.postCount)} posts · {fmt(summary.totalViews)} views · {fmt(summary.totalRespects)} respects
@@ -178,18 +219,32 @@ export const HashtagPage = () => {
           </div>
         </div>
 
-        {/* Related tag chips */}
-        {summary?.relatedTags?.length > 0 && (
+        {/* Related tag chips + crawlable top creator links */}
+        {(summary?.relatedTags?.length > 0 || summary?.topCreators?.length > 0) && (
           <div className="flex gap-2 overflow-x-auto pb-2 hide-scrollbar">
-            {summary.relatedTags.map(rt => (
-              <button
+            {summary?.relatedTags?.map(rt => (
+              <a
                 key={rt.tag}
-                onClick={() => navigate(`/tag/${rt.tag}`)}
-                className="shrink-0 px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-link)] text-[13px] font-medium hover:border-[var(--primary)] transition-colors"
+                href={`/tag/${encodeURIComponent(rt.tag)}`}
+                onClick={(e) => { e.preventDefault(); navigate(`/tag/${encodeURIComponent(rt.tag)}`); }}
+                className="shrink-0 px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-link)] text-[13px] font-medium hover:border-[var(--primary)] transition-colors no-underline"
               >
                 #{rt.tag}
-              </button>
+              </a>
             ))}
+            {summary?.topCreators?.slice(0, 4).map(c => {
+              const creatorHref = c.username ? `/u/${encodeURIComponent(c.username)}` : `/profile/${c.id}`;
+              return (
+                <a
+                  key={`cr-${c.id}`}
+                  href={creatorHref}
+                  onClick={(e) => { e.preventDefault(); navigate(creatorHref); }}
+                  className="shrink-0 px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-secondary)] text-[12px] font-medium hover:border-[var(--primary)] hover:text-[var(--text-primary)] transition-colors no-underline"
+                >
+                  @{c.username || c.displayName}
+                </a>
+              );
+            })}
           </div>
         )}
 
@@ -321,13 +376,21 @@ export const HashtagPage = () => {
               const isSelf = String(c.id) === String(currentUser?.id);
               return (
                 <div key={c.id} className="flex items-center gap-3 p-3 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl">
-                  <button onClick={() => navigate(`/profile/${c.id}`)} className="shrink-0">
+                  <a
+                    href={c.username ? `/u/${encodeURIComponent(c.username)}` : `/profile/${c.id}`}
+                    onClick={(e) => { e.preventDefault(); navigate(c.username ? `/u/${encodeURIComponent(c.username)}` : `/profile/${c.id}`); }}
+                    className="shrink-0"
+                  >
                     <DefaultAvatar src={c.avatarUrl} creatorName={c.displayName || c.username} size={44} />
-                  </button>
-                  <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/profile/${c.id}`)}>
+                  </a>
+                  <a
+                    href={c.username ? `/u/${encodeURIComponent(c.username)}` : `/profile/${c.id}`}
+                    onClick={(e) => { e.preventDefault(); navigate(c.username ? `/u/${encodeURIComponent(c.username)}` : `/profile/${c.id}`); }}
+                    className="flex-1 min-w-0 cursor-pointer no-underline"
+                  >
                     <p className="text-[var(--text-primary)] font-semibold text-[14px] truncate">{c.displayName || c.username}</p>
                     <p className="text-[var(--text-muted)] text-[12px]">@{c.username} · {c.postCount} posts</p>
-                  </div>
+                  </a>
                   {!isSelf && (
                     <button
                       onClick={() => handleFollow(c.id, isFollowing)}

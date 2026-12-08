@@ -14,6 +14,8 @@ import { motion } from 'framer-motion';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import { SITE_URL, SITE_HOST, profileUrl, extractProfileIdentifierFromUrl } from '../config/seo';
 import { resolveMediaUrl, resolveImage } from '../utils/mediaUrl';
+import { applySeoHead } from '../utils/seoHead';
+import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
 
 /* ─── data ───────────────────────────────────────────── */
 const NICHES = [
@@ -413,13 +415,84 @@ const Profile = () => {
     };
   }, [sheet, targetId, fetchSheetData]);
 
-  // Dynamic page title
+  // Dynamic page title, canonical URL, and Person JSON-LD SEO
   useEffect(() => {
-    const name = isOwn
-      ? (user?.username || user?.name || 'Profile')
-      : (crUsername || crName || 'Profile');
-    document.title = name ? `${name} — Drandee` : 'Profile — Drandee';
-  }, [isOwn, user?.username, user?.name, crUsername, crName]);
+    const rawHandle = isOwn
+      ? (user?.username || '')
+      : (profileData?.username || crUsername || '');
+    const cleanHandle = String(rawHandle || '').replace(/^@/, '').trim();
+    const displayName = isOwn
+      ? (user?.nickname || user?.name || cleanHandle || 'Profile')
+      : (profileData?.name || crName || cleanHandle || 'Profile');
+    const rawBio = (isOwn ? user?.bio : profileData?.bio) || '';
+    const isProtected = Boolean(
+      isOwn ? (user?.isProtected ?? user?.is_private) : (profileData?.isProtected ?? profileData?.is_private)
+    );
+    const rawAvatar = isOwn
+      ? (user?.profilePic || user?.avatarUrl)
+      : (profileData?.profilePic || profileData?.avatarUrl);
+    const resolvedAvatar = rawAvatar ? resolveImage(rawAvatar) : undefined;
+    const rawNiche = isOwn ? user?.niche : profileData?.niche;
+    const nicheList = Array.isArray(rawNiche)
+      ? rawNiche.filter(Boolean)
+      : String(rawNiche || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+
+    const hasPublicHandle = Boolean(cleanHandle);
+    const canonicalPath = hasPublicHandle
+      ? `/u/${encodeURIComponent(cleanHandle)}`
+      : '/profile';
+
+    applySeoHead({
+      title: cleanHandle
+        ? `${displayName} (@${cleanHandle}) — Drandee`
+        : `${displayName} — Drandee`,
+      description:
+        rawBio.trim() ||
+        `Discover ${displayName} on Drandee. Browse original reels, posts, and authentic respect rankings.`,
+      canonicalPath,
+      image: resolvedAvatar,
+      type: 'profile',
+      noindex: isProtected || !hasPublicHandle,
+      jsonLd:
+        !isProtected && hasPublicHandle
+          ? {
+              '@context': 'https://schema.org',
+              '@type': 'Person',
+              name: displayName,
+              alternateName: `@${cleanHandle}`,
+              url: `${SITE_URL}/u/${encodeURIComponent(cleanHandle)}`,
+              description:
+                rawBio.trim() || `${displayName} (@${cleanHandle}) on Drandee.`,
+              ...(resolvedAvatar ? { image: resolvedAvatar } : {}),
+              ...(nicheList.length > 0 ? { knowsAbout: nicheList } : {}),
+            }
+          : null,
+    });
+  }, [
+    isOwn,
+    user?.username,
+    user?.name,
+    user?.nickname,
+    user?.bio,
+    user?.profilePic,
+    user?.avatarUrl,
+    user?.niche,
+    user?.isProtected,
+    user?.is_private,
+    profileData?.username,
+    profileData?.name,
+    profileData?.bio,
+    profileData?.profilePic,
+    profileData?.avatarUrl,
+    profileData?.niche,
+    profileData?.isProtected,
+    profileData?.is_private,
+    crUsername,
+    crName,
+  ]);
 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [gridTab, setGridTab]   = useState("posts");
@@ -717,7 +790,16 @@ const Profile = () => {
             <span style={{...S.dispName, color: 'var(--text-primary)'}}>
               {isOwn ? (user?.nickname || user?.name || "—") : (profileData?.name || crName)}
             </span>
-            {isVerified && <CheckCircle2 size={16} color="var(--accent-gold, #F59E0B)" fill="var(--accent-gold, #F59E0B)" className="text-white" />}
+            {isVerified && (
+              <CheckCircle2
+                size={16}
+                color="var(--accent-gold, #F59E0B)"
+                fill="var(--accent-gold, #F59E0B)"
+                className="text-white"
+                aria-label="Verified creator"
+                title="Verified creator"
+              />
+            )}
           </div>
           <span style={{...S.dispUser, color: 'var(--text-muted)'}}>
             @{isOwn ? (user?.username || "username") : (crUsername || crName)}
@@ -732,9 +814,17 @@ const Profile = () => {
           {/* bio + niche */}
           {displayUser?.bio && <p style={{...S.bio, color: 'var(--text-secondary)'}}>{displayUser.bio}</p>}
           {(Array.isArray(displayUser?.niche) ? displayUser.niche.length > 0 : Boolean(String(displayUser?.niche || '').trim())) && (
-            <span style={{...S.nicheBadge, background: 'var(--bg-elevated, var(--bg-secondary))', color: 'var(--text-primary)', border: '1px solid var(--border)'}}>
-              {Array.isArray(displayUser.niche) ? displayUser.niche.join(' · ') : displayUser.niche}
-            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+              {(Array.isArray(displayUser.niche)
+                ? displayUser.niche
+                : String(displayUser.niche)
+                    .split(',')
+                    .map((s) => s.trim())
+                    .filter(Boolean)
+              ).map((nicheItem) => (
+                <NicheStrengthBadge key={nicheItem} niche={nicheItem} compact />
+              ))}
+            </div>
           )}
 
           {/* Link in bio */}

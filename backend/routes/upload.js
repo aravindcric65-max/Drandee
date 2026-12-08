@@ -627,7 +627,11 @@ router.post('/posts', authMiddleware, async (req, res) => {
     }
     
     await client.query('COMMIT');
-    
+
+    try {
+      require('./niches').invalidateNicheScoreCache();
+    } catch (_) {}
+
     const { formatPost } = require('../models/postModel');
     const formattedPost = formatPost({
       ...post,

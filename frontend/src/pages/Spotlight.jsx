@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth } from "../firebase/config";
+import { applySeoHead } from "../utils/seoHead";
 
 // CSS
 import "../styles/spotlight.css";
@@ -46,11 +47,13 @@ export default function Spotlight() {
     trackEvent("spotlight_page_view");
     
     // SEO Meta Tags
-    document.title = "Spotlight | Drandee";
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-      metaDesc.content = "Spotlight is coming to Drandee. Discover the best creators before anyone else.";
-    }
+    applySeoHead({
+      title: "Spotlight | Drandee",
+      description:
+        "Spotlight is coming to Drandee. Discover the best original creators across every niche before anyone else.",
+      canonicalPath: "/spotlight",
+      type: "website",
+    });
 
     // Intersection Observer for active section tracking
     const observer = new IntersectionObserver(

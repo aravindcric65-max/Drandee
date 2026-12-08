@@ -66,12 +66,13 @@ function pickThumbnail(row) {
 }
 
 // ── Build the full HTML document ────────────────────────────────────
-function buildPreviewHTML({ title, description, imageUrl, ogUrl, ogType, twitterCard, videoUrl, jsonLd, robots, noscriptContent }) {
+function buildPreviewHTML({ title, description, imageUrl, ogUrl, ogType, twitterCard, twitterCreator, videoUrl, jsonLd, robots, noscriptContent }) {
   const eTitle = escapeHtml(title);
   const eDesc = escapeHtml(description);
   const eImage = escapeHtml(imageUrl || '');
   const eUrl = escapeHtml(ogUrl);
   const eVideo = videoUrl ? escapeHtml(videoUrl) : null;
+  const eTwCreator = twitterCreator ? escapeHtml(twitterCreator) : null;
   const robotsContent = isProdEnv() ? (robots || 'index,follow') : 'noindex,nofollow';
   const jsonLdStr = jsonLd ? JSON.stringify(jsonLd).replace(/</g, '\\u003c') : null;
 
@@ -87,22 +88,28 @@ function buildPreviewHTML({ title, description, imageUrl, ogUrl, ogType, twitter
   <meta property="og:title" content="${eTitle}">
   <meta property="og:description" content="${eDesc}">
   <meta property="og:image" content="${eImage}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="${eTitle}">
   <meta property="og:url" content="${eUrl}">
   <meta property="og:type" content="${escapeHtml(ogType)}">
   <meta property="og:site_name" content="Drandee">
   ${eVideo ? `<meta property="og:video" content="${eVideo}">` : ''}
   <meta name="twitter:card" content="${escapeHtml(twitterCard)}">
+  <meta name="twitter:site" content="@drandeeapp">
+  ${eTwCreator ? `<meta name="twitter:creator" content="${eTwCreator}">` : ''}
   <meta name="twitter:title" content="${eTitle}">
   <meta name="twitter:description" content="${eDesc}">
   <meta name="twitter:image" content="${eImage}">
+  <meta name="twitter:image:alt" content="${eTitle}">
   ${jsonLdStr ? `<script type="application/ld+json">${jsonLdStr}</script>` : ''}
 </head>
-<body style="background:#080808;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box">
+<body style="background:#0f0f13;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box">
   <a href="/" style="text-decoration:none;margin-bottom:24px">
     <span style="font-size:24px;font-weight:900;color:#fff;letter-spacing:-0.5px">Drandee</span>
   </a>
   ${noscriptContent || ''}
-  <a href="${eUrl}" style="margin-top:16px;padding:12px 24px;background:#7F77DD;color:#fff;border-radius:12px;text-decoration:none;font-weight:600;font-size:14px">Open in Drandee</a>
+  <a href="${eUrl}" style="margin-top:16px;padding:12px 24px;background:#FF073A;color:#fff;border-radius:12px;text-decoration:none;font-weight:600;font-size:14px">Open in Drandee</a>
   <noscript>${noscriptContent || `<p><a href="${eUrl}">${eTitle}</a></p>`}</noscript>
   <script>
     // Redirect real browsers to the in-app view only if they came from a share link
@@ -189,6 +196,8 @@ module.exports = (pool, redisClient) => {
            p.id, p.caption, p.image_url, p.video_url, p.thumbnail_url,
            p.content_type, p.type, p.is_deleted, p.is_private,
            p.moderation_status, p.created_at,
+           COALESCE(p.total_respects, 0) AS total_respects,
+           COALESCE(p.watch_count, 0) AS watch_count,
            u.name AS creator_name, u.username AS creator_username,
            u.is_protected, u.account_status
          FROM posts p
@@ -229,11 +238,13 @@ module.exports = (pool, redisClient) => {
 
       // Post is publicly previewable — build rich metadata
       const displayName = row.creator_name || row.creator_username || 'Creator';
-      const title = `${displayName} on Drandee`;
+      const shortSnippet = row.caption ? truncateCaption(row.caption, 60) : '';
+      const title = shortSnippet ? `${displayName} on Drandee — "${shortSnippet}"` : `${displayName} on Drandee`;
       const caption = row.caption ? truncateCaption(row.caption) : contentTypeDescription(row);
       const thumbnail = pickThumbnail(row);
       const imageUrl = thumbnail ? (thumbnail.startsWith('http') ? thumbnail : `${baseUrl}${thumbnail}`) : `${baseUrl}/og-image.png`;
       const canonicalUrl = `${baseUrl}/v/${postId}`;
+      const authorUrl = row.creator_username ? `${baseUrl}/u/${encodeURIComponent(row.creator_username)}` : `${baseUrl}/`;
 
       // Determine OG type
       const ct = row.content_type || row.type;
@@ -251,6 +262,29 @@ module.exports = (pool, redisClient) => {
       }
 
       // Build JSON-LD structured data
+      const authorObj = {
+        '@type': 'Person',
+        'name': displayName,
+        'url': authorUrl,
+      };
+      const publisherObj = {
+        '@type': 'Organization',
+        'name': 'Drandee',
+        'url': `${baseUrl}/`,
+      };
+      const interactionStats = [
+        {
+          '@type': 'InteractionCounter',
+          'interactionType': 'https://schema.org/LikeAction',
+          'userInteractionCount': Number(row.total_respects || 0),
+        },
+        ...(isVideo ? [{
+          '@type': 'InteractionCounter',
+          'interactionType': 'https://schema.org/WatchAction',
+          'userInteractionCount': Number(row.watch_count || 0),
+        }] : []),
+      ];
+
       const jsonLd = isVideo ? {
         '@context': 'https://schema.org',
         '@type': 'VideoObject',
@@ -259,6 +293,9 @@ module.exports = (pool, redisClient) => {
         'thumbnailUrl': imageUrl,
         'uploadDate': row.created_at ? new Date(row.created_at).toISOString() : undefined,
         'url': canonicalUrl,
+        'author': authorObj,
+        'publisher': publisherObj,
+        'interactionStatistic': interactionStats,
         ...(videoUrl ? { 'contentUrl': videoUrl } : {}),
       } : {
         '@context': 'https://schema.org',
@@ -266,15 +303,14 @@ module.exports = (pool, redisClient) => {
         'headline': title,
         'description': caption,
         'image': imageUrl,
+        'datePublished': row.created_at ? new Date(row.created_at).toISOString() : undefined,
         'url': canonicalUrl,
-        'author': {
-          '@type': 'Person',
-          'name': displayName,
-          'url': `${baseUrl}/u/${encodeURIComponent(row.creator_username || '')}`,
-        },
+        'author': authorObj,
+        'publisher': publisherObj,
+        'interactionStatistic': interactionStats,
       };
 
-      const noscriptContent = `<p style="color:#ccc;text-align:center;max-width:500px">${escapeHtml(caption)}</p><p style="color:#888;font-size:13px;text-align:center">By ${escapeHtml(displayName)} &mdash; <a href="${canonicalUrl}" style="color:#7F77DD">View on Drandee</a></p>`;
+      const noscriptContent = `<p style="color:#ccc;text-align:center;max-width:500px">${escapeHtml(caption)}</p><p style="color:#888;font-size:13px;text-align:center">By <a href="${authorUrl}" style="color:#FF073A">${escapeHtml(displayName)}</a> &mdash; <a href="${canonicalUrl}" style="color:#FF073A">View on Drandee</a></p>`;
 
       const html = buildPreviewHTML({
         title,
@@ -283,6 +319,7 @@ module.exports = (pool, redisClient) => {
         ogUrl: canonicalUrl,
         ogType,
         twitterCard,
+        twitterCreator: row.creator_username ? `@${row.creator_username}` : null,
         videoUrl,
         jsonLd,
         robots: 'index,follow',

@@ -47,6 +47,7 @@ const Notifications = () => {
   useEffect(() => {
     if (markAllRead) markAllRead();
   }, [markAllRead]);
+  useEffect(() => { document.title = 'Notifications — Drandee'; }, []);
   const [followState, setFollowState] = useState({});
   const [requestedState, setRequestedState] = useState({});
   const [followLoading, setFollowLoading] = useState({});
