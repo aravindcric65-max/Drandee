@@ -101,11 +101,11 @@ module.exports = (pool) => {
 
       // Type filter
       if (type === "video") {
-        whereClause += ` AND p.video_url IS NOT NULL`;
+        whereClause += ` AND (p.content_type = 'video' OR p.video_url IS NOT NULL)`;
       } else if (type === "image") {
-        whereClause += ` AND p.media_url IS NOT NULL AND p.video_url IS NULL`;
+        whereClause += ` AND (p.content_type IN ('image', 'carousel') OR p.image_url IS NOT NULL) AND p.video_url IS NULL`;
       } else if (type === "text") {
-        whereClause += ` AND p.media_url IS NULL AND p.video_url IS NULL`;
+        whereClause += ` AND (p.content_type = 'text' OR (p.image_url IS NULL AND p.video_url IS NULL))`;
       }
 
       // Sort order
@@ -123,14 +123,28 @@ module.exports = (pool) => {
           u.name AS creator_name,
           u.username AS creator_username,
           u.profile_pic AS creator_avatar,
+          u.identity_level AS creator_identity_level,
           p.caption,
+          p.overlay_text,
+          p.content_type,
           p.video_url,
           p.image_url,
+          p.thumbnail_url,
           p.tags,
           p.total_respects,
           p.comment_count,
           p.share_count,
+          p.save_count,
+          p.watch_count,
           p.created_at,
+          EXISTS (
+            SELECT 1 FROM respects r
+            WHERE r.post_id = p.id AND r.user_id = $2
+          ) AS has_respected,
+          EXISTS (
+            SELECT 1 FROM saved_posts sp
+            WHERE sp.post_id = p.id AND sp.user_id = $2
+          ) AS has_saved,
           ts_rank_cd(
             to_tsvector('english', COALESCE(p.caption, '') || ' ' || COALESCE(p.overlay_text, '')),
             plainto_tsquery('english', $1)

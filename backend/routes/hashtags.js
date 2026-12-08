@@ -7,26 +7,52 @@
  */
 
 const express = require("express");
-const authMiddleware = require("../middleware/auth");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
 const { formatPost } = require("../models/postModel");
 
 module.exports = (pool) => {
   const router = express.Router();
 
-  // ── Rate limiter: 100 req/min per userId ──────────────────────────────────
+  // Optional auth middleware for public tag pages: populates req.auth.userId when
+  // a valid Firebase token is present, and falls back to userId=null for guests.
+  const optionalAuthMiddleware = async (req, _res, next) => {
+    let userId = req.auth?.userId ?? null;
+    if (userId == null) {
+      const authHeader = req.headers?.authorization;
+      if (authHeader && authHeader.startsWith("Bearer ")) {
+        try {
+          const { getAuth } = require("../config/firebase");
+          const decoded = await getAuth().verifyIdToken(authHeader.split(" ")[1]);
+          if (decoded && decoded.uid) {
+            const uRow = await pool.query(
+              "SELECT id FROM users WHERE firebase_uid = $1 LIMIT 1",
+              [decoded.uid]
+            );
+            if (uRow.rows.length > 0) userId = uRow.rows[0].id;
+          }
+        } catch (_) {
+          // Guest or expired token — proceed as unauthenticated viewer (public posts only)
+        }
+      }
+    }
+    req.auth = { ...(req.auth || {}), userId };
+    next();
+  };
+
+  // ── Rate limiter: 100 req/min per viewer key ──────────────────────────────
   const _rateLimits = {
     MAX_PER_MINUTE: 100,
     userRequests: new Map(),
   };
 
-  const checkRateLimit = (userId) => {
+  const checkRateLimit = (viewerKey) => {
+    const key = viewerKey || "anon";
     const now = Date.now();
-    const prev = _rateLimits.userRequests.get(userId) || [];
+    const prev = _rateLimits.userRequests.get(key) || [];
     const recent = prev.filter((t) => now - t < 60000);
     if (recent.length >= _rateLimits.MAX_PER_MINUTE) return false;
     recent.push(now);
-    _rateLimits.userRequests.set(userId, recent);
+    _rateLimits.userRequests.set(key, recent);
     return true;
   };
 
@@ -76,6 +102,10 @@ module.exports = (pool) => {
   /** The core tag-match condition (uses $2 and $3). */
   const TAG_MATCH = `(
     p.tags @> ARRAY[$2]::text[]
+    OR EXISTS (
+      SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) AS tg
+      WHERE LOWER(LTRIM(TRIM(tg), '#')) = $2
+    )
     OR p.caption ILIKE $3
     OR p.overlay_text ILIKE $3
   )`;
@@ -85,9 +115,10 @@ module.exports = (pool) => {
   // ============================================================
   const getTagSummary = async (req, res) => {
     try {
-      const userId = req.auth.userId;
+      const userId = req.auth?.userId ?? null;
+      const rateKey = userId != null ? `u:${userId}` : `ip:${req.ip || "anon"}`;
 
-      if (!checkRateLimit(userId)) {
+      if (!checkRateLimit(rateKey)) {
         return res.status(429).json({ success: false, error: "Too many requests. Please slow down." });
       }
 
@@ -106,8 +137,18 @@ module.exports = (pool) => {
            COALESCE(SUM(p.watch_count), 0)::bigint        AS total_views,
            COALESCE(SUM(p.total_respects), 0)::bigint     AS total_respects
          FROM posts p
+         LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
          WHERE TRUE
            ${SAFETY_WHERE}
+           AND (u.id IS NULL OR u.account_status IS NULL OR u.account_status = 'ACTIVE')
+           AND (
+             (p.is_private IS NOT TRUE AND (u.id IS NULL OR u.is_protected IS NOT TRUE))
+             OR u.id = $1
+             OR EXISTS (
+               SELECT 1 FROM follows f_priv2
+               WHERE f_priv2.follower_id = $1 AND f_priv2.following_id = u.id
+             )
+           )
            AND ${TAG_MATCH}`,
         params
       );
@@ -116,10 +157,23 @@ module.exports = (pool) => {
 
       // ── 2. Related tags ───────────────────────────────────────────────────
       const relatedResult = await pool.query(
-        `SELECT t, COUNT(*)::int AS cnt
+        `SELECT LOWER(LTRIM(TRIM(t), '#')) AS t, COUNT(*)::int AS cnt
          FROM posts p, unnest(p.tags) AS t
          WHERE p.is_deleted IS NOT TRUE
            AND (p.moderation_status IS NULL OR p.moderation_status = 'approved')
+           AND EXISTS (
+             SELECT 1 FROM users u
+             WHERE u.id = COALESCE(p.user_id, p.creator_id)
+               AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+               AND (
+                 u.is_protected IS NOT TRUE
+                 OR u.id = $1
+                 OR EXISTS (
+                   SELECT 1 FROM follows f_priv_u
+                   WHERE f_priv_u.follower_id = $1 AND f_priv_u.following_id = u.id
+                 )
+               )
+           )
            AND NOT EXISTS (
              SELECT 1 FROM user_blocks ub
              WHERE ub.blocker_id = $1 AND ub.blocked_id = p.user_id
@@ -139,9 +193,10 @@ module.exports = (pool) => {
                WHERE f_priv.follower_id = $1 AND f_priv.following_id = p.user_id
              )
            )
-           AND t <> $2
+           AND LOWER(LTRIM(TRIM(t), '#')) <> ''
+           AND LOWER(LTRIM(TRIM(t), '#')) <> $2
            AND ${TAG_MATCH}
-         GROUP BY t
+         GROUP BY LOWER(LTRIM(TRIM(t), '#'))
          ORDER BY cnt DESC
          LIMIT 10`,
         params
@@ -285,9 +340,10 @@ module.exports = (pool) => {
   // ============================================================
   const getTagPosts = async (req, res) => {
     try {
-      const userId = req.auth.userId;
+      const userId = req.auth?.userId ?? null;
+      const rateKey = userId != null ? `u:${userId}` : `ip:${req.ip || "anon"}`;
 
-      if (!checkRateLimit(userId)) {
+      if (!checkRateLimit(rateKey)) {
         return res.status(429).json({ success: false, error: "Too many requests. Please slow down." });
       }
 
@@ -341,6 +397,15 @@ module.exports = (pool) => {
          LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
          WHERE TRUE
            ${SAFETY_WHERE}
+           AND (u.id IS NULL OR u.account_status IS NULL OR u.account_status = 'ACTIVE')
+           AND (
+             (p.is_private IS NOT TRUE AND (u.id IS NULL OR u.is_protected IS NOT TRUE))
+             OR u.id = $1
+             OR EXISTS (
+               SELECT 1 FROM follows f_priv2
+               WHERE f_priv2.follower_id = $1 AND f_priv2.following_id = u.id
+             )
+           )
            AND ${TAG_MATCH}
            ${typeClause}
          ${orderClause}
@@ -367,16 +432,16 @@ module.exports = (pool) => {
   };
 
   // ── Route registrations ──────────────────────────────────────────────────
-  router.get("/posts", authMiddleware, (req, res) => {
+  router.get("/posts", optionalAuthMiddleware, (req, res) => {
     req.params.tag = req.query.tag || req.query.q || req.query.hashtag || req.params.tag || "";
     if (!req.params.tag) {
       return res.status(400).json({ success: false, error: "Invalid tag name." });
     }
     return getTagPosts(req, res);
   });
-  router.get("/:tag/summary", authMiddleware, getTagSummary);
-  router.get("/:tag/posts", authMiddleware, getTagPosts);
-  router.get("/:tag", authMiddleware, getTagSummary);
+  router.get("/:tag/summary", optionalAuthMiddleware, getTagSummary);
+  router.get("/:tag/posts", optionalAuthMiddleware, getTagPosts);
+  router.get("/:tag", optionalAuthMiddleware, getTagSummary);
 
   return router;
 };

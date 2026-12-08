@@ -153,6 +153,17 @@ export const TextPost = ({ post, isActive, index, interactionProps }) => {
               return (
                 <span 
                   key={idx}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    interactionProps?.onTagClick?.(tagText);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      interactionProps?.onTagClick?.(tagText);
+                    }
+                  }}
                   className="text-[var(--text-link,var(--primary))] text-[13px] sm:text-[14px] hover:underline cursor-pointer font-medium"
                   role="listitem"
                   tabIndex={0}

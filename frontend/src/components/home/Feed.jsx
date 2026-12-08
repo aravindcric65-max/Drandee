@@ -9,10 +9,22 @@ import { applyEngagementEventToPosts, getRecentPublishedPosts } from '../../util
 import { UserContext } from '../../context/UserContext';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 
-const feedCache = {
+let cachedUserId = null;
+
+const createEmptyCache = () => ({
   for_you: { posts: null, cursor: null, hasMore: true, scrollTop: 0 },
   following: { posts: null, cursor: null, hasMore: true, scrollTop: 0 },
   local: { posts: null, cursor: null, hasMore: true, scrollTop: 0 }
+});
+
+let feedCache = createEmptyCache();
+
+const ensureCacheForUser = (userId) => {
+  const nextId = userId ? String(userId) : null;
+  if (nextId !== cachedUserId) {
+    feedCache = createEmptyCache();
+    cachedUserId = nextId;
+  }
 };
 
 if (typeof window !== 'undefined') {
@@ -44,6 +56,7 @@ export const Feed = ({
   refreshTrigger = 0,
 }) => {
   const { user } = useContext(UserContext) || {};
+  ensureCacheForUser(user?.id);
   const [posts, setPosts] = useState(() => {
     const base = feedCache[mode]?.posts;
     if (!base) return [];
@@ -370,13 +383,32 @@ export const Feed = ({
     };
   }, [mode, fetchFeed, user?.following]);
 
-  // Notify parent of loaded posts — only when this feed is the active view.
-  // Prevents stale posts from inactive feed modes from polluting the viewer.
+  // Clear cache and refetch whenever authenticated user changes
+  const prevUserIdRef = useRef(user?.id ? String(user.id) : null);
   useEffect(() => {
-    if (onPostsLoaded && isActive) {
-      onPostsLoaded(posts);
+    const currentId = user?.id ? String(user.id) : null;
+    if (currentId !== prevUserIdRef.current) {
+      prevUserIdRef.current = currentId;
+      ensureCacheForUser(currentId);
+      setPosts([]);
+      setCursor(null);
+      setHasMore(true);
+      setActivePostIndex(0);
+      trackedImpressions.current = new Set();
+      loadingRef.current = false;
+      stateRef.current = { posts: [], hasMore: true, cursor: null };
+      if (currentId) {
+        fetchFeed(false);
+      }
     }
-  }, [posts, onPostsLoaded, isActive]);
+  }, [user?.id, fetchFeed]);
+
+  // Notify parent of loaded posts keyed by mode — prevents cross-tab viewer pollution.
+  useEffect(() => {
+    if (onPostsLoaded) {
+      onPostsLoaded(mode, posts);
+    }
+  }, [mode, posts, onPostsLoaded]);
 
   // Register refs for observer
   const setRef = useCallback((el, index) => {

@@ -71,7 +71,7 @@ module.exports = (pool) => {
 
       // Verify post and actual duration
       const postCheck = await client.query(
-        `SELECT id, duration FROM posts WHERE id = $1 AND is_deleted = false FOR UPDATE`,
+        `SELECT id, duration, COALESCE(watch_count, 0) AS watch_count FROM posts WHERE id = $1 AND is_deleted = false FOR UPDATE`,
         [postId]
       );
 
@@ -81,6 +81,7 @@ module.exports = (pool) => {
       }
 
       const dbDuration = postCheck.rows[0].duration;
+      let latestWatchCount = Number(postCheck.rows[0].watch_count) || 0;
       // If DB has no duration, we fallback to 15s. We DO NOT trust client videoDuration unconditionally anymore.
       const actualDuration = dbDuration > 0 ? dbDuration : 15;
       
@@ -157,10 +158,11 @@ module.exports = (pool) => {
 
       // Aggregations on the posts table
       if (isFirstWatch) {
-        await client.query(
-          `UPDATE posts SET total_watch_time = COALESCE(total_watch_time, 0) + $1, watch_count = COALESCE(watch_count, 0) + 1, avg_completion_rate = (COALESCE(avg_completion_rate, 0) * COALESCE(watch_count, 0) + $2) / (COALESCE(watch_count, 0) + 1) WHERE id = $3`,
+        const updatedWatch = await client.query(
+          `UPDATE posts SET total_watch_time = COALESCE(total_watch_time, 0) + $1, watch_count = COALESCE(watch_count, 0) + 1, avg_completion_rate = (COALESCE(avg_completion_rate, 0) * COALESCE(watch_count, 0) + $2) / (COALESCE(watch_count, 0) + 1) WHERE id = $3 RETURNING watch_count`,
           [watchTime, completionPercent, postId]
         );
+        latestWatchCount = Number(updatedWatch.rows[0]?.watch_count) || latestWatchCount + 1;
       } else {
         await client.query(
           `UPDATE posts SET total_watch_time = COALESCE(total_watch_time, 0) + $1, avg_completion_rate = CASE WHEN COALESCE(watch_count, 0) > 0 THEN (COALESCE(avg_completion_rate, 0) * COALESCE(watch_count, 0) + $2) / COALESCE(watch_count, 0) ELSE $2 END WHERE id = $3`,
@@ -203,6 +205,8 @@ module.exports = (pool) => {
 
       const responsePayload = {
         success: true,
+        counted: isFirstWatch,
+        watchCount: latestWatchCount,
         completion: `${completionPercent.toFixed(1)}%`
       };
       

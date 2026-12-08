@@ -98,6 +98,9 @@ const Reels = () => {
   const [liveRespectCounts, setLiveRespectCounts] = useState({});
   /* Live server-synced comment counts: { postId: number } */
   const [liveCommentCounts, setLiveCommentCounts] = useState({});
+  /* Live server-synced view & save counts: { postId: number } */
+  const [liveViewCounts, setLiveViewCounts] = useState({});
+  const [saveCounts, setSaveCounts] = useState({});
 
   /* ── Caption ── */
   const [expandedCaption, setExpandedCaption] = useState({});
@@ -332,8 +335,14 @@ const Reels = () => {
         if (engagement.commentCount !== undefined) {
           setLiveCommentCounts(prev => ({ ...prev, [postId]: engagement.commentCount }));
         }
+        if (engagement.saveCount !== undefined) {
+          setSaveCounts(prev => ({ ...prev, [postId]: engagement.saveCount }));
+        }
+        if (engagement.viewCount !== undefined) {
+          setLiveViewCounts(prev => ({ ...prev, [postId]: engagement.viewCount }));
+        }
       } else if (action && typeof delta === 'number') {
-        const p = feedRef.current?.find(x => x.id === postId) || {};
+        const p = feedRef.current?.find(x => String(x.id) === String(postId)) || {};
         if (action === 'respect') {
           setLiveRespectCounts(prev => {
             const current = prev[postId] !== undefined ? prev[postId] : (p.totalRespects || 0);
@@ -352,6 +361,15 @@ const Reels = () => {
           });
         } else if (action === 'save') {
           setSavedTracker(prev => ({ ...prev, [postId]: delta > 0 }));
+          setSaveCounts(prev => {
+            const current = prev[postId] !== undefined ? prev[postId] : (p.saves ?? p.stats?.saves ?? 0);
+            return { ...prev, [postId]: Math.max(0, current + delta) };
+          });
+        } else if (action === 'view') {
+          setLiveViewCounts(prev => {
+            const current = prev[postId] !== undefined ? prev[postId] : (p.watchCount ?? p.views ?? p.stats?.views ?? 0);
+            return { ...prev, [postId]: Math.max(0, current + delta) };
+          });
         }
       }
     };
@@ -666,7 +684,17 @@ const Reels = () => {
         onTabDoubleTap={refreshReels}
         onSearch={() => navigate("/search")}
         onViewsClick={() => feed[cur] && setOpenViews(feed[cur].id)}
-        currentPost={feed[cur]}
+        currentPost={
+          feed[cur]
+            ? {
+                ...feed[cur],
+                watchCount:
+                  liveViewCounts[feed[cur].id] !== undefined
+                    ? liveViewCounts[feed[cur].id]
+                    : (feed[cur].watchCount ?? feed[cur].views ?? feed[cur].stats?.views ?? 0),
+              }
+            : null
+        }
         scrollCount={scrollCount}
         user={user}
         selectedCollection={selectedCollection}
@@ -841,12 +869,16 @@ const Reels = () => {
 
                   {/* Right action bar */}
                   <RightActionBar
-                    post={p}
+                    post={
+                      saveCounts[p.id] !== undefined
+                        ? { ...p, saves: saveCounts[p.id] }
+                        : p
+                    }
                     respected={respected}
                     saved={saved}
                     liveRespects={liveRespects}
-                    commentCount={liveCommentCounts[p.id] !== undefined ? liveCommentCounts[p.id] : (p.comments || 0)}
-                    shareCount={shareCounts[p.id] !== undefined ? shareCounts[p.id] : (p.shares || 0)}
+                    commentCount={liveCommentCounts[p.id] !== undefined ? liveCommentCounts[p.id] : (p.comments ?? p.stats?.comments ?? 0)}
+                    shareCount={shareCounts[p.id] !== undefined ? shareCounts[p.id] : (p.shares ?? p.stats?.shares ?? 0)}
                     paused={paused}
                     onRespect={() => handleRespect(p.id)}
                     onComment={() => { setOpenCmt(p.id); setOpenShare(null); setOpenSave(null); }}
@@ -967,7 +999,11 @@ const Reels = () => {
         postId={openViews}
         dark={true}
         isOwner={!!openViews && !!user?.id && String(feed.find(p => p.id === openViews)?.creatorId) === String(user.id)}
-        viewCount={feed.find(p => p.id === openViews)?.watchCount ?? feed.find(p => p.id === openViews)?.views ?? 0}
+        viewCount={
+          openViews && liveViewCounts[openViews] !== undefined
+            ? liveViewCounts[openViews]
+            : (feed.find(p => p.id === openViews)?.watchCount ?? feed.find(p => p.id === openViews)?.views ?? 0)
+        }
       />
 
       {/* ================================================================

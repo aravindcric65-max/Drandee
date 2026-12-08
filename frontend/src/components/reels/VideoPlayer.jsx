@@ -58,10 +58,17 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   }, []);
 
   const canonicalVideoUrl = resolveMediaUrl(post?.videoUrl || post?.content?.videoUrl);
-  const canonicalThumbnail = resolveImage(
-    post?.thumbnailUrl || post?.content?.thumbnailUrl || post?.thumbnail || post?.imageUrl || post?.content?.imageUrl,
-    640
-  );
+  const rawPoster =
+    post?.thumbnailUrl ||
+    post?.content?.thumbnailUrl ||
+    post?.thumbnail ||
+    post?.imageUrl ||
+    post?.content?.imageUrl ||
+    null;
+  const canonicalThumbnail =
+    rawPoster && !/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(rawPoster)
+      ? resolveImage(rawPoster, 640)
+      : null;
 
   return (
     <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: 'var(--bg-primary, #121215)' }}>

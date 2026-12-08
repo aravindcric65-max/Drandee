@@ -33,9 +33,10 @@ export const ContinueWatching = () => {
   }, []);
 
   const handleCardClick = useCallback((session) => {
-    // Navigate to video with timestamp
-    const timestamp = (session.progress / 100) * session.duration;
-    navigate(`/watch/${session.videoId}?t=${timestamp}`);
+    const t = session.duration ? Math.round((session.progress / 100) * session.duration) : 0;
+    const qs = new URLSearchParams({ postId: String(session.videoId) });
+    if (t > 0) qs.set('t', String(t));
+    navigate(`/reels?${qs.toString()}`);
   }, [navigate]);
 
   const handleKeyDown = useCallback((e, session) => {

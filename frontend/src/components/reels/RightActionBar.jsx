@@ -66,7 +66,7 @@ const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaL
       >
         {icon}
       </div>
-      {count && (
+      {count !== undefined && count !== null && count !== '' && (
         <span 
           style={{ 
             color: buttonColor,
@@ -148,7 +148,7 @@ export const RightActionBar = ({
       {/* Save */}
       <ActionBtn
         icon={<BookmarkIcon active={saved} />}
-        count={fmt(post.saves || 0)}
+        count={fmt(post.stats?.saves ?? post.saves ?? 0)}
         active={saved}
         activeColor="#ffffff"
         onPress={onSave}

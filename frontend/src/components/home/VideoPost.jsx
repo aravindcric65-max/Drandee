@@ -28,12 +28,17 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   }, [post.content, post.videoUrl]);
 
   const thumbnailUrl = useMemo(() => {
-    let url = post.content?.thumbnailUrl || post.thumbnailUrl;
+    const imgFallback =
+      post.imageUrl && !/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(post.imageUrl)
+        ? post.imageUrl
+        : null;
+    let url = post.content?.thumbnailUrl || post.thumbnailUrl || post.thumbnail || imgFallback;
+    if (url && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(url)) return null;
     if (url && url.includes('via.placeholder.com')) {
       url = url.replace('via.placeholder.com', 'placehold.co');
     }
     return resolveImage(url, 640);
-  }, [post.content, post.thumbnailUrl]);
+  }, [post.content, post.thumbnailUrl, post.thumbnail, post.imageUrl]);
 
   // Autoplay when active and enabled in Feed Preferences
   useEffect(() => {

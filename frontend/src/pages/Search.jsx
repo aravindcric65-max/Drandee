@@ -323,13 +323,31 @@ const Search = () => {
     </button>
   );
 
+  const isVideoMediaUrl = (u) => typeof u === "string" && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
+
   const PostRow = ({ post }) => {
+    const [videoThumbErr, setVideoThumbErr] = useState(false);
     const username = post.creator?.username || post.creator_username;
     const creatorId = post.creatorId || post.user_id;
     const name = post.creatorName || post.creator?.displayName || username || "Creator";
-    const thumb = post.content?.thumbnailUrl || post.content?.imageUrl || post.imageUrl;
+    const firstCarouselImg =
+      (Array.isArray(post.images) && (post.images[0]?.url || post.images[0])) ||
+      (Array.isArray(post.content?.images) && (post.content.images[0]?.url || post.content.images[0])) ||
+      null;
+    const rawThumbCandidates = [
+      post.thumbnailUrl,
+      post.content?.thumbnailUrl,
+      post.imageUrl,
+      post.content?.imageUrl,
+      firstCarouselImg,
+    ];
+    const thumb = rawThumbCandidates.find((u) => typeof u === "string" && u.trim() && !isVideoMediaUrl(u));
     const thumbUrl = resolveMediaUrl(thumb);
+    const videoRaw = post.videoUrl || post.content?.videoUrl || post.video_url;
+    const videoUrl = resolveMediaUrl(videoRaw);
     const caption = post.caption || post.content?.caption || post.content?.text || "No caption";
+    const respectTotal = post.totalRespects ?? post.total_respects ?? post.stats?.totalRespects ?? 0;
+    const viewTotal = post.views ?? post.watchCount ?? post.watch_count ?? post.stats?.views ?? 0;
 
     return (
       <button
@@ -357,6 +375,20 @@ const Search = () => {
               className="w-full h-full object-cover"
             />
           </div>
+        ) : videoUrl && !videoThumbErr ? (
+          <div
+            className="shrink-0 rounded-lg overflow-hidden relative"
+            style={{ width: 44, height: 44, background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
+          >
+            <video
+              src={videoUrl}
+              muted
+              playsInline
+              preload="metadata"
+              onError={() => setVideoThumbErr(true)}
+              className="w-full h-full object-cover"
+            />
+          </div>
         ) : (
           <span
             className="shrink-0 flex items-center justify-center rounded-lg"
@@ -371,7 +403,7 @@ const Search = () => {
             {caption}
           </span>
           <span className="block text-[13px] truncate" style={{ color: "var(--text-secondary)" }}>
-            {name} · {fmtCount(post.totalRespects ?? post.total_respects ?? 0)} respects
+            {name} · {fmtCount(respectTotal)} respects · {fmtCount(viewTotal)} views
           </span>
         </span>
         <ChevronRight size={18} style={{ color: "var(--text-muted)" }} className="shrink-0" />

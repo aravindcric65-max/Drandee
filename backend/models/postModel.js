@@ -82,12 +82,50 @@ const determineContentType = (row) => {
 };
 
 
+const safeImages = (value) => {
+  let raw = value;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw);
+    } catch {
+      return [];
+    }
+  }
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      if (typeof item === "string") return normalizeMediaUrl(item);
+      if (item && typeof item === "object") {
+        return {
+          ...item,
+          url: normalizeMediaUrl(item.url || item.imageUrl || item.image_url),
+        };
+      }
+      return null;
+    })
+    .filter(Boolean);
+};
+
+
 const formatPost = (row) => {
   if (!row) {
     return null;
   }
 
   const contentType = determineContentType(row);
+  const normalizedImages = safeImages(row.images || row.content?.images);
+  const firstCarouselImage =
+    typeof normalizedImages[0] === "string"
+      ? normalizedImages[0]
+      : normalizedImages[0]?.url || null;
+  const resolvedImageUrl = normalizeMediaUrl(row.image_url) || firstCarouselImage;
+  const resolvedThumbnailUrl = normalizeMediaUrl(row.thumbnail_url) || (contentType === "image" || contentType === "carousel" ? resolvedImageUrl : null);
+
+  const respectCount = safeInteger(row.total_respects ?? row.respects, 0);
+  const commentCount = safeInteger(row.comment_count ?? row.comments, 0);
+  const shareCount = safeInteger(row.share_count ?? row.shares, 0);
+  const saveCount = safeInteger(row.save_count ?? row.saves, 0);
+  const viewCount = safeInteger(row.watch_count ?? row.view_count ?? row.views, 0);
 
   return {
     id: row.id,
@@ -100,13 +138,16 @@ const formatPost = (row) => {
     creatorName: row.creator_display_name || row.creator_name || "",
     creatorUsername: row.creator_username || "",
     videoUrl: normalizeMediaUrl(row.video_url),
-    imageUrl: normalizeMediaUrl(row.image_url),
+    imageUrl: resolvedImageUrl,
+    thumbnailUrl: resolvedThumbnailUrl,
+    images: normalizedImages.length > 0 ? normalizedImages : undefined,
 
     // Canonical nested schema for unified Home/Profile/Upload
     content: {
       videoUrl: normalizeMediaUrl(row.video_url),
-      imageUrl: normalizeMediaUrl(row.image_url),
-      thumbnailUrl: normalizeMediaUrl(row.thumbnail_url),
+      imageUrl: resolvedImageUrl,
+      thumbnailUrl: resolvedThumbnailUrl,
+      images: normalizedImages.length > 0 ? normalizedImages : undefined,
       caption: row.caption || "",
       text: row.overlay_text || row.caption || "",
     },
@@ -121,20 +162,21 @@ const formatPost = (row) => {
     },
 
     stats: {
-      respects: safeInteger(row.total_respects, 0) || safeInteger(row.respects, 0),
-      comments: safeInteger(row.comment_count, 0) || safeInteger(row.comments, 0),
-      shares: safeInteger(row.share_count, 0) || safeInteger(row.shares, 0),
-      saves: safeInteger(row.save_count, 0) || safeInteger(row.saves, 0),
-      views: safeInteger(row.watch_count, 0) || safeInteger(row.views, 0),
+      respects: respectCount,
+      comments: commentCount,
+      shares: shareCount,
+      saves: saveCount,
+      views: viewCount,
       totalWatchTime: safeInteger(row.total_watch_time, 0),
     },
 
-    // Flat engagement fields for backward compatibility with feedRanker
-    totalRespects: safeInteger(row.total_respects, 0) || safeInteger(row.respects, 0),
-    comments: safeInteger(row.comment_count, 0) || safeInteger(row.comments, 0),
-    shares: safeInteger(row.share_count, 0) || safeInteger(row.shares, 0),
-    saves: safeInteger(row.save_count, 0) || safeInteger(row.saves, 0),
-    watchCount: safeInteger(row.watch_count, 0) || safeInteger(row.views, 0),
+    // Flat engagement fields for backward compatibility with feedRanker & UI readers
+    totalRespects: respectCount,
+    comments: commentCount,
+    shares: shareCount,
+    saves: saveCount,
+    views: viewCount,
+    watchCount: viewCount,
 
     caption: row.caption || "",
     tags: safeTags(row.tags),

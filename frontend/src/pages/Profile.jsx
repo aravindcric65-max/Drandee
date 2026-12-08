@@ -14,6 +14,7 @@ import { motion } from 'framer-motion';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import { SITE_URL, SITE_HOST, profileUrl, extractProfileIdentifierFromUrl } from '../config/seo';
 import { resolveMediaUrl, resolveImage } from '../utils/mediaUrl';
+import { SafeImage } from '../components/common/SafeImage';
 import { applySeoHead } from '../utils/seoHead';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
 
@@ -496,6 +497,7 @@ const Profile = () => {
 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [gridTab, setGridTab]   = useState("posts");
+  const [failedVideoThumb, setFailedVideoThumb] = useState({});
   const lpTimer                  = useRef(null);
   const shareBusy                = useRef(false);
   const [copied, setCopied]     = useState(false);
@@ -936,26 +938,58 @@ const Profile = () => {
 
         {/* ── featured posts ── */}
         {displayUser?.featuredPosts?.length > 0 && (
-          <div style={{ padding: '16px', background: 'rgba(255,255,255,0.02)', borderTop: '0.5px solid rgba(255,255,255,0.05)', borderBottom: '0.5px solid rgba(255,255,255,0.05)' }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: 'rgba(255,255,255,0.7)', marginBottom: 8, display: 'block' }}>Featured</span>
+          <div style={{ padding: '16px', background: 'var(--bg-secondary)', borderTop: '0.5px solid var(--border)', borderBottom: '0.5px solid var(--border)' }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, display: 'block' }}>Featured</span>
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8 }}>
-              {crPosts.filter(p => displayUser.featuredPosts.includes(p.id)).map(fp => (
-                <div 
-                  key={`feat-${fp.id}`} 
-                  onClick={() => {
-                    setGridTab("featured");
-                    const idx = featPosts.findIndex(p => p.id === fp.id);
-                    setViewingPostIndex(idx >= 0 ? idx : 0);
-                  }}
-                  style={{ width: 120, height: 160, borderRadius: 12, flexShrink: 0, overflow: 'hidden', position: 'relative', cursor: 'pointer' }}
-                >
-                  <img src={resolveImage(fp.thumbnailUrl || fp.imageUrl, 160)} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                  <div style={{ position: 'absolute', bottom: 6, left: 6, display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(0,0,0,0.6)', padding: '2px 6px', borderRadius: 8 }}>
-                    <PlayIco width={10} height={10} />
-                    <span style={{ color: '#fff', fontSize: 10, fontWeight: 700 }}>{fmt(fp.totalRespects)}</span>
+              {crPosts.filter(p => displayUser.featuredPosts.includes(p.id)).map((fp) => {
+                const isVidUrl = (u) => typeof u === 'string' && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
+                const featCarousel =
+                  (Array.isArray(fp.images) && (fp.images[0]?.url || fp.images[0])) ||
+                  (Array.isArray(fp.content?.images) && (fp.content.images[0]?.url || fp.content.images[0])) ||
+                  null;
+                const featImg = [fp.thumbnailUrl, fp.content?.thumbnailUrl, fp.imageUrl, fp.content?.imageUrl, featCarousel]
+                  .find((u) => typeof u === 'string' && u.trim() && !isVidUrl(u));
+                const featVid = fp.videoUrl || fp.content?.videoUrl;
+
+                return (
+                  <div
+                    key={`feat-${fp.id}`}
+                    onClick={() => {
+                      setGridTab("featured");
+                      const idx = featPosts.findIndex(p => p.id === fp.id);
+                      setViewingPostIndex(idx >= 0 ? idx : 0);
+                    }}
+                    style={{ width: 120, height: 160, borderRadius: 12, flexShrink: 0, overflow: 'hidden', position: 'relative', cursor: 'pointer', background: 'var(--bg-elevated, var(--bg-primary))' }}
+                  >
+                    {featImg ? (
+                      <SafeImage
+                        src={featImg}
+                        alt={fp.caption || ''}
+                        transformWidth={240}
+                        loading="lazy"
+                        showSkeleton={false}
+                        fallback={<div style={S.cellBg}><ImgIco /></div>}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : featVid && !failedVideoThumb[`feat-${fp.id}`] ? (
+                      <video
+                        src={resolveMediaUrl(featVid)}
+                        muted
+                        playsInline
+                        preload="metadata"
+                        onError={() => setFailedVideoThumb(prev => ({ ...prev, [`feat-${fp.id}`]: true }))}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <div style={S.cellBg}><PlayIco /></div>
+                    )}
+                    <div style={{ position: 'absolute', bottom: 6, left: 6, display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(0,0,0,0.6)', padding: '2px 6px', borderRadius: 8 }}>
+                      <PlayIco width={10} height={10} />
+                      <span style={{ color: '#fff', fontSize: 10, fontWeight: 700 }}>{fmt(fp.totalRespects ?? fp.stats?.totalRespects ?? 0)}</span>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -995,36 +1029,82 @@ const Profile = () => {
                 </span>
               </div>
             ) : (
-              gridData.map((post, i) => (
-                <div key={post.id} style={S.cell} onClick={() => setViewingPostIndex(i)}>
-                  {determineContentType(post) === 'video' ? (
-                    <video src={post.videoUrl || post.content?.videoUrl} style={S.cellMedia} muted playsInline poster={resolveImage(post.thumbnailUrl || post.content?.thumbnailUrl, 400) || undefined} />
-                  ) : (determineContentType(post) === 'image' || determineContentType(post) === 'carousel') ? (
-                    <img src={resolveImage(post.imageUrl || post.content?.imageUrl, 400)} style={S.cellMedia} alt={post.caption || ''} loading="lazy" />
-                  ) : determineContentType(post) === 'text' ? (
-                    <div style={{ ...S.cellBg, background: 'var(--bg-elevated, var(--bg-secondary))', flexDirection: 'column', padding: '8px', overflow: 'hidden' }}>
-                      <span style={{ color: 'rgba(255,255,255,0.88)', fontSize: 11, lineHeight: 1.4, textAlign: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>
-                        {post.content?.text || post.caption || post.overlayText || ''}
-                      </span>
-                    </div>
-                  ) : (
-                    <div style={{ ...S.cellBg, background: CELL_BG[i % CELL_BG.length] }}>
-                      {gridTab === "reels" ? <PlayIco /> : <ImgIco />}
-                    </div>
-                  )}
-                  <div style={S.cellOv}>
-                    {gridTab === "top" && (
-                      <span style={S.cellRank}>#{i + 1}</span>
+              gridData.map((post, i) => {
+                const ct = post.content_type || determineContentType(post);
+                const isVidUrl = (u) => typeof u === 'string' && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
+                const carouselFirst =
+                  (Array.isArray(post.images) && (post.images[0]?.url || post.images[0])) ||
+                  (Array.isArray(post.content?.images) && (post.content.images[0]?.url || post.content.images[0])) ||
+                  null;
+                const nonVideoPoster = [post.thumbnailUrl, post.content?.thumbnailUrl]
+                  .find((u) => typeof u === 'string' && u.trim() && !isVidUrl(u));
+                const cellImg = [post.imageUrl, post.content?.imageUrl, post.thumbnailUrl, post.content?.thumbnailUrl, carouselFirst]
+                  .find((u) => typeof u === 'string' && u.trim() && !isVidUrl(u));
+                const videoSrc = resolveMediaUrl(post.videoUrl || post.content?.videoUrl);
+
+                return (
+                  <div key={post.id} style={S.cell} onClick={() => setViewingPostIndex(i)}>
+                    {ct === 'video' ? (
+                      videoSrc && !failedVideoThumb[post.id] ? (
+                        <video
+                          src={videoSrc}
+                          style={S.cellMedia}
+                          muted
+                          playsInline
+                          preload="metadata"
+                          poster={nonVideoPoster ? resolveImage(nonVideoPoster, 400) : undefined}
+                          onError={() => setFailedVideoThumb(prev => ({ ...prev, [post.id]: true }))}
+                        />
+                      ) : nonVideoPoster ? (
+                        <SafeImage
+                          src={nonVideoPoster}
+                          alt={post.caption || ''}
+                          transformWidth={400}
+                          loading="lazy"
+                          showSkeleton={false}
+                          fallback={<div style={{ ...S.cellBg, background: CELL_BG[i % CELL_BG.length] }}><PlayIco /></div>}
+                          style={S.cellMedia}
+                        />
+                      ) : (
+                        <div style={{ ...S.cellBg, background: CELL_BG[i % CELL_BG.length] }}>
+                          <PlayIco />
+                        </div>
+                      )
+                    ) : (ct === 'image' || ct === 'carousel' || ct === 'photo') && cellImg ? (
+                      <SafeImage
+                        src={cellImg}
+                        alt={post.caption || ''}
+                        transformWidth={400}
+                        loading="lazy"
+                        showSkeleton={false}
+                        fallback={<div style={{ ...S.cellBg, background: CELL_BG[i % CELL_BG.length] }}><ImgIco /></div>}
+                        style={S.cellMedia}
+                      />
+                    ) : ct === 'text' ? (
+                      <div style={{ ...S.cellBg, background: 'var(--bg-elevated, var(--bg-secondary))', flexDirection: 'column', padding: '8px', overflow: 'hidden' }}>
+                        <span style={{ color: 'var(--text-primary)', fontSize: 11, lineHeight: 1.4, textAlign: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>
+                          {post.content?.text || post.caption || post.overlayText || ''}
+                        </span>
+                      </div>
+                    ) : (
+                      <div style={{ ...S.cellBg, background: CELL_BG[i % CELL_BG.length] }}>
+                        {gridTab === "reels" ? <PlayIco /> : <ImgIco />}
+                      </div>
                     )}
-                    <div style={S.cellStats}>
-                      <EyeTinyIco />
-                      <span style={S.cStat}>{fmt(post.watchCount || 0)}</span>
-                      <HandTinyIco />
-                      <span style={S.cStat}>{fmt(post.totalRespects || 0)}</span>
+                    <div style={S.cellOv}>
+                      {gridTab === "top" && (
+                        <span style={S.cellRank}>#{i + 1}</span>
+                      )}
+                      <div style={S.cellStats}>
+                        <EyeTinyIco />
+                        <span style={S.cStat}>{fmt(post.watchCount ?? post.views ?? post.stats?.views ?? 0)}</span>
+                        <HandTinyIco />
+                        <span style={S.cStat}>{fmt(post.totalRespects ?? post.stats?.totalRespects ?? 0)}</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>

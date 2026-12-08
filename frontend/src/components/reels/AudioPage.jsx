@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { MusicNoteIcon } from './ReelsIcons';
 import { ArrowLeft } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { SafeImage } from '../common/SafeImage';
 
 const fmt = (n) => {
   if (!n) return '0';
@@ -97,8 +98,18 @@ export const AudioPage = ({ audioName = 'Original Audio', audioCreator, audioId,
                     onClick={() => handleReelTap(reel)}
                     className="aspect-[9/16] relative bg-[var(--bg-elevated)] cursor-pointer group"
                   >
-                    {reel.thumbnail
-                      ? <img src={reel.thumbnail} alt="" loading="lazy" className="w-full h-full object-cover" />
+                    {(reel.thumbnail || reel.thumbnailUrl || reel.content?.thumbnailUrl)
+                      ? (
+                        <SafeImage
+                          src={reel.thumbnail || reel.thumbnailUrl || reel.content?.thumbnailUrl}
+                          alt=""
+                          transformWidth={320}
+                          loading="lazy"
+                          showSkeleton={false}
+                          fallback={<div className="w-full h-full bg-gradient-to-br from-[var(--bg-elevated)] to-[var(--bg-primary)]" />}
+                          className="w-full h-full object-cover"
+                        />
+                      )
                       : <div className="w-full h-full bg-gradient-to-br from-[var(--bg-elevated)] to-[var(--bg-primary)]" />
                     }
                     <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex flex-col justify-end p-2 opacity-80 group-hover:opacity-100 transition-opacity">

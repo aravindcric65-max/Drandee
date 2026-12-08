@@ -27,7 +27,9 @@ const debugFeedStage = (stage, rows) => {
 // GET /api/home/feed
 router.get('/feed', authMiddleware, async (req, res) => {
   try {
-    const { mode = 'for_you', cursor, limit = 20 } = req.query;
+    const rawMode = String(req.query.mode || 'for_you').trim().toLowerCase();
+    const mode = ['for_you', 'following', 'local'].includes(rawMode) ? rawMode : 'for_you';
+    const { cursor, limit = 20 } = req.query;
     const userId = req.auth.userId;
     
     if (!userId) {
@@ -94,10 +96,23 @@ router.get('/feed', authMiddleware, async (req, res) => {
     if (mode === 'following') {
       candidateQuery += ` AND p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1) AND p.user_id != $1`;
     } else if (mode === 'local') {
-      // Match creators from same city/state, excluding own posts
-      candidateQuery += ` AND u.city = (SELECT city FROM users WHERE id = $1)
-        AND u.state = (SELECT state FROM users WHERE id = $1) 
-        AND p.user_id != $1`;
+      // Match creators from same city/state (case/whitespace normalized; fallback to state if city missing), excluding own posts
+      candidateQuery += ` AND p.user_id != $1
+        AND (
+          (
+            NULLIF(TRIM((SELECT city FROM users WHERE id = $1)), '') IS NOT NULL
+            AND LOWER(TRIM(COALESCE(u.city, ''))) = LOWER(TRIM((SELECT city FROM users WHERE id = $1)))
+            AND (
+              NULLIF(TRIM((SELECT state FROM users WHERE id = $1)), '') IS NULL
+              OR LOWER(TRIM(COALESCE(u.state, ''))) = LOWER(TRIM((SELECT state FROM users WHERE id = $1)))
+            )
+          )
+          OR (
+            NULLIF(TRIM((SELECT city FROM users WHERE id = $1)), '') IS NULL
+            AND NULLIF(TRIM((SELECT state FROM users WHERE id = $1)), '') IS NOT NULL
+            AND LOWER(TRIM(COALESCE(u.state, ''))) = LOWER(TRIM((SELECT state FROM users WHERE id = $1)))
+          )
+        )`;
     }
     
     candidateQuery += ` ORDER BY p.created_at DESC LIMIT 100`;

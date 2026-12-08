@@ -3,6 +3,8 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Hash, Eye, Heart, Video, Image as ImageIcon, Music, RefreshCw } from 'lucide-react';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import DefaultAvatar from '../components/DefaultAvatar';
+import { SafeImage } from '../components/common/SafeImage';
+import { resolveMediaUrl } from '../utils/mediaUrl';
 import { UserContext } from '../context/UserContext';
 import { applySeoHead } from '../utils/seoHead';
 import { SITE_URL } from '../config/seo';
@@ -35,6 +37,7 @@ export const HashtagPage = () => {
   const [activeTab, setActiveTab] = useState('top');
   const [summary, setSummary] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState(null);
 
   const [posts, setPosts] = useState([]);
   const [postsLoading, setPostsLoading] = useState(false);
@@ -47,12 +50,16 @@ export const HashtagPage = () => {
   const fetchSummary = useCallback(async (signal) => {
     if (!tagStr) return;
     setSummaryLoading(true);
+    setSummaryError(null);
     try {
       const res = await fetch(`/api/hashtags/${encodeURIComponent(tagStr)}/summary`, { signal });
       const data = await res.json();
       if (data.success) setSummary(data);
       else throw new Error(data.error || 'Failed');
     } catch (err) {
+      if (err?.name !== 'AbortError') {
+        setSummaryError(err.message || 'Unable to load tag stats');
+      }
     } finally {
       if (!signal?.aborted) setSummaryLoading(false);
     }
@@ -149,10 +156,19 @@ export const HashtagPage = () => {
     }
   }, [followUser, unfollowUser]);
 
-  const getThumb = (post) =>
-    post.content?.thumbnailUrl || post.thumbnailUrl ||
-    post.content?.imageUrl || post.imageUrl ||
-    post.content?.videoUrl || post.videoUrl || null;
+  const getThumbImage = (post) => {
+    const firstCarousel = post.content?.images?.[0] || post.images?.[0];
+    const carouselImg = typeof firstCarousel === 'string' ? firstCarousel : (firstCarousel?.url || firstCarousel?.imageUrl);
+    const candidate =
+      post.content?.thumbnailUrl ||
+      post.thumbnailUrl ||
+      post.content?.imageUrl ||
+      post.imageUrl ||
+      carouselImg ||
+      null;
+    if (!candidate || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(candidate)) return null;
+    return resolveMediaUrl(candidate);
+  };
 
   const isContentTab = !['accounts', 'audio'].includes(activeTab);
 
@@ -214,6 +230,11 @@ export const HashtagPage = () => {
             {!summaryLoading && summary && (
               <p className="text-[12px] text-[var(--text-muted)]">
                 {fmt(summary.postCount)} posts · {fmt(summary.totalViews)} views · {fmt(summary.totalRespects)} respects
+              </p>
+            )}
+            {!summaryLoading && !summary && summaryError && (
+              <p className="text-[12px] text-[var(--text-muted)]">
+                Tag overview unavailable · <button type="button" onClick={() => fetchSummary()} className="underline text-[var(--text-link)]">Retry</button>
               </p>
             )}
           </div>
@@ -300,7 +321,8 @@ export const HashtagPage = () => {
               <>
                 <div className="grid grid-cols-3 gap-1">
                   {posts.map((post, idx) => {
-                    const thumb = getThumb(post);
+                    const thumbImg = getThumbImage(post);
+                    const vidUrl = resolveMediaUrl(post.content?.videoUrl || post.videoUrl);
                     const isText = post.type === 'text' || post.content_type === 'text';
                     const isVid = post.type === 'video' || post.content_type === 'video';
                     return (
@@ -316,13 +338,35 @@ export const HashtagPage = () => {
                               {post.caption || post.content?.text || ''}
                             </p>
                           </div>
-                        ) : thumb ? (
-                          <img src={thumb} alt="" className="w-full h-full object-cover" loading="lazy" />
+                        ) : thumbImg ? (
+                          <SafeImage
+                            src={thumbImg}
+                            alt={post.caption || ''}
+                            transformWidth={360}
+                            loading="lazy"
+                            showSkeleton={false}
+                            fallback={
+                              <div className="w-full h-full bg-[var(--bg-elevated)] flex items-center justify-center">
+                                {isVid
+                                  ? <Video size={24} className="text-[var(--text-muted)]" />
+                                  : <ImageIcon size={24} className="text-[var(--text-muted)]" />}
+                              </div>
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        ) : isVid && vidUrl ? (
+                          <video
+                            src={vidUrl}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-cover"
+                          />
                         ) : (
                           <div className="w-full h-full bg-[var(--bg-elevated)] flex items-center justify-center">
                             {isVid
-                              ? <Video size={24} color="rgba(255,255,255,0.4)" />
-                              : <ImageIcon size={24} color="rgba(255,255,255,0.4)" />}
+                              ? <Video size={24} className="text-[var(--text-muted)]" />
+                              : <ImageIcon size={24} className="text-[var(--text-muted)]" />}
                           </div>
                         )}
                         {isVid && (
@@ -429,7 +473,17 @@ export const HashtagPage = () => {
               <div key={a.audioId} className="flex items-center gap-3 p-3 bg-[var(--bg-elevated)] border border-[var(--border)] rounded-xl">
                 <div className="w-11 h-11 rounded-xl bg-[var(--bg-primary)] border border-[var(--border)] flex items-center justify-center shrink-0 overflow-hidden text-[var(--primary)]">
                   {a.thumbnailUrl
-                    ? <img src={a.thumbnailUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+                    ? (
+                      <SafeImage
+                        src={a.thumbnailUrl}
+                        alt=""
+                        transformWidth={128}
+                        loading="lazy"
+                        showSkeleton={false}
+                        fallback={<Music size={20} />}
+                        className="w-full h-full object-cover"
+                      />
+                    )
                     : <Music size={20} />}
                 </div>
                 <div className="flex-1 min-w-0">

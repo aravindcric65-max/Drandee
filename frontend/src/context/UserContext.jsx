@@ -289,7 +289,17 @@ export const UserProvider = ({ children }) => {
           // Do NOT also call incrementComment() — that would double-fire
           // engagement_updated and cause the displayed count to jump twice.
           if (typeof data.commentCount === 'number') {
-            setPosts(prev => prev.map(p => p.id === postId ? { ...p, comments: data.commentCount } : p));
+            setPosts((prev) =>
+              prev.map((p) =>
+                String(p.id) === String(postId)
+                  ? {
+                      ...p,
+                      comments: data.commentCount,
+                      stats: { ...(p.stats || {}), comments: data.commentCount },
+                    }
+                  : p
+              )
+            );
             dispatchEngagementUpdated(postId, { commentCount: data.commentCount });
           } else {
             // Fallback: server didn't return canonical count — increment once
@@ -401,7 +411,7 @@ export const UserProvider = ({ children }) => {
     if (pendingRespects.current.has(videoId)) return; // Prevent concurrent requests
     
     const respectedVideos = Array.isArray(user?.respectedVideos) ? user.respectedVideos : [];
-    const alreadyRespected = respectedVideos.includes(videoId);
+    const alreadyRespected = respectedVideos.some((id) => String(id) === String(videoId));
     
     if (alreadyRespected && forceAdd) return; // Prevent duplicate requests on double-tap
 
@@ -417,7 +427,7 @@ export const UserProvider = ({ children }) => {
         : (prev.respects || 0) + 1;
         
       const updatedRespectedVideos = wasRespected
-        ? prevRespected.filter(id => id !== videoId)
+        ? prevRespected.filter((id) => String(id) !== String(videoId))
         : [...prevRespected, videoId];
 
       if (!wasRespected) {
@@ -433,7 +443,7 @@ export const UserProvider = ({ children }) => {
 
     setPosts((prev) =>
       prev.map((p) => {
-        if (p.id !== videoId) return p;
+        if (String(p.id) !== String(videoId)) return p;
         const newCount = wasRespected
           ? Math.max(0, (p.totalRespects || 0) - 1)
           : (p.totalRespects || 0) + 1;
@@ -470,7 +480,7 @@ export const UserProvider = ({ children }) => {
       if (typeof serverTotal === 'number') {
         setPosts((prev) =>
           prev.map((p) =>
-            p.id === videoId
+            String(p.id) === String(videoId)
               ? { ...p, totalRespects: serverTotal, stats: { ...(p.stats || {}), respects: serverTotal } }
               : p
           )
@@ -492,12 +502,12 @@ export const UserProvider = ({ children }) => {
             : Math.max(0, (prev.respects || 0) - 1),
           respectedVideos: wasRespected
             ? [...prevRespected, videoId]
-            : prevRespected.filter(id => id !== videoId),
+            : prevRespected.filter((id) => String(id) !== String(videoId)),
         };
       });
       setPosts((prev) =>
         prev.map((p) => {
-          if (p.id !== videoId) return p;
+          if (String(p.id) !== String(videoId)) return p;
           const rollbackCount = wasRespected
             ? (p.totalRespects || 0) + 1
             : Math.max(0, (p.totalRespects || 0) - 1);
@@ -684,14 +694,15 @@ export const UserProvider = ({ children }) => {
 
   const markWatched = async (postId) => {
     if (!postId) return;
+    const key = String(postId);
     // Ref-based dedup is reliable; the user.watchedPosts check is a
     // secondary guard for cross-session persistence via localStorage.
-    if (watchedThisSession.current.has(postId)) return;
-    if ((user?.watchedPosts || []).includes(postId)) return;
+    if (watchedThisSession.current.has(key)) return;
+    if ((user?.watchedPosts || []).some((id) => String(id) === key)) return;
 
     // Mark immediately so concurrent calls from the same render cycle
     // are blocked before the async work begins.
-    watchedThisSession.current.add(postId);
+    watchedThisSession.current.add(key);
 
     // Feed algorithm signal — fire-and-forget, no view-count impact
     fetch('/api/home/impression', {
@@ -711,6 +722,7 @@ export const UserProvider = ({ children }) => {
 
       const data = res.ok ? await res.json() : null;
       const serverCounted = data?.counted === true;
+      const hasServerWatchCount = typeof data?.watchCount === 'number';
 
       // Always record in watchedPosts so it persists across mounts
       setUser((prev) => ({
@@ -718,30 +730,45 @@ export const UserProvider = ({ children }) => {
         watchedPosts: [...(prev.watchedPosts || []), postId],
       }));
 
-      // Only increment local count if server actually counted this view
-      if (serverCounted) {
+      // Reconcile local count when server incremented or returned canonical watchCount
+      if (serverCounted || hasServerWatchCount) {
         setPosts((prev) =>
-          prev.map((p) =>
-            p.id === postId
-              ? { ...p, watchCount: (p.watchCount || 0) + 1 }
-              : p
-          )
+          prev.map((p) => {
+            if (String(p.id) !== key) return p;
+            const nextViews = hasServerWatchCount
+              ? data.watchCount
+              : (p.watchCount ?? p.views ?? p.stats?.views ?? 0) + 1;
+            return {
+              ...p,
+              watchCount: nextViews,
+              views: nextViews,
+              stats: { ...(p.stats || {}), views: nextViews },
+            };
+          })
         );
+        if (hasServerWatchCount) {
+          dispatchEngagementUpdated(postId, { viewCount: data.watchCount });
+        } else {
+          dispatchEngagementUpdated(postId, null, 'view', 1);
+        }
       }
     } catch (err) {
-      // Network failure — dedup entry stays in ref so we don't retry
-      // indefinitely, but remove from watchedPosts so a page reload can retry.
-      watchedThisSession.current.delete(postId);
+      // Network failure — release dedup so a later scroll/mount can retry.
+      watchedThisSession.current.delete(key);
     }
   };
 
   const incrementComment = (postId) => {
     setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? { ...p, comments: (p.comments || 0) + 1 }
-          : p
-      )
+      prev.map((p) => {
+        if (String(p.id) !== String(postId)) return p;
+        const nextComments = (p.comments ?? p.stats?.comments ?? 0) + 1;
+        return {
+          ...p,
+          comments: nextComments,
+          stats: { ...(p.stats || {}), comments: nextComments },
+        };
+      })
     );
     dispatchEngagementUpdated(postId, null, 'comment', 1);
   };
@@ -749,19 +776,25 @@ export const UserProvider = ({ children }) => {
   const pendingShares = React.useRef(new Set());
 
   const incrementShare = async (postId) => {
-    if (pendingShares.current.has(postId)) return;
-    pendingShares.current.add(postId);
-    
+    const key = String(postId);
+    if (pendingShares.current.has(key)) return;
+    pendingShares.current.add(key);
+
     setPosts((prev) =>
-      prev.map((p) =>
-        p.id === postId
-          ? { ...p, share_count: (p.share_count || 0) + 1 }
-          : p
-      )
+      prev.map((p) => {
+        if (String(p.id) !== key) return p;
+        const nextShares = (p.shares ?? p.share_count ?? p.stats?.shares ?? 0) + 1;
+        return {
+          ...p,
+          shares: nextShares,
+          share_count: nextShares,
+          stats: { ...(p.stats || {}), shares: nextShares },
+        };
+      })
     );
 
     dispatchEngagementUpdated(postId, null, 'share', 1);
-    
+
     // Sync with backend
     try {
       const res = await fetch(`/api/engagement/share/${postId}`, {
@@ -772,7 +805,14 @@ export const UserProvider = ({ children }) => {
       if (data.success && typeof data.shareCount === 'number') {
         setPosts((prev) =>
           prev.map((p) =>
-            p.id === postId ? { ...p, share_count: data.shareCount } : p
+            String(p.id) === key
+              ? {
+                  ...p,
+                  shares: data.shareCount,
+                  share_count: data.shareCount,
+                  stats: { ...(p.stats || {}), shares: data.shareCount },
+                }
+              : p
           )
         );
         dispatchEngagementUpdated(postId, {
@@ -783,15 +823,20 @@ export const UserProvider = ({ children }) => {
       console.error("Share API failed", e);
       // Rollback
       setPosts((prev) =>
-        prev.map((p) =>
-          p.id === postId
-            ? { ...p, share_count: Math.max(0, (p.share_count || 0) - 1) }
-            : p
-        )
+        prev.map((p) => {
+          if (String(p.id) !== key) return p;
+          const rolledBack = Math.max(0, (p.shares ?? p.share_count ?? p.stats?.shares ?? 0) - 1);
+          return {
+            ...p,
+            shares: rolledBack,
+            share_count: rolledBack,
+            stats: { ...(p.stats || {}), shares: rolledBack },
+          };
+        })
       );
       dispatchEngagementUpdated(postId, null, 'share', -1);
     } finally {
-      pendingShares.current.delete(postId);
+      pendingShares.current.delete(key);
     }
   };
 

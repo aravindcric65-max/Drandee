@@ -29,12 +29,16 @@ const Home = () => {
   const [activeMoreCreatorId, setActiveMoreCreatorId] = useState(null);
   const [activeCommentPostId, setActiveCommentPostId] = useState(null);
   const [activeReportPostId, setActiveReportPostId] = useState(null);
-  const [activeViewsPostId, setActiveViewsPostId] = useState(null);
+  const [activeViewsInfo, setActiveViewsInfo] = useState(null);
   const [activeSavePostId, setActiveSavePostId] = useState(null);
   const [activeSharePostId, setActiveSharePostId] = useState(null);
   const [activeViewPostId, setActiveViewPostId] = useState(null);
   const [activeViewPostSnapshot, setActiveViewPostSnapshot] = useState(null);
-  const [allFeedPosts, setAllFeedPosts] = useState([]);
+  const [postsByMode, setPostsByMode] = useState({
+    for_you: [],
+    following: [],
+    local: [],
+  });
   const [hiddenPosts, setHiddenPosts] = useState([]);
   const [feedRefreshTrigger, setFeedRefreshTrigger] = useState(0);
   const triggerRefresh = useCallback(() => setFeedRefreshTrigger(t => t + 1), []);
@@ -57,7 +61,7 @@ const Home = () => {
 
   React.useEffect(() => { document.title = 'Feed — Drandee'; }, []);
   
-  const { giveRespect, savePost, unreadCount, muteCreator, user } = useContext(UserContext) || {};
+  const { giveRespect, savePost, incrementShare, unreadCount, muteCreator, user } = useContext(UserContext) || {};
   
   const handleNotInterested = async (postId) => {
     setHiddenPosts((prev) => (prev.includes(postId) ? prev : [...prev, postId]));
@@ -74,12 +78,9 @@ const Home = () => {
     setActiveViewPostId(postId);
     setActiveViewPostSnapshot(post || null);
   }, []);
-  const handlePostsLoaded = useCallback((posts) => {
-    setAllFeedPosts(prev => {
-      const ids = new Set(prev.map(p => p.id));
-      const unique = posts.filter(p => !ids.has(p.id));
-      return unique.length ? [...prev, ...unique] : prev;
-    });
+  const handlePostsLoaded = useCallback((mode, posts) => {
+    if (!mode || !Array.isArray(posts)) return;
+    setPostsByMode((prev) => (prev[mode] === posts ? prev : { ...prev, [mode]: posts }));
   }, []);
   
   return (
@@ -143,6 +144,10 @@ const Home = () => {
               return (
                 <div
                   key={mode}
+                  id={`feed-panel-${mode}`}
+                  role="tabpanel"
+                  aria-labelledby={`feed-tab-${mode}`}
+                  aria-hidden={feedMode !== mode}
                   className={`absolute inset-0 h-full w-full transition-opacity duration-300 ${
                     feedMode === mode ? 'z-10 opacity-100 pointer-events-auto' : 'z-0 opacity-0 pointer-events-none'
                   }`}
@@ -167,11 +172,14 @@ const Home = () => {
                     refreshTrigger={feedMode === mode ? feedRefreshTrigger : 0}
                     interactionProps={{
                       onAudioClick: (post) => setActiveAudioPost(post),
-                      onTagClick: (tag) => navigate(`/tag/${tag}`),
+                      onTagClick: (tag) => navigate(`/tag/${String(tag).replace(/^#+/, '')}`),
                       onViewsClick: (postId, creatorId) => {
-                        if (String(creatorId) === String(user?.id)) {
-                          setActiveViewsPostId(postId);
-                        }
+                        const matched = (postsByMode[mode] || []).find((p) => String(p.id) === String(postId));
+                        setActiveViewsInfo({
+                          postId,
+                          isOwner: Boolean(user?.id) && String(creatorId) === String(user.id),
+                          viewCount: matched?.stats?.views ?? matched?.views ?? matched?.watchCount ?? 0,
+                        });
                       }
                     }}
                   />
@@ -211,11 +219,11 @@ const Home = () => {
       />
       
       <ViewersModal
-        isOpen={!!activeViewsPostId}
-        onClose={() => setActiveViewsPostId(null)}
-        postId={activeViewsPostId}
-        isOwner={true}
-        viewCount={0}
+        isOpen={!!activeViewsInfo?.postId}
+        onClose={() => setActiveViewsInfo(null)}
+        postId={activeViewsInfo?.postId}
+        isOwner={Boolean(activeViewsInfo?.isOwner)}
+        viewCount={activeViewsInfo?.viewCount ?? 0}
       />
 
         <SaveModal
@@ -228,6 +236,9 @@ const Home = () => {
           isOpen={!!activeSharePostId}
           onClose={() => setActiveSharePostId(null)}
           postId={activeSharePostId}
+          onShareComplete={() => {
+            if (incrementShare && activeSharePostId) incrementShare(activeSharePostId);
+          }}
         />
 
       <AnimatePresence>
@@ -243,7 +254,7 @@ const Home = () => {
 
       {activeViewPostId && (
         <ProfileContentViewer
-          posts={allFeedPosts}
+          posts={postsByMode[feedMode] || []}
           selectedPostId={activeViewPostId}
           selectedPostSnapshot={activeViewPostSnapshot}
           tab="all"

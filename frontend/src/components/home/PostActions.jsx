@@ -121,8 +121,16 @@ export const PostActions = ({
   }, []);
 
   const commentCount = useMemo(() => {
-    return stats.comments || 0;
-  }, [stats.comments]);
+    return stats.comments ?? post.comments ?? post.engagement?.commentCount ?? 0;
+  }, [stats.comments, post.comments, post.engagement?.commentCount]);
+
+  const viewCount = useMemo(() => {
+    return stats.views ?? post.views ?? post.watchCount ?? post.engagement?.viewCount ?? 0;
+  }, [stats.views, post.views, post.watchCount, post.engagement?.viewCount]);
+
+  const shareCount = useMemo(() => {
+    return stats.shares ?? post.shares ?? post.share_count ?? post.engagement?.shareCount ?? 0;
+  }, [stats.shares, post.shares, post.share_count, post.engagement?.shareCount]);
 
   return (
     <div 
@@ -151,7 +159,7 @@ export const PostActions = ({
             <EyeIcon w={18} />
           </div>
           <span className="text-[length:var(--text-caption)] font-medium tabular-nums text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
-            {formatCount(stats.views || 0)}
+            {formatCount(viewCount)}
           </span>
         </motion.button>
 
@@ -206,7 +214,7 @@ export const PostActions = ({
           </div>
           {(!post.privacy?.hideShareCount) && (
             <span className="text-[length:var(--text-caption)] font-semibold tabular-nums text-[var(--text-secondary)] transition-colors group-hover:text-[var(--text-primary)]">
-              {formatCount(stats.shares)}
+              {formatCount(shareCount)}
             </span>
           )}
         </motion.button>

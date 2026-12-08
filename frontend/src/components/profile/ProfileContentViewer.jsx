@@ -211,10 +211,8 @@ export const ProfileContentViewer = ({
   }, []);
 
   const handleViewers = useCallback((postId, creatorId) => {
-    if (String(creatorId) === String(user?.id)) {
-      setActiveViewersPostId(postId);
-    }
-  }, [user?.id]);
+    setActiveViewersPostId(postId);
+  }, []);
 
   const handleTagClick = useCallback((tag) => {
     onClose();
@@ -324,13 +322,19 @@ export const ProfileContentViewer = ({
           setActiveMorePostId(null);
         }}
       />
-      {activeViewersPostId && (
-        <ViewersModal
-          isOpen={true}
-          postId={activeViewersPostId}
-          onClose={() => setActiveViewersPostId(null)}
-        />
-      )}
+      {activeViewersPostId && (() => {
+        const vp = viewerPosts.find((p) => String(p.id) === String(activeViewersPostId));
+        const vpCreator = vp?.creator?.id ?? vp?.creatorId ?? vp?.user_id;
+        return (
+          <ViewersModal
+            isOpen={true}
+            postId={activeViewersPostId}
+            isOwner={Boolean(user?.id) && String(vpCreator) === String(user.id)}
+            viewCount={vp?.stats?.views ?? vp?.views ?? vp?.watchCount ?? 0}
+            onClose={() => setActiveViewersPostId(null)}
+          />
+        );
+      })()}
     </>
   );
 };

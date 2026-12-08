@@ -14,6 +14,8 @@ export function buildEngagementFromDelta(post, action, delta) {
   } else if (action === 'save') {
     next.saveCount = Math.max(0, current.saveCount + delta);
     next.hasSaved = delta > 0;
+  } else if (action === 'view') {
+    next.viewCount = Math.max(0, current.viewCount + delta);
   }
 
   return next;
