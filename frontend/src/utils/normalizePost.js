@@ -77,6 +77,28 @@ export function normalizePost(post) {
     views: engagement.viewCount,
     has_respected: engagement.hasRespected,
     has_saved: engagement.hasSaved,
+    audioId: post.audioId ?? post.audio_id ?? post.audio?.id ?? post.content?.audio?.id ?? null,
+    audioName:
+      post.audioName ||
+      post.audio_name ||
+      post.audioTitle ||
+      post.audio_title ||
+      post.content?.audio?.title ||
+      post.content?.audio?.name ||
+      post.audio?.title ||
+      post.audio?.name ||
+      null,
+    audioCreator:
+      post.audioCreator ||
+      post.audio_creator ||
+      post.content?.audio?.artist ||
+      post.audio?.artist ||
+      post.creator?.username ||
+      post.creatorUsername ||
+      post.creator?.displayName ||
+      post.creatorName ||
+      null,
+    audioUrl: resolveMediaUrl(post.audioUrl || post.audio_url || post.content?.audio?.url || post.audio?.url),
   };
 }
 

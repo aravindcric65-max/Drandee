@@ -400,10 +400,10 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             <Music size={15} />
           </div>
           <span className="text-[13px] font-medium whitespace-nowrap overflow-hidden text-ellipsis flex-1">
-            {post.audioName || 'Original Audio'}
+            {post.audioName || post.audio_name || post.content?.audio?.title || post.audio?.title || 'Original Audio'}
           </span>
           <span className="text-[12px] text-[var(--text-muted)] shrink-0 truncate max-w-[90px]">
-            · {post.creator?.displayName || post.creator?.username || 'Author'}
+            · {post.audioCreator || post.creator?.displayName || post.creator?.username || 'Author'}
           </span>
         </div>
       </div>

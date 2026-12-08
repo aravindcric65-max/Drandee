@@ -57,7 +57,7 @@ const Home = () => {
 
   React.useEffect(() => { document.title = 'Feed — Drandee'; }, []);
   
-  const { giveRespect, unreadCount, muteCreator, user } = useContext(UserContext) || {};
+  const { giveRespect, savePost, unreadCount, muteCreator, user } = useContext(UserContext) || {};
   
   const handleNotInterested = async (postId) => {
     setHiddenPosts((prev) => (prev.includes(postId) ? prev : [...prev, postId]));
@@ -153,7 +153,13 @@ const Home = () => {
                     onMore={(postId, creatorId) => { setActiveMorePostId(postId); setActiveMoreCreatorId(creatorId ?? null); }}
                     onComment={(postId) => setActiveCommentPostId(postId)}
                     onShare={(postId) => setActiveSharePostId(postId)}
-                    onSave={(postId) => setActiveSavePostId(postId)}
+                    onSave={(postId, currentlySaved) => {
+                      if (currentlySaved) {
+                        savePost?.(postId, 'Saved', true);
+                      } else {
+                        setActiveSavePostId(postId);
+                      }
+                    }}
                     onRespect={giveRespect}
                     hiddenPosts={hiddenPosts}
                     onViewPost={handleViewPost}

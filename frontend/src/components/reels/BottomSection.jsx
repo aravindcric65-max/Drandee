@@ -171,19 +171,48 @@ export const BottomSection = ({
       {renderCaption(captionText, postTags)}
 
       {/* Audio row */}
-      <div
-        onClick={(e) => { e.stopPropagation(); onAudioClick(); }}
-        style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, padding: '4px 8px', background: 'rgba(255,255,255,0.06)', borderRadius: 8, maxWidth: 240, cursor: 'pointer', backdropFilter: 'blur(4px)' }}>
-        <div style={{ flexShrink: 0, animation: paused ? 'none' : 'spinDisc 3s linear infinite' }}>
-          <MusicNoteIcon />
-        </div>
-        <span style={{ fontSize: 'var(--text-caption)', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
-          {post.audioName || 'Original Audio'}
-        </span>
-        {post.audioCreator && (
-          <span style={{ fontSize: 'var(--text-caption)', color: 'rgba(255,255,255,0.45)', flexShrink: 0 }}>· {post.audioCreator}</span>
-        )}
-      </div>
+      {(() => {
+        const resolvedAudioName =
+          post.audioName ||
+          post.audio_name ||
+          post.audioTitle ||
+          post.audio_title ||
+          post.content?.audio?.title ||
+          post.content?.audio?.name ||
+          post.audio?.title ||
+          post.audio?.name ||
+          null;
+        const creatorHandle =
+          post.creatorUsername ||
+          post.creator?.username ||
+          post.creatorName ||
+          post.creator?.displayName ||
+          null;
+        const resolvedAudioArtist =
+          post.audioCreator ||
+          post.audio_creator ||
+          post.content?.audio?.artist ||
+          post.audio?.artist ||
+          creatorHandle;
+        const displayTitle = resolvedAudioName || (creatorHandle ? `Original Audio · ${creatorHandle}` : 'Original Audio');
+        return (
+          <div
+            onClick={(e) => { e.stopPropagation(); onAudioClick(); }}
+            style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6, padding: '4px 8px', background: 'rgba(255,255,255,0.06)', borderRadius: 8, maxWidth: 260, cursor: 'pointer', backdropFilter: 'blur(4px)' }}>
+            <div style={{ flexShrink: 0, animation: paused ? 'none' : 'spinDisc 3s linear infinite' }}>
+              <MusicNoteIcon />
+            </div>
+            <span style={{ fontSize: 'var(--text-caption)', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
+              {displayTitle}
+            </span>
+            {resolvedAudioName && resolvedAudioArtist && (
+              <span style={{ fontSize: 'var(--text-caption)', color: 'rgba(255,255,255,0.45)', flexShrink: 0, maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                · {resolvedAudioArtist}
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
     </div>
   );

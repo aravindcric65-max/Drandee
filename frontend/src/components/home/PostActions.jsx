@@ -87,19 +87,13 @@ export const PostActions = ({
     if (e) e.stopPropagation();
     if (isSubmittingSave.current) return;
     isSubmittingSave.current = true;
-    
-    const newVal = !hasSaved;
-    setHasSaved(newVal);
-    setSaves(s => newVal ? s + 1 : Math.max(0, s - 1));
-    
+
     try {
       if (onSave) {
-        await onSave(post.id);
+        await onSave(post.id, hasSaved);
       }
     } catch (error) {
       console.error('Save error:', error);
-      setHasSaved(!newVal);
-      setSaves(s => !newVal ? s + 1 : Math.max(0, s - 1));
     } finally {
       isSubmittingSave.current = false;
     }

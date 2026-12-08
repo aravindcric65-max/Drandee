@@ -1017,12 +1017,14 @@ const postId = parseInt(req.params.postId, 10);
       );
 
       let saved;
+      let saveCount = 0;
       if (existing.rows.length > 0) {
         await client.query(`DELETE FROM saved_posts WHERE user_id=$1 AND post_id=$2`, [userId, postId]);
-        await client.query(
-          `UPDATE posts SET save_count = GREATEST(COALESCE(save_count,0)-1,0) WHERE id=$1`,
+        const upd = await client.query(
+          `UPDATE posts SET save_count = GREATEST(COALESCE(save_count,0)-1,0) WHERE id=$1 RETURNING save_count`,
           [postId]
         );
+        saveCount = Number(upd.rows[0]?.save_count || 0);
         saved = false;
       } else {
         await client.query(
@@ -1030,15 +1032,16 @@ const postId = parseInt(req.params.postId, 10);
            VALUES ($1, $2, $3, NOW()) ON CONFLICT (user_id, post_id) DO NOTHING`,
           [userId, postId, collectionName]
         );
-        await client.query(
-          `UPDATE posts SET save_count = COALESCE(save_count,0)+1 WHERE id=$1`,
+        const upd = await client.query(
+          `UPDATE posts SET save_count = COALESCE(save_count,0)+1 WHERE id=$1 RETURNING save_count`,
           [postId]
         );
+        saveCount = Number(upd.rows[0]?.save_count || 0);
         saved = true;
       }
 
       await client.query("COMMIT");
-      return res.json({ success: true, saved, collectionName });
+      return res.json({ success: true, saved, saveCount, collectionName });
     } catch (err) {
       try { await client.query("ROLLBACK"); } catch (_) {}
       console.error("Save post error:", err.message);

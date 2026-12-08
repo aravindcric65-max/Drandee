@@ -144,6 +144,23 @@ const formatPost = (row) => {
 
     overlayText: row.overlay_text || null,
     textPosition: row.text_position || "center",
+    audioId: row.audio_id || row.audio?.id || null,
+    audioName:
+      row.audio_name ||
+      row.audio_title ||
+      row.music_name ||
+      row.audio?.title ||
+      row.audio?.name ||
+      null,
+    audioCreator:
+      row.audio_creator ||
+      row.audio_artist ||
+      row.audio?.artist ||
+      row.creator_username ||
+      row.creator_display_name ||
+      row.creator_name ||
+      null,
+    audioUrl: normalizeMediaUrl(row.audio_url || row.audio?.audioUrl || row.audio?.url),
     startTime: safeFloat(row.start_time, 0),
     endTime: row.end_time === null || row.end_time === undefined ? null : safeFloat(row.end_time, 0),
     duration: safeInteger(row.duration, 0),
