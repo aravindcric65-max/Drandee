@@ -33,6 +33,7 @@ module.exports = (pool) => {
 
       const countRes = await pool.query(`SELECT COUNT(*) FROM user_links WHERE user_id = $1`, [userId]);
       const position = parseInt(countRes.rows[0].count);
+      if (position >= 3) return res.status(400).json({ success: false, error: 'Maximum 3 links allowed' });
 
       const result = await pool.query(
         `INSERT INTO user_links (user_id, title, url, position) VALUES ($1, $2, $3, $4) RETURNING *`,
