@@ -80,57 +80,88 @@ router.post("/firebase-login", loginLimiter, async (req, res) => {
     } else {
       // Fall back to case-insensitive email match so legacy/email accounts link instead of hitting users_email_key
       if (normalizedEmail) {
-        const emailResult = await pool.query(
-          "SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1",
-          [normalizedEmail]
-        );
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
 
-        if (emailResult.rows.length > 0) {
-          const existingUser = emailResult.rows[0];
-
-          // Edge case: email belongs to a different linked account — never overwrite firebase_uid
-          if (existingUser.firebase_uid && existingUser.firebase_uid !== uid) {
-            return res.status(409).json({
-              success: false,
-              error: "An account with this email is already linked to a different login. Please sign in with your original account.",
-              code: "EMAIL_ALREADY_LINKED",
-            });
-          }
-
-          // Require verified email claim before auto-linking an unlinked account
-          if (email_verified !== true) {
-            return res.status(403).json({
-              success: false,
-              error: "Please verify your email address before linking this sign-in method to your existing account.",
-              code: "EMAIL_NOT_VERIFIED",
-            });
-          }
-
-          // Atomic guard ensures concurrent logins cannot hijack or double-link an already claimed row
-          const linkResult = await pool.query(
-            `UPDATE users
-             SET firebase_uid = $1, updated_at = NOW()
-             WHERE id = $2 AND (firebase_uid IS NULL OR firebase_uid = '')
-             RETURNING *`,
-            [uid, existingUser.id]
+          // Lock the row so concurrent logins for the same email cannot both pass the
+          // firebase_uid IS NULL check simultaneously.
+          const emailResult = await client.query(
+            'SELECT * FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1 FOR UPDATE',
+            [normalizedEmail]
           );
 
-          if (linkResult.rows.length === 0) {
-            return res.status(409).json({
-              success: false,
-              error: "An account with this email is already linked to a different login.",
-              code: "EMAIL_ALREADY_LINKED",
-            });
+          if (emailResult.rows.length > 0) {
+            const existingUser = emailResult.rows[0];
+
+            // Check account status — do not allow suspended/deactivated/deleted accounts
+            // to regain access through a new OAuth provider link.
+            const blockedStatuses = ['SUSPENDED', 'DEACTIVATED', 'DELETED'];
+            if (blockedStatuses.includes(existingUser.account_status)) {
+              await client.query('ROLLBACK');
+              return res.status(403).json({
+                success: false,
+                error: 'This account has been suspended or deactivated.',
+                code: 'ACCOUNT_NOT_ACTIVE',
+              });
+            }
+
+            // Edge case: email belongs to a different linked account — never overwrite firebase_uid
+            if (existingUser.firebase_uid && existingUser.firebase_uid !== uid) {
+              await client.query('ROLLBACK');
+              return res.status(409).json({
+                success: false,
+                error: 'An account with this email is already linked to a different login. Please sign in with your original account.',
+                code: 'EMAIL_ALREADY_LINKED',
+              });
+            }
+
+            // Require verified email claim before auto-linking an unlinked account
+            if (email_verified !== true) {
+              await client.query('ROLLBACK');
+              return res.status(403).json({
+                success: false,
+                error: 'Please verify your email address before linking this sign-in method to your existing account.',
+                code: 'EMAIL_NOT_VERIFIED',
+              });
+            }
+
+            // Atomic guard: thanks to the FOR UPDATE lock above, only one concurrent
+            // transaction can reach this point for the same email.
+            const linkResult = await client.query(
+              `UPDATE users
+               SET firebase_uid = $1, updated_at = NOW()
+               WHERE id = $2 AND (firebase_uid IS NULL OR firebase_uid = '')
+               RETURNING *`,
+              [uid, existingUser.id]
+            );
+
+            if (linkResult.rows.length === 0) {
+              await client.query('ROLLBACK');
+              return res.status(409).json({
+                success: false,
+                error: 'An account with this email is already linked to a different login.',
+                code: 'EMAIL_ALREADY_LINKED',
+              });
+            }
+
+            const linkedUser = linkResult.rows[0];
+
+            await client.query(
+              'INSERT INTO login_history (user_id, provider, status) VALUES ($1, $2, $3)',
+              [linkedUser.id, 'FIREBASE', 'LINKED']
+            );
+
+            await client.query('COMMIT');
+            return res.json({ success: true, user: cleanUser(linkedUser) });
           }
 
-          const linkedUser = linkResult.rows[0];
-
-          await pool.query(
-            "INSERT INTO login_history (user_id, provider, status) VALUES ($1, $2, $3)",
-            [linkedUser.id, 'FIREBASE', 'LINKED']
-          );
-
-          return res.json({ success: true, user: cleanUser(linkedUser) });
+          await client.query('ROLLBACK');
+        } catch (txErr) {
+          try { await client.query('ROLLBACK'); } catch (_) {}
+          throw txErr; // re-throw to outer catch for 500 response
+        } finally {
+          client.release();
         }
       }
 
