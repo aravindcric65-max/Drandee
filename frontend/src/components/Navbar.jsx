@@ -1,4 +1,4 @@
-import React, { useState, useContext } from "react";
+import React, { useState, useContext, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import CreateChoice from "./studio/CreateChoice";
 import VideoUploadStudio from "./studio/VideoUploadStudio";
@@ -19,7 +19,7 @@ import {
   PlusIcon,
 } from "./reels/ReelsIcons";
 
-const Navbar = ({ onHomeTap } = {}) => {
+const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, unreadCount } = useContext(UserContext) || {};
@@ -27,6 +27,8 @@ const Navbar = ({ onHomeTap } = {}) => {
 
   const [showCreateChoice, setShowCreateChoice] = useState(false);
   const [studioInitialStep, setStudioInitialStep] = useState(null);
+  const lastTapRef = useRef({ path: null, time: 0 });
+  const lastRefreshRef = useRef(0);
 
   React.useEffect(() => {
     const handleOpenUpload = () => setShowCreateChoice(true);
@@ -41,11 +43,36 @@ const Navbar = ({ onHomeTap } = {}) => {
     return location.pathname.startsWith(path);
   };
 
+  const fireDoubleTapRefresh = (path) => {
+    const now = Date.now();
+    if (now - lastRefreshRef.current < 350) return;
+    lastRefreshRef.current = now;
+    if (path === '/feed') {
+      if (onHomeDoubleTap) onHomeDoubleTap();
+      else window.dispatchEvent(new CustomEvent('feed_double_tap_refresh'));
+    } else if (path === '/reels') {
+      if (onReelsDoubleTap) onReelsDoubleTap();
+      else window.dispatchEvent(new CustomEvent('reels_double_tap_refresh'));
+    }
+  };
+
   const handleNavItemClick = (path) => {
     if (location.pathname === path) {
-      if (path === '/feed') onHomeTap?.();
+      const now = Date.now();
+      const prev = lastTapRef.current;
+      if (prev.path === path && now - prev.time <= 320) {
+        lastTapRef.current = { path: null, time: 0 };
+        fireDoubleTapRefresh(path);
+        return;
+      }
+      lastTapRef.current = { path, time: now };
+      if (path === '/feed') {
+        if (onHomeTap) onHomeTap();
+        else window.dispatchEvent(new CustomEvent('feed_scroll_top'));
+      }
       return;
     }
+    lastTapRef.current = { path: null, time: 0 };
     navigate(path);
   };
 
@@ -131,6 +158,9 @@ const Navbar = ({ onHomeTap } = {}) => {
             <button
               key={item.path}
               onClick={() => handleNavItemClick(item.path)}
+              onDoubleClick={() => {
+                if (item.path === '/feed' || item.path === '/reels') fireDoubleTapRefresh(item.path);
+              }}
               className="flex items-center gap-3 px-3 py-2.5 min-h-[48px] rounded-xl text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
               style={{
                 color: activeState ? 'var(--primary)' : 'var(--text-secondary)',
@@ -194,6 +224,9 @@ const Navbar = ({ onHomeTap } = {}) => {
             key={item.path}
             className="reels-nav-item"
             onClick={() => handleNavItemClick(item.path)}
+            onDoubleClick={() => {
+              if (item.path === '/feed' || item.path === '/reels') fireDoubleTapRefresh(item.path);
+            }}
             role="button"
             tabIndex={0}
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNavItemClick(item.path); } }}

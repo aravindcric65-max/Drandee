@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { EyeIcon, SearchIcon } from './ReelsIcons';
 
 const fmt = (n) => {
@@ -14,7 +14,8 @@ const TABS = [
   { id: 'saved', label: 'Saved' },
 ];
 
-export const TopSection = ({ activeTab, onTabChange, onSearch, onViewsClick, currentPost, scrollCount = 0, user, onBadgeClick, selectedCollection, onCollectionChange }) => {
+export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, onViewsClick, currentPost, scrollCount = 0, user, onBadgeClick, selectedCollection, onCollectionChange }) => {
+  const lastTabTapRef = useRef({ tab: null, time: 0 });
   const friends = Array.isArray(user?.following) ? user.following.slice(0, 8) : [];
   const collections = ['all', ...Array.from(new Set(Object.values(user?.savedCollections || {})))];
   return (
@@ -32,7 +33,20 @@ export const TopSection = ({ activeTab, onTabChange, onSearch, onViewsClick, cur
         {/* Tabs */}
         <div role="tablist" aria-label="Feed tabs" style={{ display: 'flex', alignItems: 'center', gap: 'clamp(12px, 4vw, 24px)', minWidth: 0 }}>
           {TABS.map(t => (
-            <div key={t.id} onClick={() => onTabChange(t.id)} role="tab" tabIndex={activeTab === t.id ? 0 : -1} aria-selected={activeTab === t.id} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTabChange(t.id); } }} style={{ fontSize: 'var(--text-body)', cursor: 'pointer', position: 'relative', textShadow: '0 1px 4px rgba(0,0,0,0.8)', color: activeTab === t.id ? '#fff' : 'rgba(255,255,255,0.45)', fontWeight: activeTab === t.id ? 600 : 400, transition: `color var(--transition-fast)`, minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
+            <div key={t.id} onClick={() => {
+              const now = Date.now();
+              if (activeTab === t.id) {
+                if (lastTabTapRef.current.tab === t.id && now - lastTabTapRef.current.time <= 320) {
+                  lastTabTapRef.current = { tab: null, time: 0 };
+                  onTabDoubleTap?.(t.id);
+                  return;
+                }
+                lastTabTapRef.current = { tab: t.id, time: now };
+                return;
+              }
+              lastTabTapRef.current = { tab: t.id, time: now };
+              onTabChange(t.id);
+            }} onDoubleClick={() => onTabDoubleTap?.(t.id)} role="tab" tabIndex={activeTab === t.id ? 0 : -1} aria-selected={activeTab === t.id} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTabChange(t.id); } }} style={{ fontSize: 'var(--text-body)', cursor: 'pointer', position: 'relative', textShadow: '0 1px 4px rgba(0,0,0,0.8)', color: activeTab === t.id ? '#fff' : 'rgba(255,255,255,0.45)', fontWeight: activeTab === t.id ? 600 : 400, transition: `color var(--transition-fast)`, minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
               {t.label}
               {activeTab === t.id && <div style={{ position: 'absolute', bottom: -6, left: '50%', transform: 'translateX(-50%)', width: 12, height: 3, borderRadius: 2, background: '#fff' }} />}
             </div>

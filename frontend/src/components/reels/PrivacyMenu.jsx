@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SlashIcon, MuteIcon, FlagIcon, ShieldIcon, DownloadIcon, BookmarkIcon } from './ReelsIcons';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 
 const API_BASE = (process.env.REACT_APP_API_URL || "").replace(/\/$/, "") + "/api";
 const REPORT_REASONS = [
@@ -44,21 +45,30 @@ const Row = ({ icon, label, sub, labelStyle = {}, onClick, right, danger }) => (
 );
 
 export const PrivacyMenu = ({
-  post, isMuted, user, speed,
+  post, isMuted, isSaved = false, user, speed,
   onNotInterested, onMute, onReport, onBlock,
-  onDownload, onSave, onViewProfile, onToggleSpeedControl, onClose}) => {
+  onDownload, onSave, onViewProfile, onToggleSpeedControl, onPrivacyUpdated, onClose}) => {
   const [view, setView] = useState('main'); // main | report | content | privacy | about
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [reportDone, setReportDone] = useState(false);
-  const [selectedPrivacy, setSelectedPrivacy] = useState('Public');
+  const [selectedPrivacy, setSelectedPrivacy] = useState(() => {
+    const v = String(post?.visibility || 'public').toLowerCase();
+    if (v === 'private') return 'Private';
+    if (v === 'friends' || v === 'followers') return 'Friends Only';
+    return 'Public';
+  });
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [privacyMsg, setPrivacyMsg] = useState('');
   const [blocking, setBlocking] = useState(false);
   const [blockDone, setBlockDone] = useState(false);
   const [notIntDone, setNotIntDone] = useState(false);
 
   if (!post) return null;
 
-  const isSelf = post.creatorId === user?.id;
+  const ownerId = post.creatorId ?? post.user_id ?? post.creator?.id;
+  const isSelf = Boolean(user?.id && ownerId && String(ownerId) === String(user.id));
   const allowDownload = post.allowDownload !== false;
+  const resolvedVideoUrl = resolveMediaUrl(post.videoUrl || post.content?.videoUrl);
 
   /* ── API helpers ── */
   const apiPost = async (path, body = {}) => {
@@ -72,10 +82,13 @@ export const PrivacyMenu = ({
   const handleReport = async (reasonId) => {
     setReportSubmitting(true);
     try {
-      await apiPost(`/reports/post/${post.id}`, { reason: reasonId, category: reasonId });
-      onReport && onReport(post.id, reasonId);
+      if (onReport) {
+        await onReport(post.id, reasonId);
+      } else {
+        await apiPost(`/reports/post/${post.id}`, { reason: reasonId, category: reasonId });
+      }
       setReportDone(true);
-      setTimeout(() => onClose(), 1800);
+      setTimeout(() => onClose(), 1200);
     } catch {
       setReportDone(true);
     } finally {
@@ -98,12 +111,9 @@ export const PrivacyMenu = ({
   };
 
   const handleNotInterested = async () => {
-    try {
-      await apiPost(`/engagement/not-interested/${post.id}`);
-    } catch { /* silent — already handled optimistically */ }
     onNotInterested && onNotInterested(post.id);
     setNotIntDone(true);
-    setTimeout(() => onClose(), 900);
+    setTimeout(() => onClose(), 600);
   };
 
   const handleHideCategory = async (category) => {
@@ -115,11 +125,33 @@ export const PrivacyMenu = ({
   };
 
   const handleSave = async () => {
-    try {
-      await apiPost(`/engagement/save/${post.id}`, { collectionName: 'Saved' });
-    } catch { /* handled via onSave */ }
     onSave && onSave(post.id);
     onClose();
+  };
+
+  const handleSavePrivacy = async () => {
+    const visMap = { Public: 'public', 'Friends Only': 'friends', Private: 'private', Custom: 'friends' };
+    const visibility = visMap[selectedPrivacy] || 'public';
+    setSavingPrivacy(true);
+    setPrivacyMsg('');
+    try {
+      const res = await fetch(`${API_BASE}/upload/posts/${post.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visibility }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        onPrivacyUpdated?.(post.id, visibility);
+        setView('main');
+      } else {
+        setPrivacyMsg(data?.error?.message || data?.error || 'Could not update audience');
+      }
+    } catch {
+      setPrivacyMsg('Could not update audience');
+    } finally {
+      setSavingPrivacy(false);
+    }
   };
 
   /* ── Overlay wrapper ── */
@@ -233,8 +265,11 @@ export const PrivacyMenu = ({
                 </button>
               ))}
             </div>
-            <button type="button" onClick={() => setView('main')} style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))', color: '#fff', border: 'none', borderRadius: 12, padding: '13px', fontSize: 14, fontWeight: 600, cursor: 'pointer', width: '100%', marginBottom: 8 }}>
-              Save
+            {privacyMsg && (
+              <p style={{ color: 'var(--error, #ef4444)', fontSize: 12, textAlign: 'center', marginBottom: 10 }}>{privacyMsg}</p>
+            )}
+            <button type="button" onClick={handleSavePrivacy} disabled={savingPrivacy} style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))', color: '#fff', border: 'none', borderRadius: 12, padding: '13px', fontSize: 14, fontWeight: 600, cursor: savingPrivacy ? 'wait' : 'pointer', opacity: savingPrivacy ? 0.65 : 1, width: '100%', marginBottom: 8 }}>
+              {savingPrivacy ? 'Saving...' : 'Save'}
             </button>
             <button type="button" onClick={() => setView('main')} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', padding: '10px', fontSize: 14, cursor: 'pointer', width: '100%', textAlign: 'center' }}>
               Back
@@ -283,15 +318,15 @@ export const PrivacyMenu = ({
                 onClick={() => { onToggleSpeedControl && onToggleSpeedControl(); onClose(); }}
               />
 
-              {allowDownload ? (
+              {allowDownload && resolvedVideoUrl ? (
                 <Row
                   icon={<DownloadIcon />}
                   label="Download video"
                   sub="Save to your device"
-                  onClick={() => { onDownload && onDownload(post.videoUrl); onClose(); }}
+                  onClick={() => { onDownload && onDownload(resolvedVideoUrl); onClose(); }}
                 />
               ) : (
-                <Row icon={<DownloadIcon />} label="Download not available" sub="Creator has disabled downloads" labelStyle={{ color: 'rgba(255,255,255,0.35)' }} onClick={() => {}} />
+                <Row icon={<DownloadIcon />} label="Download not available" sub={allowDownload ? 'Video URL unavailable' : 'Creator has disabled downloads'} labelStyle={{ color: 'rgba(255,255,255,0.35)' }} onClick={() => {}} />
               )}
               <Row
                 icon={<MuteIcon />}
@@ -305,9 +340,9 @@ export const PrivacyMenu = ({
                 onClick={() => { onMute(post.creatorId); onClose(); }}
               />
               <Row
-                icon={<BookmarkIcon active={false} />}
-                label="Save to Favorites"
-                sub="Save this reel to your collection"
+                icon={<BookmarkIcon active={isSaved} />}
+                label={isSaved ? 'Remove from Saved' : 'Save to Favorites'}
+                sub={isSaved ? 'Already in your saved reels' : 'Save this reel to your collection'}
                 onClick={handleSave}
               />
             </div>

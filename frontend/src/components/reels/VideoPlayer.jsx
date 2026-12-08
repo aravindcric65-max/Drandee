@@ -3,7 +3,7 @@ import { resolveMediaUrl, resolveImage, isMediaFailed } from '../../utils/mediaU
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
 
-export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, onLoadedData }, ref) => {
+export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, globalMuted = true, onLoadedData }, ref) => {
   const { preferences } = useSettings() || {};
   const autoplayEnabled = preferences?.autoplayVideos !== false;
   const dataSaverMode = !!preferences?.dataSaverMode;
@@ -41,6 +41,12 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, on
   }, [speed]);
 
   useEffect(() => {
+    if (videoRef.current) {
+      videoRef.current.muted = Boolean(globalMuted);
+    }
+  }, [globalMuted, post?.id]);
+
+  useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
     const observer = new IntersectionObserver(
@@ -65,7 +71,9 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, on
             ref={videoRef}
             src={canonicalVideoUrl}
             poster={isMediaFailed(canonicalThumbnail) ? undefined : canonicalThumbnail}
-            loop muted playsInline
+            loop
+            muted={Boolean(globalMuted)}
+            playsInline
             preload={dataSaverMode ? "none" : "metadata"}
             controls={false}
             onLoadedData={onLoadedData}

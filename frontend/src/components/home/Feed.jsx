@@ -181,7 +181,7 @@ export const Feed = ({
 
   const handleManualRefresh = useCallback(() => {
     const now = Date.now();
-    if (now - refreshCooldownRef.current < 1000) return; // 1s rate limit
+    if (now - refreshCooldownRef.current < 500) return; // 500ms debounce guard
     refreshCooldownRef.current = now;
 
     if (abortControllerRef.current) abortControllerRef.current.abort();
@@ -198,10 +198,9 @@ export const Feed = ({
     }
 
     setIsRefreshing(true);
-    setPosts([]);
     setCursor(null);
     setHasMore(true);
-    stateRef.current = { posts: [], hasMore: true, cursor: null };
+    stateRef.current = { ...stateRef.current, hasMore: true, cursor: null };
     loadingRef.current = false;
 
     const minDelay = new Promise(r => setTimeout(r, 400));
@@ -240,6 +239,23 @@ export const Feed = ({
     if (refreshTrigger === 0) return;
     handleManualRefresh();
   }, [refreshTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Single-tap Home icon scrolls active feed smoothly to top; double-tap refreshes feed
+  useEffect(() => {
+    if (!isActive) return;
+    const handleScrollTop = () => {
+      feedContainerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+    const handleDoubleTapRefresh = () => {
+      handleManualRefresh();
+    };
+    window.addEventListener('feed_scroll_top', handleScrollTop);
+    window.addEventListener('feed_double_tap_refresh', handleDoubleTapRefresh);
+    return () => {
+      window.removeEventListener('feed_scroll_top', handleScrollTop);
+      window.removeEventListener('feed_double_tap_refresh', handleDoubleTapRefresh);
+    };
+  }, [isActive, handleManualRefresh]);
 
   // Intersection Observer for Infinite Scroll & Active Video tracking
   useEffect(() => {
@@ -370,7 +386,7 @@ export const Feed = ({
     }
   }, []);
 
-  const ptrIndicatorRef = usePullToRefresh(feedContainerRef, handleManualRefresh, true);
+  const ptrIndicatorRef = usePullToRefresh(feedContainerRef, handleManualRefresh, isActive);
 
   // Cleanup on unmount
   useEffect(() => {

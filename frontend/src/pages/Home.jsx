@@ -54,6 +54,8 @@ const Home = () => {
       return newSet;
     });
   }, [feedMode]);
+
+  React.useEffect(() => { document.title = 'Feed — Drandee'; }, []);
   
   const { giveRespect, unreadCount, muteCreator, user } = useContext(UserContext) || {};
   
@@ -172,7 +174,10 @@ const Home = () => {
             })}
           </section>
         </section>
-        <Navbar onHomeTap={triggerRefresh} />
+        <Navbar
+          onHomeTap={() => window.dispatchEvent(new CustomEvent('feed_scroll_top'))}
+          onHomeDoubleTap={triggerRefresh}
+        />
       </main>
       {/* Global Modals/Overlays */}
       <MoreMenu 

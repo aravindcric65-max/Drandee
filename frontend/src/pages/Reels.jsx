@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef, useState, useCallback, useMemo } from "r
 import { UserContext } from "../context/UserContext";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSwipeable } from "react-swipeable";
+import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import "./Reels.css";
 
 // Sub-components
@@ -61,6 +62,7 @@ const Reels = () => {
     markWatched,
     markNotInterested,
     muteCreator,
+    blockUser,
     reportPost,
     userFeedback = {},
     // eslint-disable-next-line no-unused-vars
@@ -143,8 +145,13 @@ const Reels = () => {
   const isSharing = useRef(false);
   const isFetchingFeed = useRef(false);
   const lastTapRef = useRef(0);
+  const singleTapTimerRef = useRef(null);
   const feedAbortRef = useRef(null);
   const initialLoadAttemptedRef = useRef(false);
+  const reelsViewportRef = useRef(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
+  useEffect(() => { document.title = 'Reels — Drandee'; }, []);
 
   const anySheetOpen = openCmt || openShare || openSave || openPrivacy || openViews || openAvOptions || openAudio || openReport;
 
@@ -208,6 +215,7 @@ const Reels = () => {
       if (feedAbortRef.current) feedAbortRef.current.abort();
       if (longPressTimer.current) clearTimeout(longPressTimer.current);
       if (pauseTimer.current) clearTimeout(pauseTimer.current);
+      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
     };
   }, []);
 
@@ -218,20 +226,32 @@ const Reels = () => {
     }
   }, [cur, feed.length, hasMore, feedLoading, loadFeed]);
 
-  /* ── Filter by tab ── */
+  /* ── Filter by tab + real-time muted/blocked/not-interested exclusions ── */
   const filteredFeed = useMemo(() => {
-    const videoPosts = apiFeed.filter(p => (p?.content_type === 'video' || determineContentType(p) === 'video'));
+    const blockedSet = new Set((user?.blockedUsers || []).map(String));
+    const mutedSet = new Set((userFeedback?.muted || []).map(String));
+    const notIntSet = new Set((userFeedback?.notInterested || []).map(String));
+
+    const visiblePosts = apiFeed.filter((p) => {
+      const isVideo = p?.content_type === 'video' || determineContentType(p) === 'video';
+      if (!isVideo) return false;
+      const cid = String(p.creatorId ?? p.user_id ?? p.creator?.id ?? '');
+      if (cid && (blockedSet.has(cid) || mutedSet.has(cid))) return false;
+      if (notIntSet.has(String(p.id))) return false;
+      return true;
+    });
+
     if (activeTab === "saved") {
-      let saved = videoPosts.filter((p) => user?.savedPosts?.includes(p.id) || savedTracker[p.id]);
+      let saved = visiblePosts.filter((p) => user?.savedPosts?.includes(p.id) || savedTracker[p.id]);
       if (selectedCollection !== "all") {
         saved = saved.filter(p => user?.savedCollections?.[p.id] === selectedCollection);
       }
       return saved;
     }
     if (activeTab === "friends")
-      return videoPosts.filter(p => user?.following?.includes(p.creatorId));
-    return videoPosts;
-  }, [apiFeed, activeTab, user?.savedPosts, user?.following, savedTracker, selectedCollection, user?.savedCollections]);
+      return visiblePosts.filter(p => user?.following?.includes(p.creatorId));
+    return visiblePosts;
+  }, [apiFeed, activeTab, user?.savedPosts, user?.following, user?.blockedUsers, userFeedback?.muted, userFeedback?.notInterested, savedTracker, selectedCollection, user?.savedCollections]);
 
   useEffect(() => {
     const prevId = feed[_savedCur]?.id;
@@ -353,29 +373,72 @@ const Reels = () => {
   const goTo = useCallback((n) => {
     if (n < 0 || n >= feed.length) return;
     closeAllSheets();
+    setPaused(false);
+    setShowPauseIcon(false);
     setCur(n);
     setScrollCount((prev) => prev + 1);
   }, [feed.length, closeAllSheets]);
 
+  const refreshReels = useCallback(async () => {
+    if (feedAbortRef.current) feedAbortRef.current.abort();
+    isFetchingFeed.current = false;
+    setIsRefreshing(true);
+    setPaused(false);
+    setShowPauseIcon(false);
+    setOffset(0);
+    setHasMore(true);
+    setCur(0);
+    try {
+      await loadFeed(true);
+    } finally {
+      setTimeout(() => setIsRefreshing(false), 300);
+    }
+  }, [loadFeed]);
+
+  useEffect(() => {
+    const handleDoubleTapReels = () => {
+      closeAllSheets();
+      refreshReels();
+    };
+    window.addEventListener('reels_double_tap_refresh', handleDoubleTapReels);
+    return () => window.removeEventListener('reels_double_tap_refresh', handleDoubleTapReels);
+  }, [refreshReels, closeAllSheets]);
+
+  const ptrReelsIndicatorRef = usePullToRefresh(
+    reelsViewportRef,
+    refreshReels,
+    !anySheetOpen && !feedLoading,
+    { canPull: () => cur === 0 && !anySheetOpen && !feedLoading }
+  );
+
   /* ── Swipeable ── */
   const swipeHandlers = useSwipeable({
     onSwipedUp:    () => { if (!anySheetOpen) goTo(cur + 1); },
-    onSwipedDown:  () => { if (!anySheetOpen) goTo(cur - 1); },
+    onSwipedDown:  () => { if (!anySheetOpen && cur > 0) goTo(cur - 1); },
     onSwipedLeft:  () => { if (!anySheetOpen && feed[cur]) navigate(`/profile/${feed[cur].creatorId}`); },
     onSwipedRight: () => { if (!anySheetOpen && feed[cur]) { setOpenCmt(feed[cur].id); } },
     preventScrollOnSwipe: true,
     trackMouse: true,
   });
 
-  /* ── Double tap / single tap ── */
+  /* ── Double tap (Respect) / Single tap (Pause) ── */
   const handleViewportClick = useCallback((e) => {
     if (anySheetOpen) return;
     const now = Date.now();
-    if (now - lastTapRef.current < 300) {
-      // Double tap → respect
-      const rect = e.currentTarget.getBoundingClientRect();
-      const x = e.clientX - rect.left;
-      const y = e.clientY - rect.top;
+    const tapX = e.clientX;
+    const tapY = e.clientY;
+    const rect = e.currentTarget.getBoundingClientRect();
+
+    if (now - lastTapRef.current < 260) {
+      // Double tap → cancel pending single-tap pause & trigger Respect burst
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastTapRef.current = 0;
+
+      const x = tapX - rect.left;
+      const y = tapY - rect.top;
       const colors = ["#FF3B30","#34C759","#007AFF","#FF9500","#AF52DE","#FFCC00"];
       const color = colors[Math.floor(Math.random() * colors.length)];
       const id = Date.now() + Math.random();
@@ -389,15 +452,19 @@ const Reels = () => {
           : (currentPost?.hasRespected || currentPost?.has_respected || user?.respectedVideos?.includes(postId) || false);
         if (!isCurrently) handleRespect(postId);
       }
-      lastTapRef.current = 0;
     } else {
       lastTapRef.current = now;
-      setPaused((p) => !p);
-      setShowPauseIcon(true);
-      clearTimeout(pauseTimer.current);
-      pauseTimer.current = setTimeout(() => {
-        setShowPauseIcon(false);
-      }, 2000);
+      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = setTimeout(() => {
+        singleTapTimerRef.current = null;
+        lastTapRef.current = 0;
+        setPaused((p) => !p);
+        setShowPauseIcon(true);
+        clearTimeout(pauseTimer.current);
+        pauseTimer.current = setTimeout(() => {
+          setShowPauseIcon(false);
+        }, 1600);
+      }, 240);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [anySheetOpen, feed, cur, respectedTracker, user?.respectedVideos]);
@@ -501,13 +568,23 @@ const Reels = () => {
     markNotInterested && markNotInterested(postId);
     setFeedbackMsg((prev) => ({ ...prev, [postId]: "notInterested" }));
     setOpenPrivacy(null);
-    setTimeout(() => goTo(cur + 1 < feed.length ? cur + 1 : Math.max(0, cur - 1)), 800);
+    setTimeout(() => {
+      setApiFeed((prev) => prev.filter((p) => p.id !== postId));
+      setFeedbackMsg((prev) => {
+        const next = { ...prev };
+        delete next[postId];
+        return next;
+      });
+    }, 500);
   };
 
   const handleMute = (creatorId) => {
+    const isAlreadyMuted = userFeedback?.muted?.includes(creatorId);
     muteCreator && muteCreator(creatorId);
     setOpenPrivacy(null);
-    setTimeout(() => goTo(cur + 1 < feed.length ? cur + 1 : Math.max(0, cur - 1)), 400);
+    if (!isAlreadyMuted) {
+      setApiFeed((prev) => prev.filter((p) => String(p.creatorId ?? p.user_id) !== String(creatorId)));
+    }
   };
 
   /* Legacy report callback retained temporarily while ReportModal owns submission.
@@ -586,6 +663,7 @@ const Reels = () => {
       <TopSection
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        onTabDoubleTap={refreshReels}
         onSearch={() => navigate("/search")}
         onViewsClick={() => feed[cur] && setOpenViews(feed[cur].id)}
         currentPost={feed[cur]}
@@ -596,7 +674,46 @@ const Reels = () => {
       />
 
       {/* Swipeable viewport */}
-      <div className="reels-viewport" {...swipeHandlers} onClick={handleViewportClick}>
+      <div
+        className="reels-viewport"
+        {...swipeHandlers}
+        ref={(el) => {
+          reelsViewportRef.current = el;
+          if (typeof swipeHandlers.ref === 'function') swipeHandlers.ref(el);
+        }}
+        onClick={handleViewportClick}
+      >
+        {/* Pull-to-refresh indicator on Reels */}
+        <div
+          ref={ptrReelsIndicatorRef}
+          style={{
+            position: 'absolute', top: 64, left: '50%', marginLeft: -18,
+            width: 36, height: 36, borderRadius: '50%',
+            background: 'rgba(0,0,0,0.65)', border: '1px solid rgba(255,255,255,0.2)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            transform: 'translateY(0px)', opacity: 0, zIndex: 90, pointerEvents: 'none',
+            transition: 'opacity 120ms ease',
+          }}
+          aria-hidden="true"
+        >
+          <div style={{ width: 18, height: 18, border: '2px solid var(--primary)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spinDisc 0.8s linear infinite' }} />
+        </div>
+
+        {isRefreshing && (
+          <div
+            role="status"
+            aria-live="polite"
+            style={{
+              position: 'absolute', top: 68, left: '50%', transform: 'translateX(-50%)',
+              zIndex: 95, background: 'rgba(0,0,0,0.75)', color: '#fff',
+              padding: '6px 14px', borderRadius: 999, fontSize: 12, fontWeight: 600,
+              border: '1px solid rgba(255,255,255,0.15)', display: 'flex', alignItems: 'center', gap: 8,
+            }}
+          >
+            <span style={{ width: 12, height: 12, border: '2px solid var(--primary)', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spinDisc 0.8s linear infinite' }} />
+            Refreshing reels...
+          </div>
+        )}
         {feedLoading ? (
           <div className="reels-empty-wrap">
             <div style={{ width: 40, height: 40, border: '3px solid rgba(255,7,58,0.25)', borderTopColor: 'var(--primary)', borderRadius: '50%', animation: 'spinDisc 0.8s linear infinite', marginBottom: 16 }} />
@@ -748,7 +865,7 @@ const Reels = () => {
         )}
 
         {/* ── Bottom navigation ── */}
-        <Navbar />
+        <Navbar onReelsDoubleTap={refreshReels} />
       </div>
 
       {/* ================================================================
@@ -781,21 +898,51 @@ const Reels = () => {
         <PrivacyMenu
           post={openPrivacy.post}
           isMuted={openPrivacy.isMuted}
+          isSaved={
+            savedTracker[openPrivacy.post.id] !== undefined
+              ? savedTracker[openPrivacy.post.id]
+              : (openPrivacy.post.hasSaved || openPrivacy.post.has_saved || user?.savedPosts?.includes(openPrivacy.post.id) || false)
+          }
           user={user}
+          speed={speed}
+          onToggleSpeedControl={() => setShowSpeedControl(true)}
+          onPrivacyUpdated={(postId, visibility) => {
+            setApiFeed((prev) => prev.map((x) => (x.id === postId ? { ...x, visibility } : x)));
+          }}
           onNotInterested={handleNotInterested}
           onMute={handleMute}
           onReport={(postId, reason) => {
             reportPost && reportPost(postId, reason);
             setFeedbackMsg((prev) => ({ ...prev, [postId]: "reported" }));
             setOpenPrivacy(null);
-            setTimeout(() => goTo(cur + 1 < feed.length ? cur + 1 : Math.max(0, cur - 1)), 600);
+            setTimeout(() => {
+              setApiFeed((prev) => prev.filter((x) => x.id !== postId));
+              setFeedbackMsg((prev) => {
+                const next = { ...prev };
+                delete next[postId];
+                return next;
+              });
+            }, 600);
           }}
           onBlock={(creatorId) => {
-            // hide all posts from this creator in local feed
-            setApiFeed(prev => prev.filter(p => p.creatorId !== creatorId));
+            blockUser && blockUser(creatorId);
+            setApiFeed((prev) => prev.filter((p) => String(p.creatorId ?? p.user_id) !== String(creatorId)));
           }}
-          onDownload={(url) => { if (url) window.open(url, "_blank"); }}
-          onSave={(postId) => handleSavePress(postId)}
+          onDownload={(url) => { if (url) window.open(url, "_blank", "noopener,noreferrer"); }}
+          onSave={(postId) => {
+            const isCurrentlySaved = savedTracker[postId] !== undefined
+              ? savedTracker[postId]
+              : (user?.savedPosts?.includes(postId) ?? false);
+            if (isCurrentlySaved) {
+              setSavedTracker((prev) => ({ ...prev, [postId]: false }));
+              setSavedCollNames((prev) => { const n = { ...prev }; delete n[postId]; return n; });
+              savePost && savePost(postId);
+            } else {
+              setSavedTracker((prev) => ({ ...prev, [postId]: true }));
+              setSavedCollNames((prev) => ({ ...prev, [postId]: "Saved" }));
+              savePost && savePost(postId, "Saved");
+            }
+          }}
           onViewProfile={(creatorId) => navigate(`/profile/${creatorId}`)}
           onClose={() => setOpenPrivacy(null)}
         />
