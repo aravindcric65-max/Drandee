@@ -51,7 +51,7 @@ const QRView = ({ userId, size = 196 }) => {
         justifyContent: 'center',
         boxShadow: '0 0 0 2px #fff'
       }}>
-        <DrandeeLogo style={{ width: Math.max(8, Math.floor(safeSize * 0.22)), height: Math.max(8, Math.floor(safeSize * 0.22)), color: "#111" }} className="" />
+        <DrandeeLogo glow={false} style={{ width: Math.max(8, Math.floor(safeSize * 0.22)), height: Math.max(8, Math.floor(safeSize * 0.22)), color: "#111" }} className="" />
       </div>
     </div>
   );
