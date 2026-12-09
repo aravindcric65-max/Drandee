@@ -299,35 +299,35 @@ module.exports = (pool) => {
 
       const row = result.rows[0];
 
-      // Enqueue mail notification AFTER commit — failure must NOT affect the response
-      try {
-        const { Queue } = require('bullmq');
-        const IORedis = require('ioredis');
-        const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
-        const conn = new IORedis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
-        const reportNotifyQueue = new Queue('ReportNotify', { connection: conn });
-        await reportNotifyQueue.add(
-          'report_notify',
-          {
-            reportId: row.id,
-            type: row.type,
-            target_type: row.target_type,
-            reason_code: row.reason_code,
-            status: row.status,
-            created_at: row.created_at,
-            // No reporter_id, no personal data in the job payload
-          },
-          {
-            attempts: 5,
-            backoff: { type: 'exponential', delay: 15000 },
-            removeOnComplete: { count: 200 },
-            removeOnFail: { count: 100 },
-          }
-        );
-        await conn.quit();
-      } catch (mailErr) {
-        // Log but never fail the request because of mail
-        console.error('[report/unified] mail enqueue error (non-fatal):', mailErr.message);
+            // Enqueue notification AFTER commit -- failure must NOT affect the 201 response.
+      // Guard: skip entirely if REDIS_URL is absent; use a 3s timeout so a down
+      // Redis never stalls the request (ioredis maxRetriesPerRequest:null hangs forever).
+      if (process.env.REDIS_URL) {
+        const ENQUEUE_TIMEOUT_MS = 3000;
+        try {
+          const { Queue } = require('bullmq');
+          const IORedis = require('ioredis');
+          const conn = new IORedis(process.env.REDIS_URL, {
+            maxRetriesPerRequest: 0,  // throw immediately on failure, do not hang
+            enableOfflineQueue: false, // drop commands when disconnected
+            lazyConnect: true,
+            connectTimeout: 2000,
+          });
+          const reportNotifyQueue = new Queue('ReportNotify', { connection: conn });
+          const payload = {
+            reportId: row.id, type: row.type, target_type: row.target_type,
+            reason_code: row.reason_code, status: row.status, created_at: row.created_at,
+          };
+          const opts = { attempts: 5, backoff: { type: 'exponential', delay: 15000 },
+            removeOnComplete: { count: 200 }, removeOnFail: { count: 100 } };
+          await Promise.race([
+            reportNotifyQueue.add('report_notify', payload, opts),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('enqueue timeout')), ENQUEUE_TIMEOUT_MS)),
+          ]);
+          conn.disconnect();
+        } catch (mailErr) {
+          console.error('[report/unified] mail enqueue error (non-fatal):', mailErr.message);
+        }
       }
 
       // Safe response — no reporter id, no internal identifiers

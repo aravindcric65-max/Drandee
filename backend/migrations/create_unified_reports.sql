@@ -34,7 +34,7 @@ CREATE INDEX IF NOT EXISTS idx_unified_reports_reporter
   ON unified_reports (reporter_id);
 
 -- 3. updated_at trigger (re-entrant safe)
-CREATE OR REPLACE FUNCTION set_updated_at()
+CREATE OR REPLACE FUNCTION unified_reports_set_updated_at()
 RETURNS TRIGGER LANGUAGE plpgsql AS $$
 BEGIN
   NEW.updated_at = NOW();
@@ -45,4 +45,4 @@ $$;
 DROP TRIGGER IF EXISTS trg_unified_reports_updated_at ON unified_reports;
 CREATE TRIGGER trg_unified_reports_updated_at
   BEFORE UPDATE ON unified_reports
-  FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION unified_reports_set_updated_at();
