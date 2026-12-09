@@ -143,7 +143,11 @@
       "dest": "/index.html"
     },
     {
-      "src": "^/(?:profile|u|creator|tag)/[^/]+$",
+      "src": "^/(?:profile|u|creator|tag|audio)/[^/]+$",
+      "dest": "/index.html"
+    },
+    {
+      "src": "^/audio/post/[^/]+$",
       "dest": "/index.html"
     },
     {

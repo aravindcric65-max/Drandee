@@ -1,0 +1,439 @@
+/**
+ * test_sitemap.js
+ *
+ * Tests for real backend/app.js routes (/sitemap.xml, /robots.txt),
+ * frontend/public/robots.txt, and frontend/vercel.json domain-migration rules.
+ * Run: node backend/tests/test_sitemap.js
+ */
+
+'use strict';
+
+const assert = require('assert');
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const app = require('../app');
+
+// ── Helpers ────────────────────────────────────────────────────────
+
+function createMockDb({ users = [], posts = [] } = {}) {
+  const queries = [];
+  return {
+    queries,
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (/FROM\s+users\b/i.test(sql) && !/FROM\s+posts\b/i.test(sql)) {
+        // Simulate real SQL visibility filter so mixed test fixtures prove exclusion
+        const filtered = users.filter(u =>
+          (u.is_protected === false || u.is_protected == null) &&
+          (u.account_status == null || u.account_status === 'ACTIVE') &&
+          u.username != null &&
+          u.username !== ''
+        );
+        return { rows: filtered };
+      }
+      if (/FROM\s+posts\b/i.test(sql)) {
+        const filtered = posts.filter(p =>
+          p.is_deleted === false &&
+          p.is_private === false &&
+          (p.moderation_status === 'approved' || p.moderation_status == null) &&
+          (p.user_is_protected === false || p.user_is_protected == null) &&
+          (p.user_account_status == null || p.user_account_status === 'ACTIVE')
+        );
+        return { rows: filtered };
+      }
+      return { rows: [] };
+    },
+  };
+}
+
+async function startServer(expressApp, port = 0) {
+  return new Promise((resolve) => {
+    const server = http.createServer(expressApp);
+    server.listen(port, '127.0.0.1', () => resolve(server));
+  });
+}
+
+async function stopServer(server) {
+  return new Promise((resolve) => server.close(resolve));
+}
+
+async function get(server, urlPath) {
+  const port = server.address().port;
+  return new Promise((resolve, reject) => {
+    const options = { hostname: '127.0.0.1', port, path: urlPath, method: 'GET' };
+    const req = http.request(options, (res) => {
+      let data = '';
+      res.on('data', (chunk) => { data += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: data }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+function withSiteUrl(baseUrl, fn) {
+  const origSiteUrl = process.env.SITE_URL;
+  const origPublicBase = process.env.PUBLIC_BASE_URL;
+  if (baseUrl !== undefined) {
+    process.env.SITE_URL = baseUrl;
+  } else {
+    delete process.env.SITE_URL;
+    delete process.env.PUBLIC_BASE_URL;
+  }
+  return Promise.resolve()
+    .then(fn)
+    .finally(() => {
+      if (origSiteUrl === undefined) delete process.env.SITE_URL;
+      else process.env.SITE_URL = origSiteUrl;
+      if (origPublicBase === undefined) delete process.env.PUBLIC_BASE_URL;
+      else process.env.PUBLIC_BASE_URL = origPublicBase;
+    });
+}
+
+// ── Test runner ────────────────────────────────────────────────────
+
+let passed = 0;
+let failed = 0;
+
+async function test(name, fn) {
+  try {
+    await fn();
+    console.log(`  PASS  ${name}`);
+    passed++;
+  } catch (err) {
+    console.error(`  FAIL  ${name}`);
+    console.error(`        ${err.message}`);
+    failed++;
+  }
+}
+
+// ── Sample data ────────────────────────────────────────────────────
+
+const publicUser = {
+  username: 'alice',
+  updated_at: new Date('2024-01-15T10:00:00Z'),
+  is_protected: false,
+  account_status: 'ACTIVE',
+};
+
+const bannedUser = {
+  username: 'banned_user',
+  updated_at: new Date('2024-01-10T08:00:00Z'),
+  is_protected: false,
+  account_status: 'BANNED',
+};
+
+const suspendedUser = {
+  username: 'suspended_user',
+  updated_at: new Date('2024-01-10T08:00:00Z'),
+  is_protected: false,
+  account_status: 'SUSPENDED',
+};
+
+const protectedUser = {
+  username: 'private_profile',
+  updated_at: new Date('2024-01-12T09:00:00Z'),
+  is_protected: true,
+  account_status: 'ACTIVE',
+};
+
+const nullUsernameUser = {
+  username: null,
+  updated_at: new Date('2024-01-11T07:00:00Z'),
+  is_protected: false,
+  account_status: 'ACTIVE',
+};
+
+const publicPost = {
+  id: 101,
+  created_at: new Date('2026-10-01T12:30:00Z'),
+  is_deleted: false,
+  is_private: false,
+  moderation_status: 'approved',
+  user_is_protected: false,
+  user_account_status: 'ACTIVE',
+};
+
+const deletedPost = {
+  id: 102,
+  created_at: new Date('2026-10-02T12:30:00Z'),
+  is_deleted: true,
+  is_private: false,
+  moderation_status: 'approved',
+  user_is_protected: false,
+  user_account_status: 'ACTIVE',
+};
+
+const privatePost = {
+  id: 103,
+  created_at: new Date('2026-10-03T12:30:00Z'),
+  is_deleted: false,
+  is_private: true,
+  moderation_status: 'approved',
+  user_is_protected: false,
+  user_account_status: 'ACTIVE',
+};
+
+const unapprovedPost = {
+  id: 104,
+  created_at: new Date('2026-10-04T12:30:00Z'),
+  is_deleted: false,
+  is_private: false,
+  moderation_status: 'rejected',
+  user_is_protected: false,
+  user_account_status: 'ACTIVE',
+};
+
+const protectedCreatorPost = {
+  id: 105,
+  created_at: new Date('2026-10-05T12:30:00Z'),
+  is_deleted: false,
+  is_private: false,
+  moderation_status: 'approved',
+  user_is_protected: true,
+  user_account_status: 'ACTIVE',
+};
+
+(async () => {
+console.log('\nGROUP A — Vercel config & canonical domain verification\n');
+
+await (async () => {
+  const vercelJsonPath = path.join(__dirname, '../../frontend/vercel.json');
+
+  await test('A1. vercel.json: /sitemap.xml route is NOT a self-loop', () => {
+    const vercelJson = JSON.parse(fs.readFileSync(vercelJsonPath, 'utf8'));
+    assert.ok(Array.isArray(vercelJson.routes), 'vercelJson.routes array must exist');
+    const sitemapRoute = vercelJson.routes.find(r => r.src && r.src.includes('sitemap'));
+    assert.ok(sitemapRoute, '/sitemap.xml route entry must exist');
+    assert.notStrictEqual(sitemapRoute.dest, '/sitemap.xml');
+    assert.ok(sitemapRoute.dest.includes('drandee.onrender.com'));
+  });
+
+  await test('A2. vercel.json: /robots.txt route is NOT a self-loop', () => {
+    const vercelJson = JSON.parse(fs.readFileSync(vercelJsonPath, 'utf8'));
+    const robotsRoute = vercelJson.routes.find(r => r.src && r.src.includes('robots'));
+    assert.ok(robotsRoute, '/robots.txt route entry must exist');
+    assert.notStrictEqual(robotsRoute.dest, '/robots.txt');
+    assert.ok(robotsRoute.dest.includes('drandee.onrender.com'));
+  });
+
+  await test('A2b. vercel.json: 301 redirect from drandee.vercel.app to https://drandee.in/$1', () => {
+    const vercelJson = JSON.parse(fs.readFileSync(vercelJsonPath, 'utf8'));
+    const vercelRedir = vercelJson.routes.find(r => r.status === 301 && r.has?.some(h => h.type === 'host' && h.value === 'drandee.vercel.app'));
+    assert.ok(vercelRedir && vercelRedir.headers?.Location === 'https://drandee.in/$1');
+  });
+
+  await test('A2c. vercel.json: preview/non-canonical hosts get X-Robots-Tag: noindex, nofollow', () => {
+    const vercelJson = JSON.parse(fs.readFileSync(vercelJsonPath, 'utf8'));
+    const noindexRule = vercelJson.routes.find(r =>
+      r.missing?.some(m => m.type === 'host' && m.value === 'drandee.in') &&
+      r.headers?.['X-Robots-Tag']?.includes('noindex')
+    );
+    assert.ok(noindexRule, 'X-Robots-Tag noindex rule for non-production hosts must exist');
+  });
+
+  await test('A3. frontend/public/robots.txt matches backend directives and Sitemap URL', () => {
+    const robotsTxtPath = path.join(__dirname, '../../frontend/public/robots.txt');
+    const content = fs.readFileSync(robotsTxtPath, 'utf8');
+    assert.ok(content.includes('Allow: /'));
+    assert.ok(content.includes('Disallow: /api/'));
+    assert.ok(content.includes('Disallow: /admin/'));
+    assert.ok(content.includes('Disallow: /settings'));
+    assert.ok(content.includes('Disallow: /login'));
+    assert.ok(content.includes('Sitemap: https://drandee.in/sitemap.xml'));
+  });
+})();
+
+await withSiteUrl(undefined, async () => {
+  const mockDb = createMockDb({
+    users: [publicUser, bannedUser, suspendedUser, protectedUser, nullUsernameUser],
+    posts: [publicPost, deletedPost, privatePost, unapprovedPost, protectedCreatorPost],
+  });
+  app.set('db', mockDb);
+  const server = await startServer(app);
+
+  await test('A4. sitemap: uses canonical https://drandee.in domain by default', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    assert.ok(!body.includes('drandee.app'));
+    assert.ok(!body.includes('drandee.vercel.app'));
+    assert.ok(body.includes('https://drandee.in/'));
+  });
+
+  await test('A5. sitemap: includes /, 4 static pages (0.9), /v/:id (0.8), /u/:username (0.7)', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    assert.ok(body.includes('<loc>https://drandee.in/</loc>'));
+    assert.ok(body.includes('<loc>https://drandee.in/about</loc>'));
+    assert.ok(body.includes('<loc>https://drandee.in/how-it-works</loc>'));
+    assert.ok(body.includes('<loc>https://drandee.in/creator-guidelines</loc>'));
+    assert.ok(body.includes('<loc>https://drandee.in/faq</loc>'));
+    assert.ok(body.includes('<loc>https://drandee.in/v/101</loc>'));
+    assert.ok(body.includes('<loc>https://drandee.in/u/alice</loc>'));
+    assert.ok(!body.includes('/creator/'));
+  });
+
+  await test('A6. sitemap: returns 200 with Content-Type application/xml; charset=utf-8 and Cache-Control', async () => {
+    const { status, headers } = await get(server, '/sitemap.xml');
+    assert.strictEqual(status, 200);
+    assert.strictEqual(headers['content-type'], 'application/xml; charset=utf-8');
+    assert.strictEqual(headers['cache-control'], 'public, max-age=3600');
+  });
+
+  await test('A7. sitemap: valid XML declaration and omits <changefreq>', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    assert.ok(body.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+    assert.ok(body.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
+    assert.ok(!body.includes('<changefreq>'), 'changefreq must be omitted');
+  });
+
+  await test('A8. sitemap: excludes deleted, private, unapproved posts and banned/suspended/protected users', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    assert.ok(!body.includes('/v/102'));
+    assert.ok(!body.includes('/v/103'));
+    assert.ok(!body.includes('/v/104'));
+    assert.ok(!body.includes('/v/105'));
+    assert.ok(!body.includes('/u/banned_user'));
+    assert.ok(!body.includes('/u/suspended_user'));
+    assert.ok(!body.includes('/u/private_profile'));
+    const postsSql = mockDb.queries.find(q => /FROM\s+posts\b/i.test(q.sql));
+    assert.ok(postsSql && postsSql.sql.includes('p.is_deleted = false'));
+    assert.ok(postsSql.sql.includes('p.is_private = false'));
+    assert.ok(postsSql.sql.includes("u.account_status = 'ACTIVE'"));
+    assert.ok(Array.isArray(postsSql.params) && postsSql.params.length === 1);
+  });
+
+  await stopServer(server);
+});
+
+console.log('\nGROUP B — Preservation & robots.txt tests\n');
+
+await (async () => {
+  const vercelJsonPath = path.join(__dirname, '../../frontend/vercel.json');
+
+  await test('B1. vercel.json: /.* 404 catch-all is the LAST route and SPA fallback routes point to /index.html', () => {
+    const vercelJson = JSON.parse(fs.readFileSync(vercelJsonPath, 'utf8'));
+    const lastRoute = vercelJson.routes[vercelJson.routes.length - 1];
+    assert.strictEqual(lastRoute.src, '/.*');
+    assert.strictEqual(lastRoute.status, 404);
+    assert.strictEqual(lastRoute.dest, '/404.html');
+    const spaRoute = vercelJson.routes.find(r => r.dest === '/index.html');
+    assert.ok(spaRoute, 'SPA fallback route to /index.html must exist');
+  });
+
+  await test('B2. vercel.json: /api/(.*) proxy route is present', () => {
+    const vercelJson = JSON.parse(fs.readFileSync(vercelJsonPath, 'utf8'));
+    const apiRoute = vercelJson.routes.find(r => r.src === '^/api/(.*)$');
+    assert.ok(apiRoute && apiRoute.dest.includes('drandee.onrender.com'));
+  });
+
+  await test('B3. vercel.json: /v/([^/]+) proxy route is present', () => {
+    const vercelJson = JSON.parse(fs.readFileSync(vercelJsonPath, 'utf8'));
+    const vRoute = vercelJson.routes.find(r => r.src === '^/v/([^/]+)$');
+    assert.ok(vRoute && vRoute.dest.includes('drandee.onrender.com'));
+  });
+})();
+
+await withSiteUrl(undefined, async () => {
+  app.set('db', createMockDb({}));
+  const server = await startServer(app);
+
+  await test('B9. robots.txt contains required Allow/Disallow and does not block search or AI crawlers', async () => {
+    const { body, headers } = await get(server, '/robots.txt');
+    assert.ok(headers['content-type'].includes('text/plain'));
+    assert.ok(body.includes('User-agent: *'));
+    assert.ok(body.includes('Allow: /'));
+    assert.ok(body.includes('Disallow: /api/'));
+    assert.ok(body.includes('Disallow: /admin/'));
+    assert.ok(body.includes('Disallow: /settings'));
+    assert.ok(body.includes('Disallow: /login'));
+    assert.ok(!body.includes('Googlebot'));
+    assert.ok(!body.includes('Bingbot'));
+    assert.ok(!body.includes('GPTBot'));
+  });
+
+  await test('B11. robots.txt defaults Sitemap to https://drandee.in/sitemap.xml', async () => {
+    const { body } = await get(server, '/robots.txt');
+    assert.ok(body.includes('Sitemap: https://drandee.in/sitemap.xml'));
+  });
+
+  await test('B12. robots.txt: SITE_URL env var controls Sitemap domain', async () => {
+    await withSiteUrl('https://custom.example.com', async () => {
+      const { body } = await get(server, '/robots.txt');
+      assert.ok(body.includes('Sitemap: https://custom.example.com/sitemap.xml'));
+    });
+  });
+
+  await stopServer(server);
+});
+
+console.log('\nGROUP C — Sitemap priorities, lastmod, and encoding\n');
+
+await withSiteUrl(undefined, async () => {
+  app.set('db', createMockDb({ users: [publicUser], posts: [publicPost] }));
+  const server = await startServer(app);
+
+  await test('C1. sitemap: homepage priority 1.0 and static pages priority 0.9 with deterministic lastmod', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    const aboutBlock = body.split('<loc>https://drandee.in/about</loc>')[1].split('</url>')[0];
+    assert.ok(aboutBlock.includes('<priority>0.9</priority>'));
+    assert.ok(aboutBlock.includes('<lastmod>2026-11-28T00:00:00.000Z</lastmod>'));
+    const homeBlock = body.split('<loc>https://drandee.in/</loc>')[1].split('</url>')[0];
+    assert.ok(homeBlock.includes('<priority>1.0</priority>'));
+  });
+
+  await test('C2. sitemap: /v/:id has priority 0.8 and /u/:username has priority 0.7', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    const postBlock = body.split('<loc>https://drandee.in/v/101</loc>')[1].split('</url>')[0];
+    assert.ok(postBlock.includes('<priority>0.8</priority>'));
+    assert.ok(postBlock.includes('<lastmod>2026-10-01T12:30:00.000Z</lastmod>'));
+    const userBlock = body.split('<loc>https://drandee.in/u/alice</loc>')[1].split('</url>')[0];
+    assert.ok(userBlock.includes('<priority>0.7</priority>'));
+    assert.ok(userBlock.includes('<lastmod>2024-01-15T10:00:00.000Z</lastmod>'));
+  });
+
+  await stopServer(server);
+});
+
+await withSiteUrl(undefined, async () => {
+  app.set('db', createMockDb({ users: [{ username: 'bob', updated_at: null, is_protected: false, account_status: 'ACTIVE' }] }));
+  const server = await startServer(app);
+
+  await test('C5. sitemap: no <lastmod> tag when updated_at is null', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    const bobSection = body.split('/u/bob')[1] || '';
+    assert.ok(!bobSection.split('</url>')[0].includes('<lastmod>'));
+  });
+
+  await stopServer(server);
+});
+
+await withSiteUrl(undefined, async () => {
+  app.set('db', createMockDb({ users: [{ username: 'hello world&<test>', updated_at: null, is_protected: false, account_status: 'ACTIVE' }] }));
+  const server = await startServer(app);
+
+  await test('C6. sitemap: special chars in username are URL-encoded and XML-safe', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    assert.ok(body.includes('/u/hello%20world%26%3Ctest%3E'));
+  });
+
+  await stopServer(server);
+});
+
+await (async () => {
+  await test('C7. frontend/public/ does NOT contain static sitemap.xml', () => {
+    const sitemapPath = path.join(__dirname, '../../frontend/public/sitemap.xml');
+    assert.ok(!fs.existsSync(sitemapPath));
+  });
+})();
+
+console.log('\n────────────────────────────────────────');
+console.log(`  Results: ${passed} passed, ${failed} failed`);
+console.log('────────────────────────────────────────\n');
+
+process.exitCode = failed > 0 ? 1 : 0;
+try {
+  const { pool } = require('../config/database');
+  await pool.end();
+} catch (_) {}
+setImmediate(() => process.exit(process.exitCode));
+})();

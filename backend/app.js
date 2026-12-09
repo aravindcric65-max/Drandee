@@ -648,6 +648,7 @@ async function generateSitemapData(db, baseUrl) {
   const usersResult = await db.query(
     `SELECT username, updated_at FROM users
      WHERE (is_protected = false OR is_protected IS NULL)
+       AND (is_deleted IS NOT TRUE)
        AND (account_status IS NULL OR account_status = 'ACTIVE')
        AND username IS NOT NULL
        AND username != ''
@@ -671,6 +672,9 @@ async function generateSitemapData(db, baseUrl) {
      WHERE p.is_deleted = false
        AND p.is_private = false
        AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+       AND (p.rights_status = 'licensed' OR p.rights_status IS NULL)
+       AND (p.rights_expires_at IS NULL OR p.rights_expires_at > NOW())
+       AND (u.is_deleted IS NOT TRUE)
        AND (u.is_protected = false OR u.is_protected IS NULL)
        AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
      ORDER BY (COALESCE(p.total_respects, 0) * 3 + COALESCE(p.watch_count, 0) + COALESCE(p.comment_count, 0) * 2) DESC, p.created_at DESC
@@ -721,25 +725,48 @@ app.get('/robots.txt', (req, res) => {
   );
 });
 
+async function getCachedSitemapData(db, baseUrl) {
+  const useCache = db === pool;
+  if (useCache) {
+    const cached = sitemapCache.get(baseUrl);
+    if (cached && cached.expiresAt > Date.now()) {
+      return cached.data;
+    }
+    if (redisClient && redisClient.isReady) {
+      try {
+        const redisRaw = await Promise.race([
+          redisClient.get(`sitemap:v1:${baseUrl}`),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('redis_timeout')), 800)),
+        ]);
+        if (redisRaw) {
+          const parsed = JSON.parse(redisRaw);
+          if (parsed && parsed.indexXml) {
+            sitemapCache.set(baseUrl, { data: parsed, expiresAt: Date.now() + SITEMAP_CACHE_TTL_MS });
+            return parsed;
+          }
+        }
+      } catch (_) {}
+    }
+  }
+
+  const data = await generateSitemapData(db, baseUrl);
+  if (useCache) {
+    sitemapCache.set(baseUrl, { data, expiresAt: Date.now() + SITEMAP_CACHE_TTL_MS });
+    if (redisClient && redisClient.isReady) {
+      Promise.race([
+        redisClient.set(`sitemap:v1:${baseUrl}`, JSON.stringify(data), { EX: 3600 }),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('redis_timeout')), 800)),
+      ]).catch(() => {});
+    }
+  }
+  return data;
+}
+
 app.get('/sitemap.xml', publicSeoLimiter, async (req, res) => {
   try {
     const baseUrl = getSiteUrl();
     const db = req.app.get('db') || pool;
-    const useCache = db === pool;
-
-    if (useCache) {
-      const cached = sitemapCache.get(baseUrl);
-      if (cached && cached.expiresAt > Date.now()) {
-        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-        res.setHeader('Cache-Control', 'public, max-age=3600');
-        return res.status(200).send(cached.data.indexXml);
-      }
-    }
-
-    const data = await generateSitemapData(db, baseUrl);
-    if (useCache) {
-      sitemapCache.set(baseUrl, { data, expiresAt: Date.now() + SITEMAP_CACHE_TTL_MS });
-    }
+    const data = await getCachedSitemapData(db, baseUrl);
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=3600');
@@ -759,21 +786,7 @@ app.get('/sitemap-:page.xml', publicSeoLimiter, async (req, res) => {
 
     const baseUrl = getSiteUrl();
     const db = req.app.get('db') || pool;
-    const useCache = db === pool;
-
-    let data = null;
-    if (useCache) {
-      const cached = sitemapCache.get(baseUrl);
-      if (cached && cached.expiresAt > Date.now()) {
-        data = cached.data;
-      }
-    }
-    if (!data) {
-      data = await generateSitemapData(db, baseUrl);
-      if (useCache) {
-        sitemapCache.set(baseUrl, { data, expiresAt: Date.now() + SITEMAP_CACHE_TTL_MS });
-      }
-    }
+    const data = await getCachedSitemapData(db, baseUrl);
 
     const pageXml = data.pages[pageNum - 1];
     if (!pageXml) {
