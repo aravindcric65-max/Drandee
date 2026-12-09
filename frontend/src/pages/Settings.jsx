@@ -101,7 +101,6 @@ export default function Settings() {
           {renderDetail()}
         </div>
         {showLogout && <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />}
-        <Navbar />
       </div>
     );
   }

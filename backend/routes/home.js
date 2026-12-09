@@ -132,6 +132,12 @@ router.get('/feed', authMiddleware, async (req, res) => {
         )`;
     }
     
+    candidateQuery += ` AND (
+      p.content_type = 'text'
+      OR p.video_url IS NOT NULL
+      OR p.image_url IS NOT NULL
+    )`;
+
     candidateQuery += ` ORDER BY p.created_at DESC LIMIT 100`;
     
     let candidateValues = [userId]; // userId is $1 for safety filter

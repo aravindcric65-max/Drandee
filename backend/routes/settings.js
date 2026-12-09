@@ -473,6 +473,15 @@ module.exports = (pool) => {
         });
       }
 
+      // Guard: OAuth-only users have no local password_hash
+      if (!userResult.rows[0].password_hash) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          success: false,
+          error: "Password sign-in is not enabled for this account. Use your sign-in provider (Google or Apple) to access your account.",
+        });
+      }
+
       const validPassword = await bcrypt.compare(currentPassword, userResult.rows[0].password_hash);
 
       if (!validPassword) {
@@ -485,6 +494,7 @@ module.exports = (pool) => {
 
       const hashedPassword = await bcrypt.hash(newPassword, 10);
 
+      // NOTE: This updates the local password_hash only. Firebase Auth password is managed separately via Firebase Client SDK reauthentication.
       await client.query(
         `UPDATE users
          SET

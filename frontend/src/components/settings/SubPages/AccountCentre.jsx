@@ -171,17 +171,17 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
         {/* Quick nav */}
         {initialSection === 'account' && (
           <SettingsSection label="Manage">
-            <SettingsRow icon={<User size={18}/>} title="Personal details" description="Name, bio, city" onClick={() => onSelectSection ? onSelectSection('personal') : document.getElementById('section-personal')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-            <SettingsRow icon={<Key size={18}/>} title="Password & security" description="Change password" onClick={() => onSelectSection ? onSelectSection('password') : document.getElementById('section-password')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-            <SettingsRow icon={<Key size={18}/>} title="Connected sign-in" description="Linked providers" onClick={() => onSelectSection ? onSelectSection('providers') : document.getElementById('section-providers')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+            <SettingsRow icon={<User size={18}/>} title="Personal details" description="Name, bio, city" onClick={() => onSelectSection?.('personal')} />
+            <SettingsRow icon={<Key size={18}/>} title="Password & security" description="Change password" onClick={() => onSelectSection?.('password')} />
+            <SettingsRow icon={<Key size={18}/>} title="Connected sign-in" description="Linked providers" onClick={() => onSelectSection?.('providers')} />
             <SettingsRow icon={<Monitor size={18}/>} title="Active sessions" description="Signed-in devices" onClick={() => onSelectSection?.('sessions')} />
             <SettingsRow icon={<Activity size={18}/>} title="Activity log" description="Respects, saves, sign-in history" onClick={() => onSelectSection?.('activity')} />
-            <SettingsRow icon={<TrendingUp size={18}/>} title="Creator tools" description="Analytics, dashboard" onClick={() => onSelectSection ? onSelectSection('creator') : navigate('/creator/dashboard')} />
+            <SettingsRow icon={<TrendingUp size={18}/>} title="Creator tools" description="Analytics, dashboard" onClick={() => onSelectSection?.('creator')} />
           </SettingsSection>
         )}
 
         {/* Personal details */}
-        {(initialSection === 'account' || initialSection === 'personal') && (
+        {initialSection === 'personal' && (
           <><div id="section-personal" /><SettingsSection label="Personal details">
             <div className="px-4 py-4 space-y-4">
               <div>
@@ -250,7 +250,7 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
         )}
 
         {/* Connected providers */}
-        {(initialSection === 'account' || initialSection === 'providers') && (
+        {initialSection === 'providers' && (
           <><div id="section-providers" /><SettingsSection label="Connected sign-in">
             <div className="px-4 py-2 space-y-3">
               {['password', 'google.com', 'apple.com'].map(p => {
@@ -274,7 +274,7 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
         )}
 
         {/* Password */}
-        {(initialSection === 'account' || initialSection === 'password') && (
+        {initialSection === 'password' && (
           <><div id="section-password" /><SettingsSection label="Change password">
             <div className="px-4 py-4 space-y-4">
               <div>
@@ -297,7 +297,7 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
         )}
 
         {/* Email */}
-        {(initialSection === 'account' || initialSection === 'password') && (
+        {initialSection === 'password' && (
           <SettingsSection label="Change email">
             <div className="px-4 py-4 space-y-4">
               <div>
