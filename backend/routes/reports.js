@@ -214,5 +214,143 @@ module.exports = (pool) => {
     }
   });
 
+  /*
+   * POST /api/reports/unified
+   * Unified report endpoint. Saves to unified_reports.
+   * Enqueues a notification job AFTER save (failure of mail never loses the report).
+   * Reporter identity is never returned to the caller or any non-admin.
+   */
+  router.post('/unified', authMiddleware, reportLimiter, async (req, res) => {
+    const client = await pool.connect();
+    try {
+      const reporterId = req.auth?.userId;
+      if (!reporterId) {
+        return res.status(401).json({ success: false, error: 'Authentication required' });
+      }
+
+      const { type, target_type, target_id, reason_code, free_text } = req.body;
+
+      // --- Input validation ---
+      const VALID_TYPES = ['content', 'user', 'problem', 'feedback'];
+      const VALID_TARGET_TYPES = ['post', 'user', 'reel', 'app', 'other'];
+      const VALID_REASON_CODES = [
+        'spam', 'harassment', 'hate', 'violence', 'sexual', 'false',
+        'copyright', 'impersonation', 'misinformation', 'bug',
+        'suggestion', 'other'
+      ];
+
+      if (!VALID_TYPES.includes(type)) {
+        return res.status(400).json({ success: false, error: 'Invalid type' });
+      }
+      if (!VALID_TARGET_TYPES.includes(target_type)) {
+        return res.status(400).json({ success: false, error: 'Invalid target_type' });
+      }
+      if (!reason_code || !VALID_REASON_CODES.includes(reason_code)) {
+        return res.status(400).json({ success: false, error: 'Invalid reason_code' });
+      }
+
+      // Sanitise free_text: trim, cap length, strip control chars
+      const cleanText = free_text
+        ? String(free_text).replace(/[\x00-\x1F\x7F]/g, ' ').trim().slice(0, 1000)
+        : null;
+
+      // Cannot report your own content
+      if (target_type === 'user' && String(target_id) === String(reporterId)) {
+        return res.status(400).json({ success: false, error: 'Cannot report yourself' });
+      }
+
+      // Ownership / visibility check for posts and reels
+      if (target_type === 'post' || target_type === 'reel') {
+        const targetId = parseInt(target_id, 10);
+        if (!Number.isInteger(targetId) || targetId <= 0) {
+          return res.status(400).json({ success: false, error: 'Invalid target_id' });
+        }
+        const exists = await client.query(
+          `SELECT id FROM posts WHERE id = $1 AND is_deleted = false LIMIT 1`,
+          [targetId]
+        );
+        if (exists.rows.length === 0) {
+          return res.status(404).json({ success: false, error: 'Target not found' });
+        }
+        // Check the reporter hasn't been blocked from seeing this post
+        const blocked = await client.query(
+          `SELECT 1 FROM user_blocks
+           WHERE (blocker_id = $1 AND blocked_id = (SELECT user_id FROM posts WHERE id = $2))
+              OR (blocker_id = (SELECT user_id FROM posts WHERE id = $2) AND blocked_id = $1)
+           LIMIT 1`,
+          [reporterId, targetId]
+        );
+        if (blocked.rows.length > 0) {
+          return res.status(403).json({ success: false, error: 'Cannot report this content' });
+        }
+      }
+
+      await client.query('BEGIN');
+
+      const result = await client.query(
+        `INSERT INTO unified_reports
+           (type, target_type, target_id, reason_code, free_text, reporter_id)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         RETURNING id, type, target_type, reason_code, status, created_at`,
+        [type, target_type, target_id ?? null, reason_code, cleanText, reporterId]
+      );
+
+      await client.query('COMMIT');
+
+      const row = result.rows[0];
+
+      // Enqueue mail notification AFTER commit — failure must NOT affect the response
+      try {
+        const { Queue } = require('bullmq');
+        const IORedis = require('ioredis');
+        const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
+        const conn = new IORedis(redisUrl, { maxRetriesPerRequest: null, lazyConnect: true });
+        const reportNotifyQueue = new Queue('ReportNotify', { connection: conn });
+        await reportNotifyQueue.add(
+          'report_notify',
+          {
+            reportId: row.id,
+            type: row.type,
+            target_type: row.target_type,
+            reason_code: row.reason_code,
+            status: row.status,
+            created_at: row.created_at,
+            // No reporter_id, no personal data in the job payload
+          },
+          {
+            attempts: 5,
+            backoff: { type: 'exponential', delay: 15000 },
+            removeOnComplete: { count: 200 },
+            removeOnFail: { count: 100 },
+          }
+        );
+        await conn.quit();
+      } catch (mailErr) {
+        // Log but never fail the request because of mail
+        console.error('[report/unified] mail enqueue error (non-fatal):', mailErr.message);
+      }
+
+      // Safe response — no reporter id, no internal identifiers
+      return res.status(201).json({
+        success: true,
+        report: {
+          id: row.id,
+          type: row.type,
+          status: row.status,
+          created_at: row.created_at,
+        },
+      });
+    } catch (err) {
+      try { await client.query('ROLLBACK'); } catch (_) {}
+      if (err.code === '23505') {
+        return res.status(409).json({ success: false, error: 'Already reported' });
+      }
+      console.error('[report/unified] error:', err.message);
+      return res.status(500).json({ success: false, error: 'Server error' });
+    } finally {
+      client.release();
+    }
+  });
+
   return router;
 };

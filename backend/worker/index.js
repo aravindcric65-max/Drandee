@@ -91,6 +91,30 @@ accountDeletionWorker.on('ready', () => wLog.info({ queue: 'AccountDeletion' }, 
 accountDeletionWorker.on('completed', (job) => workerLogger('AccountDeletion', job.id, job.name).info('Job completed'));
 accountDeletionWorker.on('failed', (job, err) => workerLogger('AccountDeletion', job?.id, job?.name).error({ err }, 'Job failed'));
 
+// 3. Report Notify Worker
+const reportNotifyHandler = require('./jobs/reportNotify');
+const reportNotifyQueue = new Queue('ReportNotify', { connection });
+
+const reportNotifyWorker = new Worker('ReportNotify', async (job) => {
+  if (isShuttingDown) return;
+  const jLog = workerLogger('ReportNotify', job.id, job.name);
+  jLog.info('Job started');
+  await reportNotifyHandler(job.data);
+}, {
+  connection,
+  concurrency: 3,
+  limiter: { max: 10, duration: 60000 }, // at most 10 notifications per 60s
+});
+
+reportNotifyWorker.on('failed', (job, err) => {
+  // Log without personal data: only report id and error code
+  const jLog = workerLogger('ReportNotify', job?.id, job?.name);
+  jLog.error(
+    { reportId: job?.data?.reportId, errCode: err?.message?.slice(0, 80) },
+    'ReportNotify job failed'
+  );
+});
+
 // NEW: Analytics Worker
 const analyticsWorker = new Worker('Analytics', async (job) => {
   if (isShuttingDown) return;
@@ -123,6 +147,7 @@ async function shutdown(signal) {
     await dataExportWorker.close();
     await accountDeletionWorker.close();
     await mediaCleanupWorker.close();
+    await reportNotifyWorker.close();
     await analyticsWorker.close();
 
     wLog.info('Closing Redis');
@@ -145,5 +170,6 @@ process.on('SIGTERM', () => shutdown('SIGTERM'));
 module.exports = {
   dataExportQueue,
   accountDeletionQueue,
+  reportNotifyQueue,
   connection
 };

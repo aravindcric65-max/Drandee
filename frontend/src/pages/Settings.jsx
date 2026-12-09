@@ -15,6 +15,7 @@ import BlocksList from '../components/settings/SubPages/BlocksList';
 import MutesList from '../components/settings/SubPages/MutesList';
 import DataActivity from '../components/settings/SubPages/DataActivity';
 import FeedbackForm from '../components/settings/SubPages/FeedbackForm';
+import ReportProblemForm from '../components/settings/SubPages/ReportProblemForm';
 
 const SECTION_TITLES = {
   account: 'Account Centre',
@@ -71,7 +72,7 @@ export default function Settings() {
       case 'creator':     return <AccountCentre initialSection="creator" onSelectSection={setActiveSection} />;
       case 'data':
       case 'delete':      return <DataActivity defaultSection={activeSection} />;
-      case 'report':      return <FeedbackForm defaultCategory="bug" title="Report a problem" />;
+      case 'report':      return <ReportProblemForm title="Report a problem" />;
       case 'feedback':    return <FeedbackForm defaultCategory="bug" title="Send feedback" />;
       case 'help':        return <FeedbackForm defaultCategory="other" title="Help & support" />;
       default:            return <AccountCentre initialSection="account" onSelectSection={setActiveSection} />;

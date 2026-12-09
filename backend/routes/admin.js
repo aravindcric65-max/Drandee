@@ -961,5 +961,107 @@ module.exports = (pool) => {
     }
   });
 
+  /*
+   * GET /api/admin/reports
+   * List unified_reports for admin review.
+   * Protected by existing requireRole('ADMIN') pattern used throughout this file.
+   * Returns safe fields only: no reporter personal data.
+   */
+  router.get('/unified-reports', authMiddleware, requireRole('ADMIN'), async (req, res) => {
+    try {
+      const limit  = Math.min(parseInt(req.query.limit)  || 50, 200);
+      const offset = Math.max(parseInt(req.query.offset) || 0, 0);
+      const status = req.query.status || null;
+
+      const params = [];
+      let where    = 'WHERE 1=1';
+
+      if (status) {
+        params.push(status);
+        where += ` AND ur.status = $${params.length}`;
+      }
+
+      const result = await pool.query(
+        `SELECT
+           ur.id,
+           ur.type,
+           ur.target_type,
+           ur.target_id,
+           ur.reason_code,
+           ur.status,
+           ur.created_at,
+           ur.reviewed_at,
+           ur.reviewer_note,
+           -- safe aggregate only: count of reports by same target, NOT who reported
+           (SELECT COUNT(*) FROM unified_reports ur2
+            WHERE ur2.target_type = ur.target_type
+              AND ur2.target_id   = ur.target_id) AS target_report_count
+         FROM unified_reports ur
+         ${where}
+         ORDER BY ur.created_at DESC
+         LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+        [...params, limit, offset]
+      );
+
+      const countResult = await pool.query(
+        `SELECT COUNT(*) FROM unified_reports ${where}`,
+        params
+      );
+
+      return res.json({
+        success: true,
+        reports: result.rows,
+        pagination: {
+          limit,
+          offset,
+          total: parseInt(countResult.rows[0].count, 10),
+          hasMore: parseInt(countResult.rows[0].count, 10) > offset + limit,
+        },
+      });
+    } catch (err) {
+      console.error('[admin/reports] error:', err.message);
+      return res.status(500).json({ success: false, error: 'Server error' });
+    }
+  });
+
+  /*
+   * PATCH /api/admin/reports/:id
+   * Update a report's status or add a reviewer note.
+   */
+  router.patch('/unified-reports/:id', authMiddleware, requireRole('ADMIN'), async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({ success: false, error: 'Invalid id' });
+    }
+    const VALID_STATUS = ['open', 'reviewing', 'resolved', 'dismissed'];
+    const { status, reviewer_note } = req.body;
+    if (status && !VALID_STATUS.includes(status)) {
+      return res.status(400).json({ success: false, error: 'Invalid status' });
+    }
+
+    try {
+      const result = await pool.query(
+        `UPDATE unified_reports
+         SET
+           status        = COALESCE($1, status),
+           reviewer_note = COALESCE($2, reviewer_note),
+           reviewed_at   = CASE
+             WHEN $1 IN ('resolved','dismissed') AND reviewed_at IS NULL THEN NOW()
+             ELSE reviewed_at
+           END
+         WHERE id = $3
+         RETURNING id, type, status, reviewer_note, reviewed_at`,
+        [status || null, reviewer_note || null, id]
+      );
+      if (result.rows.length === 0) {
+        return res.status(404).json({ success: false, error: 'Not found' });
+      }
+      return res.json({ success: true, report: result.rows[0] });
+    } catch (err) {
+      console.error('[admin/reports/patch] error:', err.message);
+      return res.status(500).json({ success: false, error: 'Server error' });
+    }
+  });
+
   return router;
 };
