@@ -22,11 +22,10 @@ const PrivacyPanel = ({ initialSettings = {}, mode = 'video', error = '', onBack
   };
 
   const handleCoverUpload = (e) => {
-    const file = e.target.files[0];
+    const file = e.target.files?.[0];
     if (file) {
       const url = URL.createObjectURL(file);
-      onSave({ ...initialSettings, caption, thumbnail_url: url });
-      // We don't save immediately, just update local state or tell parent
+      onSave({ ...initialSettings, caption, thumbnail_url: url, coverFile: file });
     }
   };
 

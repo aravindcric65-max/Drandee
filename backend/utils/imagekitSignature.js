@@ -10,6 +10,7 @@ const ALLOWED_UPLOAD_MIME_TYPES = new Set([
   'image/webp',
   'video/mp4',
   'video/webm',
+  'video/quicktime',
 ]);
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;  // 10 MB
@@ -130,6 +131,7 @@ function createUploadSignatureHandler(pool) {
 
       const publicKey = process.env.IMAGEKIT_PUBLIC_KEY;
       const privateKey = process.env.IMAGEKIT_PRIVATE_KEY;
+      const urlEndpoint = (process.env.IMAGEKIT_URL_ENDPOINT || '').trim();
       if (!publicKey || !privateKey) {
         return res.status(503).json({ success: false, error: 'Media service not configured' });
       }
@@ -149,6 +151,7 @@ function createUploadSignatureHandler(pool) {
         expire,
         publicKey,
         folder,
+        urlEndpoint: urlEndpoint || undefined,
       });
     } catch (error) {
       logger.error({ err: error.message }, 'Upload signature generation failed');
@@ -171,6 +174,33 @@ async function verifyImageKitFileIfConfigured(imagekitInstance, fileId) {
   }
 }
 
+function isVerifiedImageKitUrl(rawUrl, configuredEndpoint = process.env.IMAGEKIT_URL_ENDPOINT) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || /^blob:/i.test(trimmed) || /^data:/i.test(trimmed)) return false;
+
+  const normalizedEndpoint = String(configuredEndpoint || 'https://ik.imagekit.io/mkjqoslei/').trim();
+  try {
+    const parsedUrl = new URL(trimmed);
+    const parsedEndpoint = new URL(normalizedEndpoint);
+    if (parsedUrl.protocol !== 'https:') return false;
+    if (parsedUrl.origin !== parsedEndpoint.origin) return false;
+    const basePath = parsedEndpoint.pathname.replace(/\/+$/, '') + '/';
+    return parsedUrl.pathname.startsWith(basePath) && parsedUrl.pathname.length > basePath.length;
+  } catch {
+    return false;
+  }
+}
+
+function isLegacyOrLocalUploadUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  return /^\/?uploads\//i.test(trimmed) ||
+    /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\//i.test(trimmed) ||
+    /^https?:\/\/(?:www\.)?drandee\.(?:in|onrender\.com)\/uploads\//i.test(trimmed) ||
+    /^blob:/i.test(trimmed);
+}
+
 module.exports = {
   ALLOWED_UPLOAD_MIME_TYPES,
   MAX_IMAGE_BYTES,
@@ -180,4 +210,6 @@ module.exports = {
   signatureCorsGuard,
   createUploadSignatureHandler,
   verifyImageKitFileIfConfigured,
+  isVerifiedImageKitUrl,
+  isLegacyOrLocalUploadUrl,
 };

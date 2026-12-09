@@ -2,6 +2,7 @@ const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const { createPost, getPostById, getPostsByCreator } = require("../models/postModel");
 const { createPrivacyAudit } = require("../middleware/audit");
+const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
 
 const ALLOWED_REGIONS = new Set([
   "local",
@@ -47,6 +48,17 @@ module.exports = (pool) => {
         return res.status(400).json({
           success: false,
           error: "videoUrl must be a valid http or https URL",
+        });
+      }
+
+      if (
+        process.env.NODE_ENV === "production" &&
+        (isLegacyOrLocalUploadUrl(videoUrl.trim()) ||
+          (process.env.IMAGEKIT_URL_ENDPOINT && !isVerifiedImageKitUrl(videoUrl.trim())))
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: "videoUrl must be a verified ImageKit media URL",
         });
       }
 

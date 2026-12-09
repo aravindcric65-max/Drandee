@@ -7,11 +7,26 @@ const path = require('path');
 const fs = require('fs');
 const authMiddleware = require('../middleware/auth');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
+const {
+  isVerifiedImageKitUrl,
+  isLegacyOrLocalUploadUrl,
+  verifyImageKitFileIfConfigured,
+} = require('../utils/imagekitSignature');
 
-// Ensure uploads directory exists
+// Ensure uploads directory exists only outside production (Render disk is ephemeral)
 const uploadDir = path.join(__dirname, '../uploads');
-if (!fs.existsSync(uploadDir)) {
+if (process.env.NODE_ENV !== 'production' && !fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
+}
+
+function rejectLocalUploadInProduction(req, res, next) {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({
+      success: false,
+      error: { code: 'NOT_FOUND', message: 'Route not found' },
+    });
+  }
+  return next();
 }
 
 const SAFE_UPLOAD_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mov']);
@@ -142,14 +157,14 @@ router.post('/session', authMiddleware, async (req, res) => {
     });
   }
   
-  // Validate file size (max 100MB)
-  const MAX_FILE_SIZE = 100 * 1024 * 1024;
-  if (fileSize && fileSize > MAX_FILE_SIZE) {
-    return res.status(400).json({
-      success: false,
-      error: { code: 'FILE_TOO_LARGE', message: 'File size must be less than 100MB' }
-    });
-  }
+    // Validate file size (max 100MB, positive integer when provided)
+    const MAX_FILE_SIZE = 100 * 1024 * 1024;
+    if (fileSize !== undefined && (!Number.isFinite(Number(fileSize)) || Number(fileSize) <= 0 || Number(fileSize) > MAX_FILE_SIZE)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'FILE_TOO_LARGE', message: 'File size must be between 1 byte and 100MB' }
+      });
+    }
   
   // Validate media type
   const ALLOWED_MEDIA_TYPES = [
@@ -186,13 +201,17 @@ router.post('/session', authMiddleware, async (req, res) => {
       [sessionId, userId, 'created', mediaType, fileName, fileSize, storageKey]
     );
     
-    // Generate presigned URL for direct upload to storage
+    // Return upload target metadata (direct ImageKit in production, optional local dev fallback)
     const uploadUrl = await generatePresignedUrl(storageKey, mediaType, fileSize);
-    
+    const uploadMode = process.env.NODE_ENV === 'production' || Boolean(process.env.IMAGEKIT_PUBLIC_KEY)
+      ? 'imagekit'
+      : 'local';
+
     res.json({
       success: true,
       data: {
         sessionId,
+        uploadMode,
         uploadUrl,
         storageKey,
         expiresAt: result.rows[0].expires_at,
@@ -254,7 +273,7 @@ router.get('/session/:sessionId/status', authMiddleware, async (req, res) => {
 // 2.5. UPLOAD MEDIA TO LOCAL STORAGE (DEV ONLY)
 // ═════════════════════════════════════════════════════════
 
-router.post('/local/:sessionId', authMiddleware, upload.single('file'), async (req, res) => {
+router.post('/local/:sessionId', rejectLocalUploadInProduction, authMiddleware, upload.single('file'), async (req, res) => {
   const { sessionId } = req.params;
   const userId = req.auth.userId;
   const file = req.file;
@@ -288,7 +307,7 @@ router.post('/local/:sessionId', authMiddleware, upload.single('file'), async (r
 // 2.6. CHUNKED MEDIA UPLOAD
 // ═════════════════════════════════════════════════════════
 
-router.post('/chunk/:sessionId', authMiddleware, upload.single('chunk'), async (req, res) => {
+router.post('/chunk/:sessionId', rejectLocalUploadInProduction, authMiddleware, upload.single('chunk'), async (req, res) => {
   const { sessionId } = req.params;
   const { chunkIndex, totalChunks, fileName } = req.body;
   const userId = req.auth.userId;
@@ -374,7 +393,7 @@ router.post('/chunk/:sessionId', authMiddleware, upload.single('chunk'), async (
 
 router.post('/session/:sessionId/complete', authMiddleware, async (req, res) => {
   const { sessionId } = req.params;
-  const { processingMetadata, storageUrl } = req.body;
+  const { processingMetadata, storageUrl, fileId } = req.body;
   const userId = req.auth.userId;
   
   if (!userId) {
@@ -401,37 +420,80 @@ router.post('/session/:sessionId/complete', authMiddleware, async (req, res) => 
     const session = sessionResult.rows[0];
     
     // Validate session status
-    if (session.status !== 'created' && session.status !== 'uploading') {
+    if (session.status !== 'created' && session.status !== 'uploading' && session.status !== 'ready') {
       return res.status(400).json({
         success: false,
         error: { code: 'INVALID_STATUS', message: 'Upload session is not in valid state' }
       });
     }
-    
-    // Instead of setting to 'ready', we set it to 'processing' (or keep it 'uploading' and let worker set to processing)
-    // Actually, we'll queue it for the worker to handle the transition
+
+    const effectiveStorageUrl = (typeof storageUrl === 'string' && storageUrl.trim())
+      ? storageUrl.trim()
+      : session.storage_url;
+
+    const isIkUrl = isVerifiedImageKitUrl(effectiveStorageUrl);
+
+    if (!effectiveStorageUrl || isLegacyOrLocalUploadUrl(effectiveStorageUrl)) {
+      if (process.env.NODE_ENV === 'production' || !effectiveStorageUrl || /^blob:/i.test(effectiveStorageUrl)) {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'INVALID_MEDIA_URL', message: 'Media must be uploaded to persistent storage.' }
+        });
+      }
+    }
+
+    // Any client-supplied external URL must belong to our configured ImageKit endpoint
+    if (typeof storageUrl === 'string' && storageUrl.trim() && !isIkUrl) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_MEDIA_URL', message: 'Invalid media storage URL' }
+      });
+    }
+
+    if (fileId && process.env.IMAGEKIT_PUBLIC_KEY && process.env.IMAGEKIT_PRIVATE_KEY && process.env.IMAGEKIT_URL_ENDPOINT) {
+      const imagekit = require('../config/imagekit');
+      const verification = await verifyImageKitFileIfConfigured(imagekit, fileId);
+      if (!verification.verified) {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'UNVERIFIED_MEDIA', message: 'Uploaded media file could not be verified' }
+        });
+      }
+    }
+
+    const rawMeta = processingMetadata && typeof processingMetadata === 'object' ? { ...processingMetadata } : {};
+    if (rawMeta.thumbnailUrl && (!isVerifiedImageKitUrl(rawMeta.thumbnailUrl) && (process.env.NODE_ENV === 'production' || isLegacyOrLocalUploadUrl(rawMeta.thumbnailUrl)))) {
+      rawMeta.thumbnailUrl = null;
+    }
+
+    const finalNormalizedUrl = isIkUrl ? effectiveStorageUrl : normalizeMediaUrl(effectiveStorageUrl);
+    const nextStatus = isIkUrl ? 'ready' : 'processing';
+
     await pool.query(
       `UPDATE upload_sessions 
-       SET storage_url = $1,
-           processing_metadata = $2,
+       SET status = $1,
+           storage_url = $2,
+           processing_metadata = $3,
            updated_at = NOW()
-       WHERE id = $3`,
-      [storageUrl || session.storage_url, JSON.stringify(processingMetadata), sessionId]
+       WHERE id = $4`,
+      [nextStatus, finalNormalizedUrl, JSON.stringify(rawMeta), sessionId]
     );
-    
-    // Dispatch job to the worker queue
-    const { addJob } = require('../worker.js');
-    addJob('transcode_video', { sessionId, userId });
+
+    if (!isIkUrl) {
+      const { addJob } = require('../worker.js');
+      addJob('transcode_video', { sessionId, userId });
+    }
     
     res.json({
       success: true,
       data: {
         sessionId,
-        storageUrl: normalizeMediaUrl(storageUrl || session.storage_url),
-        thumbnailUrl: normalizeMediaUrl(processingMetadata?.thumbnailUrl),
-        duration: processingMetadata?.duration,
-        dimensions: processingMetadata?.dimensions,
-        aspectRatio: processingMetadata?.aspectRatio
+        status: nextStatus,
+        storageUrl: finalNormalizedUrl,
+        thumbnailUrl: normalizeMediaUrl(rawMeta?.thumbnailUrl),
+        duration: rawMeta?.duration,
+        dimensions: rawMeta?.dimensions,
+        aspectRatio: rawMeta?.aspectRatio
       }
     });
   } catch (error) {
@@ -555,7 +617,14 @@ router.post('/posts', authMiddleware, async (req, res) => {
       }
       
       const session = sessionResult.rows[0];
-      
+      if (process.env.NODE_ENV === 'production' && !isVerifiedImageKitUrl(session.storage_url)) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({
+          success: false,
+          error: { code: 'INVALID_MEDIA_URL', message: 'Post media must be stored on ImageKit.' }
+        });
+      }
+
       content = {
         videoUrl: session.media_type.startsWith('video') ? session.storage_url : null,
         imageUrl: session.media_type.startsWith('image') ? session.storage_url : null,
@@ -825,18 +894,12 @@ function determineDistributionEligibility(type, locationContext, visibility) {
 // ═════════════════════════════════════════════════════════
 
 async function generatePresignedUrl(storageKey, mediaType, fileSize) {
-  // If in local dev without S3, return a relative upload URL (never hardcode localhost)
-  if (process.env.NODE_ENV !== 'production' && !process.env.AWS_ACCESS_KEY_ID) {
-    const sessionId = storageKey.split('_').pop().split('.')[0];
-    const baseUrl = (process.env.BASE_URL || '').replace(/\/+$/, '');
-    return `${baseUrl}/api/upload/local/${sessionId}`;
+  if (process.env.NODE_ENV === 'production' || process.env.IMAGEKIT_PUBLIC_KEY) {
+    return '/api/upload/signature';
   }
-
-  // TODO: Replace with your actual storage provider implementation
-  const baseUrl = process.env.STORAGE_URL || 'https://storage.drandee.in';
-  const token = crypto.randomBytes(32).toString('hex');
-  
-  return `${baseUrl}/upload/${storageKey}?token=${token}&expires=${Date.now() + 3600000}`;
+  const sessionId = storageKey.split('_').pop().split('.')[0];
+  const baseUrl = (process.env.BASE_URL || '').replace(/\/+$/, '');
+  return `${baseUrl}/api/upload/local/${sessionId}`;
 }
 
 // ═════════════════════════════════════════════════════════
@@ -855,15 +918,33 @@ async function getPublicUrl(storageKey) {
 
 router.use((err, req, res, next) => {
   console.error('Upload route error:', err);
-  
-  res.status(500).json({
+
+  if (err instanceof multer.MulterError) {
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Uploaded file exceeds the allowed size limit.'
+        : err.message || 'Invalid file upload';
+    return res.status(400).json({
+      success: false,
+      error: { code: err.code || 'UPLOAD_ERROR', message },
+    });
+  }
+
+  if (err && typeof err.message === 'string' && err.message.startsWith('Invalid avatar format')) {
+    return res.status(400).json({
+      success: false,
+      error: { code: 'INVALID_FILE_TYPE', message: err.message },
+    });
+  }
+
+  return res.status(500).json({
     success: false,
     error: {
       code: 'SERVER_ERROR',
-      message: process.env.NODE_ENV === 'production' 
-        ? 'Something went wrong' 
-        : err.message
-    }
+      message: process.env.NODE_ENV === 'production'
+        ? 'Something went wrong'
+        : err.message,
+    },
   });
 });
 
