@@ -1,16 +1,85 @@
-import React, { useId } from 'react';
+import React, { useId, useRef, useState, useEffect, useLayoutEffect } from 'react';
+
+const PLAY_TRIANGLE_RED = '#FF073A';
+
+function readDarkThemeState() {
+  if (typeof document === 'undefined') return true;
+  const root = document.documentElement;
+  const attr = root.getAttribute('data-theme');
+  if (attr === 'light') return false;
+  if (attr === 'dark') return true;
+  return root.classList.contains('dark');
+}
+
+function parsePixelSize(val) {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string') {
+    const m = val.trim().match(/^(\d+(?:\.\d+)?)px$/i);
+    if (m) return parseFloat(m[1]);
+  }
+  return null;
+}
 
 /**
  * DrandeeLogo — official D mark.
- * gradId: useId() with colons stripped - collision-safe across multiple instances.
+ * uid: useId() with colons stripped - collision-safe across multiple instances.
  * currentColor: adapts to parent color (data-theme dark/light via CSS vars).
- * Gradient accent stroke is always brand cyan violet.
+ * Gradient accent stroke is always brand cyan violet (#00F0FF -> #8A2BE2).
+ * Play triangle is hardcoded #FF073A with SVG neon glow only in dark mode (or glow={true}) at >= 40px rendered size.
  */
-const DrandeeLogo = ({ className = "w-8 h-8 text-zinc-900 dark:text-white", style = {} }) => {
-  const gradId = useId().replace(/:/g, '');
+const DrandeeLogo = ({ className = "w-8 h-8 text-zinc-900 dark:text-white", style = {}, glow }) => {
+  const uid = useId().replace(/:/g, '');
+  const gradId = `drandeeGrad-${uid}`;
+  const filterId = `drandeePlayGlow-${uid}`;
+  const svgRef = useRef(null);
+
+  const [isDarkTheme, setIsDarkTheme] = useState(readDarkThemeState);
+  const [renderedLargeEnough, setRenderedLargeEnough] = useState(() => {
+    const w = parsePixelSize(style?.width);
+    const h = parsePixelSize(style?.height);
+    if (w !== null && h !== null) return w >= 40 && h >= 40;
+    return false;
+  });
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return undefined;
+    const updateTheme = () => setIsDarkTheme(readDarkThemeState());
+    updateTheme();
+    const observer = new MutationObserver(updateTheme);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'class'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = svgRef.current;
+    if (!el) return undefined;
+
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setRenderedLargeEnough(rect.width >= 40 && rect.height >= 40);
+      } else {
+        const w = parsePixelSize(style?.width);
+        const h = parsePixelSize(style?.height);
+        setRenderedLargeEnough(w !== null && h !== null ? (w >= 40 && h >= 40) : false);
+      }
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [className, style?.width, style?.height]);
+
+  const shouldGlow = renderedLargeEnough && (glow === true || (glow !== false && isDarkTheme));
 
   return (
     <svg
+      ref={svgRef}
       viewBox="0 0 100 100"
       className={className}
       style={style}
@@ -19,10 +88,21 @@ const DrandeeLogo = ({ className = "w-8 h-8 text-zinc-900 dark:text-white", styl
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="23" y1="28" x2="23" y2="72">
           <stop offset="0%" stopColor="#00F0FF" />
           <stop offset="100%" stopColor="#8A2BE2" />
         </linearGradient>
+        {shouldGlow && (
+          <filter id={filterId} x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur in="SourceGraphic" stdDeviation="2.5" result="blurInner" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation="5" result="blurOuter" />
+            <feMerge>
+              <feMergeNode in="blurOuter" />
+              <feMergeNode in="blurInner" />
+              <feMergeNode in="SourceGraphic" />
+            </feMerge>
+          </filter>
+        )}
       </defs>
 
       {/* Thin outer echo */}
@@ -54,10 +134,11 @@ const DrandeeLogo = ({ className = "w-8 h-8 text-zinc-900 dark:text-white", styl
       {/* Play triangle */}
       <path
         d="M 41 39 L 56 50 L 41 61 Z"
-        fill="currentColor"
-        stroke="currentColor"
+        fill={PLAY_TRIANGLE_RED}
+        stroke={PLAY_TRIANGLE_RED}
         strokeWidth="1.5"
         strokeLinejoin="round"
+        filter={shouldGlow ? `url(#${filterId})` : undefined}
       />
     </svg>
   );
