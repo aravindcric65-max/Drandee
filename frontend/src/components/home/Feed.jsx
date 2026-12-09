@@ -9,36 +9,50 @@ import { applyEngagementEventToPosts, getRecentPublishedPosts } from '../../util
 import { UserContext } from '../../context/UserContext';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 
-let cachedUserId = null;
+const VALID_MODES = ['for_you', 'following', 'local'];
 
-const createEmptyCache = () => ({
-  for_you: { posts: null, cursor: null, hasMore: true, scrollTop: 0 },
-  following: { posts: null, cursor: null, hasMore: true, scrollTop: 0 },
-  local: { posts: null, cursor: null, hasMore: true, scrollTop: 0 }
+const feedCache = new Map();
+
+const getCacheKey = (userId, mode) => `${userId ? String(userId) : 'anon'}:${VALID_MODES.includes(mode) ? mode : 'for_you'}`;
+
+const createEmptyCacheEntry = () => ({
+  posts: null,
+  cursor: null,
+  hasMore: true,
+  scrollTop: 0,
+  emptyReason: null,
 });
 
-let feedCache = createEmptyCache();
+const getCacheEntry = (userId, mode) => {
+  const key = getCacheKey(userId, mode);
+  if (!feedCache.has(key)) {
+    feedCache.set(key, createEmptyCacheEntry());
+  }
+  return feedCache.get(key);
+};
 
-const ensureCacheForUser = (userId) => {
-  const nextId = userId ? String(userId) : null;
-  if (nextId !== cachedUserId) {
-    feedCache = createEmptyCache();
-    cachedUserId = nextId;
+const clearCacheForOtherUsers = (userId) => {
+  const activePrefix = `${userId ? String(userId) : 'anon'}:`;
+  for (const key of feedCache.keys()) {
+    if (!key.startsWith(activePrefix)) {
+      feedCache.delete(key);
+    }
   }
 };
 
-if (typeof window !== 'undefined') {
-  window.addEventListener('new_post_published', (e) => {
-    const newPost = e?.detail;
-    if (!newPost || !newPost.id) return;
-    ['for_you', 'local'].forEach((cacheMode) => {
-      const entry = feedCache[cacheMode];
-      if (entry?.posts && !entry.posts.some((p) => String(p.id) === String(newPost.id))) {
-        entry.posts = [newPost, ...entry.posts];
-      }
-    });
-  });
-}
+const dedupePostsById = (list) => {
+  if (!Array.isArray(list) || list.length === 0) return [];
+  const seen = new Set();
+  const result = [];
+  for (const item of list) {
+    if (!item || item.id == null) continue;
+    const idKey = String(item.id);
+    if (seen.has(idKey)) continue;
+    seen.add(idKey);
+    result.push(item);
+  }
+  return result;
+};
 
 export const Feed = ({ 
   mode = 'for_you', 
@@ -56,38 +70,57 @@ export const Feed = ({
   refreshTrigger = 0,
 }) => {
   const { user } = useContext(UserContext) || {};
-  ensureCacheForUser(user?.id);
+  const userId = user?.id ? String(user.id) : null;
+  clearCacheForOtherUsers(userId);
+  const activeCache = getCacheEntry(userId, mode);
+
   const [posts, setPosts] = useState(() => {
-    const base = feedCache[mode]?.posts;
+    const base = activeCache?.posts;
     if (!base) return [];
-    if (mode === 'for_you' || mode === 'local') {
+    if (mode === 'for_you') {
       const recent = getRecentPublishedPosts().filter(
         (rp) => !base.some((p) => String(p.id) === String(rp.id))
       );
       if (recent.length > 0) {
-        const merged = [...recent, ...base];
-        feedCache[mode].posts = merged;
+        const merged = dedupePostsById([...recent, ...base]);
+        activeCache.posts = merged;
         return merged;
       }
     }
-    return base;
+    return dedupePostsById(base);
   });
-  const [loading, setLoading] = useState(() => !feedCache[mode]?.posts);
+  const [loading, setLoading] = useState(() => !activeCache?.posts);
   const [error, setError] = useState(false);
   const [networkLow, setNetworkLow] = useState(false);
-  const [cursor, setCursor] = useState(() => feedCache[mode]?.cursor || null);
-  const [hasMore, setHasMore] = useState(() => feedCache[mode]?.hasMore ?? true);
+  const [cursor, setCursor] = useState(() => activeCache?.cursor || null);
+  const [hasMore, setHasMore] = useState(() => activeCache?.hasMore ?? true);
+  const [emptyReason, setEmptyReason] = useState(() => activeCache?.emptyReason || null);
   const [activePostIndex, setActivePostIndex] = useState(0);
 
   const observerRef = useRef(null);
-  const loadingRef = useRef(false);
+  const loadingMoreRef = useRef(false);
+  const requestIdRef = useRef(0);
+  const activeModeRef = useRef(mode);
+  const activeUserRef = useRef(userId);
+  const isMountedRef = useRef(true);
   const trackedImpressions = useRef(new Set());
   const feedContainerRef = useRef(null);
   const abortControllerRef = useRef(null);
   const retryTimerRef = useRef(null);
   const networkLowTimerRef = useRef(null);
   const refreshCooldownRef = useRef(0);
+  const prevRefreshTriggerRef = useRef(refreshTrigger);
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  activeModeRef.current = mode;
+  activeUserRef.current = userId;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   // Keep a mutable ref of state for stable callbacks and observers
   const stateRef = useRef({ posts, hasMore, cursor });
@@ -99,22 +132,41 @@ export const Feed = ({
   const hiddenPostsSet = useMemo(() => new Set(hiddenPosts), [hiddenPosts]);
 
   const fetchFeed = useCallback(async (isLoadMore = false, retryCount = 0, isManualRefresh = false) => {
+    const reqMode = mode;
+    const reqUserId = user?.id ? String(user.id) : null;
     const currentState = stateRef.current;
-    if (loadingRef.current || (!currentState.hasMore && isLoadMore)) return;
-    
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
+
+    if (isLoadMore) {
+      if (loadingMoreRef.current || !currentState.hasMore) return;
+      loadingMoreRef.current = true;
+    } else {
+      if (retryTimerRef.current) {
+        clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+      if (abortControllerRef.current) {
+        abortControllerRef.current.abort();
+      }
+      loadingMoreRef.current = false;
     }
+
+    const reqId = ++requestIdRef.current;
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    loadingRef.current = true;
     if (!isLoadMore && retryCount === 0) setLoading(true);
     setError(false);
 
+    const isStale = () =>
+      !isMountedRef.current ||
+      controller.signal.aborted ||
+      reqId !== requestIdRef.current ||
+      activeModeRef.current !== reqMode ||
+      activeUserRef.current !== reqUserId;
+
     try {
       const url = new URL('/api/home/feed', window.location.origin);
-      url.searchParams.append('mode', mode);
+      url.searchParams.append('mode', reqMode);
       if (isLoadMore && currentState.cursor) {
         url.searchParams.append('cursor', currentState.cursor);
       }
@@ -124,6 +176,8 @@ export const Feed = ({
       }
 
       const res = await fetch(url.toString(), { signal: controller.signal });
+      if (isStale()) return;
+
       if (!res.ok) {
         if (res.status === 401) {
           localStorage.removeItem('token');
@@ -138,59 +192,74 @@ export const Feed = ({
           });
           return;
         }
-        
+
         try {
           const errData = await res.json();
           throw new Error(`Server returned ${res.status}: ${errData.message || errData.error || 'Unknown'}`);
-        } catch(e) {
+        } catch (e) {
           throw new Error(`Server returned ${res.status}`);
         }
       }
       const data = await res.json();
+      if (isStale()) return;
 
       if (data.success) {
-        setPosts(prev => {
-          let newPosts;
-          if (isLoadMore) {
-            // Deduplicate incoming posts that are already in the feed
-            const existingIds = new Set(prev.map(p => p.id));
-            const uniqueNew = data.data.items.filter(p => !existingIds.has(p.id));
-            newPosts = [...prev, ...uniqueNew];
-          } else {
-            newPosts = data.data.items;
-          }
-          if (feedCache[mode]) feedCache[mode].posts = newPosts;
+        const respMode = data.data?.mode;
+        if (respMode && respMode !== reqMode) {
+          return;
+        }
+        const incomingItems = Array.isArray(data.data?.items) ? data.data.items : [];
+        const entry = getCacheEntry(reqUserId, reqMode);
+
+        setPosts((prev) => {
+          const baseList = isLoadMore ? [...prev, ...incomingItems] : incomingItems;
+          const newPosts = dedupePostsById(baseList);
+          entry.posts = newPosts;
           return newPosts;
         });
-        setCursor(data.data.nextCursor);
-        setHasMore(data.data.hasMore);
-        
-        if (feedCache[mode]) {
-          feedCache[mode].cursor = data.data.nextCursor;
-          feedCache[mode].hasMore = data.data.hasMore;
-        }
+
+        const nextCursor = data.data?.nextCursor ?? null;
+        const nextHasMore = Boolean(data.data?.hasMore);
+        const reason = data.data?.emptyReason || (
+          reqMode === 'local' && incomingItems.length === 0 && !user?.city && !user?.state
+            ? 'no_location'
+            : reqMode === 'following' && incomingItems.length === 0 && !(user?.following?.length > 0)
+              ? 'no_follows'
+              : null
+        );
+
+        setCursor(nextCursor);
+        setHasMore(nextHasMore);
+        setEmptyReason(reason);
+
+        entry.cursor = nextCursor;
+        entry.hasMore = nextHasMore;
+        entry.emptyReason = reason;
       } else {
         throw new Error(data.error?.message || 'Failed to fetch feed');
       }
     } catch (err) {
-      if (err?.name === 'AbortError') return;
+      if (err?.name === 'AbortError' || isStale()) return;
       console.error('Feed error:', err);
       if (retryCount < 1) {
-        // Retry once after 3 seconds for cold-start mitigation
-        loadingRef.current = false;
-        retryTimerRef.current = setTimeout(() => fetchFeed(isLoadMore, retryCount + 1), 3000);
+        loadingMoreRef.current = false;
+        retryTimerRef.current = setTimeout(() => {
+          if (!isStale()) {
+            fetchFeed(isLoadMore, retryCount + 1, isManualRefresh);
+          }
+        }, 3000);
         return;
       }
       setError(true);
       setNetworkLow(true);
       networkLowTimerRef.current = setTimeout(() => setNetworkLow(false), 2000);
     } finally {
-      if (loadingRef.current) {
+      if (!isStale()) {
         setLoading(false);
-        loadingRef.current = false;
+        if (isLoadMore) loadingMoreRef.current = false;
       }
     }
-  }, [mode]);
+  }, [mode, user?.id, user?.city, user?.state, user?.following?.length]);
 
   const handleManualRefresh = useCallback(() => {
     const now = Date.now();
@@ -202,9 +271,7 @@ export const Feed = ({
 
     window.dispatchEvent(new CustomEvent('pause_all_media'));
 
-    if (feedCache[mode]) {
-      feedCache[mode] = { posts: null, cursor: null, hasMore: true, scrollTop: 0 };
-    }
+    feedCache.set(getCacheKey(userId, mode), createEmptyCacheEntry());
 
     if (feedContainerRef.current) {
       feedContainerRef.current.scrollTo({ top: 0, behavior: 'smooth' });
@@ -213,45 +280,54 @@ export const Feed = ({
     setIsRefreshing(true);
     setCursor(null);
     setHasMore(true);
+    setEmptyReason(null);
     stateRef.current = { ...stateRef.current, hasMore: true, cursor: null };
-    loadingRef.current = false;
+    loadingMoreRef.current = false;
 
-    const minDelay = new Promise(r => setTimeout(r, 400));
-    Promise.all([fetchFeed(false, 0, true), minDelay]).finally(() => setIsRefreshing(false));
-  }, [mode, fetchFeed]);
+    const minDelay = new Promise((r) => setTimeout(r, 400));
+    Promise.all([fetchFeed(false, 0, true), minDelay]).finally(() => {
+      if (isMountedRef.current) setIsRefreshing(false);
+    });
+  }, [mode, userId, fetchFeed]);
 
-    // Initial fetch on mount or mode change
-    useEffect(() => {
-      const cached = feedCache[mode];
-      if (cached && cached.posts && cached.posts.length > 0) {
-        setPosts(cached.posts);
-        setCursor(cached.cursor);
-        setHasMore(cached.hasMore);
-        setActivePostIndex(0);
-        trackedImpressions.current = new Set();
-        setLoading(false);
-      } else {
-        setPosts([]);
-        setCursor(null);
-        setHasMore(true);
-        setActivePostIndex(0);
-        trackedImpressions.current = new Set();
-        fetchFeed(false);
-      }
-      return () => {
-        if (abortControllerRef.current) abortControllerRef.current.abort();
-        if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-        if (networkLowTimerRef.current) clearTimeout(networkLowTimerRef.current);
-        loadingRef.current = false;
-      };
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [mode]);
-
-  // Fire manual refresh when parent increments refreshTrigger
+  // Initial fetch on mount or mode change
   useEffect(() => {
-    if (refreshTrigger === 0) return;
-    handleManualRefresh();
-  }, [refreshTrigger]); // eslint-disable-line react-hooks/exhaustive-deps
+    const cached = getCacheEntry(userId, mode);
+    if (cached && cached.posts !== null) {
+      setPosts(dedupePostsById(cached.posts));
+      setCursor(cached.cursor);
+      setHasMore(cached.hasMore);
+      setEmptyReason(cached.emptyReason || null);
+      setActivePostIndex(0);
+      trackedImpressions.current = new Set();
+      setLoading(false);
+    } else {
+      setPosts([]);
+      setCursor(null);
+      setHasMore(true);
+      setEmptyReason(null);
+      setActivePostIndex(0);
+      trackedImpressions.current = new Set();
+      fetchFeed(false);
+    }
+    return () => {
+      if (abortControllerRef.current) abortControllerRef.current.abort();
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+      if (networkLowTimerRef.current) clearTimeout(networkLowTimerRef.current);
+      loadingMoreRef.current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode]);
+
+  // Fire manual refresh ONLY when refreshTrigger actually increments on this mounted tab
+  useEffect(() => {
+    if (refreshTrigger > prevRefreshTriggerRef.current) {
+      prevRefreshTriggerRef.current = refreshTrigger;
+      handleManualRefresh();
+    } else {
+      prevRefreshTriggerRef.current = refreshTrigger;
+    }
+  }, [refreshTrigger, handleManualRefresh]);
 
   // Single-tap Home icon scrolls active feed smoothly to top; double-tap refreshes feed
   useEffect(() => {
@@ -331,17 +407,11 @@ export const Feed = ({
           }
         }
 
-        // For all other modes, add to the top of the feed
+        // For all other modes (or followed creator), add to the top of the feed
         setPosts(prev => {
-          // Check if it already exists
-          if (prev.some(p => p.id === e.detail.id)) return prev;
-          const newPosts = [e.detail, ...prev];
-          
-          // Update cache
-          if (feedCache[mode]) {
-            feedCache[mode].posts = newPosts;
-          }
-          
+          if (prev.some(p => String(p.id) === String(e.detail.id))) return prev;
+          const newPosts = dedupePostsById([e.detail, ...prev]);
+          getCacheEntry(userId, mode).posts = newPosts;
           return newPosts;
         });
       }
@@ -350,25 +420,23 @@ export const Feed = ({
     // Listen for deleted posts
     const handlePostDeleted = (e) => {
       const { postId } = e.detail;
-      if (stateRef.current.posts.some(p => p.id === postId)) {
+      if (stateRef.current.posts.some(p => String(p.id) === String(postId))) {
         setPosts(prev => {
-          const newPosts = prev.filter(p => p.id !== postId);
-          if (feedCache[mode]) {
-            feedCache[mode].posts = newPosts;
-          }
+          const newPosts = prev.filter(p => String(p.id) !== String(postId));
+          getCacheEntry(userId, mode).posts = newPosts;
           return newPosts;
         });
       }
     };
-      
+
     const handleEngagement = (e) => {
       setPosts((prev) => {
         const newPosts = applyEngagementEventToPosts(prev, e.detail);
-        if (feedCache[mode]) feedCache[mode].posts = newPosts;
+        getCacheEntry(userId, mode).posts = newPosts;
         return newPosts;
       });
     };
-      
+
     window.addEventListener('new_post_published', handleNewPost);
     window.addEventListener('post_deleted', handlePostDeleted);
     window.addEventListener('engagement_updated', handleEngagement);
@@ -381,27 +449,27 @@ export const Feed = ({
       window.removeEventListener('post_deleted', handlePostDeleted);
       window.removeEventListener('engagement_updated', handleEngagement);
     };
-  }, [mode, fetchFeed, user?.following]);
+  }, [mode, userId, fetchFeed, user?.following]);
 
   // Clear cache and refetch whenever authenticated user changes
-  const prevUserIdRef = useRef(user?.id ? String(user.id) : null);
+  const prevUserIdRef = useRef(userId);
   useEffect(() => {
-    const currentId = user?.id ? String(user.id) : null;
-    if (currentId !== prevUserIdRef.current) {
-      prevUserIdRef.current = currentId;
-      ensureCacheForUser(currentId);
+    if (userId !== prevUserIdRef.current) {
+      prevUserIdRef.current = userId;
+      clearCacheForOtherUsers(userId);
       setPosts([]);
       setCursor(null);
       setHasMore(true);
+      setEmptyReason(null);
       setActivePostIndex(0);
       trackedImpressions.current = new Set();
-      loadingRef.current = false;
+      loadingMoreRef.current = false;
       stateRef.current = { posts: [], hasMore: true, cursor: null };
-      if (currentId) {
+      if (userId) {
         fetchFeed(false);
       }
     }
-  }, [user?.id, fetchFeed]);
+  }, [userId, fetchFeed]);
 
   // Notify parent of loaded posts keyed by mode — prevents cross-tab viewer pollution.
   useEffect(() => {
@@ -432,32 +500,30 @@ export const Feed = ({
 
   // Restore scroll position when remounted or mode changes
   React.useLayoutEffect(() => {
-    const cached = feedCache[mode];
+    const cached = getCacheEntry(userId, mode);
     if (cached && feedContainerRef.current && cached.posts && cached.posts.length > 0) {
       feedContainerRef.current.scrollTop = cached.scrollTop || 0;
     }
-  }, [mode]);
+  }, [mode, userId]);
 
   // Render states
   if (loading && posts.length === 0) {
     return <FeedSkeleton />;
   }
-  
+
   if (error && posts.length === 0) {
     return <FeedError onRetry={() => fetchFeed(false)} />;
   }
-  
+
   if (!loading && posts.length === 0) {
-    return <FeedEmpty mode={mode} />;
+    return <FeedEmpty mode={mode} emptyReason={emptyReason} />;
   }
 
   return (
-    <div 
+    <div
       ref={feedContainerRef}
       onScroll={(e) => {
-        if (feedCache[mode]) {
-          feedCache[mode].scrollTop = e.target.scrollTop;
-        }
+        getCacheEntry(userId, mode).scrollTop = e.target.scrollTop;
       }}
       className="relative w-full h-full overflow-y-auto overflow-x-hidden bg-transparent px-3 sm:px-4 md:px-5 pb-[calc(96px+env(safe-area-inset-bottom,0px))] sm:pb-[calc(128px+env(safe-area-inset-bottom,0px))] pt-2 sm:pt-3 [scrollbar-color:rgba(185,180,255,0.25)_transparent] [scrollbar-width:thin]"
       role="feed"

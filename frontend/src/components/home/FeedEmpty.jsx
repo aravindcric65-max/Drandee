@@ -2,8 +2,9 @@ import React, { useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Compass, Users, MapPin, Sparkles } from 'lucide-react';
 
-export const FeedEmpty = ({ mode = 'for_you', onExplore }) => {
+export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) => {
   const navigate = useNavigate();
+  const isNoLocation = mode === 'local' && emptyReason === 'no_location';
   const content = useMemo(() => ({
     for_you: {
       icon: <Compass className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
@@ -19,24 +20,32 @@ export const FeedEmpty = ({ mode = 'for_you', onExplore }) => {
       btn: "Find Creators",
       bgGradient: "from-[var(--primary)]/20 to-[var(--primary)]/5"
     },
-    local: {
+    local: isNoLocation ? {
+      icon: <MapPin className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
+      title: "Add your location first.",
+      text: "Set your city or state in Profile or Settings to discover nearby creators.",
+      btn: "Set Location",
+      bgGradient: "from-[var(--primary)]/20 to-[var(--primary)]/5"
+    } : {
       icon: <MapPin className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
       title: "Nothing interesting nearby yet.",
       text: "We're looking for fresh content around your area.",
       btn: "Explore Global",
       bgGradient: "from-[var(--primary)]/20 to-[var(--primary)]/5"
     }
-  }), []);
+  }), [isNoLocation]);
 
   const { icon, title, text, btn, bgGradient } = content[mode] || content.for_you;
 
   const handleExplore = useCallback(() => {
     if (onExplore) {
       onExplore(mode);
+    } else if (isNoLocation) {
+      navigate('/settings');
     } else {
       navigate('/search');
     }
-  }, [onExplore, mode, navigate]);
+  }, [onExplore, mode, isNoLocation, navigate]);
 
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' || e.key === ' ') {

@@ -1,4 +1,4 @@
-import React, { useState, useContext, useCallback } from 'react';
+import React, { useState, useContext, useCallback, useMemo } from 'react';
 import FeedModeTabs from '../components/home/FeedModeTabs';
 import { Feed } from '../components/home/Feed';
 import { MoreMenu } from '../components/home/MoreMenu';
@@ -9,7 +9,7 @@ import SaveModal from '../components/home/SaveModal';
 import { ShareModal } from '../components/home/ShareModal';
 import { UserContext } from '../context/UserContext';
 import { Search, Bell } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Navbar from '../components/Navbar';
 import AudioPage from '../components/reels/AudioPage';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -21,10 +21,29 @@ import { RefreshCw } from 'lucide-react';
 
 const FEED_MODES = ['for_you', 'following', 'local'];
 
+const normalizeFeedMode = (raw) => {
+  const val = String(raw || '').trim().toLowerCase();
+  return FEED_MODES.includes(val) ? val : 'for_you';
+};
+
 
 const Home = () => {
   const navigate = useNavigate();
-  const [feedMode, setFeedMode] = useState('for_you');
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Single source of truth for feed mode stored in URL query (?feed=for_you|following|local)
+  const feedMode = normalizeFeedMode(searchParams.get('feed'));
+  const setFeedMode = useCallback((nextMode) => {
+    const normalized = normalizeFeedMode(nextMode);
+    if (normalized === feedMode) return;
+    const nextParams = new URLSearchParams(searchParams);
+    if (normalized === 'for_you') {
+      nextParams.delete('feed');
+    } else {
+      nextParams.set('feed', normalized);
+    }
+    setSearchParams(nextParams, { replace: false });
+  }, [feedMode, searchParams, setSearchParams]);
+
   const [activeMorePostId, setActiveMorePostId] = useState(null);
   const [activeMoreCreatorId, setActiveMoreCreatorId] = useState(null);
   const [activeCommentPostId, setActiveCommentPostId] = useState(null);
@@ -40,24 +59,21 @@ const Home = () => {
     local: [],
   });
   const [hiddenPosts, setHiddenPosts] = useState([]);
-  const [feedRefreshTrigger, setFeedRefreshTrigger] = useState(0);
-  const triggerRefresh = useCallback(() => setFeedRefreshTrigger(t => t + 1), []);
+  const [refreshTriggerByMode, setRefreshTriggerByMode] = useState({
+    for_you: 0,
+    following: 0,
+    local: 0,
+  });
+  const triggerRefresh = useCallback(() => {
+    setRefreshTriggerByMode((prev) => ({
+      ...prev,
+      [feedMode]: (prev[feedMode] || 0) + 1,
+    }));
+  }, [feedMode]);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   
   // Overlays state
   const [activeAudioPost, setActiveAudioPost] = useState(null);
-
-
-  // Track which feeds have been rendered at least once to preserve state but avoid initial 3x loading
-  const [renderedFeeds, setRenderedFeeds] = useState(new Set(['for_you']));
-
-  React.useEffect(() => {
-    setRenderedFeeds(prev => {
-      const newSet = new Set(prev);
-      newSet.add(feedMode);
-      return newSet;
-    });
-  }, [feedMode]);
 
   React.useEffect(() => { document.title = 'Feed — Drandee'; }, []);
   
@@ -82,6 +98,32 @@ const Home = () => {
     if (!mode || !Array.isArray(posts)) return;
     setPostsByMode((prev) => (prev[mode] === posts ? prev : { ...prev, [mode]: posts }));
   }, []);
+  const handleMore = useCallback((postId, creatorId) => {
+    setActiveMorePostId(postId);
+    setActiveMoreCreatorId(creatorId ?? null);
+  }, []);
+  const handleComment = useCallback((postId) => setActiveCommentPostId(postId), []);
+  const handleShare = useCallback((postId) => setActiveSharePostId(postId), []);
+  const handleSave = useCallback((postId, currentlySaved) => {
+    if (currentlySaved) {
+      savePost?.(postId, 'Saved', true);
+    } else {
+      setActiveSavePostId(postId);
+    }
+  }, [savePost]);
+
+  const feedInteractionProps = useMemo(() => ({
+    onAudioClick: (post) => setActiveAudioPost(post),
+    onTagClick: (tag) => navigate(`/tag/${String(tag).replace(/^#+/, '')}`),
+    onViewsClick: (postId, creatorId) => {
+      const matched = (postsByMode[feedMode] || []).find((p) => String(p.id) === String(postId));
+      setActiveViewsInfo({
+        postId,
+        isOwner: Boolean(user?.id) && String(creatorId) === String(user.id),
+        viewCount: matched?.stats?.views ?? matched?.views ?? matched?.watchCount ?? 0,
+      });
+    },
+  }), [feedMode, navigate, postsByMode, user?.id]);
   
   return (
     <>
@@ -137,55 +179,28 @@ const Home = () => {
           </header>
       
           <section className="relative h-full w-full flex-1 overflow-hidden" aria-label="Home feed">
-            {FEED_MODES.map((mode) => {
-              // Only render if it's the active mode OR it has been rendered before (to keep DOM/scroll state)
-              if (!renderedFeeds.has(mode)) return null;
-              
-              return (
-                <div
-                  key={mode}
-                  id={`feed-panel-${mode}`}
-                  role="tabpanel"
-                  aria-labelledby={`feed-tab-${mode}`}
-                  aria-hidden={feedMode !== mode}
-                  className={`absolute inset-0 h-full w-full transition-opacity duration-300 ${
-                    feedMode === mode ? 'z-10 opacity-100 pointer-events-auto' : 'z-0 opacity-0 pointer-events-none'
-                  }`}
-                >
-                  <Feed 
-                    mode={mode} 
-                    isActive={feedMode === mode}
-                    onMore={(postId, creatorId) => { setActiveMorePostId(postId); setActiveMoreCreatorId(creatorId ?? null); }}
-                    onComment={(postId) => setActiveCommentPostId(postId)}
-                    onShare={(postId) => setActiveSharePostId(postId)}
-                    onSave={(postId, currentlySaved) => {
-                      if (currentlySaved) {
-                        savePost?.(postId, 'Saved', true);
-                      } else {
-                        setActiveSavePostId(postId);
-                      }
-                    }}
-                    onRespect={giveRespect}
-                    hiddenPosts={hiddenPosts}
-                    onViewPost={handleViewPost}
-                    onPostsLoaded={handlePostsLoaded}
-                    refreshTrigger={feedMode === mode ? feedRefreshTrigger : 0}
-                    interactionProps={{
-                      onAudioClick: (post) => setActiveAudioPost(post),
-                      onTagClick: (tag) => navigate(`/tag/${String(tag).replace(/^#+/, '')}`),
-                      onViewsClick: (postId, creatorId) => {
-                        const matched = (postsByMode[mode] || []).find((p) => String(p.id) === String(postId));
-                        setActiveViewsInfo({
-                          postId,
-                          isOwner: Boolean(user?.id) && String(creatorId) === String(user.id),
-                          viewCount: matched?.stats?.views ?? matched?.views ?? matched?.watchCount ?? 0,
-                        });
-                      }
-                    }}
-                  />
-                </div>
-              );
-            })}
+            <div
+              key={feedMode}
+              id={`feed-panel-${feedMode}`}
+              role="tabpanel"
+              aria-labelledby={`feed-tab-${feedMode}`}
+              className="h-full w-full"
+            >
+              <Feed
+                mode={feedMode}
+                isActive={true}
+                onMore={handleMore}
+                onComment={handleComment}
+                onShare={handleShare}
+                onSave={handleSave}
+                onRespect={giveRespect}
+                hiddenPosts={hiddenPosts}
+                onViewPost={handleViewPost}
+                onPostsLoaded={handlePostsLoaded}
+                refreshTrigger={refreshTriggerByMode[feedMode] || 0}
+                interactionProps={feedInteractionProps}
+              />
+            </div>
           </section>
         </section>
         <Navbar

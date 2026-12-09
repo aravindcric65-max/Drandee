@@ -57,6 +57,23 @@ router.get('/feed', authMiddleware, async (req, res) => {
     
     const followsRes = await pool.query('SELECT following_id FROM follows WHERE follower_id = $1', [userId]);
     const followsSet = new Set(followsRes.rows.map(r => r.following_id));
+
+    if (mode === 'following' && followsSet.size === 0) {
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({
+        success: true,
+        data: { items: [], nextCursor: null, hasMore: false, mode, emptyReason: 'no_follows' }
+      });
+    }
+
+    const hasUserLocation = Boolean(user?.city?.trim() || user?.state?.trim());
+    if (mode === 'local' && !hasUserLocation) {
+      res.set('Cache-Control', 'private, no-store');
+      return res.json({
+        success: true,
+        data: { items: [], nextCursor: null, hasMore: false, mode, emptyReason: 'no_location' }
+      });
+    }
     
     const userContext = { user, interests: userInterests, followsSet };
     const userSafetyData = await loadUserSafetyLists(pool, userId);
@@ -156,6 +173,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
       console.info("[feed-debug] 6-response", { finalCount: formattedPosts.length, hasMore: formattedPosts.length === parseInt(limit) });
     }
     
+    res.set('Cache-Control', 'private, no-store');
     res.json({
       success: true,
       data: {
