@@ -562,13 +562,15 @@ export const UserProvider = ({ children }) => {
   };
 
   const savePost = async (postId, collectionName = "Saved", knownSaved) => {
-    if (!user) return;
-    if (pendingSaves.current.has(postId)) return;
-    pendingSaves.current.add(postId);
+    if (!user || !postId) return { success: false, error: "Authentication required" };
+    const saveKey = String(postId);
+    if (pendingSaves.current.has(saveKey)) return { success: false, skipped: true };
+    pendingSaves.current.add(saveKey);
 
     const isSaved = typeof knownSaved === 'boolean'
       ? knownSaved
-      : (user?.savedPosts || []).includes(postId);
+      : (user?.savedPosts || []).some((id) => String(id) === saveKey);
+    const previousCollection = user?.savedCollections?.[postId] ?? user?.savedCollections?.[saveKey] ?? null;
 
     const persistUserSaveCache = (nextUser) => {
       try {
@@ -582,25 +584,26 @@ export const UserProvider = ({ children }) => {
       setUser((prev) => {
         const newCols = { ...(prev.savedCollections || {}) };
         delete newCols[postId];
+        delete newCols[saveKey];
         return persistUserSaveCache({
           ...prev,
-          savedPosts: (prev.savedPosts || []).filter((id) => String(id) !== String(postId)),
+          savedPosts: (prev.savedPosts || []).filter((id) => String(id) !== saveKey),
           savedCollections: newCols,
         });
       });
       setPosts((prev) =>
-        prev.map((p) => String(p.id) === String(postId) ? { ...p, saves: Math.max(0, (p.saves || 0) - 1), hasSaved: false, has_saved: false } : p)
+        prev.map((p) => String(p.id) === saveKey ? { ...p, saves: Math.max(0, (p.saves || 0) - 1), hasSaved: false, has_saved: false } : p)
       );
     } else {
       setUser((prev) => persistUserSaveCache({
         ...prev,
-        savedPosts: (prev.savedPosts || []).some((id) => String(id) === String(postId))
+        savedPosts: (prev.savedPosts || []).some((id) => String(id) === saveKey)
           ? prev.savedPosts
           : [...(prev.savedPosts || []), postId],
         savedCollections: { ...(prev.savedCollections || {}), [postId]: collectionName },
       }));
       setPosts((prev) =>
-        prev.map((p) => String(p.id) === String(postId) ? { ...p, saves: (p.saves || 0) + 1, hasSaved: true, has_saved: true } : p)
+        prev.map((p) => String(p.id) === saveKey ? { ...p, saves: (p.saves || 0) + 1, hasSaved: true, has_saved: true } : p)
       );
     }
 
@@ -613,78 +616,117 @@ export const UserProvider = ({ children }) => {
         headers: {
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ collectionName })
+        body: JSON.stringify({
+          collectionName,
+          action: isSaved ? 'unsave' : 'save',
+        })
       });
+
+      let saveData = null;
+      try {
+        saveData = await res.json();
+      } catch (_) {
+        saveData = null;
+      }
+
       if (res.status === 429) {
-        window.dispatchEvent(new CustomEvent('new_notification', { detail: { id: Date.now().toString(), type: 'system', title: 'Slow down', message: 'Please wait a moment.' } }));
-        throw new Error('Rate limited');
+        const err = new Error(saveData?.error?.message || saveData?.error || 'Please wait a moment before saving again.');
+        err.code = 'RATE_LIMITED';
+        throw err;
       }
-      if (!res.ok) throw new Error('Save failed');
-      const saveData = await res.json();
-      if (saveData.success && typeof saveData.saved === 'boolean') {
-        const serverCount = typeof saveData.saveCount === 'number' ? saveData.saveCount : undefined;
-        if (saveData.saved !== !isSaved || serverCount !== undefined) {
-          if (saveData.saved) {
-            setUser((prev) => persistUserSaveCache({
-              ...prev,
-              savedPosts: (prev.savedPosts || []).some((id) => String(id) === String(postId))
-                ? prev.savedPosts
-                : [...(prev.savedPosts || []), postId],
-              savedCollections: { ...(prev.savedCollections || {}), [postId]: collectionName },
-            }));
-          } else {
-            setUser((prev) => {
-              const newCols = { ...(prev.savedCollections || {}) };
-              delete newCols[postId];
-              return persistUserSaveCache({
-                ...prev,
-                savedPosts: (prev.savedPosts || []).filter((id) => String(id) !== String(postId)),
-                savedCollections: newCols,
-              });
-            });
-          }
-          setPosts((prev) =>
-            prev.map((p) => String(p.id) === String(postId)
-              ? { ...p, saves: serverCount ?? p.saves, hasSaved: saveData.saved, has_saved: saveData.saved }
-              : p)
-          );
-          dispatchEngagementUpdated(postId, {
-            hasSaved: saveData.saved,
-            ...(serverCount !== undefined ? { saveCount: serverCount } : {}),
+      if (!res.ok || saveData?.success === false) {
+        const safeMsg =
+          (typeof saveData?.error === 'string' && saveData.error) ||
+          saveData?.error?.message ||
+          saveData?.message ||
+          `Could not update saved state (${res.status})`;
+        const err = new Error(safeMsg);
+        err.code = saveData?.code || saveData?.error?.code || `HTTP_${res.status}`;
+        throw err;
+      }
+
+      const serverSaved = typeof saveData?.isSaved === 'boolean'
+        ? saveData.isSaved
+        : (typeof saveData?.saved === 'boolean' ? saveData.saved : !isSaved);
+      const serverCount = typeof saveData?.saveCount === 'number' ? saveData.saveCount : undefined;
+      const serverCol = saveData?.collectionName || collectionName;
+
+      if (serverSaved) {
+        setUser((prev) => persistUserSaveCache({
+          ...prev,
+          savedPosts: (prev.savedPosts || []).some((id) => String(id) === saveKey)
+            ? prev.savedPosts
+            : [...(prev.savedPosts || []), postId],
+          savedCollections: { ...(prev.savedCollections || {}), [postId]: serverCol },
+        }));
+      } else {
+        setUser((prev) => {
+          const newCols = { ...(prev.savedCollections || {}) };
+          delete newCols[postId];
+          delete newCols[saveKey];
+          return persistUserSaveCache({
+            ...prev,
+            savedPosts: (prev.savedPosts || []).filter((id) => String(id) !== saveKey),
+            savedCollections: newCols,
           });
-        }
+        });
       }
+
+      setPosts((prev) =>
+        prev.map((p) => String(p.id) === saveKey
+          ? { ...p, saves: serverCount ?? p.saves, hasSaved: serverSaved, has_saved: serverSaved }
+          : p)
+      );
+
+      dispatchEngagementUpdated(postId, {
+        hasSaved: serverSaved,
+        ...(serverCount !== undefined ? { saveCount: serverCount } : {}),
+      });
+
+      return { success: true, isSaved: serverSaved, saveCount: serverCount };
     } catch (e) {
-      console.error("Save API failed", e);
+      console.error("Save API failed:", { code: e.code || 'UNKNOWN', message: e.message });
       // Rollback
       if (isSaved) {
         setUser((prev) => persistUserSaveCache({
           ...prev,
-          savedPosts: (prev.savedPosts || []).some((id) => String(id) === String(postId))
+          savedPosts: (prev.savedPosts || []).some((id) => String(id) === saveKey)
             ? prev.savedPosts
             : [...(prev.savedPosts || []), postId],
-          savedCollections: { ...(prev.savedCollections || {}), [postId]: collectionName },
+          savedCollections: previousCollection
+            ? { ...(prev.savedCollections || {}), [postId]: previousCollection }
+            : (prev.savedCollections || {}),
         }));
         setPosts((prev) =>
-          prev.map((p) => String(p.id) === String(postId) ? { ...p, saves: (p.saves || 0) + 1, hasSaved: true, has_saved: true } : p)
+          prev.map((p) => String(p.id) === saveKey ? { ...p, saves: (p.saves || 0) + 1, hasSaved: true, has_saved: true } : p)
         );
       } else {
         setUser((prev) => {
           const newCols = { ...(prev.savedCollections || {}) };
           delete newCols[postId];
+          delete newCols[saveKey];
           return persistUserSaveCache({
             ...prev,
-            savedPosts: (prev.savedPosts || []).filter((id) => String(id) !== String(postId)),
+            savedPosts: (prev.savedPosts || []).filter((id) => String(id) !== saveKey),
             savedCollections: newCols,
           });
         });
         setPosts((prev) =>
-          prev.map((p) => String(p.id) === String(postId) ? { ...p, saves: Math.max(0, (p.saves || 0) - 1), hasSaved: false, has_saved: false } : p)
+          prev.map((p) => String(p.id) === saveKey ? { ...p, saves: Math.max(0, (p.saves || 0) - 1), hasSaved: false, has_saved: false } : p)
         );
       }
       dispatchEngagementUpdated(postId, null, 'save', isSaved ? 1 : -1);
+      window.dispatchEvent(new CustomEvent('new_notification', {
+        detail: {
+          id: `save-error-${Date.now()}`,
+          type: 'system',
+          actorName: 'Save failed:',
+          message: e.message || 'Could not update saved post.',
+        }
+      }));
+      return { success: false, error: e.message, code: e.code };
     } finally {
-      pendingSaves.current.delete(postId);
+      pendingSaves.current.delete(saveKey);
     }
   };
 

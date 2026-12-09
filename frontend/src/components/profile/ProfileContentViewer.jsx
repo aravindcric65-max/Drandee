@@ -30,6 +30,7 @@ export const ProfileContentViewer = ({
   const {
     giveRespect,
     incrementShare,
+    savePost,
     markWatched,
     user,
   } = useContext(UserContext) || {};
@@ -202,9 +203,13 @@ export const ProfileContentViewer = ({
     // — only after the user actually selects a platform, not on modal open
   }, []);
 
-  const handleSave = useCallback((postId) => {
-    setActiveSavePostId(postId);
-  }, []);
+  const handleSave = useCallback((postId, currentlySaved) => {
+    if (currentlySaved) {
+      savePost?.(postId, 'Saved', true);
+    } else {
+      setActiveSavePostId(postId);
+    }
+  }, [savePost]);
 
   const handleMore = useCallback((postId, creatorId) => {
     setActiveMorePostId(postId);

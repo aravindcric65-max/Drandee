@@ -12,6 +12,7 @@ import DrandeeLogo from '../components/brand/DrandeeLogo';
 import { QRCodeSVG } from 'qrcode.react';
 import { motion } from 'framer-motion';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
+import { applyEngagementEventToPosts } from '../utils/engagementSync';
 import { SITE_URL, SITE_HOST, profileUrl, extractProfileIdentifierFromUrl } from '../config/seo';
 import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '../utils/mediaUrl';
 import { SafeImage } from '../components/common/SafeImage';
@@ -304,11 +305,16 @@ const Profile = () => {
         });
       }
     };
+    const handleEngagement = (e) => {
+      setPosts((prev) => applyEngagementEventToPosts(prev, e.detail));
+    };
     window.addEventListener('new_post_published', handleNewPost);
+    window.addEventListener('engagement_updated', handleEngagement);
     
     return () => {
       controller.abort();
       window.removeEventListener('new_post_published', handleNewPost);
+      window.removeEventListener('engagement_updated', handleEngagement);
     };
   }, [targetId, isOwn]);
 

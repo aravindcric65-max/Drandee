@@ -504,11 +504,13 @@ const Reels = () => {
      4. SAVE
   ================================================================ */
   const handleSavePress = (postId) => {
-    const isSaved = savedTracker[postId] !== undefined ? savedTracker[postId] : (user?.savedPosts?.includes(postId) ?? false);
+    const isSaved = savedTracker[postId] !== undefined
+      ? savedTracker[postId]
+      : (user?.savedPosts || []).some((id) => String(id) === String(postId));
     if (isSaved) {
       setSavedTracker((prev) => ({ ...prev, [postId]: false }));
       setSavedCollNames((prev) => { const n = { ...prev }; delete n[postId]; return n; });
-      savePost && savePost(postId);
+      savePost && savePost(postId, "Saved", true);
     } else {
       setOpenSave(postId);
       setCollectionName("");
@@ -519,10 +521,10 @@ const Reels = () => {
 
   const handleConfirmSave = (quickName) => {
     if (!openSave) return;
-    const colName = quickName || collectionName.trim() || "Saved";
+    const colName = (quickName || collectionName.trim() || "Saved").slice(0, 100);
     setSavedTracker((prev) => ({ ...prev, [openSave]: true }));
     setSavedCollNames((prev) => ({ ...prev, [openSave]: colName }));
-    savePost && savePost(openSave, colName);
+    savePost && savePost(openSave, colName, false);
     setOpenSave(null);
     setCollectionName("");
   };
@@ -964,15 +966,15 @@ const Reels = () => {
           onSave={(postId) => {
             const isCurrentlySaved = savedTracker[postId] !== undefined
               ? savedTracker[postId]
-              : (user?.savedPosts?.includes(postId) ?? false);
+              : (user?.savedPosts || []).some((id) => String(id) === String(postId));
             if (isCurrentlySaved) {
               setSavedTracker((prev) => ({ ...prev, [postId]: false }));
               setSavedCollNames((prev) => { const n = { ...prev }; delete n[postId]; return n; });
-              savePost && savePost(postId);
+              savePost && savePost(postId, "Saved", true);
             } else {
               setSavedTracker((prev) => ({ ...prev, [postId]: true }));
               setSavedCollNames((prev) => ({ ...prev, [postId]: "Saved" }));
-              savePost && savePost(postId, "Saved");
+              savePost && savePost(postId, "Saved", false);
             }
           }}
           onViewProfile={(creatorId) => navigate(`/profile/${creatorId}`)}

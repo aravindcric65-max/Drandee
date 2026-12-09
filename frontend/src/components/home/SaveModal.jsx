@@ -19,8 +19,8 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
 
   const handleConfirmSave = (quickName) => {
     if (!postId) return;
-    const colName = quickName || collectionName.trim() || 'Saved';
-    savePost && savePost(postId, colName);
+    const colName = (quickName || collectionName.trim() || 'Saved').slice(0, 100);
+    savePost && savePost(postId, colName, false);
     onClose();
   };
 

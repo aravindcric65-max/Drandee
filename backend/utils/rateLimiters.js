@@ -37,6 +37,13 @@ const shareLimiter = createLimiter({
   message: 'Too many share requests. Please try again later.',
 });
 
+const saveLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyPrefix: 'save',
+  message: 'Too many save requests. Please slow down.',
+});
+
 const usernameCheckLimiter = createLimiter({
   windowMs: 60 * 1000,
   limit: 30,
@@ -78,6 +85,7 @@ module.exports = {
   createLimiter,
   commentLimiter,
   shareLimiter,
+  saveLimiter,
   usernameCheckLimiter,
   reportLimiter,
   searchLimiter,

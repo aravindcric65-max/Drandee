@@ -6,7 +6,7 @@ const { sendNotification } = require("../utils/notify");
 const { clearSafetyCache } = require("../utils/safetyFilter");
 const { checkCooldown } = require("../utils/antiBot");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
-const { commentLimiter, shareLimiter } = require("../utils/rateLimiters");
+const { commentLimiter, shareLimiter, saveLimiter } = require("../utils/rateLimiters");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -997,55 +997,158 @@ const { category, action = "hide" } = req.body;
 
   /* ────────────────────────────────────────────────────────
    * POST /api/engagement/save/:postId
-   * Save / unsave a reel. Body: { collectionName? }
+   * Idempotent save / unsave a post. Body: { collectionName?, action?: 'save'|'unsave', isSaved?: boolean }
    * ────────────────────────────────────────────────────────*/
-  router.post("/save/:postId", authMiddleware, async (req, res) => {
+  router.post("/save/:postId", authMiddleware, saveLimiter, async (req, res) => {
     const client = await pool.connect();
     try {
       const userId = req.auth.userId;
-      if (!userId) return res.status(401).json({ success: false, error: "Authentication required" });
-const postId = parseInt(req.params.postId, 10);
-      const collectionName = (req.body && req.body.collectionName) ? req.body.collectionName : "Saved";
-      if (!Number.isInteger(postId)) return res.status(400).json({ success: false, error: "Invalid post ID" });
+      if (!userId) {
+        return res.status(401).json({ success: false, code: "UNAUTHORIZED", error: "Authentication required" });
+      }
+
+      const postId = parseInt(req.params.postId, 10);
+      if (!Number.isInteger(postId) || postId <= 0) {
+        return res.status(400).json({ success: false, code: "INVALID_POST_ID", error: "Invalid post ID" });
+      }
+
+      const rawCollection = req.body && typeof req.body.collectionName === "string"
+        ? req.body.collectionName.trim()
+        : "";
+      const collectionName = (rawCollection || "Saved").slice(0, 100);
+
+      let desiredSaved = null;
+      if (req.body && (req.body.action === "save" || req.body.isSaved === true)) {
+        desiredSaved = true;
+      } else if (req.body && (req.body.action === "unsave" || req.body.isSaved === false)) {
+        desiredSaved = false;
+      }
 
       await client.query("BEGIN");
 
-      // Use saved_posts (has user_id, post_id, collection_name)
+      // Lock post row & inspect visibility / ownership / moderation
+      const postResult = await client.query(
+        `SELECT
+           p.id,
+           COALESCE(p.user_id, p.creator_id) AS owner_id,
+           p.is_deleted,
+           p.is_private,
+           p.moderation_status,
+           COALESCE(p.save_count, 0) AS save_count,
+           u.is_protected,
+           u.account_status,
+           u.is_deleted AS creator_deleted
+         FROM posts p
+         LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+         WHERE p.id = $1
+         FOR UPDATE OF p`,
+        [postId]
+      );
+
+      if (postResult.rows.length === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ success: false, code: "POST_NOT_FOUND", error: "Post not found" });
+      }
+
+      const post = postResult.rows[0];
+      const isOwner = String(post.owner_id) === String(userId);
+      const isUnavailable =
+        post.is_deleted === true ||
+        post.creator_deleted === true ||
+        post.account_status === "BANNED" ||
+        (post.moderation_status && post.moderation_status !== "approved" && !isOwner);
+
+      if (isUnavailable) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ success: false, code: "POST_UNAVAILABLE", error: "Post is unavailable" });
+      }
+
+      if (!isOwner) {
+        const blockCheck = await client.query(
+          `SELECT 1 FROM user_blocks
+           WHERE (blocker_id = $1 AND blocked_id = $2)
+              OR (blocker_id = $2 AND blocked_id = $1)
+           LIMIT 1`,
+          [userId, post.owner_id]
+        );
+        if (blockCheck.rows.length > 0) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({ success: false, code: "POST_BLOCKED", error: "You cannot save this post" });
+        }
+
+        if (post.is_private === true || post.is_protected === true) {
+          const followCheck = await client.query(
+            `SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1`,
+            [userId, post.owner_id]
+          );
+          if (post.is_private === true || followCheck.rows.length === 0) {
+            await client.query("ROLLBACK");
+            return res.status(403).json({ success: false, code: "POST_PRIVATE", error: "This post is private" });
+          }
+        }
+      }
+
       const existing = await client.query(
-        `SELECT id FROM saved_posts WHERE user_id=$1 AND post_id=$2`,
+        `SELECT id, collection_name FROM saved_posts WHERE user_id = $1 AND post_id = $2`,
         [userId, postId]
       );
 
-      let saved;
-      let saveCount = 0;
-      if (existing.rows.length > 0) {
-        await client.query(`DELETE FROM saved_posts WHERE user_id=$1 AND post_id=$2`, [userId, postId]);
-        const upd = await client.query(
-          `UPDATE posts SET save_count = GREATEST(COALESCE(save_count,0)-1,0) WHERE id=$1 RETURNING save_count`,
-          [postId]
-        );
-        saveCount = Number(upd.rows[0]?.save_count || 0);
-        saved = false;
-      } else {
-        await client.query(
+      const shouldSave = desiredSaved !== null ? desiredSaved : existing.rows.length === 0;
+      let saveCount = Number(post.save_count || 0);
+
+      if (shouldSave) {
+        const ins = await client.query(
           `INSERT INTO saved_posts (user_id, post_id, collection_name, created_at)
-           VALUES ($1, $2, $3, NOW()) ON CONFLICT (user_id, post_id) DO NOTHING`,
+           VALUES ($1, $2, $3, NOW())
+           ON CONFLICT (user_id, post_id) DO NOTHING
+           RETURNING id`,
           [userId, postId, collectionName]
         );
-        const upd = await client.query(
-          `UPDATE posts SET save_count = COALESCE(save_count,0)+1 WHERE id=$1 RETURNING save_count`,
-          [postId]
+        if (ins.rows.length > 0) {
+          const upd = await client.query(
+            `UPDATE posts SET save_count = COALESCE(save_count, 0) + 1 WHERE id = $1 RETURNING COALESCE(save_count, 0) AS save_count`,
+            [postId]
+          );
+          saveCount = Number(upd.rows[0]?.save_count || 0);
+        } else if (rawCollection) {
+          await client.query(
+            `UPDATE saved_posts SET collection_name = $3 WHERE user_id = $1 AND post_id = $2`,
+            [userId, postId, collectionName]
+          );
+        }
+      } else {
+        const del = await client.query(
+          `DELETE FROM saved_posts WHERE user_id = $1 AND post_id = $2 RETURNING id`,
+          [userId, postId]
         );
-        saveCount = Number(upd.rows[0]?.save_count || 0);
-        saved = true;
+        if (del.rows.length > 0) {
+          const upd = await client.query(
+            `UPDATE posts SET save_count = GREATEST(COALESCE(save_count, 0) - 1, 0) WHERE id = $1 RETURNING COALESCE(save_count, 0) AS save_count`,
+            [postId]
+          );
+          saveCount = Number(upd.rows[0]?.save_count || 0);
+        }
       }
 
       await client.query("COMMIT");
-      return res.json({ success: true, saved, saveCount, collectionName });
+      return res.json({
+        success: true,
+        isSaved: shouldSave,
+        saved: shouldSave,
+        saveCount,
+        collectionName,
+      });
     } catch (err) {
       try { await client.query("ROLLBACK"); } catch (_) {}
-      console.error("Save post error:", err.message);
-      return res.status(500).json({ success: false, error: "Server error" });
+      console.error("Save post error:", { code: err.code, message: err.message });
+      if (err.code === "42P01" || err.code === "42703" || err.code === "42P10") {
+        return res.status(503).json({
+          success: false,
+          code: "SAVE_SCHEMA_MISMATCH",
+          error: "Save storage schema needs an update. Please contact support.",
+        });
+      }
+      return res.status(500).json({ success: false, code: "SERVER_ERROR", error: "Could not update saved state" });
     } finally {
       client.release();
     }
