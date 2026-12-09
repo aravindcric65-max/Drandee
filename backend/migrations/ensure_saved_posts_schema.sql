@@ -44,3 +44,22 @@ BEGIN
       ADD CONSTRAINT saved_posts_user_post_unique UNIQUE (user_id, post_id);
   END IF;
 END $$;
+
+-- Backfill 1: set save_count from actual saved_posts rows
+UPDATE posts p
+SET save_count = sub.cnt
+FROM (
+  SELECT post_id, COUNT(*) AS cnt
+  FROM saved_posts
+  GROUP BY post_id
+) sub
+WHERE p.id = sub.post_id
+  AND p.save_count IS DISTINCT FROM sub.cnt;
+
+-- Backfill 2: reset to 0 where save_count > 0 but no saved_posts rows exist
+UPDATE posts
+SET save_count = 0
+WHERE save_count > 0
+  AND NOT EXISTS (
+    SELECT 1 FROM saved_posts sp WHERE sp.post_id = posts.id
+  );
