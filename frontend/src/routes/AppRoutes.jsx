@@ -21,6 +21,7 @@ const Spotlight = lazy(() => import('../pages/Spotlight'));
 const Settings = lazy(() => import('../pages/Settings'));
 const Search = lazy(() => import('../pages/Search'));
 const HashtagPage = lazy(() => import('../pages/HashtagPage'));
+const AudioPage = lazy(() => import('../components/reels/AudioPage'));
 const Notifications = lazy(() => import('../pages/Notifications'));
 const OnboardingFlow = lazy(() => import('../components/onboarding/OnboardingFlow'));
 const CreatorDashboard = lazy(() => import('../pages/creator/Dashboard'));
@@ -204,6 +205,8 @@ const AppRoutes = () => {
         <Route path="/upload" element={wrapRoute(<ProtectedRoute><Upload /></ProtectedRoute>)} />
         <Route path="/spotlight" element={wrapRoute(<ProtectedRoute><Spotlight /></ProtectedRoute>)} />
         <Route path="/tag/:tag" element={wrapRoute(<PublicProfileRoute><HashtagPage /></PublicProfileRoute>)} />
+        <Route path="/audio/:audioId" element={wrapRoute(<PublicProfileRoute><AudioPage /></PublicProfileRoute>)} />
+        <Route path="/audio/post/:postId" element={wrapRoute(<PublicProfileRoute><AudioPage /></PublicProfileRoute>)} />
 
         {/* ===== CREATOR ANALYTICS ROUTES ===== */}
         <Route path="/creator/dashboard" element={wrapRoute(<ProtectedRoute><CreatorDashboard /></ProtectedRoute>)} />

@@ -122,7 +122,7 @@ export const BottomSection = ({
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         <div
           style={{ flexShrink: 0, cursor: 'pointer' }}
-          onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId); }}
+          onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId, post.creatorUsername || post.creator?.username); }}
         >
           <DefaultAvatar
             size={36}
@@ -134,7 +134,7 @@ export const BottomSection = ({
 
         <span
           style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: '#ffffff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', lineHeight: '1.3', cursor: 'pointer' }}
-          onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId); }}
+          onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId, post.creatorUsername || post.creator?.username); }}
         >
           @{post.creatorUsername || (post.creatorName || `user_${post.creatorId}`).toLowerCase().replace(/\s+/g, '')}
         </span>
@@ -194,7 +194,7 @@ export const BottomSection = ({
           post.content?.audio?.artist ||
           post.audio?.artist ||
           creatorHandle;
-        const displayTitle = resolvedAudioName || (creatorHandle ? `Original Audio · ${creatorHandle}` : 'Original Audio');
+        const displayTitle = resolvedAudioName || (creatorHandle ? `Original audio · @${creatorHandle.replace(/^@+/, '')}` : 'Original audio');
         return (
           <div
             onClick={(e) => { e.stopPropagation(); onAudioClick(); }}

@@ -866,7 +866,7 @@ const Reels = () => {
                     onFollow={handleFollow}
                     onTagClick={(tag) => navigate(`/tag/${tag}`)}
                     onAudioClick={() => setOpenAudio(p)}
-                    onCreatorClick={(id) => navigate(`/profile/${id}`)}
+                    onCreatorClick={(id, username) => navigate(username ? `/u/${encodeURIComponent(username)}` : `/profile/${id}`)}
                   />
 
                   {/* Right action bar */}
@@ -908,16 +908,19 @@ const Reels = () => {
       {openAudio && (
         <AudioPage
           post={openAudio}
-          audioName={openAudio.audioName || "Original Audio"}
-          audioCreator={openAudio.audioCreator || openAudio.creatorName}
-          audioId={openAudio.audioId || encodeURIComponent(openAudio.audioName || "")}
+          audioName={openAudio.audioName || openAudio.audio_name || null}
+          audioCreator={openAudio.audioCreator || openAudio.creatorUsername || openAudio.creatorName || null}
+          audioId={openAudio.audioId || openAudio.audio_id || null}
           onClose={() => setOpenAudio(null)}
           onUseAudio={() => { navigate("/upload"); setOpenAudio(null); }}
           onPlayReel={(reel) => {
-            // inject this reel at current position in feed if not already present
-            const exists = feed.find(f => f.id === reel.id);
-            if (!exists) setApiFeed(prev => [reel, ...prev]);
-            setCur(0);
+            const idx = feed.findIndex(f => String(f.id) === String(reel.id));
+            if (idx >= 0) {
+              setCur(idx);
+            } else {
+              setApiFeed(prev => [reel, ...prev]);
+              setCur(0);
+            }
             setOpenAudio(null);
           }}
         />

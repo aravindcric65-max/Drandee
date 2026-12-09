@@ -81,6 +81,13 @@ const cspReportLimiter = createLimiter({
   message: 'Too many CSP reports.',
 });
 
+const audioReadLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyPrefix: 'audio',
+  message: 'Too many audio requests. Please slow down.',
+});
+
 module.exports = {
   createLimiter,
   commentLimiter,
@@ -91,4 +98,5 @@ module.exports = {
   searchLimiter,
   publicSeoLimiter,
   cspReportLimiter,
+  audioReadLimiter,
 };

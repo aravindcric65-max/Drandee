@@ -434,11 +434,19 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             <Music size={15} />
           </div>
           <span className="text-[13px] font-medium whitespace-nowrap overflow-hidden text-ellipsis flex-1">
-            {post.audioName || post.audio_name || post.content?.audio?.title || post.audio?.title || 'Original Audio'}
+            {post.audioName ||
+              post.audio_name ||
+              post.content?.audio?.title ||
+              post.audio?.title ||
+              ((post.creator?.username || post.creatorUsername)
+                ? `Original audio · @${(post.creator?.username || post.creatorUsername).replace(/^@+/, '')}`
+                : 'Original audio')}
           </span>
-          <span className="text-[12px] text-[var(--text-muted)] shrink-0 truncate max-w-[90px]">
-            · {post.audioCreator || post.creator?.displayName || post.creator?.username || 'Author'}
-          </span>
+          {(post.audioName || post.audio_name || post.content?.audio?.title || post.audio?.title) && (
+            <span className="text-[12px] text-[var(--text-muted)] shrink-0 truncate max-w-[90px]">
+              · {post.audioCreator || post.creator?.displayName || post.creator?.username || 'Author'}
+            </span>
+          )}
         </div>
       </div>
 

@@ -259,10 +259,19 @@ const Home = () => {
       <AnimatePresence>
         {activeAudioPost && (
           <AudioPage 
-            post={activeAudioPost} 
-            audioName={activeAudioPost.audioName || 'Original Audio'}
-            audioCreator={activeAudioPost.creator?.displayName || activeAudioPost.creator?.username || 'Author'}
-            onClose={() => setActiveAudioPost(null)} 
+            post={activeAudioPost}
+            audioId={activeAudioPost.audioId || activeAudioPost.audio_id || null}
+            audioName={activeAudioPost.audioName || activeAudioPost.audio_name || null}
+            audioCreator={activeAudioPost.audioCreator || activeAudioPost.creator?.username || activeAudioPost.creator?.displayName || null}
+            onClose={() => setActiveAudioPost(null)}
+            onUseAudio={() => {
+              setActiveAudioPost(null);
+              navigate('/upload');
+            }}
+            onPlayReel={(reel) => {
+              setActiveAudioPost(null);
+              navigate(`/reels?postId=${reel.id}`);
+            }}
           />
         )}
       </AnimatePresence>
