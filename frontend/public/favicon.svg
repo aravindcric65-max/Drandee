@@ -1,12 +1,15 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+    <linearGradient id="g" x1="0%" y1="0%" x2="0%" y2="100%">
       <stop offset="0%" stop-color="#00F0FF"/>
       <stop offset="100%" stop-color="#8A2BE2"/>
     </linearGradient>
   </defs>
   <rect width="100" height="100" rx="22" fill="#121215"/>
-  <path d="M 32 12 L 50 12 C 72 12 86 28 86 50 C 86 72 72 88 50 88 L 32 88 C 18 88 10 78 10 64 L 10 36 C 10 22 18 12 32 12 Z M 36 34 L 46 34 C 56 34 62 40 62 50 C 62 60 56 66 46 66 L 36 66 C 32 66 30 64 30 60 L 30 40 C 30 36 32 34 36 34 Z" fill="#fff" fill-rule="evenodd"/>
-  <path d="M 40 20 C 28 20 24 30 24 42 L 24 58 C 24 70 28 80 40 80" stroke="url(#g)" stroke-width="8" stroke-linecap="round"/>
-  <path d="M 42 38 L 58 50 L 42 62 Z" fill="#fff"/>
+  <!-- D frame -->
+  <path d="M 32 18 L 50 18 C 70 18 82 32 82 50 C 82 68 70 82 50 82 L 32 82 C 20 82 13 74 13 62 L 13 38 C 13 26 20 18 32 18 Z M 36 34 L 48 34 C 58 34 64 41 64 50 C 64 59 58 66 48 66 L 36 66 C 32 66 30 64 30 60 L 30 40 C 30 36 32 34 36 34 Z" fill="#fff" fill-rule="evenodd"/>
+  <!-- Gradient accent stroke -->
+  <path d="M 23 28 L 23 72" stroke="url(#g)" stroke-width="7" stroke-linecap="round"/>
+  <!-- Play triangle -->
+  <path d="M 41 39 L 56 50 L 41 61 Z" fill="#fff" stroke="#fff" stroke-width="1.5" stroke-linejoin="round"/>
 </svg>

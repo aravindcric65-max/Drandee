@@ -1,19 +1,13 @@
 import React, { useId } from 'react';
 
 /**
- * DrandeeLogo — the "D" mark.
- *
- * Uses useId() so each instance gets a unique gradient id — safe
- * when multiple logos appear on the same page (Navbar + splash).
- *
- * Color: uses currentColor for the D letterform and outer echo
- * so the logo adapts automatically to `color: var(--text-primary)`
- * set on a parent element (works with both data-theme="dark" and light).
- * The gradient inner curve is always the brand cyan→violet.
+ * DrandeeLogo — official D mark.
+ * gradId: useId() with colons stripped - collision-safe across multiple instances.
+ * currentColor: adapts to parent color (data-theme dark/light via CSS vars).
+ * Gradient accent stroke is always brand cyan violet.
  */
-const DrandeeLogo = ({ className = "w-8 h-8", style = {} }) => {
-  const uid = useId();
-  const gradId = `dg-${uid}`.replace(/:/g, '');
+const DrandeeLogo = ({ className = "w-8 h-8 text-zinc-900 dark:text-white", style = {} }) => {
+  const gradId = useId().replace(/:/g, '');
 
   return (
     <svg
@@ -31,31 +25,40 @@ const DrandeeLogo = ({ className = "w-8 h-8", style = {} }) => {
         </linearGradient>
       </defs>
 
-      {/* Thin outer echo — uses currentColor */}
+      {/* Thin outer echo */}
       <path
-        d="M 30 6 L 48 6 C 75 6 94 25 94 50 C 94 75 75 94 48 94 L 30 94"
+        d="M 32 10 L 48 10 C 72 10 90 27 90 50 C 90 73 72 90 48 90 L 32 90"
         stroke="currentColor"
-        strokeWidth="4"
+        strokeWidth="4.5"
+        strokeOpacity="0.85"
         strokeLinecap="round"
+        fill="none"
       />
 
-      {/* Thick D letterform — uses currentColor */}
+      {/* D frame - left spine at x=13 */}
       <path
-        d="M 32 12 L 50 12 C 72 12 86 28 86 50 C 86 72 72 88 50 88 L 32 88 C 18 88 10 78 10 64 L 10 36 C 10 22 18 12 32 12 Z M 36 34 L 46 34 C 56 34 62 40 62 50 C 62 60 56 66 46 66 L 36 66 C 32 66 30 64 30 60 L 30 40 C 30 36 32 34 36 34 Z"
+        d="M 32 18 L 50 18 C 70 18 82 32 82 50 C 82 68 70 82 50 82 L 32 82 C 20 82 13 74 13 62 L 13 38 C 13 26 20 18 32 18 Z M 36 34 L 48 34 C 58 34 64 41 64 50 C 64 59 58 66 48 66 L 36 66 C 32 66 30 64 30 60 L 30 40 C 30 36 32 34 36 34 Z"
         fill="currentColor"
         fillRule="evenodd"
       />
 
-      {/* Brand gradient inner curve — always cyan→violet */}
+      {/* Brand gradient accent stroke */}
       <path
-        d="M 40 20 C 28 20 24 30 24 42 L 24 58 C 24 70 28 80 40 80"
+        d="M 23 28 L 23 72"
         stroke={`url(#${gradId})`}
-        strokeWidth="8"
+        strokeWidth="7"
         strokeLinecap="round"
+        fill="none"
       />
 
-      {/* Play triangle — uses currentColor */}
-      <path d="M 42 38 L 58 50 L 42 62 Z" fill="currentColor" />
+      {/* Play triangle */}
+      <path
+        d="M 41 39 L 56 50 L 41 61 Z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 };
