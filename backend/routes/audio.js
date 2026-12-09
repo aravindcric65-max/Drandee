@@ -77,7 +77,6 @@ function buildPublicVisibilityClause(viewerParamSql = null) {
     AND (p.rights_status = 'licensed' OR p.rights_status IS NULL)
     AND (p.rights_expires_at IS NULL OR p.rights_expires_at > NOW())
     AND u.id IS NOT NULL
-    AND (u.is_deleted IS NOT TRUE)
     AND (u.is_protected IS NOT TRUE)
     AND (u.account_status IS NULL OR u.account_status != 'BANNED')
   `;
@@ -234,7 +233,7 @@ module.exports = (pool) => {
          u.profile_pic AS creator_avatar,
          u.identity_level AS creator_identity_level,
          u.is_protected AS creator_is_protected,
-         u.is_deleted AS creator_deleted,
+         NULL::boolean AS creator_deleted,
          u.account_status AS creator_account_status
        FROM audios a
        LEFT JOIN users u ON a.user_id = u.id
@@ -415,7 +414,7 @@ module.exports = (pool) => {
            u.profile_pic AS creator_avatar,
            u.identity_level AS creator_identity_level,
            u.is_protected AS creator_is_protected,
-           u.is_deleted AS creator_deleted,
+           NULL::boolean AS creator_deleted,
            u.account_status AS creator_account_status
          FROM posts p
          JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id

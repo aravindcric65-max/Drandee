@@ -648,7 +648,6 @@ async function generateSitemapData(db, baseUrl) {
   const usersResult = await db.query(
     `SELECT username, updated_at FROM users
      WHERE (is_protected = false OR is_protected IS NULL)
-       AND (is_deleted IS NOT TRUE)
        AND (account_status IS NULL OR account_status = 'ACTIVE')
        AND username IS NOT NULL
        AND username != ''
@@ -674,7 +673,6 @@ async function generateSitemapData(db, baseUrl) {
        AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
        AND (p.rights_status = 'licensed' OR p.rights_status IS NULL)
        AND (p.rights_expires_at IS NULL OR p.rights_expires_at > NOW())
-       AND (u.is_deleted IS NOT TRUE)
        AND (u.is_protected = false OR u.is_protected IS NULL)
        AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
      ORDER BY (COALESCE(p.total_respects, 0) * 3 + COALESCE(p.watch_count, 0) + COALESCE(p.comment_count, 0) * 2) DESC, p.created_at DESC

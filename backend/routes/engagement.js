@@ -1037,7 +1037,7 @@ const { category, action = "hide" } = req.body;
            COALESCE(p.save_count, 0) AS save_count,
            u.is_protected,
            u.account_status,
-           u.is_deleted AS creator_deleted
+           NULL::boolean AS creator_deleted
          FROM posts p
          LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
          WHERE p.id = $1
