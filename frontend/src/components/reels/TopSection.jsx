@@ -1,5 +1,6 @@
 import React, { useRef } from 'react';
 import { EyeIcon, SearchIcon } from './ReelsIcons';
+import DefaultAvatar from '../DefaultAvatar';
 
 const fmt = (n) => {
   if (!n) return '0';
@@ -84,21 +85,12 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
           {friends.map((friendId, i) => (
             <div key={friendId || i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flexShrink: 0, cursor: 'pointer' }}>
               <div style={{ position: 'relative', width: 40, height: 40, borderRadius: '50%', border: '2px solid var(--primary)', overflow: 'hidden' }}>
-                <img 
-                   src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friendId}`} 
-                   alt=""
-                   loading="lazy"
-                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                   onError={(e) => {
-                     e.target.style.display = 'none';
-                     e.target.nextSibling.style.display = 'flex';
-                   }}
+                <DefaultAvatar
+                  size={36}
+                  src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friendId}`}
+                  creatorId={friendId}
+                  creatorName={`user_${String(friendId).slice(-4)}`}
                 />
-                <div style={{ width: '100%', height: '100%', background: '#e0e0e0', display: 'none', alignItems: 'center', justifyContent: 'center' }}>
-                  <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" style={{ width: '65%', height: '65%', color: '#9e9e9e' }}>
-                    <path d="M12 2C9.23858 2 7 4.23858 7 7C7 9.76142 9.23858 12 12 12C14.7614 12 17 9.76142 17 7C17 4.23858 14.7614 2 12 2ZM5 7C5 3.13401 8.13401 0 12 0C15.866 0 19 3.13401 19 7C19 10.866 15.866 14 12 14C8.13401 14 5 10.866 5 7ZM12 16C7.58172 16 4 19.5817 4 24H2C2 18.4772 6.47715 14 12 14C17.5228 14 22 18.4772 22 24H20C20 19.5817 16.4183 16 12 16Z" fill="currentColor"/>
-                  </svg>
-                </div>
                 {i % 3 !== 0 && (
                   <div style={{ position: 'absolute', bottom: 0, right: 0, width: 10, height: 10, background: '#4CAF50', borderRadius: '50%', border: '2px solid var(--bg-primary, #121215)' }} />
                 )}

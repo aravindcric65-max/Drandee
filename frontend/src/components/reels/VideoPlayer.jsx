@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react';
-import { resolveMediaUrl, resolveImage, isMediaFailed } from '../../utils/mediaUrl';
+import React, { useEffect, useRef, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
+import { VideoOff } from 'lucide-react';
+import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
 
@@ -8,19 +9,34 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   const autoplayEnabled = preferences?.autoplayVideos !== false;
   const dataSaverMode = !!preferences?.dataSaverMode;
   const videoRef = useRef(null);
-  const [videoError, setVideoError] = useState(false);
+
+  const canonicalVideoUrl = resolveMediaUrl(post?.videoUrl || post?.content?.videoUrl);
+  const rawPoster =
+    post?.thumbnailUrl ||
+    post?.content?.thumbnailUrl ||
+    post?.thumbnail ||
+    post?.imageUrl ||
+    post?.content?.imageUrl ||
+    null;
+  const canonicalThumbnail =
+    rawPoster && !/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(rawPoster)
+      ? resolveImage(rawPoster, 640)
+      : null;
+
+  const [videoError, setVideoError] = useState(() => Boolean(canonicalVideoUrl && isMediaFailed(canonicalVideoUrl)));
+  const [videoReady, setVideoReady] = useState(false);
 
   useImperativeHandle(ref, () => videoRef.current);
 
   useEffect(() => {
     const v = videoRef.current;
-    if (!v) return;
+    if (!v || videoError || !canonicalVideoUrl || isMediaFailed(canonicalVideoUrl)) return;
     if (isActive && !paused && autoplayEnabled) {
       v.play().catch(() => {});
     } else {
       v.pause();
     }
-  }, [isActive, paused, autoplayEnabled]);
+  }, [isActive, paused, autoplayEnabled, videoError, canonicalVideoUrl]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -31,8 +47,10 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   }, [post?.id]);
 
   useEffect(() => {
-    setVideoError(false);
-  }, [post?.id]);
+    const broken = Boolean(canonicalVideoUrl && isMediaFailed(canonicalVideoUrl));
+    setVideoError(broken);
+    setVideoReady(broken);
+  }, [post?.id, canonicalVideoUrl]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -57,39 +75,48 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
     return () => observer.disconnect();
   }, []);
 
-  const canonicalVideoUrl = resolveMediaUrl(post?.videoUrl || post?.content?.videoUrl);
-  const rawPoster =
-    post?.thumbnailUrl ||
-    post?.content?.thumbnailUrl ||
-    post?.thumbnail ||
-    post?.imageUrl ||
-    post?.content?.imageUrl ||
-    null;
-  const canonicalThumbnail =
-    rawPoster && !/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(rawPoster)
-      ? resolveImage(rawPoster, 640)
-      : null;
+  const handleVideoError = useCallback(() => {
+    if (canonicalVideoUrl) markMediaFailed(canonicalVideoUrl);
+    setVideoError(true);
+    setVideoReady(true);
+  }, [canonicalVideoUrl]);
+
+  const handleVideoLoadedData = useCallback((e) => {
+    setVideoReady(true);
+    onLoadedData?.(e);
+  }, [onLoadedData]);
 
   return (
     <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: 'var(--bg-primary, #121215)' }}>
       {canonicalVideoUrl?.trim() ? (
         !videoError ? (
-          <video
-            ref={videoRef}
-            src={canonicalVideoUrl}
-            poster={isMediaFailed(canonicalThumbnail) ? undefined : canonicalThumbnail}
-            loop
-            muted={Boolean(globalMuted)}
-            playsInline
-            preload={dataSaverMode ? "none" : "metadata"}
-            controls={false}
-            onLoadedData={onLoadedData}
-            onError={() => setVideoError(true)}
-            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-          />
+          <>
+            {!videoReady && !dataSaverMode && !canonicalThumbnail && (
+              <div
+                className="absolute inset-0 bg-[var(--bg-secondary)] animate-pulse pointer-events-none"
+                aria-label="Loading reel"
+              />
+            )}
+            <video
+              ref={videoRef}
+              src={canonicalVideoUrl}
+              poster={canonicalThumbnail && !isMediaFailed(canonicalThumbnail) ? canonicalThumbnail : undefined}
+              loop
+              muted={Boolean(globalMuted)}
+              playsInline
+              preload={dataSaverMode ? "none" : "metadata"}
+              controls={false}
+              onLoadedData={handleVideoLoadedData}
+              onError={handleVideoError}
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          </>
         ) : (
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-secondary)', gap: 8 }}>
-            {canonicalThumbnail ? (
+          <div
+            data-testid="media-unavailable-tile"
+            style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-secondary)', color: 'var(--text-muted)', gap: 8 }}
+          >
+            {canonicalThumbnail && !isMediaFailed(canonicalThumbnail) ? (
               <SafeImage
                 src={canonicalThumbnail}
                 alt="Post"
@@ -97,10 +124,11 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
                 showSkeleton={false}
                 fallback="none"
                 containerClassName="absolute inset-0"
-                style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.45 }}
+                style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.35 }}
               />
             ) : null}
-            <div style={{ position: 'relative', zIndex: 1, color: 'var(--text-secondary)', fontSize: 13, textAlign: 'center', padding: '0 24px' }}>
+            <VideoOff size={28} strokeWidth={1.6} style={{ position: 'relative', zIndex: 1, opacity: 0.6 }} aria-hidden="true" />
+            <div style={{ position: 'relative', zIndex: 1, color: 'var(--text-secondary)', fontSize: 13, fontWeight: 500, textAlign: 'center', padding: '0 24px' }}>
               Media not available
             </div>
           </div>
@@ -119,7 +147,13 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
           fallbackText="Media not available"
         />
       ) : (
-        <div style={{ position: 'absolute', inset: 0, background: 'var(--bg-secondary)' }} />
+        <div
+          data-testid="media-unavailable-tile"
+          style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-secondary)', color: 'var(--text-muted)', gap: 8 }}
+        >
+          <VideoOff size={28} strokeWidth={1.6} style={{ opacity: 0.6 }} aria-hidden="true" />
+          <span style={{ color: 'var(--text-secondary)', fontSize: 13, fontWeight: 500 }}>Media not available</span>
+        </div>
       )}
       {/* Gradient vignette */}
       <div style={{

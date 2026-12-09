@@ -13,7 +13,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import { motion } from 'framer-motion';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import { SITE_URL, SITE_HOST, profileUrl, extractProfileIdentifierFromUrl } from '../config/seo';
-import { resolveMediaUrl, resolveImage } from '../utils/mediaUrl';
+import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '../utils/mediaUrl';
 import { SafeImage } from '../components/common/SafeImage';
 import { applySeoHead } from '../utils/seoHead';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
@@ -971,13 +971,17 @@ const Profile = () => {
                         fallback={<div style={S.cellBg}><ImgIco /></div>}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
-                    ) : featVid && !failedVideoThumb[`feat-${fp.id}`] ? (
+                    ) : featVid && !isMediaFailed(resolveMediaUrl(featVid)) && !failedVideoThumb[`feat-${fp.id}`] ? (
                       <video
                         src={resolveMediaUrl(featVid)}
                         muted
                         playsInline
                         preload="metadata"
-                        onError={() => setFailedVideoThumb(prev => ({ ...prev, [`feat-${fp.id}`]: true }))}
+                        onError={() => {
+                          const resolved = resolveMediaUrl(featVid);
+                          if (resolved) markMediaFailed(resolved);
+                          setFailedVideoThumb(prev => ({ ...prev, [`feat-${fp.id}`]: true }));
+                        }}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
                     ) : (
@@ -1045,7 +1049,7 @@ const Profile = () => {
                 return (
                   <div key={post.id} style={S.cell} onClick={() => setViewingPostIndex(i)}>
                     {ct === 'video' ? (
-                      videoSrc && !failedVideoThumb[post.id] ? (
+                      videoSrc && !isMediaFailed(videoSrc) && !failedVideoThumb[post.id] ? (
                         <video
                           src={videoSrc}
                           style={S.cellMedia}
@@ -1053,7 +1057,10 @@ const Profile = () => {
                           playsInline
                           preload="metadata"
                           poster={nonVideoPoster ? resolveImage(nonVideoPoster, 400) : undefined}
-                          onError={() => setFailedVideoThumb(prev => ({ ...prev, [post.id]: true }))}
+                          onError={() => {
+                            if (videoSrc) markMediaFailed(videoSrc);
+                            setFailedVideoThumb(prev => ({ ...prev, [post.id]: true }));
+                          }}
                         />
                       ) : nonVideoPoster ? (
                         <SafeImage

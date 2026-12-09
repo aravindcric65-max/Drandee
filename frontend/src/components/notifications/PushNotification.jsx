@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Heart, MessageCircle, UserPlus, Bell } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import DefaultAvatar from '../DefaultAvatar';
 
 const PushNotification = () => {
   const [notifications, setNotifications] = useState([]);
@@ -59,7 +60,13 @@ const PushNotification = () => {
             className="bg-[#1a1a24]/80 backdrop-blur-xl border border-white/10 p-3 rounded-2xl shadow-2xl flex items-center gap-3 w-full max-w-sm pointer-events-auto cursor-pointer"
           >
             {notif.actorAvatar ? (
-              <img src={notif.actorAvatar} alt="" className="w-10 h-10 rounded-full object-cover border border-white/10" />
+              <DefaultAvatar
+                size={40}
+                src={notif.actorAvatar}
+                creatorId={notif.actorId}
+                creatorName={notif.actorName}
+                className="border border-white/10"
+              />
             ) : (
               <div className="w-10 h-10 rounded-full bg-white/10 flex items-center justify-center">
                 {getIcon(notif.type)}

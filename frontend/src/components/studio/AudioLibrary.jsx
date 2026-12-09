@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { Music } from 'lucide-react';
 import { parseApiResponse } from '../../utils/apiHelper';
+import { SafeImage } from '../common/SafeImage';
 
 const AudioLibrary = ({ onSelectAudio, onClose }) => {
   const [audios, setAudios] = useState([]);
@@ -71,12 +73,21 @@ const AudioLibrary = ({ onSelectAudio, onClose }) => {
                 className="audio-item flex items-center gap-4 p-3 hover:bg-white/5 rounded-xl cursor-pointer transition-colors"
                 onClick={() => onSelectAudio(audio)}
               >
-                <img
-                  src={audio.thumbnail_url || 'https://placehold.co/150/111/444'}
-                  alt={audio.name}
-                  loading="lazy"
-                  className="audio-thumbnail w-12 h-12 rounded-lg object-cover"
-                />
+                <div className="w-12 h-12 rounded-lg overflow-hidden bg-white/10 shrink-0">
+                  <SafeImage
+                    src={audio.thumbnail_url}
+                    alt={audio.name || 'Audio'}
+                    transformWidth={128}
+                    loading="lazy"
+                    showSkeleton={false}
+                    fallback={
+                      <div className="w-full h-full flex items-center justify-center text-gray-400">
+                        <Music size={18} />
+                      </div>
+                    }
+                    className="audio-thumbnail w-full h-full object-cover"
+                  />
+                </div>
                 <div className="audio-info flex-1">
                   <div className="audio-name text-white font-medium">{audio.name}</div>
                   <div className="audio-artist text-gray-400 text-sm">{audio.artist || 'Unknown'}</div>

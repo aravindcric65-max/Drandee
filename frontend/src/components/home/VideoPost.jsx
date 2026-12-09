@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Volume2, VolumeX, Play, Pause, Music } from 'lucide-react';
+import { Volume2, VolumeX, Play, Pause, Music, VideoOff } from 'lucide-react';
 import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { motion, AnimatePresence } from 'framer-motion';
-import { resolveImage, resolveMediaUrl, isMediaFailed } from '../../utils/mediaUrl';
+import { resolveImage, resolveMediaUrl, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
 
@@ -40,10 +40,14 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     return resolveImage(url, 640);
   }, [post.content, post.thumbnailUrl, post.thumbnail, post.imageUrl]);
 
-  // Autoplay when active and enabled in Feed Preferences
+  const [videoDuration, setVideoDuration] = useState(0);
+  const [videoError, setVideoError] = useState(() => !videoUrl || isMediaFailed(videoUrl));
+  const [videoReady, setVideoReady] = useState(false);
+
+  // Autoplay when active and enabled in Feed Preferences (never loop on broken media)
   useEffect(() => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || videoError || !videoUrl || isMediaFailed(videoUrl)) return;
 
     if (isActive && autoplayEnabled) {
       const playPromise = video.play();
@@ -65,7 +69,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         firedEvents.current = new Set();
       }
     }
-  }, [isActive, autoplayEnabled, post]);
+  }, [isActive, autoplayEnabled, post, videoError, videoUrl]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -193,18 +197,30 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   }, []);
 
-  const [videoDuration, setVideoDuration] = useState(0);
-  const [videoError, setVideoError] = useState(false);
-
   useEffect(() => {
-    setVideoError(false);
-  }, [post.id]);
+    const broken = !videoUrl || isMediaFailed(videoUrl);
+    setVideoError(broken);
+    setVideoReady(broken);
+    if (broken) {
+      setIsPlaying(false);
+      setIsBuffering(false);
+    }
+  }, [post.id, videoUrl]);
 
   const handleLoadedMetadata = useCallback(() => {
     if (videoRef.current) {
       setVideoDuration(videoRef.current.duration);
     }
+    setVideoReady(true);
   }, []);
+
+  const handleVideoError = useCallback(() => {
+    if (videoUrl) markMediaFailed(videoUrl);
+    setVideoError(true);
+    setVideoReady(true);
+    setIsPlaying(false);
+    setIsBuffering(false);
+  }, [videoUrl]);
 
   return (
     <div 
@@ -221,7 +237,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
       {/* Video Content */}
       <div className="lg:flex lg:flex-row lg:gap-3 lg:items-center">
       <div 
-        className="relative w-full aspect-[4/5] max-h-[75vh] lg:flex-1 lg:aspect-auto lg:h-[calc(100dvh-220px)] lg:max-h-[720px] bg-black/40 border border-white/5 rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer mt-3 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+        className="relative w-full aspect-[4/5] max-h-[75vh] lg:flex-1 lg:aspect-auto lg:h-[calc(100dvh-220px)] lg:max-h-[720px] bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer mt-3 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
         onDoubleClick={handleDoubleClick}
         onClick={() => {
           if (clickTimerRef.current) {
@@ -240,28 +256,40 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         role="button"
         aria-label={`View video post by ${post.creator?.displayName || 'user'}`}
       >
-        {!videoError ? (
-          <video
-            ref={videoRef}
-            src={videoUrl}
-            poster={isMediaFailed(thumbnailUrl) ? undefined : thumbnailUrl}
-            preload={dataSaverMode ? "none" : (isActive ? "auto" : "metadata")}
-            playsInline
-            width={400}
-            height={500}
-            className="w-full h-full object-contain"
-            loop
-            muted={isMuted}
-            onTimeUpdate={handleTimeUpdate}
-            onWaiting={handleWaiting}
-            onPlaying={handlePlaying}
-            onLoadedMetadata={handleLoadedMetadata}
-            onError={() => setVideoError(true)}
-            aria-label={post.caption || 'Video content'}
-          />
+        {!videoError && videoUrl ? (
+          <>
+            {!videoReady && !dataSaverMode && !thumbnailUrl && (
+              <div
+                className="absolute inset-0 bg-[var(--bg-secondary)] animate-pulse pointer-events-none"
+                aria-label="Loading video"
+              />
+            )}
+            <video
+              ref={videoRef}
+              src={videoUrl}
+              poster={thumbnailUrl && !isMediaFailed(thumbnailUrl) ? thumbnailUrl : undefined}
+              preload={dataSaverMode ? "none" : (isActive ? "auto" : "metadata")}
+              playsInline
+              width={400}
+              height={500}
+              className="w-full h-full object-contain"
+              loop
+              muted={isMuted}
+              onTimeUpdate={handleTimeUpdate}
+              onWaiting={handleWaiting}
+              onPlaying={handlePlaying}
+              onLoadedMetadata={handleLoadedMetadata}
+              onLoadedData={() => setVideoReady(true)}
+              onError={handleVideoError}
+              aria-label={post.caption || 'Video content'}
+            />
+          </>
         ) : (
-          <div className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--bg-secondary)] gap-2 p-6 text-center">
-            {thumbnailUrl ? (
+          <div
+            className="relative w-full h-full flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-muted)] gap-2 p-6 text-center"
+            data-testid="media-unavailable-tile"
+          >
+            {thumbnailUrl && !isMediaFailed(thumbnailUrl) ? (
               <SafeImage
                 src={thumbnailUrl}
                 alt="Thumbnail"
@@ -273,9 +301,10 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
                 showSkeleton={false}
                 fallback="none"
                 containerClassName="absolute inset-0"
-                className="w-full h-full object-cover opacity-40"
+                className="w-full h-full object-cover opacity-35"
               />
             ) : null}
+            <VideoOff size={28} strokeWidth={1.6} className="relative z-10 opacity-60" aria-hidden="true" />
             <div className="relative z-10 text-[var(--text-secondary)] text-sm font-medium">
               Media not available
             </div>

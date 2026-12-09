@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowLeft, Hash } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { SafeImage } from '../common/SafeImage';
 
 const fmt = (n) => {
   if (!n) return '0';
@@ -74,7 +75,15 @@ export const TagPage = ({ tagName, onClose, onPlayReel }) => {
                   className="aspect-[9/16] relative bg-[var(--bg-elevated)] cursor-pointer group"
                 >
                   {reel.thumbnail ? (
-                    <img src={reel.thumbnail} alt="" loading="lazy" className="w-full h-full object-cover" />
+                    <SafeImage
+                      src={reel.thumbnail}
+                      alt=""
+                      transformWidth={320}
+                      loading="lazy"
+                      showSkeleton={false}
+                      fallback={<div className="w-full h-full bg-gradient-to-br from-[var(--bg-elevated)] to-[var(--bg-primary)]" />}
+                      className="w-full h-full object-cover"
+                    />
                   ) : (
                     <div className="w-full h-full bg-gradient-to-br from-[var(--bg-elevated)] to-[var(--bg-primary)]" />
                   )}

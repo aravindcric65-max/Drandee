@@ -2,6 +2,7 @@ import { useContext, useMemo, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import { motion } from "framer-motion";
+import DefaultAvatar from "../components/DefaultAvatar";
 
 const AnimatedNumber = ({ value }) => {
   const [displayValue, setDisplayValue] = useState(0);
@@ -248,7 +249,7 @@ const Group = ({ label, items, getBadge, getText, timeAgo, onTap, onFollow, isFo
         >
           <div style={S.avWrap}>
             {n.actorAvatar ? (
-              <img src={n.actorAvatar} alt="" loading="lazy" style={S.av} />
+              <DefaultAvatar size={44} src={n.actorAvatar} creatorId={n.actorId} creatorName={n.actorName} />
             ) : (
               <div style={S.av}>{(n.actorName || "?").charAt(0).toUpperCase()}</div>
             )}

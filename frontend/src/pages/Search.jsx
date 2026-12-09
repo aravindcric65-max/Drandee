@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import DefaultAvatar from "../components/DefaultAvatar";
-import { resolveMediaUrl } from "../utils/mediaUrl";
+import { resolveMediaUrl, isMediaFailed, markMediaFailed } from "../utils/mediaUrl";
 import { SafeImage } from "../components/common/SafeImage";
 import Navbar from "../components/Navbar";
 import {
@@ -326,25 +326,17 @@ const Search = () => {
   const isVideoMediaUrl = (u) => typeof u === "string" && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
 
   const PostRow = ({ post }) => {
-    const [videoThumbErr, setVideoThumbErr] = useState(false);
+    const thumbRaw = post.thumbnailUrl || post.content?.thumbnailUrl || post.imageUrl || post.content?.imageUrl ||
+      (Array.isArray(post.images) && (post.images[0]?.url || post.images[0])) ||
+      (Array.isArray(post.content?.images) && (post.content.images[0]?.url || post.content.images[0])) || null;
+    const videoRaw = post.videoUrl || post.content?.videoUrl || post.video_url;
+    const videoUrl = resolveMediaUrl(videoRaw);
+    const [videoThumbErr, setVideoThumbErr] = useState(() => !videoUrl || isMediaFailed(videoUrl));
     const username = post.creator?.username || post.creator_username;
     const creatorId = post.creatorId || post.user_id;
     const name = post.creatorName || post.creator?.displayName || username || "Creator";
-    const firstCarouselImg =
-      (Array.isArray(post.images) && (post.images[0]?.url || post.images[0])) ||
-      (Array.isArray(post.content?.images) && (post.content.images[0]?.url || post.content.images[0])) ||
-      null;
-    const rawThumbCandidates = [
-      post.thumbnailUrl,
-      post.content?.thumbnailUrl,
-      post.imageUrl,
-      post.content?.imageUrl,
-      firstCarouselImg,
-    ];
-    const thumb = rawThumbCandidates.find((u) => typeof u === "string" && u.trim() && !isVideoMediaUrl(u));
+    const thumb = typeof thumbRaw === "string" && thumbRaw.trim() && !isVideoMediaUrl(thumbRaw) ? thumbRaw : null;
     const thumbUrl = resolveMediaUrl(thumb);
-    const videoRaw = post.videoUrl || post.content?.videoUrl || post.video_url;
-    const videoUrl = resolveMediaUrl(videoRaw);
     const caption = post.caption || post.content?.caption || post.content?.text || "No caption";
     const respectTotal = post.totalRespects ?? post.total_respects ?? post.stats?.totalRespects ?? 0;
     const viewTotal = post.views ?? post.watchCount ?? post.watch_count ?? post.stats?.views ?? 0;
@@ -385,7 +377,10 @@ const Search = () => {
               muted
               playsInline
               preload="metadata"
-              onError={() => setVideoThumbErr(true)}
+              onError={() => {
+                if (videoUrl) markMediaFailed(videoUrl);
+                setVideoThumbErr(true);
+              }}
               className="w-full h-full object-cover"
             />
           </div>

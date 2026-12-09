@@ -67,7 +67,7 @@ export function SafeImage({
     if (React.isValidElement(fallback)) return fallback;
     return (
       <div
-        className={`absolute inset-0 flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-muted)] gap-2 p-4 text-center ${fallbackClassName}`}
+        className={`relative w-full h-full flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-muted)] gap-2 p-4 text-center ${containerClassName} ${fallbackClassName}`}
         aria-label={fallbackText}
       >
         <ImageOff size={28} strokeWidth={1.6} className="opacity-60" aria-hidden="true" />

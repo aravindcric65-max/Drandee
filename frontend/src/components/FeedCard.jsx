@@ -2,8 +2,11 @@ import { useState, useMemo } from "react";
 import { getRank } from "../utils/rankSystem";
 import { useNavigate } from "react-router-dom";
 import { getBadge } from "../utils/badgeSystem";
+import { resolveMediaUrl, isMediaFailed, markMediaFailed } from "../utils/mediaUrl";
 
 const FeedCard = ({ post, allPosts = [], onRespect }) => {
+  const resolvedVideoUrl = useMemo(() => resolveMediaUrl(post.videoUrl), [post.videoUrl]);
+  const [videoFailed, setVideoFailed] = useState(() => !resolvedVideoUrl || isMediaFailed(resolvedVideoUrl));
   const [showEffect, setShowEffect] = useState(false);
   const [respected, setRespected] = useState(false);
 
@@ -37,25 +40,34 @@ const FeedCard = ({ post, allPosts = [], onRespect }) => {
       )}
 
       {/* Dynamic Video Element Box Area Canvas */}
-      <video
-        /* ✅ FIXED: Added || null fallback to prevent empty string browser reload error */
-        src={post.videoUrl || null}
-        loop
-        muted
-        autoPlay
-        playsInline
-        style={FS.video}
-        onTimeUpdate={(e) => {
-          if (post?.endTime && e.target.currentTime >= post.endTime) {
-            e.target.pause();
-          }
-        }}
-        onLoadedMetadata={(e) => {
-          if (post?.startTime) {
-            e.target.currentTime = post.startTime;
-          }
-        }}
-      />
+      {resolvedVideoUrl && !videoFailed ? (
+        <video
+          src={resolvedVideoUrl}
+          loop
+          muted
+          autoPlay
+          playsInline
+          style={FS.video}
+          onError={() => {
+            if (resolvedVideoUrl) markMediaFailed(resolvedVideoUrl);
+            setVideoFailed(true);
+          }}
+          onTimeUpdate={(e) => {
+            if (post?.endTime && e.target.currentTime >= post.endTime) {
+              e.target.pause();
+            }
+          }}
+          onLoadedMetadata={(e) => {
+            if (post?.startTime) {
+              e.target.currentTime = post.startTime;
+            }
+          }}
+        />
+      ) : (
+        <div style={{ ...FS.video, background: "var(--bg-secondary)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--text-muted)", fontSize: 13 }}>
+          Media not available
+        </div>
+      )}
 
       {post.overlayText && (
         <div className={`overlay ${post.textPosition}`} style={FS.overlayText}>

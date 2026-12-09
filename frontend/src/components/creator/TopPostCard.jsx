@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Heart, MessageCircle, Share2, Play, Image as ImageIcon, Type, Layout } from 'lucide-react';
+import { SafeImage } from '../common/SafeImage';
 
 export const TopPostCard = ({ post, rank }) => {
   const navigate = useNavigate();
@@ -32,8 +33,16 @@ export const TopPostCard = ({ post, rank }) => {
   const getThumbnail = () => {
     if (post.mediaUrl) {
       return (
-        <div className="relative w-24 h-32 flex-shrink-0 rounded-lg overflow-hidden bg-[#222]">
-          <img src={post.mediaUrl} alt="Thumbnail" loading="lazy" className="w-full h-full object-cover" />
+        <div className="relative w-24 h-32 flex-shrink-0 rounded-lg overflow-hidden bg-[var(--bg-secondary)]">
+          <SafeImage
+            src={post.mediaUrl}
+            alt="Thumbnail"
+            transformWidth={240}
+            loading="lazy"
+            showSkeleton={false}
+            fallbackText=""
+            className="w-full h-full object-cover"
+          />
           <div className="absolute top-2 right-2 bg-black/60 rounded-full p-1 backdrop-blur-md">
             {getIcon()}
           </div>

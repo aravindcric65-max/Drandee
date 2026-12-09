@@ -4,7 +4,7 @@ import { ArrowLeft, Hash, Eye, Heart, Video, Image as ImageIcon, Music, RefreshC
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import DefaultAvatar from '../components/DefaultAvatar';
 import { SafeImage } from '../components/common/SafeImage';
-import { resolveMediaUrl } from '../utils/mediaUrl';
+import { resolveMediaUrl, isMediaFailed, markMediaFailed } from '../utils/mediaUrl';
 import { UserContext } from '../context/UserContext';
 import { applySeoHead } from '../utils/seoHead';
 import { SITE_URL } from '../config/seo';
@@ -46,6 +46,7 @@ export const HashtagPage = () => {
   const [offset, setOffset] = useState(0);
   const [openPostIndex, setOpenPostIndex] = useState(null);
   const [followedMap, setFollowedMap] = useState({});
+  const [failedVideos, setFailedVideos] = useState({});
 
   const fetchSummary = useCallback(async (signal) => {
     if (!tagStr) return;
@@ -354,12 +355,16 @@ export const HashtagPage = () => {
                             }
                             className="w-full h-full object-cover"
                           />
-                        ) : isVid && vidUrl ? (
+                        ) : isVid && vidUrl && !failedVideos[post.id] && !isMediaFailed(vidUrl) ? (
                           <video
                             src={vidUrl}
                             muted
                             playsInline
                             preload="metadata"
+                            onError={() => {
+                              markMediaFailed(vidUrl);
+                              setFailedVideos((prev) => ({ ...prev, [post.id]: true }));
+                            }}
                             className="w-full h-full object-cover"
                           />
                         ) : (

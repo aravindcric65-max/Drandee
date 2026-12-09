@@ -26,9 +26,25 @@ export function isMediaFailed(url) {
 export function resolveMediaUrl(url) {
   if (!url || typeof url !== 'string') return null;
   const trimmed = url.trim();
-  if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return null;
-  if (/^(https?:\/\/|data:|blob:)/i.test(trimmed)) return trimmed;
+  if (!trimmed || trimmed === 'null' || trimmed === 'undefined' || trimmed === '[object Object]') {
+    return null;
+  }
+
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+
+  // Rewrite stale dev localhost/127.0.0.1 /uploads URLs to current origin so they resolve consistently
+  const normalizedLocal = trimmed.replace(
+    /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?=\/uploads\/)/i,
+    ''
+  );
+  if (normalizedLocal !== trimmed) {
+    return origin ? `${origin}${normalizedLocal}` : normalizedLocal;
+  }
+
+  if (/^(https?:\/\/|data:|blob:)/i.test(trimmed)) return trimmed;
+  if (/^uploads\//i.test(trimmed)) {
+    return origin ? `${origin}/${trimmed}` : `/${trimmed}`;
+  }
   return trimmed.startsWith('/') ? `${origin}${trimmed}` : `${origin}/${trimmed}`;
 }
 

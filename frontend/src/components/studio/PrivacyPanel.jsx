@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Globe, Users, Lock, ChevronLeft, Image as ImageIcon, Check } from 'lucide-react';
+import { SafeImage } from '../common/SafeImage';
 
 const PrivacyPanel = ({ initialSettings = {}, mode = 'video', error = '', onBack, onClose, onSave, onNext }) => {
   const isTextPost = mode === 'text';
@@ -97,7 +98,7 @@ const PrivacyPanel = ({ initialSettings = {}, mode = 'video', error = '', onBack
           {!isTextPost && (
             <label htmlFor="cover-upload" className="relative w-24 h-32 bg-[var(--bg-secondary)] rounded-xl overflow-hidden border border-[var(--border)] group cursor-pointer block">
               {initialSettings.thumbnail_url ? (
-                <img src={initialSettings.thumbnail_url} alt="Cover" className="w-full h-full object-cover" />
+                <SafeImage src={initialSettings.thumbnail_url} alt="Cover" transformWidth={240} showSkeleton={false} fallbackText="" className="w-full h-full object-cover" />
               ) : (
                 <div className="absolute inset-0 bg-[var(--bg-secondary)] flex flex-col items-center justify-center gap-1">
                   <ImageIcon className="w-6 h-6 text-[var(--text-muted)] group-hover:text-[var(--text-primary)] transition-colors" />
