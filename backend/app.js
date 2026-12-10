@@ -288,6 +288,8 @@ app.use('/api/security', securityRoutes);
 app.use('/api/privacy', privacyRoutes);
 app.use('/api/data', dataRoutes);
 app.use('/api/activity', activityRoutes);
+const settingsActivityRoutes = require('./routes/settingsActivity');
+app.use('/api/settings/activity', settingsActivityRoutes(pool));
 app.use('/api/media', mediaRoutes);
 app.use('/api/search', searchRoutes(pool));
 app.use('/api/hashtags', hashtagsRoutes(pool));

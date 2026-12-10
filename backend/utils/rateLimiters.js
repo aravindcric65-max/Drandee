@@ -88,6 +88,13 @@ const audioReadLimiter = createLimiter({
   message: 'Too many audio requests. Please slow down.',
 });
 
+const activityLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyPrefix: 'activity',
+  message: 'Too many activity requests. Please slow down.',
+});
+
 module.exports = {
   createLimiter,
   commentLimiter,
@@ -99,4 +106,5 @@ module.exports = {
   publicSeoLimiter,
   cspReportLimiter,
   audioReadLimiter,
+  activityLimiter,
 };

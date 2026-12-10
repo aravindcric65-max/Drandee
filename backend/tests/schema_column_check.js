@@ -117,6 +117,7 @@ const SQL_SCAN_FILES = [
   path.join(BACKEND_ROOT, 'routes', 'audio.js'),
   path.join(BACKEND_ROOT, 'routes', 'user.js'),
   path.join(BACKEND_ROOT, 'routes', 'hashtags.js'),
+  path.join(BACKEND_ROOT, 'routes', 'settingsActivity.js'),
 ].filter(f => fs.existsSync(f));
 
 /**
