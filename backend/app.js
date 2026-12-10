@@ -645,63 +645,77 @@ async function generateSitemapData(db, baseUrl) {
     priority: page.priority,
   }));
 
-  const usersResult = await db.query(
-    `SELECT username, updated_at FROM users
-     WHERE (is_protected = false OR is_protected IS NULL)
-       AND (account_status IS NULL OR account_status = 'ACTIVE')
-       AND username IS NOT NULL
-       AND username != ''
-     ORDER BY id DESC
-     LIMIT $1`,
-    [5000]
-  );
-
-  usersResult.rows.forEach(u => {
-    urls.push({
-      loc: `${baseUrl}/u/${encodeURIComponent(u.username)}`,
-      lastmod: u.updated_at ? new Date(u.updated_at).toISOString() : null,
-      priority: '0.7',
+  // ── Query 1: public user profiles ────────────────────────────────
+  try {
+    const usersResult = await db.query(
+      `SELECT username, updated_at FROM users
+       WHERE (is_protected = false OR is_protected IS NULL)
+         AND (account_status IS NULL OR account_status = 'ACTIVE')
+         AND username IS NOT NULL
+         AND username != ''
+       ORDER BY id DESC
+       LIMIT $1`,
+      [5000]
+    );
+    usersResult.rows.forEach(u => {
+      urls.push({
+        loc: `${baseUrl}/u/${encodeURIComponent(u.username)}`,
+        lastmod: u.updated_at ? new Date(u.updated_at).toISOString() : null,
+        priority: '0.7',
+      });
     });
-  });
+  } catch (err) {
+    logger.error(
+      { code: err.code, message: err.message, detail: err.detail, query: 'sitemap_users' },
+      'Sitemap users query failed — continuing with empty user list'
+    );
+  }
 
-  const videoResult = await db.query(
-    `SELECT p.id, p.created_at, p.tags, p.content_type, COALESCE(p.total_respects, 0) AS total_respects
-     FROM posts p
-     LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
-     WHERE p.is_deleted = false
-       AND p.is_private = false
-       AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
-       AND (p.rights_status = 'licensed' OR p.rights_status IS NULL)
-       AND (p.rights_expires_at IS NULL OR p.rights_expires_at > NOW())
-       AND (u.is_protected = false OR u.is_protected IS NULL)
-       AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
-     ORDER BY (COALESCE(p.total_respects, 0) * 3 + COALESCE(p.watch_count, 0) + COALESCE(p.comment_count, 0) * 2) DESC, p.created_at DESC
-     LIMIT $1`,
-    [1000]
-  );
-
-  const seenTags = new Set();
-  videoResult.rows.forEach(p => {
-    const isReel = p.content_type === 'video' || p.content_type === 'reel';
-    urls.push({
-      loc: `${baseUrl}/v/${encodeURIComponent(String(p.id))}`,
-      lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
-      priority: isReel && Number(p.total_respects || 0) > 0 ? '0.9' : '0.8',
-    });
-    if (Array.isArray(p.tags)) {
-      for (const rawTag of p.tags) {
-        const cleanTag = String(rawTag || '').replace(/^#+/, '').trim().toLowerCase();
-        if (cleanTag && seenTags.size < 200 && !seenTags.has(cleanTag)) {
-          seenTags.add(cleanTag);
-          urls.push({
-            loc: `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`,
-            lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
-            priority: '0.6',
-          });
+  // ── Query 2: public posts ─────────────────────────────────────────
+  try {
+    const videoResult = await db.query(
+      `SELECT p.id, p.created_at, p.tags, p.content_type, COALESCE(p.total_respects, 0) AS total_respects
+       FROM posts p
+       LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+       WHERE p.is_deleted = false
+         AND p.is_private = false
+         AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+         AND (p.rights_status = 'licensed' OR p.rights_status IS NULL)
+         AND (p.rights_expires_at IS NULL OR p.rights_expires_at > NOW())
+         AND (u.is_protected = false OR u.is_protected IS NULL)
+         AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+       ORDER BY (COALESCE(p.total_respects, 0) * 3 + COALESCE(p.watch_count, 0) + COALESCE(p.comment_count, 0) * 2) DESC, p.created_at DESC
+       LIMIT $1`,
+      [1000]
+    );
+    const seenTags = new Set();
+    videoResult.rows.forEach(p => {
+      const isReel = p.content_type === 'video' || p.content_type === 'reel';
+      urls.push({
+        loc: `${baseUrl}/v/${encodeURIComponent(String(p.id))}`,
+        lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
+        priority: isReel && Number(p.total_respects || 0) > 0 ? '0.9' : '0.8',
+      });
+      if (Array.isArray(p.tags)) {
+        for (const rawTag of p.tags) {
+          const cleanTag = String(rawTag || '').replace(/^#+/, '').trim().toLowerCase();
+          if (cleanTag && seenTags.size < 200 && !seenTags.has(cleanTag)) {
+            seenTags.add(cleanTag);
+            urls.push({
+              loc: `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`,
+              lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
+              priority: '0.6',
+            });
+          }
         }
       }
-    }
-  });
+    });
+  } catch (err) {
+    logger.error(
+      { code: err.code, message: err.message, detail: err.detail, query: 'sitemap_posts' },
+      'Sitemap posts query failed — continuing with empty post list'
+    );
+  }
 
   const singleXml = buildUrlsetXml(urls);
   if (urls.length <= SITEMAP_MAX_URLS && Buffer.byteLength(singleXml, 'utf8') <= SITEMAP_MAX_BYTES) {
@@ -770,8 +784,23 @@ app.get('/sitemap.xml', publicSeoLimiter, async (req, res) => {
     res.setHeader('Cache-Control', 'public, max-age=3600');
     return res.status(200).send(data.indexXml);
   } catch (err) {
-    logger.error({ err }, 'Sitemap generation failed');
-    res.status(500).send('Internal Server Error generating sitemap');
+    logger.error(
+      { code: err.code, message: err.message, detail: err.detail },
+      'Sitemap generation failed'
+    );
+    // Attempt stale-cache fallback before giving up
+    try {
+      const baseUrl = getSiteUrl();
+      const stale = sitemapCache.get(baseUrl);
+      if (stale && stale.data && stale.data.indexXml) {
+        logger.warn({ query: 'sitemap_stale_fallback' }, 'Serving stale sitemap from memory cache');
+        res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=60');
+        res.setHeader('X-Sitemap-Stale', 'true');
+        return res.status(200).send(stale.data.indexXml);
+      }
+    } catch (_) {}
+    return res.status(500).send('Sitemap temporarily unavailable');
   }
 });
 
