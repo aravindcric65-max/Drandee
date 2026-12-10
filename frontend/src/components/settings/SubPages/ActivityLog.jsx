@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useCallback, useRef, useReducer } from 'react';
-import { Monitor, Smartphone, Globe, LogIn, AlertTriangle, Info, ChevronDown, RefreshCw, Shield, Trash2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Monitor, Smartphone, LogIn, AlertTriangle, Info, ChevronDown, RefreshCw, Shield, Trash2 } from 'lucide-react';
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
