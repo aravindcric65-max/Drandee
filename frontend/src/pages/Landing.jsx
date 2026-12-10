@@ -59,7 +59,7 @@ const styles = {
   btnPrimary: {
     display: 'inline-block',
     padding: '14px 28px',
-    background: 'var(--primary)',
+    background: 'var(--primary-btn, var(--primary))',
     color: '#fff',
     borderRadius: 10,
     fontWeight: 600,

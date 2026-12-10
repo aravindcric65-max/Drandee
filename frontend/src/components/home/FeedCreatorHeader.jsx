@@ -127,7 +127,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
                 className={`ml-1 px-3 py-1 min-h-[28px] inline-flex items-center justify-center rounded-full text-[11px] font-bold transition-all duration-[150ms] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] ${
                   isFollowing 
                     ? 'bg-transparent text-[var(--text-secondary)] border border-[var(--border)] hover:bg-[var(--border-light)]' 
-                    : 'bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)]'
+                    : 'bg-[var(--primary-btn,var(--primary))] text-white hover:bg-[var(--primary-dark)]'
                 } ${isFollowingPending ? 'opacity-70 cursor-not-allowed' : ''}`}
                 aria-pressed={isFollowing}
                 aria-label={isFollowing ? `Unfollow ${creatorName}` : `Follow ${creatorName}`}

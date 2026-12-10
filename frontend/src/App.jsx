@@ -1,4 +1,5 @@
 import React from 'react';
+import { MotionConfig } from 'framer-motion';
 import { BrowserRouter as Router } from 'react-router-dom';
 import AppRoutes from './routes/AppRoutes';
 import { UploadProvider } from './context/UploadContext';
@@ -13,22 +14,24 @@ import './index.css';
 
 function App() {
   return (
-    <ErrorBoundary variant="app">
-      <AuthProvider>
-        <UserProvider>
-          <SettingsProvider>
-            <UploadProvider>
-              <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-                <OfflineBanner />
-                <AppRoutes />
-                <GlobalUploadToast />
-                <PushNotification />
-              </Router>
-            </UploadProvider>
-          </SettingsProvider>
-        </UserProvider>
-      </AuthProvider>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary variant="app">
+        <AuthProvider>
+          <UserProvider>
+            <SettingsProvider>
+              <UploadProvider>
+                <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                  <OfflineBanner />
+                  <AppRoutes />
+                  <GlobalUploadToast />
+                  <PushNotification />
+                </Router>
+              </UploadProvider>
+            </SettingsProvider>
+          </UserProvider>
+        </AuthProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }
 

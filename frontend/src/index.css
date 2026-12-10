@@ -4,9 +4,10 @@
 
 :root {
   /* Primary Colors */
-  --primary: #7F77DD;
-  --primary-light: #9F99E8;
-  --primary-dark: #6A61C9;
+  --primary: #5B52C7;
+  --primary-btn: #5B52C7;
+  --primary-light: #7F77DD;
+  --primary-dark: #4940B0;
 
   /* Secondary */
   --secondary: #AFA9EC;
@@ -19,8 +20,8 @@
 
   /* Text */
   --text-primary: #111111;
-  --text-secondary: #666666;
-  --text-muted: #8A8A8F;
+  --text-secondary: #52525B;
+  --text-muted: #595962;
 
   /* Borders */
   --border: #E8E8EC;
@@ -59,6 +60,7 @@
 [data-theme="dark"] {
   /* Primary Colors */
   --primary: #FF073A;
+  --primary-btn: #CC002B;
   --primary-light: #FF6B8B;
   --primary-dark: #991B1B;
 
@@ -212,7 +214,7 @@ button:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible, [role="butt
 /* ── Button System ── */
 
 .btn-primary {
-  background: var(--primary);
+  background: var(--primary-btn, var(--primary));
   color: #fff;
   font-weight: 600;
   font-size: var(--text-body);
@@ -277,8 +279,12 @@ button:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible, [role="butt
 /* ── Reduced Motion — decorative animations only ── */
 
 @media (prefers-reduced-motion: reduce) {
-  .shimmer, .heartPop, .pulseGlow, .badgeGlow, .spinDisc {
+  .shimmer, .heartPop, .pulseGlow, .badgeGlow, .spinDisc,
+  .animate-spin, .animate-pulse, .animate-bounce {
     animation: none !important;
   }
-  * { scroll-behavior: auto !important; }
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
 }

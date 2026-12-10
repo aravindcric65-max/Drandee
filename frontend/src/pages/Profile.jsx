@@ -819,7 +819,7 @@ const Profile = () => {
           </span>
 
           {/* rank pill */}
-          <div style={{ ...S.rankPill, borderColor: rank.color, color: rank.color, background: `${rank.color}14` }}>
+          <div style={{ ...S.rankPill, borderColor: rank.color, color: 'var(--text-primary)', background: `${rank.color}14` }}>
             <StarTinyIco color={rank.color} />
             {rank.title} (Lv. {rank.level})
           </div>
@@ -860,7 +860,7 @@ const Profile = () => {
                 <div style={{ ...S.progFill, width: `${prog}%`, background: `linear-gradient(90deg, ${rank.color}, ${nextRank.color})` }} />
               </div>
               <span style={{...S.progLabel, color: 'var(--text-muted)'}}>
-                {formatRespects(respectsNeeded)} more respects to <span style={{ color: nextRank.color, fontWeight: 'bold' }}>{nextRank.title}</span>
+                {formatRespects(respectsNeeded)} more respects to <span style={{ color: 'var(--text-primary)', fontWeight: 'bold' }}>{nextRank.title}</span>
               </span>
             </div>
           )}
@@ -1662,7 +1662,7 @@ const S = {
   progLabel:{ fontSize:10, color:"var(--text-muted)", marginTop:6, display:"block", textAlign:"center" },
   actRow:   { display:"flex", gap:10, marginTop:16, width:"100%", justifyContent:"center" },
   actBtn:   { display:"flex", alignItems:"center", justifyContent:"center", gap:6, height:44, borderRadius:24, fontSize:14, fontWeight:"600", cursor:"pointer", flex:1, transition: "all 0.2s ease" },
-  actPrimary:{ background:"var(--primary)", border:"none", color:"#fff", boxShadow: "var(--glow-subtle)" },
+  actPrimary:{ background:"var(--primary-btn, var(--primary))", border:"none", color:"#fff", boxShadow: "var(--glow-subtle)" },
   actSecondary:{ background:"var(--bg-elevated, var(--bg-secondary))", border:"1px solid var(--border)", color:"var(--text-primary)" },
   starRow:  { display:"flex", alignItems:"center", gap:10, padding:"10px 14px", background:"var(--bg-elevated, var(--bg-secondary))", border:"1px solid var(--border)", borderRadius:12, marginTop:12, cursor:"pointer", width:"100%" },
   sfAv:     { width:26, height:26, borderRadius:"50%", display:"flex", alignItems:"center", justifyContent:"center", fontSize:10, fontWeight:"600", color:"#fff", border:"1.5px solid var(--bg-primary)", position:"relative" },
@@ -1688,7 +1688,7 @@ const S = {
   hdl:    { width:40, height:4, background:"var(--border)", borderRadius:2, margin:"12px auto 16px", flexShrink:0 },
   shHdr:  { display:"flex", alignItems:"center", justifyContent:"space-between", padding:"0 20px 12px", borderBottom:"1px solid var(--border)", flexShrink:0 },
   shTitle:{ fontSize:16, fontWeight:"700", color:"var(--text-primary)", padding:"0 20px 12px", display:"block", flexShrink:0 },
-  saveBtn:{ background:"var(--primary)", border:"none", borderRadius:20, padding:"8px 20px", fontSize:13, fontWeight:"600", color:"#fff", cursor:"pointer" },
+  saveBtn:{ background:"var(--primary-btn, var(--primary))", border:"none", borderRadius:20, padding:"8px 20px", fontSize:13, fontWeight:"600", color:"#fff", cursor:"pointer" },
 
   editAvRow: { display:"flex", alignItems:"center", gap:14, padding:"10px 20px 16px", borderBottom:"1px solid var(--border)", flexShrink:0 },
   chgPhotoBtn:{ background:"none", border:"none", color:"var(--primary)", fontSize:13, fontWeight:"600", cursor:"pointer", padding:0 },

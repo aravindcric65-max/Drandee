@@ -798,7 +798,7 @@ const Reels = () => {
               <div
                 key={p.id}
                 className="reels-card"
-                style={{ transform: `translateY(${(i - cur) * 100}%)`, background: "var(--bg-primary, #121215)" }}
+                style={{ transform: `translateY(${(i - cur) * 100}%)`, background: "#0b0b0e" }}
               >
                 {/* Video — only mount adjacent for performance */}
                 {Math.abs(i - cur) <= 1 && (

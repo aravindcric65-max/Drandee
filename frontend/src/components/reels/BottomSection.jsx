@@ -157,7 +157,7 @@ export const BottomSection = ({
         {!isSelf && (
           <button
             type="button"
-            style={{ fontSize: 'var(--text-caption)', fontWeight: 600, border: `1px solid ${following ? 'var(--border, rgba(255,255,255,0.15))' : 'var(--primary)'}`, borderRadius: 14, padding: '5px 12px', minHeight: 32, cursor: 'pointer', outline: 'none', transition: `all var(--transition-fast)`, background: following ? 'rgba(255,255,255,0.08)' : 'var(--primary)', color: following ? 'var(--text-muted, rgba(255,255,255,0.65))' : '#fff' }}
+            style={{ fontSize: 'var(--text-caption)', fontWeight: 600, border: `1px solid ${following ? 'var(--border, rgba(255,255,255,0.15))' : 'var(--primary-btn, var(--primary))'}`, borderRadius: 14, padding: '5px 12px', minHeight: 32, cursor: 'pointer', outline: 'none', transition: `all var(--transition-fast)`, background: following ? 'rgba(255,255,255,0.08)' : 'var(--primary-btn, var(--primary))', color: following ? 'rgba(255,255,255,0.85)' : '#fff' }}
             aria-label={following ? `Unfollow creator` : `Follow creator`}
             aria-pressed={following}
             onClick={(e) => { e.stopPropagation(); onFollow(post.creatorId); }}

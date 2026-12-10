@@ -310,7 +310,7 @@ const S = {
   },
   submitBtn: {
     width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center',
-    gap: 8, background: 'linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%)',
+    gap: 8, background: 'linear-gradient(135deg, var(--primary-btn, var(--primary)) 0%, var(--primary-dark) 100%)',
     color: '#fff', fontWeight: 700, fontSize: 16, padding: '14px 20px',
     borderRadius: 14, border: 'none', marginTop: 16, minHeight: 52,
     boxShadow: '0 0 28px color-mix(in srgb, var(--primary) 35%, transparent)',

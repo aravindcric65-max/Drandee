@@ -129,7 +129,7 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
           <button
             onClick={() => setShowCreateChoice(true)}
             className="h-10 px-4 rounded-full flex items-center gap-1.5 text-sm font-semibold text-white transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-            style={{ background: 'var(--primary)' }}
+            style={{ background: 'var(--primary-btn, var(--primary))' }}
             aria-label="Create post"
           >
             <PlusIcon />
@@ -183,7 +183,7 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
               {item.badge > 0 && (
                 <span
                   className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full flex items-center justify-center text-[11px] font-bold text-white"
-                  style={{ background: 'var(--primary)' }}
+                  style={{ background: 'var(--primary-btn, var(--primary))' }}
                 >
                   {item.badge > 99 ? '99+' : item.badge}
                 </span>
