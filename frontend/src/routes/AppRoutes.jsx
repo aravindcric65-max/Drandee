@@ -1,38 +1,39 @@
-import React, { Suspense, lazy, useEffect, useCallback } from 'react';
+import React, { Suspense, useEffect, useCallback } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
 import { isProductionHost } from '../config/seo';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-const Navbar = lazy(() => import('../components/Navbar'));
+const Navbar = lazyWithRetry(() => import('../components/Navbar'));
 
-// Pages & Components Import (Lazy)
-const Landing = lazy(() => import('../pages/Landing'));
-const About = lazy(() => import('../pages/About'));
-const HowItWorks = lazy(() => import('../pages/HowItWorks'));
-const CreatorGuidelines = lazy(() => import('../pages/CreatorGuidelines'));
-const Faq = lazy(() => import('../pages/Faq'));
-const Login = lazy(() => import('../pages/Login'));
-const Reels = lazy(() => import('../pages/Reels'));
-const Home = lazy(() => import('../pages/Home'));
-const Profile = lazy(() => import('../pages/Profile'));
-const Upload = lazy(() => import('../pages/Upload'));
-const Spotlight = lazy(() => import('../pages/Spotlight'));
-const Settings = lazy(() => import('../pages/Settings'));
-const Search = lazy(() => import('../pages/Search'));
-const HashtagPage = lazy(() => import('../pages/HashtagPage'));
-const AudioPage = lazy(() => import('../components/reels/AudioPage'));
-const Notifications = lazy(() => import('../pages/Notifications'));
-const OnboardingFlow = lazy(() => import('../components/onboarding/OnboardingFlow'));
-const CreatorDashboard = lazy(() => import('../pages/creator/Dashboard'));
-const CreatorAnalytics = lazy(() => import('../pages/creator/Analytics'));
-const CreatorTopPosts = lazy(() => import('../pages/creator/TopPosts'));
-const CreatorAudience = lazy(() => import('../pages/creator/Audience'));
-const TermsOfService = lazy(() => import('../pages/TermsOfService'));
-const PrivacyPolicy = lazy(() => import('../pages/PrivacyPolicy'));
-const GrievanceOfficer = lazy(() => import('../pages/GrievanceOfficer'));
-const SupportContact = lazy(() => import('../pages/SupportContact'));
+// Pages & Components Import (Lazy with 1 chunk retry)
+const Landing = lazyWithRetry(() => import('../pages/Landing'));
+const About = lazyWithRetry(() => import('../pages/About'));
+const HowItWorks = lazyWithRetry(() => import('../pages/HowItWorks'));
+const CreatorGuidelines = lazyWithRetry(() => import('../pages/CreatorGuidelines'));
+const Faq = lazyWithRetry(() => import('../pages/Faq'));
+const Login = lazyWithRetry(() => import('../pages/Login'));
+const Reels = lazyWithRetry(() => import('../pages/Reels'));
+const Home = lazyWithRetry(() => import('../pages/Home'));
+const Profile = lazyWithRetry(() => import('../pages/Profile'));
+const Upload = lazyWithRetry(() => import('../pages/Upload'));
+const Spotlight = lazyWithRetry(() => import('../pages/Spotlight'));
+const Settings = lazyWithRetry(() => import('../pages/Settings'));
+const Search = lazyWithRetry(() => import('../pages/Search'));
+const HashtagPage = lazyWithRetry(() => import('../pages/HashtagPage'));
+const AudioPage = lazyWithRetry(() => import('../components/reels/AudioPage'));
+const Notifications = lazyWithRetry(() => import('../pages/Notifications'));
+const OnboardingFlow = lazyWithRetry(() => import('../components/onboarding/OnboardingFlow'));
+const CreatorDashboard = lazyWithRetry(() => import('../pages/creator/Dashboard'));
+const CreatorAnalytics = lazyWithRetry(() => import('../pages/creator/Analytics'));
+const CreatorTopPosts = lazyWithRetry(() => import('../pages/creator/TopPosts'));
+const CreatorAudience = lazyWithRetry(() => import('../pages/creator/Audience'));
+const TermsOfService = lazyWithRetry(() => import('../pages/TermsOfService'));
+const PrivacyPolicy = lazyWithRetry(() => import('../pages/PrivacyPolicy'));
+const GrievanceOfficer = lazyWithRetry(() => import('../pages/GrievanceOfficer'));
+const SupportContact = lazyWithRetry(() => import('../pages/SupportContact'));
 
 const RouteSkeleton = () => (
   <div
@@ -220,9 +221,11 @@ const AppRoutes = () => {
       </Routes>
 
       {shouldShowNavbar && (
-        <Suspense fallback={null}>
-          <Navbar />
-        </Suspense>
+        <ErrorBoundary variant="route">
+          <Suspense fallback={null}>
+            <Navbar />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </>
   );

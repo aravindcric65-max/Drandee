@@ -1,6 +1,8 @@
-import React, { useState, useContext, useRef, lazy, Suspense } from "react";
+import React, { useState, useContext, useRef, Suspense } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import "../pages/Reels.css";
+import { lazyWithRetry } from "../utils/lazyWithRetry";
+import ErrorBoundary from "./ErrorBoundary";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { UserContext } from "../context/UserContext";
 import DrandeeLogo from "./brand/DrandeeLogo";
@@ -16,9 +18,9 @@ import {
   PlusIcon,
 } from "./reels/ReelsIcons";
 
-const CreateChoice = lazy(() => import("./studio/CreateChoice"));
-const VideoUploadStudio = lazy(() => import("./studio/VideoUploadStudio"));
-const TextPostStudio = lazy(() => import("./studio/TextPostStudio"));
+const CreateChoice = lazyWithRetry(() => import("./studio/CreateChoice"));
+const VideoUploadStudio = lazyWithRetry(() => import("./studio/VideoUploadStudio"));
+const TextPostStudio = lazyWithRetry(() => import("./studio/TextPostStudio"));
 
 const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
   const navigate = useNavigate();
@@ -252,34 +254,40 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
       {isDesktop ? renderDesktopChrome() : renderMobileNav()}
 
       {showCreateChoice && (
-        <Suspense fallback={null}>
-          <CreateChoice
-            isOpen={showCreateChoice}
-            onClose={() => setShowCreateChoice(false)}
-            onSelectType={(type) => {
-              setShowCreateChoice(false);
-              setStudioInitialStep(type);
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary variant="route">
+          <Suspense fallback={null}>
+            <CreateChoice
+              isOpen={showCreateChoice}
+              onClose={() => setShowCreateChoice(false)}
+              onSelectType={(type) => {
+                setShowCreateChoice(false);
+                setStudioInitialStep(type);
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {(studioInitialStep === 'video' || studioInitialStep === 'image') && (
-        <Suspense fallback={null}>
-          <VideoUploadStudio
-            initialStep="gallery"
-            postType={studioInitialStep}
-            onClose={() => setStudioInitialStep(null)}
-          />
-        </Suspense>
+        <ErrorBoundary variant="route">
+          <Suspense fallback={null}>
+            <VideoUploadStudio
+              initialStep="gallery"
+              postType={studioInitialStep}
+              onClose={() => setStudioInitialStep(null)}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
 
       {studioInitialStep === 'text' && (
-        <Suspense fallback={null}>
-          <TextPostStudio
-            onClose={() => setStudioInitialStep(null)}
-          />
-        </Suspense>
+        <ErrorBoundary variant="route">
+          <Suspense fallback={null}>
+            <TextPostStudio
+              onClose={() => setStudioInitialStep(null)}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </>
   );

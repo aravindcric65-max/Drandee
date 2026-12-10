@@ -1,4 +1,4 @@
-import React, { useState, useContext, useCallback, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useContext, useCallback, useMemo, Suspense } from 'react';
 import FeedModeTabs from '../components/home/FeedModeTabs';
 import { Feed } from '../components/home/Feed';
 import { UserContext } from '../context/UserContext';
@@ -8,17 +8,20 @@ import { AnimatePresence, motion } from 'framer-motion';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { lazyWithRetry, lazyNamedWithRetry } from '../utils/lazyWithRetry';
+import ErrorBoundary from '../components/ErrorBoundary';
 
-const Navbar = lazy(() => import('../components/Navbar'));
-const MoreMenu = lazy(() => import('../components/home/MoreMenu'));
-const CommentModal = lazy(() => import('../components/home/CommentModal'));
-const ReportModal = lazy(() => import('../components/home/ReportModal'));
-const ViewersModal = lazy(() => import('../components/home/ViewersModal').then((m) => ({ default: m.ViewersModal })));
-const SaveModal = lazy(() => import('../components/home/SaveModal'));
-const ShareModal = lazy(() => import('../components/home/ShareModal'));
-const AudioPage = lazy(() => import('../components/reels/AudioPage'));
-const ProfileContentViewer = lazy(() =>
-  import('../components/profile/ProfileContentViewer').then((m) => ({ default: m.ProfileContentViewer }))
+const Navbar = lazyWithRetry(() => import('../components/Navbar'));
+const MoreMenu = lazyWithRetry(() => import('../components/home/MoreMenu'));
+const CommentModal = lazyWithRetry(() => import('../components/home/CommentModal'));
+const ReportModal = lazyWithRetry(() => import('../components/home/ReportModal'));
+const ViewersModal = lazyNamedWithRetry(() => import('../components/home/ViewersModal'), 'ViewersModal');
+const SaveModal = lazyWithRetry(() => import('../components/home/SaveModal'));
+const ShareModal = lazyWithRetry(() => import('../components/home/ShareModal'));
+const AudioPage = lazyWithRetry(() => import('../components/reels/AudioPage'));
+const ProfileContentViewer = lazyNamedWithRetry(
+  () => import('../components/profile/ProfileContentViewer'),
+  'ProfileContentViewer'
 );
 
 const FEED_MODES = ['for_you', 'following', 'local'];
@@ -213,6 +216,7 @@ const Home = () => {
         </Suspense>
       </main>
       {/* Global Modals/Overlays */}
+      <ErrorBoundary variant="route">
       {!!activeMorePostId && (
         <Suspense fallback={null}>
           <MoreMenu
@@ -318,6 +322,7 @@ const Home = () => {
           />
         </Suspense>
       )}
+      </ErrorBoundary>
     </>
   );
 };

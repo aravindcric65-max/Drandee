@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { useState, useRef, useEffect, useContext, useCallback, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useContext, useCallback, Suspense } from "react";
 import { getFollowersList, getFollowingList } from "../api";
 import { UserContext } from "../context/UserContext";
 import DefaultAvatar from "../components/DefaultAvatar";
@@ -17,11 +17,14 @@ import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '.
 import { SafeImage } from '../components/common/SafeImage';
 import { applySeoHead } from '../utils/seoHead';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
+import { lazyWithRetry, lazyNamedWithRetry } from '../utils/lazyWithRetry';
+import ErrorBoundary from '../components/ErrorBoundary';
 
-const ProfileContentViewer = lazy(() =>
-  import('../components/profile/ProfileContentViewer').then((m) => ({ default: m.ProfileContentViewer }))
+const ProfileContentViewer = lazyNamedWithRetry(
+  () => import('../components/profile/ProfileContentViewer'),
+  'ProfileContentViewer'
 );
-const QRScannerOverlay = lazy(() => import('../components/profile/QRScannerOverlay'));
+const QRScannerOverlay = lazyWithRetry(() => import('../components/profile/QRScannerOverlay'));
 
 /* ─── data ───────────────────────────────────────────── */
 const NICHES = [
@@ -1385,16 +1388,18 @@ const Profile = () => {
       )}
 
       {isScannerOpen && (
-        <Suspense fallback={null}>
-          <QRScannerOverlay
-            onClose={() => setIsScannerOpen(false)}
-            onSuccess={(scannedProfileId) => {
-              setIsScannerOpen(false);
-              setSheet(null);
-              navigate(`/profile/${scannedProfileId}`);
-            }}
-          />
-        </Suspense>
+        <ErrorBoundary variant="route">
+          <Suspense fallback={null}>
+            <QRScannerOverlay
+              onClose={() => setIsScannerOpen(false)}
+              onSuccess={(scannedProfileId) => {
+                setIsScannerOpen(false);
+                setSheet(null);
+                navigate(`/profile/${scannedProfileId}`);
+              }}
+            />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </div>
   );

@@ -1,24 +1,47 @@
 import React from 'react';
+import { isChunkLoadError } from '../utils/lazyWithRetry';
+
+const CHUNK_RETRY_STORAGE_PREFIX = 'drandee_chunk_retry:';
 
 /**
  * Shared ErrorBoundary for top-level app shell and individual routes.
- * Keeps crashes contained with a dark (#080808) recovery UI instead of a blank screen.
+ * Retries transient React.lazy chunk failures once before showing recovery UI.
  */
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, isChunkError: false, retriedChunk: false };
     this.handleReload = this.handleReload.bind(this);
     this.handleReset = this.handleReset.bind(this);
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error) {
+    return {
+      hasError: true,
+      isChunkError: isChunkLoadError(error),
+    };
   }
 
   componentDidCatch(error, info) {
     const label = this.props.variant === 'app' ? '[AppErrorBoundary]' : '[RouteErrorBoundary]';
     console.error(label, error, info?.componentStack);
+
+    if (isChunkLoadError(error) && !this.state.retriedChunk) {
+      const retryKey =
+        typeof window !== 'undefined'
+          ? `${CHUNK_RETRY_STORAGE_PREFIX}${window.location.pathname}`
+          : null;
+      try {
+        if (retryKey && !window.sessionStorage.getItem(retryKey)) {
+          window.sessionStorage.setItem(retryKey, '1');
+          this.setState({ hasError: false, isChunkError: false, retriedChunk: true });
+        } else if (!retryKey) {
+          this.setState({ hasError: false, isChunkError: false, retriedChunk: true });
+        }
+      } catch (_) {
+        this.setState({ hasError: false, isChunkError: false, retriedChunk: true });
+      }
+    }
   }
 
   handleReload() {
@@ -26,7 +49,7 @@ class ErrorBoundary extends React.Component {
   }
 
   handleReset() {
-    this.setState({ hasError: false });
+    this.setState({ hasError: false, isChunkError: false });
   }
 
   render() {
@@ -54,21 +77,27 @@ class ErrorBoundary extends React.Component {
         }}
       >
         <h1 style={{ fontSize: '20px', fontWeight: 700, margin: 0 }}>
-          {isAppLevel ? 'Something went wrong' : 'This page could not load'}
+          {this.state.isChunkError
+            ? 'New version available'
+            : isAppLevel
+            ? 'Something went wrong'
+            : 'This page could not load'}
         </h1>
         <p style={{ fontSize: '14px', color: 'var(--text-muted)', maxWidth: '360px', margin: 0, lineHeight: 1.5 }}>
-          {isAppLevel
+          {this.state.isChunkError
+            ? 'A page module failed to download. Reload to fetch the latest version.'
+            : isAppLevel
             ? 'An unexpected error occurred. Reloading usually resolves this.'
             : 'Please try again or return to the home page.'}
         </p>
         <div style={{ display: 'flex', gap: '12px', marginTop: '6px', flexWrap: 'wrap', justifyContent: 'center' }}>
           <button
             type="button"
-            onClick={isAppLevel ? this.handleReload : this.handleReset}
+            onClick={isAppLevel || this.state.isChunkError ? this.handleReload : this.handleReset}
             style={{
               padding: '10px 20px',
               borderRadius: '10px',
-              background: 'var(--primary)',
+              background: 'var(--primary-btn, var(--primary))',
               color: '#ffffff',
               fontSize: '14px',
               fontWeight: 600,
@@ -77,15 +106,15 @@ class ErrorBoundary extends React.Component {
               minHeight: '44px',
             }}
           >
-            {isAppLevel ? 'Reload page' : 'Try again'}
+            {isAppLevel || this.state.isChunkError ? 'Reload page' : 'Try again'}
           </button>
           <a
             href="/"
             style={{
               padding: '10px 20px',
               borderRadius: '10px',
-              border: '1px solid rgba(255,255,255,0.2)',
-              color: '#ffffff',
+              border: '1px solid var(--border)',
+              color: 'var(--text-primary)',
               fontSize: '14px',
               fontWeight: 500,
               textDecoration: 'none',
