@@ -7,6 +7,7 @@ import BackButton from '../components/settings/BackButton';
 import SettingsHome from '../components/settings/SettingsHome';
 import LogoutConfirm from '../components/settings/SubPages/LogoutConfirm';
 
+import ActivityLog from '../components/settings/SubPages/ActivityLog';
 import AccountCentre from '../components/settings/SubPages/AccountCentre';
 import PrivacyControls from '../components/settings/SubPages/PrivacyControls';
 import NotificationPrefs from '../components/settings/SubPages/NotificationPrefs';
@@ -68,7 +69,7 @@ export default function Settings() {
       case 'mutes':       return <MutesList />;
       case 'notifications': return <NotificationPrefs />;
       case 'feed':        return <FeedPreferences />;
-      case 'activity':    return <AccountCentre initialSection="activity" onSelectSection={setActiveSection} />;
+      case 'activity': return <ActivityLog />;
       case 'creator':     return <AccountCentre initialSection="creator" onSelectSection={setActiveSection} />;
       case 'data':
       case 'delete':      return <DataActivity defaultSection={activeSection} />;
