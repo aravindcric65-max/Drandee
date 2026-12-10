@@ -253,7 +253,7 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
 
       {showCreateChoice && (
         <Suspense fallback={null}>
-          <CreateChoice 
+          <CreateChoice
             isOpen={showCreateChoice}
             onClose={() => setShowCreateChoice(false)}
             onSelectType={(type) => {
@@ -266,17 +266,17 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
 
       {(studioInitialStep === 'video' || studioInitialStep === 'image') && (
         <Suspense fallback={null}>
-          <VideoUploadStudio 
+          <VideoUploadStudio
             initialStep="gallery"
             postType={studioInitialStep}
             onClose={() => setStudioInitialStep(null)}
           />
         </Suspense>
       )}
-      
+
       {studioInitialStep === 'text' && (
         <Suspense fallback={null}>
-          <TextPostStudio 
+          <TextPostStudio
             onClose={() => setStudioInitialStep(null)}
           />
         </Suspense>

@@ -66,16 +66,9 @@
       "continue": true
     },
     {
-      "src": "^/(favicon\\.ico|favicon-32\\.png|favicon\\.svg|logo192\\.png|logo512\\.png|apple-touch-icon\\.png|og-image\\.png)$",
+      "src": "^/(favicon\\.ico|favicon-32\\.png|favicon\\.svg|logo192\\.png|logo512\\.png|apple-touch-icon\\.png|og-image\\.png|manifest\\.json|sitemap\\.xml|sitemap-[0-9]+\\.xml|robots\\.txt)$",
       "headers": {
-        "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000"
-      },
-      "continue": true
-    },
-    {
-      "src": "^/manifest\\.json$",
-      "headers": {
-        "Cache-Control": "public, max-age=86400"
+        "Cache-Control": "public, max-age=300, must-revalidate"
       },
       "continue": true
     },
