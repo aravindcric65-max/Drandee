@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { BrowserRouter as Router } from 'react-router-dom';
 import AppRoutes from './routes/AppRoutes';
@@ -13,6 +13,18 @@ import OfflineBanner from './components/OfflineBanner';
 import './index.css';
 
 function App() {
+  // Remove the pre-React brand splash once React has mounted.
+  useEffect(() => {
+    const splash = document.getElementById('brand-splash');
+    if (!splash) return undefined;
+    splash.dataset.reactMounted = '1';
+    const t = setTimeout(() => {
+      splash.classList.add('brand-splash-hide');
+      setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 300);
+    }, 150);
+    return () => clearTimeout(t);
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary variant="app">

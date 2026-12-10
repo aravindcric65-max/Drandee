@@ -288,3 +288,20 @@ button:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible, [role="butt
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── BrandLoader ─────────────────────────────────────── */
+.brand-loader { color: var(--text-primary); }
+.brand-loader-mark { animation: brandLoaderPulse 1.6s ease-in-out infinite; }
+@keyframes brandLoaderPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.72; transform: scale(0.96); }
+}
+.brand-loader-bar-fill { animation: brandLoaderSlide 1.4s ease-in-out infinite; }
+@keyframes brandLoaderSlide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-loader-mark, .brand-loader-bar-fill { animation: none; }
+  .brand-loader-bar-fill { transform: translateX(-60%); }
+}

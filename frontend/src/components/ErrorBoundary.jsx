@@ -1,5 +1,6 @@
 import React from 'react';
 import { isChunkLoadError } from '../utils/lazyWithRetry';
+import DrandeeLogo from './brand/DrandeeLogo';
 
 const CHUNK_RETRY_STORAGE_PREFIX = 'drandee_chunk_retry:';
 
@@ -76,6 +77,7 @@ class ErrorBoundary extends React.Component {
           fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
         }}
       >
+        <DrandeeLogo style={{ width: 40, height: 40, color: 'var(--text-primary)' }} />
         <h1 style={{ fontSize: '20px', fontWeight: 700, margin: 0 }}>
           {this.state.isChunkError
             ? 'New version available'

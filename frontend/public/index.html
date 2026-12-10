@@ -1,6 +1,17 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
   <head>
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('drandee-theme');
+          if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+          else document.documentElement.setAttribute('data-theme', 'dark');
+        } catch (e) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+        }
+      })();
+    </script>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#121215" />
@@ -8,7 +19,14 @@
     <link rel="dns-prefetch" href="https://drandee.onrender.com" />
     <link rel="preconnect" href="https://ik.imagekit.io" crossorigin />
     <link rel="dns-prefetch" href="https://ik.imagekit.io" />
-    <style>html,body{background-color:#121215;margin:0;}</style>
+    <style>html,body{background-color:#121215;margin:0;}
+#brand-splash{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#121215;color:#fff;z-index:2147483000;opacity:1;transition:opacity .25s ease}
+#brand-splash.brand-splash-hide{opacity:0;pointer-events:none}
+#brand-splash svg{animation:brandSplashPulse 1.6s ease-in-out infinite}
+@keyframes brandSplashPulse{0%,100%{opacity:1}50%{opacity:.72}}
+html[data-theme="light"] #brand-splash{background:#ffffff;color:#111}
+@media (prefers-reduced-motion:reduce){#brand-splash svg{animation:none}}
+    </style>
 
     <title>Drandee — Discover Talented Creators, Not Just Followers</title>
     <meta
@@ -79,6 +97,20 @@
   </head>
   <body>
     <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="brand-splash" aria-hidden="true">
+      <svg width="72" height="72" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg" focusable="false">
+        <defs>
+          <linearGradient id="splashGrad" gradientUnits="userSpaceOnUse" x1="23" y1="28" x2="23" y2="72">
+            <stop offset="0%" stop-color="#00F0FF"/><stop offset="100%" stop-color="#8A2BE2"/>
+          </linearGradient>
+        </defs>
+        <path d="M 32 10 L 48 10 C 72 10 90 27 90 50 C 90 73 72 90 48 90 L 32 90" stroke="currentColor" stroke-width="4.5" stroke-opacity="0.85" stroke-linecap="round" fill="none"/>
+        <path d="M 32 18 L 50 18 C 70 18 82 32 82 50 C 82 68 70 82 50 82 L 32 82 C 20 82 13 74 13 62 L 13 38 C 13 26 20 18 32 18 Z M 36 34 L 48 34 C 58 34 64 41 64 50 C 64 59 58 66 48 66 L 36 66 C 32 66 30 64 30 60 L 30 40 C 30 36 32 34 36 34 Z" fill="currentColor" fill-rule="evenodd"/>
+        <path d="M 23 28 L 23 72" stroke="url(#splashGrad)" stroke-width="7" stroke-linecap="round" fill="none"/>
+        <path d="M 41 39 L 56 50 L 41 61 Z" fill="#FF073A" stroke="#FF073A" stroke-width="1.5" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <script>setTimeout(function(){var s=document.getElementById('brand-splash');if(s&&!s.dataset.reactMounted){s.classList.add('brand-splash-hide');setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s);},300);}},6000);</script>
     <div id="root"></div>
   </body>
 </html>

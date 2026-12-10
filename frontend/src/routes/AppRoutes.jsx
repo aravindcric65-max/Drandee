@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { isProductionHost } from '../config/seo';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+import BrandLoader from '../components/BrandLoader';
 
 const Navbar = lazyWithRetry(() => import('../components/Navbar'));
 
@@ -35,14 +36,7 @@ const PrivacyPolicy = lazyWithRetry(() => import('../pages/PrivacyPolicy'));
 const GrievanceOfficer = lazyWithRetry(() => import('../pages/GrievanceOfficer'));
 const SupportContact = lazyWithRetry(() => import('../pages/SupportContact'));
 
-const RouteSkeleton = () => (
-  <div
-    style={{ minHeight: '100dvh', background: 'var(--bg-primary)' }}
-    role="status"
-    aria-busy="true"
-    aria-label="Loading page"
-  />
-);
+const RouteSkeleton = () => <BrandLoader size={48} label="Loading page" />;
 
 // 1. Protected Route
 const ProtectedRoute = ({ children }) => {
@@ -57,11 +51,7 @@ const ProtectedRoute = ({ children }) => {
 
   // 1. Firebase auth still initializing
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-[var(--bg-primary)]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[var(--primary)]"></div>
-      </div>
-    );
+    return <BrandLoader size={48} />;
   }
 
   // 2. Not signed in → login (preserve the intended relative destination safely)
@@ -70,13 +60,9 @@ const ProtectedRoute = ({ children }) => {
     return <Navigate to={`/login?next=${encodeURIComponent(redirectPath)}`} replace />;
   }
 
-  // 3. Backend sync in progress — show spinner, NOT a login redirect
+  // 3. Backend sync in progress — show loader, NOT a login redirect
   if (backendSyncStatus === 'idle' || backendSyncStatus === 'syncing') {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-[var(--bg-primary)]">
-        <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-[var(--primary)]"></div>
-      </div>
-    );
+    return <BrandLoader size={48} />;
   }
 
   // 4. Backend sync failed — show retry, NOT a login redirect
