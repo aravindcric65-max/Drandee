@@ -117,4 +117,3 @@ Executed with headless Chrome + `lighthouse@13.8.0` (`formFactor: 'mobile'`, `39
 - **`/reels` (Dark):** Contrast failures `1` → **0**; `aria-prohibited-attr` (`3` items) resolved (note: in Light theme, DOM walk still flagged `7` overlay elements on `/reels` where `#1a1a1c` audio pill uses light-theme `--text-primary` or transparent header overlays sit over `document.body`)
 - **`/search` (Dark & Light):** DOM contrast failures `0` (dark) / `6` (light) → **0 / 0** (Lighthouse flagged 1 remaining item on `/search`)
 - **`/u/kalvin` (Dark & Light):** Missing `alt` `1` → **0**; Unlabeled buttons `3` → **0**; Contrast failures `1` (dark) / `16` (light) → **0 / 0** (Lighthouse `svg-img-alt` remains on mini QR `<QRCodeSVG>`)
-
