@@ -14,6 +14,15 @@ export const ViewersModal = ({ isOpen, onClose, postId, dark = false, isOwner = 
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
     // Only call the viewers list API when the current user owns the post.
     // Non-owners must never trigger a 403 — we simply don't make the request.
     if (!isOpen || !postId || !isOwner) {
@@ -86,6 +95,9 @@ export const ViewersModal = ({ isOpen, onClose, postId, dark = false, isOwner = 
 
           {/* Half-screen Sheet */}
           <motion.div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Viewers"
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
@@ -106,6 +118,8 @@ export const ViewersModal = ({ isOpen, onClose, postId, dark = false, isOwner = 
                 </h3>
               </div>
               <button 
+                type="button"
+                aria-label="Close viewers"
                 onClick={onClose}
                 className="p-2 rounded-full bg-[var(--bg-primary)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] transition-colors"
               >

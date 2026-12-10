@@ -115,7 +115,7 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
         <div className="flex-1 max-w-md mx-auto px-4">
           <button
             onClick={() => navigate('/search')}
-            className="w-full h-10 rounded-full flex items-center gap-2.5 px-4 text-left transition-colors hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/40"
+            className="w-full h-10 rounded-full flex items-center gap-2.5 px-4 text-left transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
             aria-label="Search Drandee"
           >
@@ -128,7 +128,7 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
         <div className="pr-6 flex items-center gap-3 shrink-0">
           <button
             onClick={() => setShowCreateChoice(true)}
-            className="h-10 px-4 rounded-full flex items-center gap-1.5 text-sm font-semibold text-white transition-transform active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+            className="h-10 px-4 rounded-full flex items-center gap-1.5 text-sm font-semibold text-white transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             style={{ background: 'var(--primary)' }}
             aria-label="Create post"
           >
@@ -137,7 +137,7 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
           </button>
           <button
             onClick={() => navigate('/profile')}
-            className="rounded-full focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+            className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             aria-label="Go to profile"
           >
             <DefaultAvatar size={36} src={user?.profilePic || user?.profile_pic} />
@@ -161,7 +161,7 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
               onDoubleClick={() => {
                 if (item.path === '/feed' || item.path === '/reels') fireDoubleTapRefresh(item.path);
               }}
-              className="flex items-center gap-3 px-3 py-2.5 min-h-[48px] rounded-xl text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
+              className="flex items-center gap-3 px-3 py-2.5 min-h-[48px] rounded-xl text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               style={{
                 color: activeState ? 'var(--primary)' : 'var(--text-secondary)',
                 background: activeState

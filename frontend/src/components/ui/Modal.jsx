@@ -1,8 +1,17 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 
 const Modal = ({ isOpen, onClose, title, children, size = 'md' }) => {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const sizes = {
@@ -34,6 +43,9 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md' }) => {
             className="fixed inset-0 flex items-center justify-center p-4 z-50 pointer-events-none"
           >
             <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={title || 'Dialog'}
               className={`bg-[#0f0f13] rounded-2xl border border-white/10 w-full ${sizes[size]} pointer-events-auto max-h-[90vh] overflow-hidden flex flex-col`}
             >
               {/* Header */}
@@ -41,6 +53,8 @@ const Modal = ({ isOpen, onClose, title, children, size = 'md' }) => {
                 <div className="flex items-center justify-between p-4 border-b border-white/5">
                   <h3 className="text-white font-semibold text-lg">{title}</h3>
                   <button
+                    type="button"
+                    aria-label="Close modal"
                     onClick={onClose}
                     className="p-2 rounded-full hover:bg-white/5 transition-all"
                   >

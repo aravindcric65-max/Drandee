@@ -109,8 +109,8 @@ export const PostActions = ({
 
   const actionStyle = useMemo(() =>
     vertical
-      ? "flex flex-col items-center gap-1 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 px-0 py-2 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 focus:ring-inset"
-      : "flex items-center gap-1.5 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 py-2 px-2.5 min-h-[44px] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 focus:ring-inset"
+      ? "flex flex-col items-center gap-1 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 px-0 py-2 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-inset"
+      : "flex items-center gap-1.5 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 py-2 px-2.5 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-inset"
   , [vertical]);
 
   const formatCount = useMemo(() => (count) => {

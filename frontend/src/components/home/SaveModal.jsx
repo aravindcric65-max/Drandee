@@ -17,6 +17,15 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
     if (isOpen) setCollectionName('');
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    document.addEventListener('keydown', handleEscape);
+    return () => document.removeEventListener('keydown', handleEscape);
+  }, [isOpen, onClose]);
+
   const handleConfirmSave = (quickName) => {
     if (!postId) return;
     const colName = (quickName || collectionName.trim() || 'Saved').slice(0, 100);
@@ -27,7 +36,13 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20" onClick={onClose}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Save post"
+          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20"
+          onClick={onClose}
+        >
           <motion.div 
             variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
             className="w-full sm:max-w-[420px] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative"

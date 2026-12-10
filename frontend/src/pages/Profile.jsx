@@ -755,16 +755,16 @@ const Profile = () => {
 
       {/* topbar */}
       <div style={{...S.topbar, borderBottom: '1px solid var(--border)'}}>
-        <IBtn onClick={() => navigate(-1)}><BackIco color="var(--text-primary)" /></IBtn>
+        <IBtn onClick={() => navigate(-1)} ariaLabel="Go back"><BackIco color="var(--text-primary)" /></IBtn>
         <span style={{...S.tbTitle, color: 'var(--text-primary)'}}>
           @{isOwn ? (user?.username || user?.name) : (crUsername || crName)}
         </span>
         {isOwn
-          ? <IBtn onClick={() => navigate("/settings")}><SettingsIco color="var(--text-primary)" /></IBtn>
+          ? <IBtn onClick={() => navigate("/settings")} ariaLabel="Settings"><SettingsIco color="var(--text-primary)" /></IBtn>
           : <div style={{ width: 44 }} />}
       </div>
 
-      <div style={S.scroll}>
+      <main style={S.scroll} aria-label="Creator profile">
 
         {/* ── hero ── */}
         <div style={{...S.hero, background: 'var(--bg-primary)', paddingTop: 24}}>
@@ -789,7 +789,12 @@ const Profile = () => {
               />
             </div>
             {isOwn && (
-              <div style={{...S.camDot, background: 'var(--bg-elevated, var(--bg-secondary))', border: '1px solid var(--border)'}} onClick={openEdit}><CamIco color="var(--text-primary)" /></div>
+              <button
+                type="button"
+                aria-label="Edit profile photo"
+                style={{...S.camDot, background: 'var(--bg-elevated, var(--bg-secondary))', border: '1px solid var(--border)'}}
+                onClick={openEdit}
+              ><CamIco color="var(--text-primary)" /></button>
             )}
           </div>
 
@@ -891,7 +896,7 @@ const Profile = () => {
                 <button style={{ ...S.actBtn, ...S.actSecondary }} onClick={() => setSheet("share")}>
                   <ShareIco /> Share
                 </button>
-                <button style={{ ...S.actBtn, ...S.actSecondary, flex: "none", padding: "0 14px" }}
+                <button type="button" aria-label="Show profile QR code" style={{ ...S.actBtn, ...S.actSecondary, flex: "none", padding: "0 14px" }}
                   onClick={() => setSheet("qr")}>
                   <QRView userId={profileUrl(user?.username || user?.id)} size={24} />
                 </button>
@@ -1123,7 +1128,7 @@ const Profile = () => {
         </div>
 
         <div style={{ height: 80 }} />
-      </div>
+      </main>
 
       {viewingPostIndex !== null && (
         <ProfileContentViewer
@@ -1517,8 +1522,8 @@ const Ov = ({ children, onClose }) => (
   </div>
 );
 
-const IBtn = ({ children, onClick }) => (
-  <button type="button" style={S.iBtn} onClick={onClick}>{children}</button>
+const IBtn = ({ children, onClick, ariaLabel }) => (
+  <button type="button" style={S.iBtn} onClick={onClick} aria-label={ariaLabel}>{children}</button>
 );
 
 const Sec = ({ label, children }) => (

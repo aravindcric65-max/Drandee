@@ -80,10 +80,13 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
       }}
       onClick={handleClick}
       title={creatorName || "User"}
-      aria-label={creatorName || "User avatar"}
     >
       {/* Fallback layer — always rendered (silhouette) */}
-      <div style={{ zIndex: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div
+        role={!showImage ? "img" : undefined}
+        aria-label={!showImage ? (alt || (creatorName ? `${creatorName} avatar` : "User avatar")) : undefined}
+        style={{ zIndex: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+      >
         <SilhouetteIcon size={size} />
       </div>
 
@@ -93,7 +96,7 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
           src={imgSrc}
           srcSet={srcSet || undefined}
           sizes={`${Math.round(size)}px`}
-          alt=""
+          alt={alt || (creatorName ? `${creatorName} avatar` : "User avatar")}
           width={size}
           height={size}
           loading="lazy"

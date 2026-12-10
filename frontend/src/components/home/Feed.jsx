@@ -526,9 +526,6 @@ export const Feed = ({
         getCacheEntry(userId, mode).scrollTop = e.target.scrollTop;
       }}
       className="relative w-full h-full overflow-y-auto overflow-x-hidden bg-transparent px-3 sm:px-4 md:px-5 pb-[calc(96px+env(safe-area-inset-bottom,0px))] sm:pb-[calc(128px+env(safe-area-inset-bottom,0px))] pt-2 sm:pt-3 [scrollbar-color:rgba(185,180,255,0.25)_transparent] [scrollbar-width:thin]"
-      role="feed"
-      aria-label={`${mode.replace('_', ' ')} feed`}
-      aria-busy={loading}
     >
       {/* Pull-to-refresh indicator */}
       <div
@@ -542,7 +539,7 @@ export const Feed = ({
 
       {/* Refresh in-progress spinner */}
       {isRefreshing && (
-        <div className="w-full flex justify-center py-3 sticky top-0 z-10" role="status" aria-live="polite">
+        <div className="w-full flex justify-center py-3 sticky top-0 z-10" role="status" aria-live="polite" aria-label="Refreshing feed">
           <div className="w-5 h-5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
         </div>
       )}
@@ -560,6 +557,11 @@ export const Feed = ({
         )}
       </AnimatePresence>
 
+      <div
+        role="feed"
+        aria-label={`${mode.replace('_', ' ')} feed`}
+        aria-busy={loading}
+      >
       <AnimatePresence>
         {posts.map((post, index) => {
           const isHidden = hiddenPostsSet.has(post.id);
@@ -609,6 +611,7 @@ export const Feed = ({
           );
         })}
       </AnimatePresence>
+      </div>
       
       {/* Loading more indicator */}
       {loading && posts.length > 0 && (
