@@ -1,23 +1,25 @@
-import React, { useState, useContext, useCallback, useMemo } from 'react';
+import React, { useState, useContext, useCallback, useMemo, lazy, Suspense } from 'react';
 import FeedModeTabs from '../components/home/FeedModeTabs';
 import { Feed } from '../components/home/Feed';
-import { MoreMenu } from '../components/home/MoreMenu';
-import CommentModal from '../components/home/CommentModal';
-import { ReportModal } from '../components/home/ReportModal';
-import { ViewersModal } from '../components/home/ViewersModal';
-import SaveModal from '../components/home/SaveModal';
-import { ShareModal } from '../components/home/ShareModal';
 import { UserContext } from '../context/UserContext';
-import { Search, Bell } from 'lucide-react';
+import { Search, Bell, RefreshCw } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import Navbar from '../components/Navbar';
-import AudioPage from '../components/reels/AudioPage';
 import { AnimatePresence, motion } from 'framer-motion';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
-import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { RefreshCw } from 'lucide-react';
+
+const Navbar = lazy(() => import('../components/Navbar'));
+const MoreMenu = lazy(() => import('../components/home/MoreMenu'));
+const CommentModal = lazy(() => import('../components/home/CommentModal'));
+const ReportModal = lazy(() => import('../components/home/ReportModal'));
+const ViewersModal = lazy(() => import('../components/home/ViewersModal').then((m) => ({ default: m.ViewersModal })));
+const SaveModal = lazy(() => import('../components/home/SaveModal'));
+const ShareModal = lazy(() => import('../components/home/ShareModal'));
+const AudioPage = lazy(() => import('../components/reels/AudioPage'));
+const ProfileContentViewer = lazy(() =>
+  import('../components/profile/ProfileContentViewer').then((m) => ({ default: m.ProfileContentViewer }))
+);
 
 const FEED_MODES = ['for_you', 'following', 'local'];
 
@@ -203,88 +205,118 @@ const Home = () => {
             </div>
           </section>
         </section>
-        <Navbar
-          onHomeTap={() => window.dispatchEvent(new CustomEvent('feed_scroll_top'))}
-          onHomeDoubleTap={triggerRefresh}
-        />
+        <Suspense fallback={null}>
+          <Navbar
+            onHomeTap={() => window.dispatchEvent(new CustomEvent('feed_scroll_top'))}
+            onHomeDoubleTap={triggerRefresh}
+          />
+        </Suspense>
       </main>
       {/* Global Modals/Overlays */}
-      <MoreMenu 
-        isOpen={!!activeMorePostId} 
-        onClose={() => { setActiveMorePostId(null); setActiveMoreCreatorId(null); }} 
-        postId={activeMorePostId}
-        creatorId={activeMoreCreatorId}
-        onNotInterested={handleNotInterested}
-        onMute={muteCreator}
-        onReport={(postId) => {
-          setActiveReportPostId(postId);
-        }}
-      />
+      {!!activeMorePostId && (
+        <Suspense fallback={null}>
+          <MoreMenu
+            isOpen={!!activeMorePostId}
+            onClose={() => { setActiveMorePostId(null); setActiveMoreCreatorId(null); }}
+            postId={activeMorePostId}
+            creatorId={activeMoreCreatorId}
+            onNotInterested={handleNotInterested}
+            onMute={muteCreator}
+            onReport={(postId) => {
+              setActiveReportPostId(postId);
+            }}
+          />
+        </Suspense>
+      )}
       
-      <CommentModal 
-        isOpen={!!activeCommentPostId}
-        onClose={() => setActiveCommentPostId(null)}
-        postId={activeCommentPostId}
-      />
+      {!!activeCommentPostId && (
+        <Suspense fallback={null}>
+          <CommentModal
+            isOpen={!!activeCommentPostId}
+            onClose={() => setActiveCommentPostId(null)}
+            postId={activeCommentPostId}
+          />
+        </Suspense>
+      )}
       
-      <ReportModal 
-        isOpen={!!activeReportPostId} 
-        onClose={() => setActiveReportPostId(null)} 
-        postId={activeReportPostId} 
-      />
+      {!!activeReportPostId && (
+        <Suspense fallback={null}>
+          <ReportModal
+            isOpen={!!activeReportPostId}
+            onClose={() => setActiveReportPostId(null)}
+            postId={activeReportPostId}
+          />
+        </Suspense>
+      )}
       
-      <ViewersModal
-        isOpen={!!activeViewsInfo?.postId}
-        onClose={() => setActiveViewsInfo(null)}
-        postId={activeViewsInfo?.postId}
-        isOwner={Boolean(activeViewsInfo?.isOwner)}
-        viewCount={activeViewsInfo?.viewCount ?? 0}
-      />
+      {!!activeViewsInfo?.postId && (
+        <Suspense fallback={null}>
+          <ViewersModal
+            isOpen={!!activeViewsInfo?.postId}
+            onClose={() => setActiveViewsInfo(null)}
+            postId={activeViewsInfo?.postId}
+            isOwner={Boolean(activeViewsInfo?.isOwner)}
+            viewCount={activeViewsInfo?.viewCount ?? 0}
+          />
+        </Suspense>
+      )}
 
-        <SaveModal
-          isOpen={!!activeSavePostId}
-          onClose={() => setActiveSavePostId(null)}
-          postId={activeSavePostId}
-        />
+      {!!activeSavePostId && (
+        <Suspense fallback={null}>
+          <SaveModal
+            isOpen={!!activeSavePostId}
+            onClose={() => setActiveSavePostId(null)}
+            postId={activeSavePostId}
+          />
+        </Suspense>
+      )}
 
-        <ShareModal
-          isOpen={!!activeSharePostId}
-          onClose={() => setActiveSharePostId(null)}
-          postId={activeSharePostId}
-          onShareComplete={() => {
-            if (incrementShare && activeSharePostId) incrementShare(activeSharePostId);
-          }}
-        />
+      {!!activeSharePostId && (
+        <Suspense fallback={null}>
+          <ShareModal
+            isOpen={!!activeSharePostId}
+            onClose={() => setActiveSharePostId(null)}
+            postId={activeSharePostId}
+            onShareComplete={() => {
+              if (incrementShare && activeSharePostId) incrementShare(activeSharePostId);
+            }}
+          />
+        </Suspense>
+      )}
 
       <AnimatePresence>
         {activeAudioPost && (
-          <AudioPage 
-            post={activeAudioPost}
-            audioId={activeAudioPost.audioId || activeAudioPost.audio_id || null}
-            audioName={activeAudioPost.audioName || activeAudioPost.audio_name || null}
-            audioCreator={activeAudioPost.audioCreator || activeAudioPost.creator?.username || activeAudioPost.creator?.displayName || null}
-            onClose={() => setActiveAudioPost(null)}
-            onUseAudio={() => {
-              setActiveAudioPost(null);
-              navigate('/upload');
-            }}
-            onPlayReel={(reel) => {
-              setActiveAudioPost(null);
-              navigate(`/reels?postId=${reel.id}`);
-            }}
-          />
+          <Suspense fallback={null}>
+            <AudioPage
+              post={activeAudioPost}
+              audioId={activeAudioPost.audioId || activeAudioPost.audio_id || null}
+              audioName={activeAudioPost.audioName || activeAudioPost.audio_name || null}
+              audioCreator={activeAudioPost.audioCreator || activeAudioPost.creator?.username || activeAudioPost.creator?.displayName || null}
+              onClose={() => setActiveAudioPost(null)}
+              onUseAudio={() => {
+                setActiveAudioPost(null);
+                navigate('/upload');
+              }}
+              onPlayReel={(reel) => {
+                setActiveAudioPost(null);
+                navigate(`/reels?postId=${reel.id}`);
+              }}
+            />
+          </Suspense>
         )}
       </AnimatePresence>
 
       {activeViewPostId && (
-        <ProfileContentViewer
-          posts={postsByMode[feedMode] || []}
-          selectedPostId={activeViewPostId}
-          selectedPostSnapshot={activeViewPostSnapshot}
-          tab="all"
-          onClose={() => { setActiveViewPostId(null); setActiveViewPostSnapshot(null); }}
-          onNavigate={() => {}}
-        />
+        <Suspense fallback={null}>
+          <ProfileContentViewer
+            posts={postsByMode[feedMode] || []}
+            selectedPostId={activeViewPostId}
+            selectedPostSnapshot={activeViewPostSnapshot}
+            tab="all"
+            onClose={() => { setActiveViewPostId(null); setActiveViewPostSnapshot(null); }}
+            onNavigate={() => {}}
+          />
+        </Suspense>
       )}
     </>
   );

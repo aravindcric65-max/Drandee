@@ -1,5 +1,5 @@
 import { useParams, useNavigate } from "react-router-dom";
-import { useState, useRef, useEffect, useContext, useCallback } from "react";
+import { useState, useRef, useEffect, useContext, useCallback, lazy, Suspense } from "react";
 import { getFollowersList, getFollowingList } from "../api";
 import { UserContext } from "../context/UserContext";
 import DefaultAvatar from "../components/DefaultAvatar";
@@ -11,13 +11,17 @@ import DrandeeWordmark from '../components/brand/DrandeeWordmark';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import { QRCodeSVG } from 'qrcode.react';
 import { motion } from 'framer-motion';
-import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import { applyEngagementEventToPosts } from '../utils/engagementSync';
-import { SITE_URL, SITE_HOST, profileUrl, extractProfileIdentifierFromUrl } from '../config/seo';
+import { SITE_URL, SITE_HOST, profileUrl } from '../config/seo';
 import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '../utils/mediaUrl';
 import { SafeImage } from '../components/common/SafeImage';
 import { applySeoHead } from '../utils/seoHead';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
+
+const ProfileContentViewer = lazy(() =>
+  import('../components/profile/ProfileContentViewer').then((m) => ({ default: m.ProfileContentViewer }))
+);
+const QRScannerOverlay = lazy(() => import('../components/profile/QRScannerOverlay'));
 
 /* ─── data ───────────────────────────────────────────── */
 const NICHES = [
@@ -52,127 +56,6 @@ const QRView = ({ userId, size = 196 }) => {
         boxShadow: '0 0 0 2px #fff'
       }}>
         <DrandeeLogo glow={false} style={{ width: Math.max(8, Math.floor(safeSize * 0.22)), height: Math.max(8, Math.floor(safeSize * 0.22)), color: "#111" }} className="" />
-      </div>
-    </div>
-  );
-};
-
-/* ══════════════════════════════════════════════════════ */
-
-
-/* ─── QR Scanner ─────────────────────────────────────── */
-const QRScannerOverlay = ({ onClose, onSuccess }) => {
-  const [scanError, setScanError] = useState(null);
-  const [scanStatus, setScanStatus] = useState("Requesting camera access...");
-  const hasScanned = useRef(false);
-  const unmountedRef = useRef(false);
-
-  useEffect(() => {
-    let html5QrCode = null;
-
-    const start = async () => {
-      try {
-        const { Html5Qrcode: H5QR } = await import("html5-qrcode");
-        if (unmountedRef.current) return;
-        html5QrCode = new H5QR("qr-reader-container");
-        await html5QrCode.start(
-          { facingMode: "environment" },
-          { fps: 10, qrbox: { width: 250, height: 250 } },
-          (decodedText) => {
-            if (hasScanned.current) return; // prevent duplicate callbacks
-            // Validate scanned URL belongs to the configured canonical site host
-            const identifier = extractProfileIdentifierFromUrl(decodedText);
-            if (identifier) {
-              hasScanned.current = true;
-              onSuccess(identifier); // stop camera then navigate via Profile
-            } else {
-              // Keep camera live; show transient error
-              if (!unmountedRef.current) {
-                setScanError("Not a valid Drandee profile QR code.");
-                setTimeout(() => {
-                  if (!unmountedRef.current) setScanError(null);
-                }, 3000);
-              }
-            }
-          },
-          () => {} // ignore routine per-frame decode failures
-        );
-        if (unmountedRef.current) {
-          if (html5QrCode.isScanning) {
-            html5QrCode.stop().then(() => { try { html5QrCode.clear(); } catch (_) {} }).catch(() => {});
-          }
-          return;
-        }
-        setScanStatus("");
-      } catch (err) {
-        if (!unmountedRef.current) {
-          const m = (err?.message || "").toLowerCase();
-          if (m.includes("permission")) {
-            setScanError("Camera permission denied. Please allow camera access and try again.");
-          } else if (m.includes("not found") || m.includes("no camera") || m.includes("device")) {
-            setScanError("No camera found on this device or browser.");
-          } else {
-            setScanError("Could not start camera: " + (err?.message || "Unknown error."));
-          }
-          setScanStatus("");
-        }
-      }
-    };
-
-    start();
-
-    return () => {
-      unmountedRef.current = true;
-      if (html5QrCode) {
-        if (html5QrCode.isScanning) {
-          html5QrCode.stop().then(() => { try { html5QrCode.clear(); } catch (_) {} }).catch(() => {});
-        } else {
-          try { html5QrCode.clear(); } catch (_) {}
-        }
-      }
-    };
-  }, [onSuccess]);
-
-  return (
-    <div style={{
-      position: 'fixed', inset: 0, backgroundColor: 'rgba(0,0,0,0.96)',
-      zIndex: 999999, display: 'flex', flexDirection: 'column',
-      alignItems: 'center', justifyContent: 'center'
-    }}>
-      <div style={{ width: '100%', maxWidth: 420, padding: 24 }}>
-        <div style={{ color: '#fff', textAlign: 'center', fontSize: 18, fontWeight: 700, marginBottom: 4 }}>
-          Scan Drandee QR Code
-        </div>
-        {scanStatus ? (
-          <div style={{ color: '#aaa', textAlign: 'center', fontSize: 14, marginBottom: 16 }}>{scanStatus}</div>
-        ) : (
-          <div style={{ color: '#666', textAlign: 'center', fontSize: 13, marginBottom: 16 }}>
-            Point at a Drandee profile QR code
-          </div>
-        )}
-        <div
-          id="qr-reader-container"
-          style={{ width: '100%', borderRadius: 16, overflow: 'hidden', background: '#111', minHeight: 280 }}
-        />
-        {scanError && (
-          <div style={{
-            marginTop: 14, padding: '12px 16px',
-            background: 'rgba(255,59,48,0.15)', border: '1px solid #FF3B30',
-            color: '#FF3B30', borderRadius: 10, textAlign: 'center', fontSize: 14
-          }}>
-            {scanError}
-          </div>
-        )}
-        <button
-          onClick={onClose}
-          style={{
-            marginTop: 22, width: '100%', padding: '13px',
-            background: '#222', color: '#fff', border: '1px solid #444',
-            borderRadius: 12, fontWeight: 600, fontSize: 16, cursor: 'pointer'
-          }}
-        >
-          Cancel
-        </button>
       </div>
     </div>
   );
@@ -1131,17 +1014,19 @@ const Profile = () => {
       </main>
 
       {viewingPostIndex !== null && (
-        <ProfileContentViewer
-          posts={gridData}
-          selectedPostId={gridData[viewingPostIndex]?.id}
-          tab="all"
-          onClose={() => setViewingPostIndex(null)}
-          isOwn={isOwn}
-          onDelete={(deletedId) => {
-            setPosts(prev => prev.filter(p => p.id !== deletedId));
-            setViewingPostIndex(null);
-          }}
-        />
+        <Suspense fallback={null}>
+          <ProfileContentViewer
+            posts={gridData}
+            selectedPostId={gridData[viewingPostIndex]?.id}
+            tab="all"
+            onClose={() => setViewingPostIndex(null)}
+            isOwn={isOwn}
+            onDelete={(deletedId) => {
+              setPosts(prev => prev.filter(p => p.id !== deletedId));
+              setViewingPostIndex(null);
+            }}
+          />
+        </Suspense>
       )}
 
       {/* ══════════ EDIT PROFILE ══════════ */}
@@ -1500,14 +1385,16 @@ const Profile = () => {
       )}
 
       {isScannerOpen && (
-        <QRScannerOverlay
-          onClose={() => setIsScannerOpen(false)}
-          onSuccess={(scannedProfileId) => {
-            setIsScannerOpen(false);
-            setSheet(null);
-            navigate(`/profile/${scannedProfileId}`);
-          }}
-        />
+        <Suspense fallback={null}>
+          <QRScannerOverlay
+            onClose={() => setIsScannerOpen(false)}
+            onSuccess={(scannedProfileId) => {
+              setIsScannerOpen(false);
+              setSheet(null);
+              navigate(`/profile/${scannedProfileId}`);
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

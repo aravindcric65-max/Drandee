@@ -66,6 +66,20 @@
       "continue": true
     },
     {
+      "src": "^/(favicon\\.ico|favicon-32\\.png|favicon\\.svg|logo192\\.png|logo512\\.png|apple-touch-icon\\.png|og-image\\.png)$",
+      "headers": {
+        "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000"
+      },
+      "continue": true
+    },
+    {
+      "src": "^/manifest\\.json$",
+      "headers": {
+        "Cache-Control": "public, max-age=86400"
+      },
+      "continue": true
+    },
+    {
       "src": "^/index\\.html$",
       "headers": {
         "Cache-Control": "no-cache, no-store, must-revalidate"

@@ -1,8 +1,5 @@
-import React, { useState, useContext, useRef } from "react";
+import React, { useState, useContext, useRef, lazy, Suspense } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import CreateChoice from "./studio/CreateChoice";
-import VideoUploadStudio from "./studio/VideoUploadStudio";
-import TextPostStudio from "./studio/TextPostStudio";
 import "../pages/Reels.css";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { UserContext } from "../context/UserContext";
@@ -18,6 +15,10 @@ import {
   UserNavIcon,
   PlusIcon,
 } from "./reels/ReelsIcons";
+
+const CreateChoice = lazy(() => import("./studio/CreateChoice"));
+const VideoUploadStudio = lazy(() => import("./studio/VideoUploadStudio"));
+const TextPostStudio = lazy(() => import("./studio/TextPostStudio"));
 
 const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
   const navigate = useNavigate();
@@ -250,27 +251,35 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
     <>
       {isDesktop ? renderDesktopChrome() : renderMobileNav()}
 
-      <CreateChoice 
-        isOpen={showCreateChoice}
-        onClose={() => setShowCreateChoice(false)}
-        onSelectType={(type) => {
-          setShowCreateChoice(false);
-          setStudioInitialStep(type);
-        }}
-      />
+      {showCreateChoice && (
+        <Suspense fallback={null}>
+          <CreateChoice 
+            isOpen={showCreateChoice}
+            onClose={() => setShowCreateChoice(false)}
+            onSelectType={(type) => {
+              setShowCreateChoice(false);
+              setStudioInitialStep(type);
+            }}
+          />
+        </Suspense>
+      )}
 
       {(studioInitialStep === 'video' || studioInitialStep === 'image') && (
-        <VideoUploadStudio 
-          initialStep="gallery"
-          postType={studioInitialStep}
-          onClose={() => setStudioInitialStep(null)}
-        />
+        <Suspense fallback={null}>
+          <VideoUploadStudio 
+            initialStep="gallery"
+            postType={studioInitialStep}
+            onClose={() => setStudioInitialStep(null)}
+          />
+        </Suspense>
       )}
       
       {studioInitialStep === 'text' && (
-        <TextPostStudio 
-          onClose={() => setStudioInitialStep(null)}
-        />
+        <Suspense fallback={null}>
+          <TextPostStudio 
+            onClose={() => setStudioInitialStep(null)}
+          />
+        </Suspense>
       )}
     </>
   );

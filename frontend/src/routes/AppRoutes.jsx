@@ -1,10 +1,11 @@
 import React, { Suspense, lazy, useEffect, useCallback } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import Navbar from '../components/Navbar';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
 import { isProductionHost } from '../config/seo';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
+
+const Navbar = lazy(() => import('../components/Navbar'));
 
 // Pages & Components Import (Lazy)
 const Landing = lazy(() => import('../pages/Landing'));
@@ -218,7 +219,11 @@ const AppRoutes = () => {
         <Route path="*" element={<ErrorBoundary variant="route"><NotFound /></ErrorBoundary>} />
       </Routes>
 
-      {shouldShowNavbar && <Navbar />}
+      {shouldShowNavbar && (
+        <Suspense fallback={null}>
+          <Navbar />
+        </Suspense>
+      )}
     </>
   );
 };

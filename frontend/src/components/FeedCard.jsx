@@ -43,6 +43,7 @@ const FeedCard = ({ post, allPosts = [], onRespect }) => {
       {resolvedVideoUrl && !videoFailed ? (
         <video
           src={resolvedVideoUrl}
+          preload="metadata"
           loop
           muted
           autoPlay
