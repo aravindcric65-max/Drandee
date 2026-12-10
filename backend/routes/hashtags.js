@@ -265,59 +265,8 @@ module.exports = (pool) => {
 
       // ── 4. Top audio ──────────────────────────────────────────────────────
       let topAudio = [];
-      try {
-        const audioResult = await pool.query(
-          `SELECT DISTINCT ON (p.audio_id)
-             p.audio_id,
-             p.audio_name,
-             a.audio_url,
-             a.thumbnail_url,
-             a.artist,
-             COUNT(p2.id) OVER (PARTITION BY p.audio_id) AS usage_count
-           FROM posts p
-           LEFT JOIN audios a ON a.id = p.audio_id
-           JOIN posts p2 ON p2.audio_id = p.audio_id AND p2.is_deleted IS NOT TRUE
-           WHERE p.is_deleted IS NOT TRUE
-             AND (p.moderation_status IS NULL OR p.moderation_status = 'approved')
-             AND NOT EXISTS (
-               SELECT 1 FROM user_blocks ub
-               WHERE ub.blocker_id = $1 AND ub.blocked_id = p.user_id
-             )
-             AND NOT EXISTS (
-               SELECT 1 FROM user_blocks ub2
-               WHERE ub2.blocker_id = p.user_id AND ub2.blocked_id = $1
-             )
-             AND NOT EXISTS (
-               SELECT 1 FROM user_mutes um
-               WHERE um.user_id = $1 AND um.muted_id = p.user_id
-             )
-             AND (
-               p.is_private IS NOT TRUE
-               OR EXISTS (
-                 SELECT 1 FROM follows f_priv
-                 WHERE f_priv.follower_id = $1 AND f_priv.following_id = p.user_id
-               )
-             )
-             AND p.audio_id IS NOT NULL
-             AND ${TAG_MATCH}
-           ORDER BY p.audio_id, usage_count DESC
-           LIMIT 10`,
-          params
-        );
-
-        topAudio = audioResult.rows.map((r) => ({
-          audioId: r.audio_id,
-          audioName: r.audio_name,
-          audioUrl: r.audio_url,
-          thumbnailUrl: r.thumbnail_url,
-          artist: r.artist,
-          usageCount: parseInt(r.usage_count, 10) || 0,
-        }));
-      } catch (audioErr) {
-        // Fail gracefully — audios table columns may vary
-        console.warn("[hashtags] topAudio query failed (non-fatal):", audioErr.message);
-        topAudio = [];
-      }
+      // posts.audio_id does not exist in the production schema.
+      // Top-audio feature disabled until a posts→audios link column is added.
 
       return res.json({
         success: true,

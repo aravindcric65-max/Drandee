@@ -224,7 +224,7 @@ module.exports = (pool, redisClient) => {
       const isPrivate = row.is_private === true;
       const isUnapproved = row.moderation_status && row.moderation_status !== 'approved';
       const isProtectedCreator = row.is_protected === true;
-      const isBannedCreator = row.account_status === 'BANNED';
+      const isBannedCreator = row.account_status != null && row.account_status !== 'ACTIVE';
 
       if (isDeleted || isPrivate || isUnapproved || isProtectedCreator || isBannedCreator) {
         // Generic 200 for private content — never reveal existence

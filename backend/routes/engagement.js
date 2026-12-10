@@ -1036,8 +1036,7 @@ const { category, action = "hide" } = req.body;
            p.moderation_status,
            COALESCE(p.save_count, 0) AS save_count,
            u.is_protected,
-           u.account_status,
-           NULL::boolean AS creator_deleted
+           u.account_status
          FROM posts p
          LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
          WHERE p.id = $1
@@ -1054,8 +1053,7 @@ const { category, action = "hide" } = req.body;
       const isOwner = String(post.owner_id) === String(userId);
       const isUnavailable =
         post.is_deleted === true ||
-        post.creator_deleted === true ||
-        post.account_status === "BANNED" ||
+        (post.account_status != null && post.account_status !== 'ACTIVE') ||
         (post.moderation_status && post.moderation_status !== "approved" && !isOwner);
 
       if (isUnavailable) {

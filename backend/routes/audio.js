@@ -63,9 +63,8 @@ function isPublicCreator(row) {
     row.is_deleted !== true &&
     row.is_private !== true &&
     (!row.moderation_status || row.moderation_status === 'approved') &&
-    row.creator_deleted !== true &&
     row.creator_is_protected !== true &&
-    (!row.creator_account_status || row.creator_account_status !== 'BANNED')
+    (row.creator_account_status == null || row.creator_account_status === 'ACTIVE')
   );
 }
 
@@ -78,7 +77,7 @@ function buildPublicVisibilityClause(viewerParamSql = null) {
     AND (p.rights_expires_at IS NULL OR p.rights_expires_at > NOW())
     AND u.id IS NOT NULL
     AND (u.is_protected IS NOT TRUE)
-    AND (u.account_status IS NULL OR u.account_status != 'BANNED')
+    AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
   `;
 
   if (viewerParamSql) {
@@ -158,9 +157,8 @@ function formatPublicAudioReel(row, audioMeta = null) {
 function formatPublicAudioMeta(audioRow, statsRow = {}) {
   if (!audioRow) return null;
   const creatorHidden =
-    audioRow.creator_deleted === true ||
     audioRow.creator_is_protected === true ||
-    audioRow.creator_account_status === 'BANNED';
+    (audioRow.creator_account_status != null && audioRow.creator_account_status !== 'ACTIVE');
   const isVerified =
     !creatorHidden &&
     (audioRow.creator_identity_level === 'Icon' ||
@@ -225,105 +223,9 @@ module.exports = (pool) => {
   };
 
   async function queryAudioAndReels(audioId, viewerId, { page, limit, offset }) {
-    const audioRes = await pool.query(
-      `SELECT
-         a.id, a.name, a.artist, a.audio_url, a.duration, a.thumbnail_url, a.is_original, a.created_at,
-         u.username AS creator_username,
-         u.name AS creator_display_name,
-         u.profile_pic AS creator_avatar,
-         u.identity_level AS creator_identity_level,
-         u.is_protected AS creator_is_protected,
-         NULL::boolean AS creator_deleted,
-         u.account_status AS creator_account_status
-       FROM audios a
-       LEFT JOIN users u ON a.user_id = u.id
-       WHERE a.id = $1
-       LIMIT 1`,
-      [audioId]
-    );
-
-    const hasViewer = viewerId != null;
-    const baseParams = hasViewer ? [audioId, viewerId] : [audioId];
-    const visClause = buildPublicVisibilityClause(hasViewer ? '$2' : null);
-
-    const statsRes = await pool.query(
-      `SELECT
-         COUNT(*)::int AS total_reels,
-         COALESCE(SUM(COALESCE(p.watch_count, 0)), 0)::bigint AS total_views,
-         COALESCE(SUM(COALESCE(p.total_respects, 0)), 0)::bigint AS total_respects
-       FROM posts p
-       JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
-       WHERE p.audio_id = $1
-       ${visClause}`,
-      baseParams
-    );
-
-    const limitParam = hasViewer ? '$3' : '$2';
-    const offsetParam = hasViewer ? '$4' : '$3';
-    const reelsRes = await pool.query(
-      `SELECT
-         p.id, p.audio_id, p.type, p.content_type, p.caption,
-         p.video_url, p.image_url, p.thumbnail_url, p.duration,
-         p.total_respects, p.comment_count, p.share_count, p.save_count, p.watch_count,
-         p.created_at,
-         u.username AS creator_username,
-         u.name AS creator_display_name,
-         u.profile_pic AS creator_avatar,
-         u.identity_level AS creator_identity_level
-       FROM posts p
-       JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
-       WHERE p.audio_id = $1
-       ${visClause}
-       ORDER BY COALESCE(p.total_respects, 0) DESC, p.created_at DESC
-       LIMIT ${limitParam} OFFSET ${offsetParam}`,
-      [...baseParams, limit, offset]
-    );
-
-    const audioRow = audioRes.rows[0] || null;
-    const statsRow = statsRes.rows[0] || { total_reels: 0, total_views: 0, total_respects: 0 };
-
-    if (!audioRow && reelsRes.rows.length === 0) {
-      return null;
-    }
-
-    const audioMeta = audioRow
-      ? formatPublicAudioMeta(audioRow, statsRow)
-      : {
-          id: audioId,
-          title: null,
-          artist: null,
-          isOriginal: true,
-          duration: 0,
-          audioUrl: null,
-          thumbnailUrl: normalizeMediaUrl(reelsRes.rows[0]?.thumbnail_url),
-          creatorUsername: reelsRes.rows[0]?.creator_username || null,
-          creatorDisplayName: reelsRes.rows[0]?.creator_display_name || null,
-          creatorAvatarUrl: normalizeMediaUrl(reelsRes.rows[0]?.creator_avatar),
-          creatorIsVerified:
-            reelsRes.rows[0]?.creator_identity_level === 'Icon' ||
-            reelsRes.rows[0]?.creator_identity_level === 'Legend',
-          totalReels: Number(statsRow.total_reels || 0),
-          totalViews: Number(statsRow.total_views || 0),
-          totalRespects: Number(statsRow.total_respects || 0),
-        };
-
-    const formattedReels = reelsRes.rows.map((r) => formatPublicAudioReel(r, audioMeta));
-
-    return {
-      audio: audioMeta,
-      reels: formattedReels,
-      totalReels: Number(statsRow.total_reels || 0),
-      totalCount: Number(statsRow.total_reels || 0),
-      totalViews: Number(statsRow.total_views || 0),
-      totalRespects: Number(statsRow.total_respects || 0),
-      pagination: {
-        page,
-        limit,
-        offset,
-        totalCount: Number(statsRow.total_reels || 0),
-        hasMore: offset + formattedReels.length < Number(statsRow.total_reels || 0),
-      },
-    };
+    // posts.audio_id does not exist in the production schema.
+    // Audio grouping is disabled until a posts→audios link column is added.
+    return null;
   }
 
   // GET /api/audio/library - Get all audios
@@ -404,7 +306,7 @@ module.exports = (pool) => {
 
       const postRes = await pool.query(
         `SELECT
-           p.id, p.audio_id, p.type, p.content_type, p.caption,
+           p.id, p.type, p.content_type, p.caption,
            p.video_url, p.image_url, p.thumbnail_url, p.duration,
            p.is_deleted, p.is_private, p.moderation_status,
            p.total_respects, p.comment_count, p.share_count, p.save_count, p.watch_count,
@@ -414,7 +316,6 @@ module.exports = (pool) => {
            u.profile_pic AS creator_avatar,
            u.identity_level AS creator_identity_level,
            u.is_protected AS creator_is_protected,
-           NULL::boolean AS creator_deleted,
            u.account_status AS creator_account_status
          FROM posts p
          JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
@@ -431,14 +332,6 @@ module.exports = (pool) => {
       const row = postRes.rows[0];
       if (!isPublicCreator(row)) {
         return res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Audio is unavailable' });
-      }
-
-      if (Number.isInteger(Number(row.audio_id)) && Number(row.audio_id) > 0) {
-        const paging = clampPagination(req.query);
-        const grouped = await queryAudioAndReels(Number(row.audio_id), viewerId, paging);
-        if (grouped) {
-          return res.json({ success: true, ...grouped });
-        }
       }
 
       const views = Number(row.watch_count ?? 0) || 0;

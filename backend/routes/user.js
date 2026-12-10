@@ -534,7 +534,7 @@ module.exports = (pool, velocityTracker = null) => {
 
         FROM users u
         WHERE u.id = $1
-          AND u.account_status != 'BANNED'
+          AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
         `,
         [userId]
       );
@@ -1063,7 +1063,7 @@ module.exports = (pool, velocityTracker = null) => {
            (SELECT COUNT(*) FROM follows WHERE follower_id = u.id) AS following_count,
            (SELECT COALESCE(SUM(p.total_respects),0) FROM posts p WHERE COALESCE(p.user_id, p.creator_id) = u.id AND p.is_deleted = false) AS total_respects
          FROM users u
-         WHERE LOWER(u.username) = LOWER($1) AND u.account_status != 'BANNED'
+         WHERE LOWER(u.username) = LOWER($1) AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
          LIMIT 1`,
         [username]
       );

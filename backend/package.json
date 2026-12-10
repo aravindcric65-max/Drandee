@@ -21,7 +21,7 @@
     "loadtest:stress:events": "artillery run load-tests/events.yml -e stress",
     "loadtest:stress:health": "artillery run load-tests/health.yml -e stress",
     "migrate": "node scripts/migrate.js",
-    "test": "node tests/regression_hashtag_creators_privacy.js"
+    "test": "node tests/regression_hashtag_creators_privacy.js && node tests/schema_column_check.js"
   },
   "dependencies": {
     "bcrypt": "^6.0.0",
