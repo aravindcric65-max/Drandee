@@ -130,7 +130,7 @@ export const MoreMenu = ({
     <AnimatePresence>
       {isOpen && (
         <div 
-          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-4 bg-black/70 backdrop-blur-sm"
+          className="fixed inset-0 z-[10001] flex items-end sm:items-center justify-center sm:p-4 bg-black/70 backdrop-blur-sm"
           onClick={onClose}
           role="dialog"
           aria-modal="true"
@@ -143,7 +143,7 @@ export const MoreMenu = ({
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-[340px] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl pb-6 sm:pb-4 pt-3 sm:pt-4 overflow-hidden shadow-2xl"
+            className="w-full sm:max-w-[340px] z-[10002] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl pb-6 sm:pb-4 pt-3 sm:pt-4 overflow-hidden shadow-2xl"
           >
             {/* Header */}
             <div className="flex items-center justify-between px-4 sm:px-5 pb-2 sm:pb-3 border-b border-[var(--border)] mb-2">
