@@ -126,8 +126,9 @@ export const BottomSection = ({
         >
           <DefaultAvatar
             size={36}
-            src={post.profilePic || post.creatorAvatarUrl}
-            creatorName={post.creatorName || "Creator"}
+            src={post.creator?.avatarUrl || post.creatorAvatarUrl || post.profilePic}
+            creatorId={post.creator?.id ?? post.creatorId}
+            creatorName={post.creator?.displayName || post.creatorName || "Creator"}
             style={{ border: '1px solid #d0d0d0' }}
           />
         </div>
