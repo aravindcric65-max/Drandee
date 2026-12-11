@@ -182,6 +182,10 @@ export const BottomSection = ({
           post.audio?.title ||
           post.audio?.name ||
           null;
+        // Only show the audio label row when a real stored audio name exists.
+        // "Original audio" text must NOT appear here — it lives on the audio
+        // icon in RightActionBar only.
+        if (!resolvedAudioName) return null;
         const creatorHandle =
           post.creatorUsername ||
           post.creator?.username ||
@@ -194,7 +198,6 @@ export const BottomSection = ({
           post.content?.audio?.artist ||
           post.audio?.artist ||
           creatorHandle;
-        const displayTitle = resolvedAudioName || (creatorHandle ? `Original audio · @${creatorHandle.replace(/^@+/, '')}` : 'Original audio');
         return (
           <div
             onClick={(e) => { e.stopPropagation(); onAudioClick(); }}
@@ -203,9 +206,9 @@ export const BottomSection = ({
               <MusicNoteIcon />
             </div>
             <span style={{ fontSize: 'var(--text-caption)', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
-              {displayTitle}
+              {resolvedAudioName}
             </span>
-            {resolvedAudioName && resolvedAudioArtist && (
+            {resolvedAudioArtist && (
               <span style={{ fontSize: 'var(--text-caption)', color: 'rgba(255,255,255,0.45)', flexShrink: 0, maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 · {resolvedAudioArtist}
               </span>
