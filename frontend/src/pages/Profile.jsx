@@ -853,8 +853,7 @@ const Profile = () => {
                     key={`feat-${fp.id}`}
                     onClick={() => {
                       setGridTab("featured");
-                      const idx = featPosts.findIndex(p => p.id === fp.id);
-                      setViewingPostIndex(idx >= 0 ? idx : 0);
+                      setViewingPostIndex(fp.id);
                     }}
                     style={{ width: 120, height: 160, borderRadius: 12, flexShrink: 0, overflow: 'hidden', position: 'relative', cursor: 'pointer', background: 'var(--bg-elevated, var(--bg-primary))' }}
                   >
@@ -944,7 +943,7 @@ const Profile = () => {
                 const videoSrc = resolveMediaUrl(post.videoUrl || post.content?.videoUrl);
 
                 return (
-                  <div key={post.id} style={S.cell} onClick={() => setViewingPostIndex(i)}>
+                  <div key={post.id} style={S.cell} onClick={() => setViewingPostIndex(post.id)}>
                     {ct === 'video' ? (
                       videoSrc && !isMediaFailed(videoSrc) && !failedVideoThumb[post.id] ? (
                         <video
@@ -1020,7 +1019,7 @@ const Profile = () => {
         <Suspense fallback={null}>
           <ProfileContentViewer
             posts={gridData}
-            selectedPostId={gridData[viewingPostIndex]?.id}
+            selectedPostId={viewingPostIndex}
             tab="all"
             onClose={() => setViewingPostIndex(null)}
             isOwn={isOwn}
