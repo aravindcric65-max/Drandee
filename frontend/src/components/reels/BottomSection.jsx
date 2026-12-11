@@ -98,19 +98,29 @@ export const BottomSection = ({
           </button>
         )}
         
-        {postTags && postTags.length > 0 && (
-          <div className="hashtags">
-            {postTags.map((tag, i) => (
-              <span 
-                key={i}
-                className="hashtag"
-                onClick={(e) => { e.stopPropagation(); onTagClick(tag.replace('#', '')); }}
-              >
-                #{tag.replace('#', '')}
-              </span>
-            ))}
-          </div>
-        )}
+        {(() => {
+          // Deduplicate: only show tags that are NOT already in the caption text.
+          // This fixes the double-hashtag display for posts where tags are also
+          // embedded in the caption (e.g. caption "great shot #travel" + tags:["travel"]).
+          const inCaption = new Set(
+            (captionText.match(/#([\p{L}\p{N}_]+)/gu) || []).map(t => t.slice(1).toLowerCase())
+          );
+          const extraTags = postTags.filter(t => !inCaption.has(t.replace(/^#+/, '').toLowerCase()));
+          if (extraTags.length === 0) return null;
+          return (
+            <div className="hashtags">
+              {extraTags.map((tag, i) => (
+                <span
+                  key={i}
+                  className="hashtag"
+                  onClick={(e) => { e.stopPropagation(); onTagClick(tag.replace(/^#+/, '')); }}
+                >
+                  #{tag.replace(/^#+/, '')}
+                </span>
+              ))}
+            </div>
+          );
+        })()}
       </div>
     );
 
