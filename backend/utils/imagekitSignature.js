@@ -118,14 +118,14 @@ function createUploadSignatureHandler(pool) {
 
       // Check account status before signing upload
       const userResult = await pool.query(
-        'SELECT id, account_status, is_deleted FROM users WHERE id = $1 LIMIT 1',
+        'SELECT id, account_status FROM users WHERE id = $1 LIMIT 1',
         [userId]
       );
       if (userResult.rows.length === 0) {
         return res.status(403).json({ success: false, error: 'Account not permitted to upload' });
       }
       const userRow = userResult.rows[0];
-      if (userRow.is_deleted === true || (userRow.account_status && userRow.account_status !== 'ACTIVE')) {
+      if ((userRow.account_status != null && userRow.account_status !== 'ACTIVE')) {
         return res.status(403).json({ success: false, error: 'Account is not allowed to upload' });
       }
 
