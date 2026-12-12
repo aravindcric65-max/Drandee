@@ -21,7 +21,7 @@ import { lazyWithRetry, lazyNamedWithRetry } from '../utils/lazyWithRetry';
 import ErrorBoundary from '../components/ErrorBoundary';
 
 const ProfileContentViewer = lazyNamedWithRetry(
-  () => import('../components/profile/ProfileContentViewer'),
+  () => import(/* webpackPrefetch: true */ '../components/profile/ProfileContentViewer'),
   'ProfileContentViewer'
 );
 const QRScannerOverlay = lazyWithRetry(() => import('../components/profile/QRScannerOverlay'));
