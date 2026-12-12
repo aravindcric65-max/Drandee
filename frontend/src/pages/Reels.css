@@ -1441,18 +1441,3 @@
   clip: rect(0, 0, 0, 0);
   border: 0;
 }
-
-/* ── Accessibility: respect prefers-reduced-motion ── */
-/* Users who set "Reduce Motion" in OS accessibility settings should not see
-   decorative spinning animations. The spinDisc animation on the audio disc
-   and the reels-audio-icon are suppressed; the disc still shows (not hidden).
-   To test with animations ENABLED: Windows → Settings → Accessibility →
-   Visual effects → "Animation effects" → ON.
-   To test REDUCED: same path → OFF. */
-@media (prefers-reduced-motion: reduce) {
-  .reels-audio-disc,
-  .reels-audio-icon,
-  [style*="spinDisc"] {
-    animation: none !important;
-  }
-}
