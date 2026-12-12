@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { RespectIcon, CommentIcon, ShareIcon, BookmarkIcon, DotsIcon, MusicNoteIcon } from './ReelsIcons';
+import { SafeImage } from '../common/SafeImage';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 
 const fmt = (n) => {
   if (!n) return '0';
@@ -93,15 +95,59 @@ export const RightActionBar = ({
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 16, padding: '0 14px 0 8px', flexShrink: 0 }} onClick={(e) => e.stopPropagation()}>
       {/* Rotating audio disc + symbol */}
       <div onClick={onAudioClick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, cursor: 'pointer', marginBottom: 4 }}>
-        <div style={{
-          width: 40, height: 40, borderRadius: '50%', overflow: 'hidden',
-          background: 'rgba(255, 255, 255, 0.12)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          border: '2px solid rgba(255, 255, 255, 0.2)',
-          animation: paused ? 'none' : 'spinDisc 3s linear infinite',
-        }}>
-          <MusicNoteIcon />
-        </div>
+        {(() => {
+          // Bug 9: show creator avatar (original audio) or audio thumbnail (shared audio)
+          // inside the spinning disc instead of the generic MusicNoteIcon.
+          //
+          // Priority:
+          //   shared audio  → audioThumbnailUrl → creator avatar → MusicNoteIcon
+          //   original audio → creator avatar → MusicNoteIcon
+          //
+          // No prefers-reduced-motion guard by owner decision.
+          // Tradeoff: disc spins for all users including those with Reduce Motion set;
+          // preserves brand feel at the cost of strict WCAG 2.3.3 compliance.
+          const hasLinkedAudio = Boolean(post.audioId || post.audio_id);
+          const audioThumb = resolveMediaUrl(
+            post.audioThumbnailUrl ||
+            post.audio_thumbnail_url ||
+            post.audio?.thumbnailUrl ||
+            post.audio?.thumbnail_url ||
+            null
+          );
+          const creatorAvatar = resolveMediaUrl(
+            post.creator?.avatarUrl ||
+            post.creatorAvatarUrl ||
+            post.profilePic ||
+            null
+          );
+          const discImageSrc = hasLinkedAudio
+            ? (audioThumb || creatorAvatar || null)
+            : (creatorAvatar || null);
+
+          return (
+            <div style={{
+              width: 40, height: 40, borderRadius: '50%', overflow: 'hidden',
+              background: 'rgba(255, 255, 255, 0.12)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              border: '2px solid rgba(255, 255, 255, 0.2)',
+              animation: paused ? 'none' : 'spinDisc 3s linear infinite',
+            }}>
+              {discImageSrc ? (
+                <SafeImage
+                  src={discImageSrc}
+                  alt=""
+                  transformWidth={80}
+                  loading="lazy"
+                  showSkeleton={false}
+                  fallback={<MusicNoteIcon />}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                <MusicNoteIcon />
+              )}
+            </div>
+          );
+        })()}
         {/* + badge */}
         <div className="audio-plus-icon"
           onPointerDown={onSpeedLongPress}
