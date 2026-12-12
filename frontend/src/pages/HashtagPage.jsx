@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useContext } from 'react';
+import React, { useState, useEffect, useCallback, useContext, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Hash, Eye, Heart, Video, Image as ImageIcon, Music, RefreshCw } from 'lucide-react';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
@@ -66,11 +66,17 @@ export const HashtagPage = () => {
     }
   }, [tagStr]);
 
+  // Store offset in a ref so fetchPosts always reads the current value
+  // without offset needing to be a useCallback dependency (which caused
+  // stale-closure re-fires on every successful fetch).
+  const offsetRef = useRef(offset);
+  useEffect(() => { offsetRef.current = offset; }, [offset]);
+
   const fetchPosts = useCallback(async (reset = false, signal) => {
     if (!tagStr || activeTab === 'accounts' || activeTab === 'audio') return;
     setPostsLoading(true);
     setPostsError(null);
-    const currentOffset = reset ? 0 : offset;
+    const currentOffset = reset ? 0 : offsetRef.current;
     const sort = activeTab === 'recent' ? 'recent' : 'top';
     const type = activeTab === 'video' ? 'video'
                : activeTab === 'image' ? 'image'
@@ -86,20 +92,23 @@ export const HashtagPage = () => {
       const incoming = data.posts || [];
       if (reset) {
         setPosts(incoming);
+        setOffset(incoming.length);
+        offsetRef.current = incoming.length;
       } else {
         setPosts(prev => {
           const ids = new Set(prev.map(p => p.id));
           return [...prev, ...incoming.filter(p => !ids.has(p.id))];
         });
+        setOffset(currentOffset + incoming.length);
+        offsetRef.current = currentOffset + incoming.length;
       }
-      setOffset(currentOffset + incoming.length);
       setHasMore(data.pagination?.hasMore ?? false);
     } catch (err) {
       if (err?.name !== 'AbortError') setPostsError(err.message);
     } finally {
       if (!signal?.aborted) setPostsLoading(false);
     }
-  }, [tagStr, activeTab, offset]);
+  }, [tagStr, activeTab]); // offset removed — read via offsetRef
 
   useEffect(() => {
     const controller = new AbortController();
