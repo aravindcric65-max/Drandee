@@ -73,6 +73,15 @@ html[data-theme="light"] #brand-splash{background:#ffffff;color:#111}
     <meta name="twitter:site" content="@drandeeapp" />
 
     <meta name="google-site-verification" content="lAGXS34tCYcqs-rIS2gkt6uLMl2sXUH5vv8d9qQj9e8" />
+    <!--
+      GA4: gtag.js is NOT loaded here.
+      analytics.js injects it dynamically only when ALL of:
+        1. Measurement ID is configured (REACT_APP_GA_MEASUREMENT_ID or prod default G-7S2NKJGRNH)
+        2. window.location.hostname === 'drandee.in'
+        3. navigator.globalPrivacyControl !== true
+        4. navigator.doNotTrack !== '1'
+        5. setAnalyticsConsent(true) has been called via AnalyticsConsentBanner or Settings
+    -->
     <!-- Bing Webmaster Tools — replace content value from https://www.bing.com/webmasters -->
     <!-- <meta name="msvalidate.01" content="YOUR_BING_VERIFICATION_CODE" /> -->
 

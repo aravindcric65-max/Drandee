@@ -10,6 +10,8 @@ import GlobalUploadToast from './components/studio/GlobalUploadToast';
 import PushNotification from './components/notifications/PushNotification';
 import ErrorBoundary from './components/ErrorBoundary';
 import OfflineBanner from './components/OfflineBanner';
+import AnalyticsConsentBanner from './components/AnalyticsConsentBanner';
+import { initAnalyticsConsent } from './utils/analytics';
 import './index.css';
 
 function App() {
@@ -25,6 +27,11 @@ function App() {
     return () => clearTimeout(t);
   }, []);
 
+  // Initialize stored analytics preference after mount (respects GPC/DNT and defaults to disabled).
+  useEffect(() => {
+    initAnalyticsConsent();
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <ErrorBoundary variant="app">
@@ -35,6 +42,7 @@ function App() {
                 <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
                   <OfflineBanner />
                   <AppRoutes />
+                  <AnalyticsConsentBanner />
                   <GlobalUploadToast />
                   <PushNotification />
                 </Router>

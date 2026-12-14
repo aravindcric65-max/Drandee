@@ -1,3 +1,4 @@
+import { trackEvent } from '../utils/analytics';
 import React, { createContext, useState, useEffect, useCallback, useContext } from 'react';
 import { signOut } from 'firebase/auth';
 import { auth } from '../firebase/config';
@@ -406,7 +407,7 @@ export const UserProvider = ({ children }) => {
   const pendingRespects = React.useRef(new Set());
   const pendingSaves = React.useRef(new Set());
 
-  const giveRespect = async (videoId, forceAdd = false) => {
+  const giveRespect = async (videoId, forceAdd = false, surface = null) => {
     if (!user) return;
     if (pendingRespects.current.has(videoId)) return; // Prevent concurrent requests
     
@@ -475,6 +476,10 @@ export const UserProvider = ({ children }) => {
       if (!data.success) {
         throw new Error(data.error || 'Respect failed');
       }
+      // GA4: fired only on confirmed toggle-on (wasRespected false → now respected)
+      if (!wasRespected && data.respected === true) {
+        trackEvent('respect_post', surface ? { surface } : undefined);
+      }
       // Reconcile with server truth
       const serverTotal = data.totalRespects;
       if (typeof serverTotal === 'number') {
@@ -534,9 +539,13 @@ export const UserProvider = ({ children }) => {
       following: [...(prev.following || []), targetUserId],
     }));
     try {
-      await fetch(`/api/user/follow/${targetUserId}`, { method: 'POST' });
+      const res = await fetch(`/api/user/follow/${targetUserId}`, { method: 'POST' });
+      if (!res.ok) throw new Error('Follow API failed');
       window.dispatchEvent(new Event('profile_updated'));
+      // GA4: follow_creator fires ONLY after confirmed API success, never from optimistic update
+      trackEvent('follow_creator', { surface: 'profile' });
     } catch (e) {
+      // Rollback on failure — no event fired
       setUser((prev) => ({
         ...prev,
         following: (prev.following || []).filter(id => id !== targetUserId),
@@ -734,7 +743,7 @@ export const UserProvider = ({ children }) => {
   // markWatched is called multiple times before the setUser flush settles.
   const watchedThisSession = React.useRef(new Set());
 
-  const markWatched = async (postId) => {
+  const markWatched = async (postId, surface = null) => {
     if (!postId) return;
     const key = String(postId);
     // Ref-based dedup is reliable; the user.watchedPosts check is a
@@ -765,6 +774,10 @@ export const UserProvider = ({ children }) => {
       const data = res.ok ? await res.json() : null;
       const serverCounted = data?.counted === true;
       const hasServerWatchCount = typeof data?.watchCount === 'number';
+      // GA4: video_view fires only when backend confirmed a new counted view
+      if (serverCounted) {
+        trackEvent('video_view', surface ? { surface } : undefined);
+      }
 
       // Always record in watchedPosts so it persists across mounts
       setUser((prev) => ({

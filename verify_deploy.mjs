@@ -1,0 +1,1 @@
+const u=process.argv[2];const out=await fetch(u).then(async r=>({s:r.status,ct:r.headers.get("content-type"),len:(await r.arrayBuffer()).byteLength})).catch(e=>({s:0,ct:err(e)}));console.log(JSON.stringify(out));function err(e){return e.message}

@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useCallback } from 'react';
+import React, { Suspense, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
@@ -6,6 +6,7 @@ import { isProductionHost } from '../config/seo';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import BrandLoader from '../components/BrandLoader';
+import { trackPageView } from '../utils/analytics';
 
 const Navbar = lazyWithRetry(() => import('../components/Navbar'));
 
@@ -155,6 +156,17 @@ const wrapRoute = (element) => (
 
 const AppRoutes = () => {
   const location = useLocation();
+
+  // ── GA4: SPA route change tracker ────────────────────────────────────────
+  // lastRawPathRef stores the previous raw pathname (never sent to GA) so we emit
+  // once per pathname change, ignore query/hash-only changes, and skip StrictMode double-effects.
+  const lastRawPathRef = useRef(null);
+  useEffect(() => {
+    if (lastRawPathRef.current === location.pathname) return;
+    trackPageView(location.pathname, lastRawPathRef.current);
+    lastRawPathRef.current = location.pathname;
+  }, [location.pathname]);
+  // ── end GA4 tracker ───────────────────────────────────────────────────────
 
   const hideNavbarRoutes = ['/login', '/spotlight', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
