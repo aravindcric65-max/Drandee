@@ -4,9 +4,10 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
-import { getRedirectResult } from 'firebase/auth';
+import { getRedirectResult, getAdditionalUserInfo } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
+import { trackEvent } from '../utils/analytics';
 
 /* ── Google SVG icon inline — no broken img needed ── */
 const GoogleIcon = () => (
@@ -44,11 +45,26 @@ export default function Login() {
   const { signInWithGoogle, signInWithEmail, signUpWithEmail, syncWithBackend } = useAuth();
   const navigate = useNavigate();
   React.useEffect(() => { document.title = 'Log In — Drandee'; }, []);
-  const syncBackend = React.useCallback(async (firebaseUser) => {
+  const isFirstTimeFirebaseUser = React.useCallback((firebaseUser, credentialResult = null) => {
+    if (credentialResult) {
+      try {
+        const info = getAdditionalUserInfo(credentialResult);
+        if (typeof info?.isNewUser === 'boolean') return info.isNewUser;
+      } catch (_) {}
+    }
+    const created = firebaseUser?.metadata?.creationTime;
+    const lastSignIn = firebaseUser?.metadata?.lastSignInTime;
+    return Boolean(created && lastSignIn && created === lastSignIn);
+  }, []);
+
+  const syncBackend = React.useCallback(async (firebaseUser, options = {}) => {
+    const { isNewAccount = false, method = 'email' } = options;
     // AuthContext auto-syncs on onAuthStateChanged; here we call it explicitly
     // so we can await completion before navigating (avoids race with ProtectedRoute).
     const result = await syncWithBackend(firebaseUser);
     if (!result) throw new Error('Server sync failed. Please try again.');
+    // GA4: fire only after confirmed backend sync — strictly sign_up OR login, never both
+    trackEvent(isNewAccount ? 'sign_up' : 'login', { method });
     // Check for preserved redirect target from ProtectedRoute (validated against open redirects)
     const params = new URLSearchParams(window.location.search);
     const next = getSafeRedirectPath(params.get('next'), '/feed');
@@ -61,7 +77,8 @@ export default function Login() {
         setGL(true);
         const result = await getRedirectResult(auth);
         if (result?.user) {
-          await syncBackend(result.user);
+          const isNew = isFirstTimeFirebaseUser(result.user, result);
+          await syncBackend(result.user, { isNewAccount: isNew, method: 'google' });
         }
       } catch (err) {
         setError(cleanFirebaseError(err));
@@ -70,7 +87,7 @@ export default function Login() {
       }
     };
     checkRedirect();
-  }, [syncBackend]);
+  }, [syncBackend, isFirstTimeFirebaseUser]);
 
   const cleanFirebaseError = (err) => {
     const code = err?.code || '';
@@ -84,8 +101,12 @@ export default function Login() {
 
   const handleGoogle = async () => {
     setError(''); setGL(true);
-    try   { const u = await signInWithGoogle(); await syncBackend(u); }
-    catch (e) { setError(cleanFirebaseError(e)); }
+    try {
+      const u = await signInWithGoogle();
+      if (!u) return; // Redirect flow started; checkRedirect handles completion
+      const isNew = isFirstTimeFirebaseUser(u);
+      await syncBackend(u, { isNewAccount: isNew, method: 'google' });
+    } catch (e) { setError(cleanFirebaseError(e)); }
     finally   { setGL(false); }
   };
 
@@ -96,7 +117,7 @@ export default function Login() {
       const u = isSignup
         ? await signUpWithEmail(trimmedEmail, password)
         : await signInWithEmail(trimmedEmail, password);
-      await syncBackend(u);
+      await syncBackend(u, { isNewAccount: Boolean(isSignup), method: 'email' });
     } catch (e) { setError(cleanFirebaseError(e)); }
     finally     { setLoading(false); }
   };

@@ -4,6 +4,7 @@ import { X, Type } from 'lucide-react';
 import PrivacyPanel from './PrivacyPanel';
 import { parseApiResponse } from '../../utils/apiHelper';
 import { dispatchNewPostPublished } from '../../utils/engagementSync';
+import { trackEvent } from '../../utils/analytics';
 
 const MAX_TEXT_LENGTH = 2000;
 
@@ -114,6 +115,7 @@ const TextPostStudio = ({ onClose, onPublished }) => {
       const result = await parseApiResponse(response, 'Text Post Publishing');
 
       if (result.success && result.data) {
+        trackEvent('post_published', { content_type: 'text' });
         dispatchNewPostPublished(result.data);
         onPublished?.(result.data);
         onClose?.();

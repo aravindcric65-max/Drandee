@@ -1,3 +1,4 @@
+import { trackEvent } from '../utils/analytics';
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { parseApiResponse } from '../utils/apiHelper';
 
@@ -238,6 +239,15 @@ export const UploadProvider = ({ children }) => {
 
       if (postData.data) {
         window.dispatchEvent(new CustomEvent('new_post_published', { detail: postData.data }));
+        // GA4: post_published fires ONLY after the server confirms creation.
+        // Map legacy 'photo' to 'image'; drop unknown content_type values.
+        const mappedType = postType === 'photo' ? 'image' : postType;
+        const allowedTypes = ['video', 'text', 'image', 'carousel'];
+        if (allowedTypes.includes(mappedType)) {
+          trackEvent('post_published', { content_type: mappedType });
+        } else {
+          trackEvent('post_published');
+        }
       }
 
       setUploads((prev) => prev.map((u) => (u.id === uploadId ? { ...u, stage: 'completed' } : u)));

@@ -19,6 +19,7 @@ import { applySeoHead } from '../utils/seoHead';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
 import { lazyWithRetry, lazyNamedWithRetry } from '../utils/lazyWithRetry';
 import ErrorBoundary from '../components/ErrorBoundary';
+import { trackEvent } from '../utils/analytics';
 
 const ProfileContentViewer = lazyNamedWithRetry(
   () => import('../components/profile/ProfileContentViewer'),
@@ -214,6 +215,7 @@ const Profile = () => {
   const crUsername = isOwn ? (user?.username || "") : (resolvedUsername || profileData?.username || "");
   const [isFollowing, setIsFollowing] = useState(false); // UI state
   const [isFollowingLoading, setIsFollowingLoading] = useState(false);
+  const pendingFollowRef = useRef(false);
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
 
@@ -243,7 +245,8 @@ const Profile = () => {
   }, [isOwn, targetId, user?.id]);
 
   const handleFollowToggle = async () => {
-    if (isFollowingLoading || !user?.id) return;
+    if (pendingFollowRef.current || isFollowingLoading || !user?.id) return;
+    pendingFollowRef.current = true;
     setIsFollowingLoading(true);
     const prev = isFollowing;
     setIsFollowing(!prev);
@@ -259,11 +262,15 @@ const Profile = () => {
       } else {
         // Use server-returned counts if available
         if (typeof data.followersCount === 'number') setFollowerCount(data.followersCount);
+        if (!prev) {
+          trackEvent('follow_creator', { surface: 'profile' });
+        }
       }
     } catch (err) {
       setIsFollowing(prev);
       setFollowerCount(c => prev ? c + 1 : Math.max(0, c - 1));
     } finally {
+      pendingFollowRef.current = false;
       setIsFollowingLoading(false);
     }
   };

@@ -1,3 +1,4 @@
+import { trackEvent } from '../utils/analytics';
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
@@ -137,6 +138,13 @@ const Search = () => {
         setResults({ users, posts, hashtags });
         setPostOffset(posts.length);
         setHasMorePosts(Boolean(postsData.pagination?.hasMore));
+
+        // GA4: search_submitted — no search term sent; results_bucket is aggregate only
+        if (users.length > 0 || posts.length > 0 || hashtags.length > 0) {
+          const total = users.length + posts.length + hashtags.length;
+          const resultsBucket = total < 1 ? '0' : total < 10 ? '1-9' : '10+';
+          trackEvent('search_submitted', { results_bucket: resultsBucket });
+        }
 
         if (!usersData.success && !postsData.success && !hashtagsData.success) {
           setSearchError("Search failed. Please try again.");
