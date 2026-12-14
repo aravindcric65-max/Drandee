@@ -505,26 +505,15 @@ const mockPool = {
         throw err;
       }
 
-      // Auto-approve on switching to public (INSERT INTO follows ... SELECT ... FROM follow_requests)
-      if (/INSERT\s+INTO\s+follows[\s\S]*FROM\s+follow_requests/i.test(s)) {
-        const targetId = params[0];
-        const pending = FOLLOW_REQUESTS.filter((r) => String(r.target_id) === String(targetId) && r.status === 'pending');
-        for (const r of pending) {
-          const exists = FOLLOWS.some((f) => String(f.follower_id) === String(r.requester_id) && String(f.following_id) === String(targetId));
-          if (!exists) FOLLOWS.push({ follower_id: r.requester_id, following_id: targetId, created_at: new Date() });
-        }
-        return { rows: [] };
-      }
-
-      if (/UPDATE\s+follow_requests[\s\S]*WHERE\s+target_id\s*=\s*\$1\s+AND\s+status\s*=\s*'pending'/i.test(s)) {
-        const targetId = params[0];
-        FOLLOW_REQUESTS.forEach((r) => {
-          if (String(r.target_id) === String(targetId) && r.status === 'pending') {
-            r.status = 'accepted';
-            r.updated_at = new Date();
-          }
+      // Switching from protected -> public deletes pending follow requests for target
+      if (/DELETE\s+FROM\s+follow_requests\s+WHERE\s+target_id\s*=\s*\$1\s+AND\s+status\s*=\s*'pending'/i.test(s)) {
+        const deleted = [];
+        FOLLOW_REQUESTS = FOLLOW_REQUESTS.filter((r) => {
+          const match = String(r.target_id) === String(params[0]) && r.status === 'pending';
+          if (match) deleted.push({ id: r.id });
+          return !match;
         });
-        return { rows: [] };
+        return { rows: deleted, rowCount: deleted.length };
       }
 
       // Cooldown lookup (requester_id = $1 AND target_id = $2 LIMIT 1)
@@ -1316,6 +1305,21 @@ function assertPrivateNoStoreHeaders(r, label) {
       assert.strictEqual(u.currentBadge, undefined);
       assert.strictEqual(u.niche, undefined);
 
+      // Authenticated non-approved stranger also sees only shell (name, avatar, username, bio, counts)
+      const rStr = await request(server, 'GET', `/api/user/${PROTECTED_ID}`, { token: 'stranger-token' });
+      assert.strictEqual(rStr.status, 200);
+      assertPrivateNoStoreHeaders(rStr, '/api/user/:id (stranger)');
+      assert.strictEqual(rStr.json.user.name, 'Private Creator');
+      assert.strictEqual(rStr.json.user.username, 'secret_creator');
+      assert.strictEqual(rStr.json.user.bio, 'Secret creator bio');
+      assert(rStr.json.user.profilePic && rStr.json.user.profilePic.includes('secret-avatar.jpg'));
+      assert.strictEqual(rStr.json.user.followersCount, 1);
+      assert.strictEqual(rStr.json.user.followingCount, 0);
+      assert.strictEqual(rStr.json.user.isProtected, true);
+      assert.strictEqual(rStr.json.user.isFollowing, false);
+      assert.strictEqual(rStr.json.user.featuredPosts, undefined);
+      assert.strictEqual(rStr.json.user.starFriends, undefined);
+
       // Approved follower receives full non-owner profile
       const rFol = await request(server, 'GET', `/api/user/${PROTECTED_ID}`, { token: 'follower-token' });
       assert.strictEqual(rFol.json.user.totalRespects, 42);
@@ -1346,24 +1350,40 @@ function assertPrivateNoStoreHeaders(r, label) {
       assert.deepStrictEqual(rOwn.json.user.starFriends, [55]);
     });
 
-    await check('9. GET /api/user/:id/followers hides protected followers list from anon/stranger, allows follower/owner (+ headers)', async () => {
+    await check('9. GET /api/user/:id/followers hides protected followers list from anon/stranger/admin, allows follower/owner (+ headers)', async () => {
       const rAnon = await request(server, 'GET', `/api/user/${PROTECTED_ID}/followers`, { token: null });
       assertPrivateNoStoreHeaders(rAnon, '/api/user/:id/followers');
       assert.strictEqual(rAnon.status, 403);
       assert.strictEqual((rAnon.json?.followers || []).length, 0);
+      const rStr = await request(server, 'GET', `/api/user/${PROTECTED_ID}/followers`, { token: 'stranger-token' });
+      assert.strictEqual(rStr.status, 403);
+      assert.strictEqual((rStr.json?.followers || []).length, 0);
+      const rAdm = await request(server, 'GET', `/api/user/${PROTECTED_ID}/followers`, { token: 'admin-token' });
+      assert.strictEqual(rAdm.status, 403);
       const rFol = await request(server, 'GET', `/api/user/${PROTECTED_ID}/followers`, { token: 'follower-token' });
       assert.strictEqual(rFol.status, 200);
       assert.strictEqual(rFol.json.followers.length, 1);
+      const rOwn = await request(server, 'GET', `/api/user/${PROTECTED_ID}/followers`, { token: 'owner-token' });
+      assert.strictEqual(rOwn.status, 200);
+      assert.strictEqual(rOwn.json.followers.length, 1);
     });
 
-    await check('10. GET /api/user/:id/following hides protected following list from anon/stranger (+ headers)', async () => {
+    await check('10. GET /api/user/:id/following hides protected following list from anon/stranger/admin (+ headers)', async () => {
       FOLLOWS.push({ follower_id: PROTECTED_ID, following_id: FOLLOWER_ID, created_at: new Date() });
       const rAnon = await request(server, 'GET', `/api/user/${PROTECTED_ID}/following`, { token: null });
       assertPrivateNoStoreHeaders(rAnon, '/api/user/:id/following');
       assert.strictEqual(rAnon.status, 403);
       assert.strictEqual((rAnon.json?.following || []).length, 0);
+      const rStr = await request(server, 'GET', `/api/user/${PROTECTED_ID}/following`, { token: 'stranger-token' });
+      assert.strictEqual(rStr.status, 403);
+      assert.strictEqual((rStr.json?.following || []).length, 0);
+      const rAdm = await request(server, 'GET', `/api/user/${PROTECTED_ID}/following`, { token: 'admin-token' });
+      assert.strictEqual(rAdm.status, 403);
       const rFol = await request(server, 'GET', `/api/user/${PROTECTED_ID}/following`, { token: 'follower-token' });
       assert.strictEqual(rFol.status, 200);
+      assert.strictEqual(rFol.json.following.length, 1);
+      const rOwn = await request(server, 'GET', `/api/user/${PROTECTED_ID}/following`, { token: 'owner-token' });
+      assert.strictEqual(rOwn.status, 200);
       FOLLOWS.pop();
     });
 
@@ -1596,11 +1616,13 @@ function assertPrivateNoStoreHeaders(r, label) {
       assert.strictEqual(FOLLOW_REQUESTS.some((r) => r.requester_id === STRANGER_ID && r.target_id === PROTECTED_ID), false);
     });
 
-    await check('LIFECYCLE: switching protected -> public auto-approves pending requests and notifies', async () => {
+    await check('LIFECYCLE: switching protected -> public deletes pending requests without auto-approving or notifying', async () => {
       resetState();
       const rReq = await request(server, 'POST', `/api/user/follow/${PROTECTED_ID}`, { token: 'autoapprove-token' });
       assert.strictEqual(rReq.status, 200);
-      assert.strictEqual(FOLLOWS.some((f) => f.follower_id === AUTOAPPROVE_ID && f.following_id === PROTECTED_ID), false);
+      assert.strictEqual(FOLLOW_REQUESTS.filter((r) => r.target_id === PROTECTED_ID && r.status === 'pending').length, 1);
+      const followsBefore = FOLLOWS.length;
+      const notifCountAfterReq = NOTIFICATIONS.length;
 
       const rPriv = await request(server, 'PUT', '/api/settings/privacy', {
         token: 'owner-token',
@@ -1609,16 +1631,21 @@ function assertPrivateNoStoreHeaders(r, label) {
       assertPrivateNoStoreHeaders(rPriv, 'PUT /api/settings/privacy');
       assert.strictEqual(rPriv.status, 200);
       assert.strictEqual(rPriv.json.privacy.isPrivate, false);
-      assert.strictEqual(rPriv.json.autoApprovedCount, 1);
-      assert.strictEqual(FOLLOWS.some((f) => f.follower_id === AUTOAPPROVE_ID && f.following_id === PROTECTED_ID), true);
+      assert.strictEqual(rPriv.json.clearedPendingCount, 1);
+      assert.strictEqual(rPriv.json.autoApprovedCount, undefined);
+      assert.strictEqual(FOLLOW_REQUESTS.filter((r) => r.target_id === PROTECTED_ID && r.status === 'pending').length, 0);
+      assert.strictEqual(FOLLOWS.length, followsBefore);
+      assert.strictEqual(FOLLOWS.some((f) => f.follower_id === AUTOAPPROVE_ID && f.following_id === PROTECTED_ID), false);
+      assert.strictEqual(NOTIFICATIONS.length, notifCountAfterReq);
       assert.strictEqual(
-        NOTIFICATIONS.some((n) => n.user_id === AUTOAPPROVE_ID && n.actor_id === PROTECTED_ID && n.type === 'follow' && n.message === 'accepted your follow request'),
-        true
+        NOTIFICATIONS.some((n) => n.user_id === AUTOAPPROVE_ID && n.actor_id === PROTECTED_ID && n.type === 'follow'),
+        false
       );
     });
 
     await check('SETTINGS SAVEPOINT: PUT /api/settings/privacy succeeds updating is_protected=false when follow_requests table missing (42P01)', async () => {
       resetState();
+      const followsBefore = FOLLOWS.length;
       SIMULATE_MISSING_FOLLOW_REQUESTS_TABLE = true;
       const rPriv = await request(server, 'PUT', '/api/settings/privacy', {
         token: 'owner-token',
@@ -1627,7 +1654,8 @@ function assertPrivateNoStoreHeaders(r, label) {
       assert.strictEqual(rPriv.status, 200);
       assert.strictEqual(rPriv.json.success, true);
       assert.strictEqual(rPriv.json.privacy.isPrivate, false);
-      assert.strictEqual(rPriv.json.autoApprovedCount, 0);
+      assert.strictEqual(rPriv.json.clearedPendingCount, 0);
+      assert.strictEqual(FOLLOWS.length, followsBefore);
       assert.strictEqual(USERS.find((u) => u.id === PROTECTED_ID).is_protected, false);
     });
 

@@ -2,7 +2,6 @@ const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const bcrypt = require("bcrypt");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
-const { NOTIFICATION_TYPES, createNotification } = require("../utils/notificationService");
 const { applyPrivateNoStore, isMissingFollowRequestsSchemaError } = require("../utils/visibility");
 
 const checkForbiddenFields = (body) => {
@@ -718,39 +717,23 @@ module.exports = (pool) => {
       );
 
       const nowPrivate = Boolean(result.rows[0].is_protected);
-      let approvedRequests = [];
+      let clearedPendingCount = 0;
 
-      // Switching from protected -> public auto-approves all pending follow requests
+      // Manual approval only: switching from protected -> public deletes pending follow requests
+      // without auto-approving followers or sending accepted notifications.
       if (wasPrivate && !nowPrivate) {
         try {
-          await client.query("SAVEPOINT sp_auto_approve_requests");
-          const pendingRes = await client.query(
-            `SELECT id, requester_id
-             FROM follow_requests
+          await client.query("SAVEPOINT sp_clear_pending_requests");
+          const delRes = await client.query(
+            `DELETE FROM follow_requests
              WHERE target_id = $1 AND status = 'pending'
-             FOR UPDATE`,
+             RETURNING id`,
             [userId]
           );
-          if (pendingRes.rows.length > 0) {
-            approvedRequests = pendingRes.rows;
-            await client.query(
-              `INSERT INTO follows (follower_id, following_id)
-               SELECT requester_id, target_id
-               FROM follow_requests
-               WHERE target_id = $1 AND status = 'pending'
-               ON CONFLICT DO NOTHING`,
-              [userId]
-            );
-            await client.query(
-              `UPDATE follow_requests
-               SET status = 'accepted', updated_at = NOW()
-               WHERE target_id = $1 AND status = 'pending'`,
-              [userId]
-            );
-          }
-          await client.query("RELEASE SAVEPOINT sp_auto_approve_requests");
+          clearedPendingCount = delRes.rows ? delRes.rows.length : delRes.rowCount || 0;
+          await client.query("RELEASE SAVEPOINT sp_clear_pending_requests");
         } catch (reqErr) {
-          await client.query("ROLLBACK TO SAVEPOINT sp_auto_approve_requests").catch(() => {});
+          await client.query("ROLLBACK TO SAVEPOINT sp_clear_pending_requests").catch(() => {});
           if (!isMissingFollowRequestsSchemaError(reqErr)) {
             throw reqErr;
           }
@@ -760,23 +743,9 @@ module.exports = (pool) => {
       await client.query("COMMIT");
       txOpen = false;
 
-      for (const reqRow of approvedRequests) {
-        try {
-          await createNotification(pool, {
-            userId: reqRow.requester_id,
-            actorId: userId,
-            type: NOTIFICATION_TYPES.FOLLOW,
-            message: "accepted your follow request",
-            metadata: { followRequestAccepted: true, requestId: reqRow.id },
-          });
-        } catch (_) {
-          // Non-fatal notification failure
-        }
-      }
-
       return res.json({
         success: true,
-        autoApprovedCount: approvedRequests.length,
+        clearedPendingCount,
         privacy: {
           isPrivate: nowPrivate,
           showActivityStatus: result.rows[0].show_activity_status,
