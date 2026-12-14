@@ -10,6 +10,7 @@ import LogoutConfirm from '../components/settings/SubPages/LogoutConfirm';
 import ActivityLog from '../components/settings/SubPages/ActivityLog';
 import AccountCentre from '../components/settings/SubPages/AccountCentre';
 import PrivacyControls from '../components/settings/SubPages/PrivacyControls';
+import FollowRequests from '../components/settings/SubPages/FollowRequests';
 import NotificationPrefs from '../components/settings/SubPages/NotificationPrefs';
 import FeedPreferences from '../components/settings/SubPages/FeedPreferences';
 import BlocksList from '../components/settings/SubPages/BlocksList';
@@ -25,6 +26,7 @@ const SECTION_TITLES = {
   providers: 'Connected sign-in',
   sessions: 'Active sessions',
   privacy: 'Privacy controls',
+  followRequests: 'Follow requests',
   blocks: 'Blocked accounts',
   mutes: 'Muted accounts',
   notifications: 'Notifications',
@@ -65,6 +67,7 @@ export default function Settings() {
       case 'sessions':
         return <AccountCentre initialSection={activeSection} onSelectSection={setActiveSection} />;
       case 'privacy':     return <PrivacyControls />;
+      case 'followRequests': return <FollowRequests />;
       case 'blocks':      return <BlocksList />;
       case 'mutes':       return <MutesList />;
       case 'notifications': return <NotificationPrefs />;

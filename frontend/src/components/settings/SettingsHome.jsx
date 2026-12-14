@@ -1,9 +1,9 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Search, User, Key, Monitor, Shield, Ban, VolumeX, Bell,
+  Search, User, UserPlus, Key, Monitor, Shield, Ban, VolumeX, Bell,
   Rss, Activity, TrendingUp, Flag, BookOpen, Download,
-  AlertTriangle, HelpCircle, Info, LogOut, FileText, Lock, MessageSquare
+  AlertTriangle, HelpCircle, Info, LogOut, FileText, Lock, MessageSquare, ChevronRight
 } from 'lucide-react';
 import SettingsRow from './SettingsRow';
 import SettingsSection from './SettingsSection';
@@ -16,6 +16,7 @@ const ROWS = [
   { id: 'providers',  section: 'account',    icon: <Key size={20}/>,           title: 'Connected sign-in',     description: 'Google, Apple, email/password', keywords: 'google apple provider link oauth' },
   { id: 'sessions',   section: 'account',    icon: <Monitor size={20}/>,       title: 'Active sessions',       description: 'Devices signed in to your account', keywords: 'sessions devices login history' },
   { id: 'privacy',    section: 'privacy',    icon: <Shield size={20}/>,        title: 'Privacy controls',      description: 'Private account, activity, analytics, messaging', keywords: 'private activity messages mentions analytics consent cookies tracking' },
+  { id: 'followRequests', section: 'privacy', icon: <UserPlus size={20}/>,     title: 'Follow requests',       description: 'Approve or decline pending requests', keywords: 'follow requests pending approve decline private' },
   { id: 'mutes',      section: 'privacy',    icon: <VolumeX size={20}/>,       title: 'Muted accounts',        keywords: 'mute unmute list' },
   { id: 'notifications', section: 'notifications', icon: <Bell size={20}/>,   title: 'Notifications',         description: 'Respect, comment, follow, push, email', keywords: 'push email alerts respect comment follow' },
   { id: 'feed',       section: 'content',    icon: <Rss size={20}/>,           title: 'Feed preferences',      description: 'Autoplay, data saver', keywords: 'autoplay video data saver feed' },
@@ -49,6 +50,30 @@ const SECTION_LABELS = {
 export default function SettingsHome({ onNavigate, isDesktop, activeSection }) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
+  const [pendingRequestCount, setPendingRequestCount] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/api/user/follow-requests?limit=100', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.success && Array.isArray(data.requests)) {
+          setPendingRequestCount(data.requests.length);
+        }
+      })
+      .catch(() => {});
+
+    const handleUpdated = (e) => {
+      if (typeof e?.detail?.count === 'number') {
+        setPendingRequestCount(e.detail.count);
+      }
+    };
+    window.addEventListener('follow_requests_updated', handleUpdated);
+    return () => {
+      controller.abort();
+      window.removeEventListener('follow_requests_updated', handleUpdated);
+    };
+  }, []);
 
   const handleRow = useCallback((rowId) => {
     if (rowId === 'guidelines_ext') { navigate('/creator-guidelines'); return; }
@@ -105,6 +130,20 @@ export default function SettingsHome({ onNavigate, isDesktop, activeSection }) {
                   description={row.description}
                   danger={row.danger}
                   onClick={() => handleRow(row.id)}
+                  rightElement={
+                    row.id === 'followRequests' && pendingRequestCount > 0 ? (
+                      <span className="flex items-center gap-2 flex-shrink-0">
+                        <span
+                          data-testid="settings-follow-requests-badge"
+                          aria-label={`${pendingRequestCount} pending follow requests`}
+                          className="min-w-[24px] h-6 px-2 rounded-full bg-[var(--primary)] text-white text-[12px] font-semibold inline-flex items-center justify-center"
+                        >
+                          {pendingRequestCount}
+                        </span>
+                        <ChevronRight size={16} className="text-[var(--text-muted)]" />
+                      </span>
+                    ) : undefined
+                  }
                   className={isDesktop && activeSection === row.id ? 'bg-[var(--primary)]/10 text-[var(--primary)]' : ''}
                 />
               ))}

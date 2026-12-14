@@ -6,7 +6,7 @@ import DefaultAvatar from "../components/DefaultAvatar";
 import { calculateRank, getRankProgress, getRespectsForNextLevel, formatRespects, LEVELS } from "../utils/badgeSystem";
 import { determineContentType } from '../utils/contentType';
 import LinkInBio from "../components/LinkInBio";
-import { CheckCircle2, ScanLine } from "lucide-react";
+import { CheckCircle2, Lock, ScanLine } from "lucide-react";
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import { QRCodeSVG } from 'qrcode.react';
@@ -99,6 +99,23 @@ const Profile = () => {
     || (id != null && !isNaN(parseInt(id, 10)) && parseInt(id, 10) === user?.id);
   const [posts, setPosts] = useState([]);
   const [profileData, setProfileData] = useState(null);
+  const [isFollowing, setIsFollowing] = useState(false); // UI state
+  const [requestPending, setRequestPending] = useState(false);
+  const [isFollowingLoading, setIsFollowingLoading] = useState(false);
+  const [followError, setFollowError] = useState(null);
+  const pendingFollowRef = useRef(false);
+  const [followerCount, setFollowerCount] = useState(0);
+  const [followingCount, setFollowingCount] = useState(0);
+  const [removeConfirmTarget, setRemoveConfirmTarget] = useState(null);
+  const [removeFollowerLoading, setRemoveFollowerLoading] = useState(false);
+  const [removeFollowerError, setRemoveFollowerError] = useState(null);
+
+  const isProtectedAccount = Boolean(
+    isOwn
+      ? (user?.isProtected ?? user?.is_protected)
+      : (profileData?.isProtected ?? profileData?.is_protected)
+  );
+  const isLockedPrivateProfile = !isOwn && isProtectedAccount && !isFollowing;
 
   // --- IDENTITY RESOLUTION ---
   // Determine whether the route param looks like a username (non-numeric) or numeric ID
@@ -118,6 +135,9 @@ const Profile = () => {
     setResolvedNumericId(null);
     setResolvedUsername(null);
     setProfileData(null);
+    setIsFollowing(false);
+    setRequestPending(false);
+    setFollowError(null);
     setPosts([]);
     const controller = new AbortController();
     const resolve = async () => {
@@ -137,6 +157,10 @@ const Profile = () => {
         if (!data.success || !data.user) { setResolveError('not_found'); setResolveLoading(false); return; }
         const pu = data.user;
         setProfileData(pu);
+        setFollowerCount(pu.followersCount || 0);
+        setFollowingCount(pu.followingCount || 0);
+        setIsFollowing(Boolean(pu.isFollowing));
+        setRequestPending(Boolean(pu.requestPending));
         setResolvedNumericId(pu.id);
         setResolvedUsername(pu.username || null);
         if (routeId && pu.username) {
@@ -154,11 +178,23 @@ const Profile = () => {
   }, [routeUsername, routeId, isOwn]);
 
   useEffect(() => {
+    if (isLockedPrivateProfile) {
+      setPosts([]);
+      return undefined;
+    }
     const controller = new AbortController();
     const fetchPosts = async () => {
       try {
         const res = await fetch(`/api/posts/user/${targetId}`, { signal: controller.signal });
+        if (!res.ok) {
+          setPosts([]);
+          return;
+        }
         const data = await res.json();
+        if (data?.isProtected && !isOwn) {
+          setPosts([]);
+          return;
+        }
         if (data.success) {
           const fetched = data.posts || [];
           if (isOwn && typeof window !== 'undefined') {
@@ -203,21 +239,18 @@ const Profile = () => {
       window.removeEventListener('new_post_published', handleNewPost);
       window.removeEventListener('engagement_updated', handleEngagement);
     };
-  }, [targetId, isOwn]);
+  }, [targetId, isOwn, isLockedPrivateProfile]);
 
   const crPosts   = posts.filter((p) => String(p.creatorId ?? p.user_id ?? p.creator?.id) === String(targetId));
-  const totalResp = crPosts.reduce((s, p) => s + (p.totalRespects || 0), 0) + (user?.respects || 0); // Include user respects
+  const totalResp = isLockedPrivateProfile
+    ? 0
+    : crPosts.reduce((s, p) => s + (Number(p.totalRespects) || 0), 0) + (isOwn ? (Number(user?.respects) || 0) : (Number(profileData?.totalRespects) || 0));
   const rank      = calculateRank(totalResp);
   const prog      = getRankProgress(totalResp);
   const { nextLevel, respectsNeeded } = getRespectsForNextLevel(totalResp);
   const nextRank = nextLevel ? calculateRank(nextLevel) : null;
   const crName    = isOwn ? (user?.name || "") : (profileData?.name || crPosts[0]?.creatorName || "Unknown");
   const crUsername = isOwn ? (user?.username || "") : (resolvedUsername || profileData?.username || "");
-  const [isFollowing, setIsFollowing] = useState(false); // UI state
-  const [isFollowingLoading, setIsFollowingLoading] = useState(false);
-  const pendingFollowRef = useRef(false);
-  const [followerCount, setFollowerCount] = useState(0);
-  const [followingCount, setFollowingCount] = useState(0);
 
   // Sync real follower counts from profileData
   useEffect(() => {
@@ -235,9 +268,11 @@ const Profile = () => {
     if (!isOwn && targetId && user?.id) {
       const controller = new AbortController();
       fetch(`/api/user/${targetId}/is-following`, { signal: controller.signal })
-        .then(r => r.json())
+        .then(r => (r.ok ? r.json() : null))
         .then(data => {
+          if (!data) return;
           if (typeof data.isFollowing === 'boolean') setIsFollowing(data.isFollowing);
+          if (typeof data.requestPending === 'boolean') setRequestPending(data.requestPending);
         })
         .catch(() => {});
       return () => controller.abort();
@@ -245,30 +280,73 @@ const Profile = () => {
   }, [isOwn, targetId, user?.id]);
 
   const handleFollowToggle = async () => {
-    if (pendingFollowRef.current || isFollowingLoading || !user?.id) return;
+    if (pendingFollowRef.current || isFollowingLoading || !targetId) return;
+    if (!user?.id) {
+      navigate(`/login?next=${encodeURIComponent(window.location.pathname || '/feed')}`);
+      return;
+    }
+
     pendingFollowRef.current = true;
     setIsFollowingLoading(true);
-    const prev = isFollowing;
-    setIsFollowing(!prev);
-    setFollowerCount(c => prev ? Math.max(0, c - 1) : c + 1);
+    setFollowError(null);
+
+    const isRemoving = isFollowing || requestPending;
+    const method = isRemoving ? 'DELETE' : 'POST';
+
     try {
-      const method = prev ? 'DELETE' : 'POST';
-      const res = await fetch(`/api/user/follow/${targetId}`, { method, headers: { 'Content-Type': 'application/json' } });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        // Revert on failure
-        setIsFollowing(prev);
-        setFollowerCount(c => prev ? c + 1 : Math.max(0, c - 1));
-      } else {
-        // Use server-returned counts if available
-        if (typeof data.followersCount === 'number') setFollowerCount(data.followersCount);
-        if (!prev) {
+      const res = await fetch(`/api/user/follow/${targetId}`, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+
+      if (!res.ok || !data?.success) {
+        const message =
+          res.status === 429 || data?.code === 'REQUEST_COOLDOWN'
+            ? 'Try again later'
+            : res.status === 503 || data?.code === 'FOLLOW_REQUESTS_UNAVAILABLE'
+              ? 'Follow requests are temporarily unavailable. Please try again.'
+              : res.status === 403 && data?.code === 'ACCOUNT_PRIVATE'
+                ? (data?.error || 'This account is private.')
+                : (data?.error || 'Could not update follow status. Please try again.');
+
+        setFollowError({
+          message,
+          canRetry: res.status === 503 || data?.code === 'FOLLOW_REQUESTS_UNAVAILABLE' || res.status >= 500,
+        });
+        if (method === 'POST') {
+          setIsFollowing(false);
+        }
+        return;
+      }
+
+      if (typeof data.followersCount === 'number') {
+        setFollowerCount(data.followersCount);
+      }
+
+      if (method === 'POST') {
+        const nextFollowing = data.following === true;
+        const nextPending = !nextFollowing && data.requestPending === true;
+        setIsFollowing(nextFollowing);
+        setRequestPending(nextPending);
+        if (nextFollowing) {
           trackEvent('follow_creator', { surface: 'profile' });
         }
+      } else {
+        setIsFollowing(Boolean(data.following));
+        setRequestPending(Boolean(data.requestPending));
       }
-    } catch (err) {
-      setIsFollowing(prev);
-      setFollowerCount(c => prev ? c + 1 : Math.max(0, c - 1));
+    } catch (_) {
+      setFollowError({
+        message: 'Could not update follow status. Please try again.',
+        canRetry: true,
+      });
+      if (method === 'POST') {
+        setIsFollowing(false);
+      }
     } finally {
       pendingFollowRef.current = false;
       setIsFollowingLoading(false);
@@ -281,9 +359,52 @@ const Profile = () => {
   const [sheetLoading, setSheetLoading] = useState(false);
   const [sheetError, setSheetError] = useState(null);
 
+  const openFollowSheet = useCallback((type) => {
+    if (isLockedPrivateProfile) return;
+    setRemoveConfirmTarget(null);
+    setRemoveFollowerError(null);
+    setSheet(type);
+  }, [isLockedPrivateProfile]);
+
+  const handleConfirmRemoveFollower = async () => {
+    if (!removeConfirmTarget?.id || removeFollowerLoading) return;
+    setRemoveFollowerLoading(true);
+    setRemoveFollowerError(null);
+    const followerId = removeConfirmTarget.id;
+    try {
+      const res = await fetch(`/api/user/followers/${followerId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+      if (!res.ok || !data?.success) {
+        setRemoveFollowerError(
+          res.status === 429 || data?.code === 'REQUEST_COOLDOWN'
+            ? 'Try again later'
+            : (data?.error || 'Could not remove follower. Please try again.')
+        );
+        return;
+      }
+      setSheetUsers((prev) => prev.filter((u) => String(u.id) !== String(followerId)));
+      if (typeof data.followersCount === 'number') {
+        setFollowerCount(data.followersCount);
+      } else {
+        setFollowerCount((c) => Math.max(0, c - 1));
+      }
+      setRemoveConfirmTarget(null);
+    } catch (_) {
+      setRemoveFollowerError('Could not remove follower. Please try again.');
+    } finally {
+      setRemoveFollowerLoading(false);
+    }
+  };
+
   const fetchSheetData = useCallback((type, uid) => {
     if (type !== "followers" && type !== "following") return;
-    if (!uid) return;
+    if (!uid || isLockedPrivateProfile) return;
 
     let active = true;
     setSheetLoading(true);
@@ -299,14 +420,19 @@ const Profile = () => {
       .catch((err) => {
         if (!active) return;
         console.error(`Failed to fetch ${type}:`, err);
-        setSheetError(`Could not load ${type}. Please try again.`);
+        const code = err?.response?.data?.code;
+        setSheetError(
+          code === 'ACCOUNT_PRIVATE'
+            ? 'This account is private.'
+            : `Could not load ${type}. Please try again.`
+        );
         setSheetLoading(false);
       });
 
     return () => {
       active = false;
     };
-  }, []);
+  }, [isLockedPrivateProfile]);
 
   useEffect(() => {
     const cancel = fetchSheetData(sheet, targetId);
@@ -621,12 +747,14 @@ const Profile = () => {
     const ct = p.content_type || determineContentType(p); 
     return ct === 'image' || ct === 'carousel' || ct === 'photo'; 
   });
-  const featPosts    = crPosts.filter((p) => displayUser?.featuredPosts?.includes(p.id));
+  const featuredPostIds = Array.isArray(displayUser?.featuredPosts) ? displayUser.featuredPosts : [];
+  const featPosts    = crPosts.filter((p) => featuredPostIds.includes(p.id));
   
   const gridData     = gridTab === "posts" ? imgPosts : gridTab === "reels" ? videoPosts : gridTab === "text" ? textPosts : featPosts;
 
   /* Star Friends data from user profile */
   const starFriends = Array.isArray(displayUser?.starFriends) ? displayUser.starFriends : [];
+  const customBadges = Array.isArray(displayUser?.customBadges) ? displayUser.customBadges : [];
 
   // Loading state while resolving identity
   if (!isOwn && resolveLoading) {
@@ -691,14 +819,16 @@ const Profile = () => {
           {/* avatar */}
           <div style={{ position: "relative", marginBottom: 10 }}>
             {/* rank glow ring */}
-            <div style={{ ...S.rankRing, borderColor: rank.color, boxShadow: `0 0 12px ${rank.color}30` }} />
+            {!isLockedPrivateProfile && (
+              <div style={{ ...S.rankRing, borderColor: rank.color, boxShadow: `0 0 12px ${rank.color}30` }} />
+            )}
             <div
-              style={{...S.picWrap, background: 'var(--bg-elevated, var(--bg-secondary))'}}
-              onContextMenu={(e) => { e.preventDefault(); setSheet("picOpts"); }}
-              onTouchStart={() => { lpTimer.current = setTimeout(() => setSheet("picOpts"), 520); }}
-              onTouchEnd={() => clearTimeout(lpTimer.current)}
-              onMouseDown={() => { lpTimer.current = setTimeout(() => setSheet("picOpts"), 520); }}
-              onMouseUp={() => clearTimeout(lpTimer.current)}
+              style={{...S.picWrap, background: 'var(--bg-elevated, var(--bg-secondary))', cursor: isLockedPrivateProfile ? 'default' : 'pointer'}}
+              onContextMenu={isLockedPrivateProfile ? undefined : (e) => { e.preventDefault(); setSheet("picOpts"); }}
+              onTouchStart={isLockedPrivateProfile ? undefined : () => { lpTimer.current = setTimeout(() => setSheet("picOpts"), 520); }}
+              onTouchEnd={isLockedPrivateProfile ? undefined : () => clearTimeout(lpTimer.current)}
+              onMouseDown={isLockedPrivateProfile ? undefined : () => { lpTimer.current = setTimeout(() => setSheet("picOpts"), 520); }}
+              onMouseUp={isLockedPrivateProfile ? undefined : () => clearTimeout(lpTimer.current)}
             >
               <DefaultAvatar
                 size={84}
@@ -738,14 +868,16 @@ const Profile = () => {
           </span>
 
           {/* rank pill */}
-          <div style={{ ...S.rankPill, borderColor: rank.color, color: 'var(--text-primary)', background: `${rank.color}14` }}>
-            <StarTinyIco color={rank.color} />
-            {rank.title} (Lv. {rank.level})
-          </div>
+          {!isLockedPrivateProfile && (
+            <div style={{ ...S.rankPill, borderColor: rank.color, color: 'var(--text-primary)', background: `${rank.color}14` }}>
+              <StarTinyIco color={rank.color} />
+              {rank.title} (Lv. {rank.level})
+            </div>
+          )}
 
           {/* bio + niche */}
           {displayUser?.bio && <p style={{...S.bio, color: 'var(--text-secondary)'}}>{displayUser.bio}</p>}
-          {(Array.isArray(displayUser?.niche) ? displayUser.niche.length > 0 : Boolean(String(displayUser?.niche || '').trim())) && (
+          {!isLockedPrivateProfile && (Array.isArray(displayUser?.niche) ? displayUser.niche.length > 0 : Boolean(String(displayUser?.niche || '').trim())) && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
               {(Array.isArray(displayUser.niche)
                 ? displayUser.niche
@@ -760,20 +892,40 @@ const Profile = () => {
           )}
 
           {/* Link in bio */}
-          <div style={{ width: '100%', maxWidth: '400px' }}>
-            <LinkInBio userId={targetId} isOwn={isOwn} />
-          </div>
+          {!isLockedPrivateProfile && (
+            <div style={{ width: '100%', maxWidth: '400px' }}>
+              <LinkInBio userId={targetId} isOwn={isOwn} />
+            </div>
+          )}
 
           {/* stats */}
           <div style={{...S.statsRow, background: 'var(--bg-elevated, var(--bg-secondary))', borderRadius: 12, padding: '12px', border: '1px solid var(--border)'}}>
-            <StatBox label="Posts" value={crPosts.length} onClick={() => {}} color="var(--text-primary)" labelColor="var(--text-muted)" />
-            <StatBox label="Followers" value={fmt(followerCount)} onClick={() => setSheet("followers")} border color="var(--text-primary)" labelColor="var(--text-muted)" />
-            <StatBox label="Following" value={fmt(followingCount)} onClick={() => setSheet("following")} border color="var(--text-primary)" labelColor="var(--text-muted)" />
-            <StatBox label="Respects" value={fmt(totalResp)} onClick={() => {}} border color="var(--text-primary)" labelColor="var(--text-muted)" />
+            {!isLockedPrivateProfile && (
+              <StatBox label="Posts" value={crPosts.length} color="var(--text-primary)" labelColor="var(--text-muted)" />
+            )}
+            <StatBox
+              label="Followers"
+              value={fmt(followerCount)}
+              onClick={isLockedPrivateProfile ? undefined : () => openFollowSheet("followers")}
+              border={!isLockedPrivateProfile}
+              color="var(--text-primary)"
+              labelColor="var(--text-muted)"
+            />
+            <StatBox
+              label="Following"
+              value={fmt(followingCount)}
+              onClick={isLockedPrivateProfile ? undefined : () => openFollowSheet("following")}
+              border
+              color="var(--text-primary)"
+              labelColor="var(--text-muted)"
+            />
+            {!isLockedPrivateProfile && (
+              <StatBox label="Respects" value={fmt(totalResp)} border color="var(--text-primary)" labelColor="var(--text-muted)" />
+            )}
           </div>
 
           {/* rank progress */}
-          {nextRank && (
+          {!isLockedPrivateProfile && nextRank && (
             <div style={{...S.progWrap, background: 'var(--bg-elevated, var(--bg-secondary))', border: '1px solid var(--border)'}}>
               <div style={{...S.progTrack, background: 'var(--border)'}}>
                 <div style={{ ...S.progFill, width: `${prog}%`, background: `linear-gradient(90deg, ${rank.color}, ${nextRank.color})` }} />
@@ -785,7 +937,7 @@ const Profile = () => {
           )}
 
           {/* achievements and badges */}
-          {((rank.level > 1) || (displayUser?.customBadges?.length > 0)) && (
+          {!isLockedPrivateProfile && ((rank.level > 1) || (customBadges.length > 0)) && (
             <div style={{ width: '100%', marginTop: 20 }}>
               <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-muted)', marginLeft: 4 }}>Achievements & Badges</span>
               <div style={{ display: 'flex', gap: 10, marginTop: 8, overflowX: 'auto', paddingBottom: 6 }}>
@@ -795,7 +947,7 @@ const Profile = () => {
                     <span style={{ fontSize: 10, color: 'var(--text-muted)', marginTop: 4 }}>Level {lvl.level}</span>
                   </div>
                 ))}
-                {displayUser?.customBadges?.map((badge, idx) => (
+                {customBadges.map((badge, idx) => (
                   <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', background: 'var(--bg-elevated, var(--bg-secondary))', borderRadius: 12, padding: '10px 14px', flexShrink: 0, border: '1px solid var(--border)' }}>
                     <span style={{ fontSize: 20, marginBottom: 4 }}>{badge.icon || '🏆'}</span>
                     <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--text-primary)' }}>{badge.name}</span>
@@ -823,30 +975,86 @@ const Profile = () => {
             ) : (
               <>
                 <motion.button
+                  type="button"
                   whileTap={{ scale: 0.95 }}
                   disabled={isFollowingLoading}
+                  aria-pressed={isFollowing || requestPending}
+                  aria-busy={isFollowingLoading}
+                  aria-label={isFollowing ? 'Unfollow' : requestPending ? 'Cancel follow request' : 'Follow'}
                   style={{
                     ...S.actBtn,
-                    background: isFollowing ? "var(--bg-elevated, var(--bg-secondary))" : "var(--primary)",
-                    border: isFollowing ? "1px solid var(--border)" : "none",
-                    color: isFollowing ? "var(--text-primary)" : "#ffffff", 
+                    minHeight: 44,
+                    background: (isFollowing || requestPending) ? "var(--bg-elevated, var(--bg-secondary))" : "var(--primary-btn, var(--primary))",
+                    border: (isFollowing || requestPending) ? "1px solid var(--border)" : "none",
+                    color: (isFollowing || requestPending) ? "var(--text-primary)" : "#ffffff",
                     flex: 1,
                     opacity: isFollowingLoading ? 0.7 : 1
                   }}
                   onClick={handleFollowToggle}
                 >
-                  {isFollowingLoading ? "Loading..." : isFollowing ? "Following" : "+ Follow"}
+                  {isFollowingLoading
+                    ? "Please wait..."
+                    : isFollowing
+                      ? "Following"
+                      : requestPending
+                        ? "Requested"
+                        : "Follow"}
                 </motion.button>
-                <button style={{ ...S.actBtn, ...S.actSecondary }}
-                  onClick={() => setSheet("share")}>
-                  <ShareIco /> Share
-                </button>
+                {!isLockedPrivateProfile && (
+                  <button type="button" style={{ ...S.actBtn, ...S.actSecondary }}
+                    onClick={() => setSheet("share")}>
+                    <ShareIco color="var(--text-primary)" /> Share
+                  </button>
+                )}
               </>
             )}
           </div>
 
+          {!isOwn && followError && (
+            <div
+              role="alert"
+              style={{
+                width: '100%',
+                marginTop: 10,
+                padding: '10px 14px',
+                borderRadius: 12,
+                border: '1px solid var(--border)',
+                background: 'var(--bg-elevated, var(--bg-secondary))',
+                color: 'var(--error, #FF3B30)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                fontSize: 13,
+              }}
+            >
+              <span>{followError.message}</span>
+              {followError.canRetry && (
+                <button
+                  type="button"
+                  onClick={handleFollowToggle}
+                  style={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    padding: '0 14px',
+                    borderRadius: 10,
+                    border: '1px solid var(--border)',
+                    background: 'var(--bg-primary)',
+                    color: 'var(--text-primary)',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                    flexShrink: 0,
+                  }}
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          )}
+
           {/* star friends */}
-          {isOwn && starFriends.length > 0 && (
+          {!isLockedPrivateProfile && isOwn && starFriends.length > 0 && (
             <div style={S.starRow} onClick={() => setSheet("starred")}>
               <div style={{ display: "flex" }}>
                 {starFriends.map((f, i) => (
@@ -866,8 +1074,48 @@ const Profile = () => {
           )}
         </div>
 
+        {isLockedPrivateProfile ? (
+          <section
+            aria-label="Private account"
+            data-testid="private-account-banner"
+            style={{
+              margin: '20px 16px 0',
+              padding: '28px 20px',
+              borderRadius: 16,
+              background: 'var(--bg-elevated, var(--bg-secondary))',
+              border: '1px solid var(--border)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              textAlign: 'center',
+              gap: 10,
+            }}
+          >
+            <div
+              style={{
+                width: 48,
+                height: 48,
+                borderRadius: '50%',
+                background: 'var(--bg-primary)',
+                border: '1px solid var(--border)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Lock size={22} aria-hidden="true" color="var(--text-primary)" />
+            </div>
+            <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: 'var(--text-primary)' }}>
+              This account is private
+            </h2>
+            <p style={{ margin: 0, fontSize: 13, color: 'var(--text-secondary)', maxWidth: 280, lineHeight: 1.5 }}>
+              Follow this account to see their posts, reels, and activity.
+            </p>
+          </section>
+        ) : (
+          <>
         {/* ── featured posts ── */}
-        {displayUser?.featuredPosts?.length > 0 && (
+        {featuredPostIds.length > 0 && (
           <div style={{ padding: '16px', background: 'var(--bg-secondary)', borderTop: '0.5px solid var(--border)', borderBottom: '0.5px solid var(--border)' }}>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, display: 'block' }}>Featured</span>
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8 }}>
@@ -1047,6 +1295,8 @@ const Profile = () => {
         </div>
 
         <div style={{ height: 80 }} />
+          </>
+        )}
       </main>
 
       {viewingPostIndex !== null && (
@@ -1258,28 +1508,94 @@ const Profile = () => {
       )}
 
       {/* ══════════ FOLLOWERS ══════════ */}
-      {sheet === "followers" && (
-        <Ov onClose={() => setSheet(null)}>
+      {sheet === "followers" && !isLockedPrivateProfile && (
+        <Ov onClose={() => { setRemoveConfirmTarget(null); setRemoveFollowerError(null); setSheet(null); }}>
           <div style={S.hdl} />
           <span style={S.shTitle}>Followers · {followerCount}</span>
+          {removeFollowerError && (
+            <div role="alert" style={{ margin: "0 20px 10px", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", color: "var(--error, #FF3B30)", fontSize: 13 }}>
+              {removeFollowerError}
+            </div>
+          )}
+          {removeConfirmTarget && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Confirm remove follower"
+              style={{
+                margin: "0 20px 12px",
+                padding: "14px",
+                borderRadius: 12,
+                background: "var(--bg-primary)",
+                border: "1px solid var(--border)",
+              }}
+            >
+              <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
+                Remove @{removeConfirmTarget.username || removeConfirmTarget.name || "this user"}?
+              </p>
+              <p style={{ margin: "4px 0 12px", fontSize: 12, color: "var(--text-muted)" }}>
+                They will no longer follow you and will need to request again if your account is private.
+              </p>
+              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+                <button
+                  type="button"
+                  onClick={() => { setRemoveConfirmTarget(null); setRemoveFollowerError(null); }}
+                  style={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    padding: "0 16px",
+                    borderRadius: 10,
+                    border: "1px solid var(--border)",
+                    background: "var(--bg-secondary)",
+                    color: "var(--text-primary)",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={removeFollowerLoading}
+                  onClick={handleConfirmRemoveFollower}
+                  style={{
+                    minHeight: 44,
+                    minWidth: 44,
+                    padding: "0 16px",
+                    borderRadius: 10,
+                    border: "none",
+                    background: "var(--error, #FF3B30)",
+                    color: "#ffffff",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    opacity: removeFollowerLoading ? 0.6 : 1,
+                  }}
+                >
+                  {removeFollowerLoading ? "Removing..." : "Confirm"}
+                </button>
+              </div>
+            </div>
+          )}
           <div style={S.listWrap}>
             {sheetLoading ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "#888", fontSize: 14 }}>
+              <div style={{ padding: "32px 20px", textAlign: "center", color: "var(--text-muted)", fontSize: 14 }}>
                 Loading followers...
               </div>
             ) : sheetError ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "#e05555", fontSize: 14 }}>
+              <div style={{ padding: "32px 20px", textAlign: "center", color: "var(--error, #e05555)", fontSize: 14 }}>
                 <p style={{ margin: 0, marginBottom: 12 }}>{sheetError}</p>
                 <button
                   type="button"
                   onClick={() => fetchSheetData("followers", targetId)}
-                  style={{ padding: "6px 16px", background: "var(--bg-primary)", color: "var(--text-primary)", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: "600" }}
+                  style={{ minHeight: 44, padding: "6px 16px", background: "var(--bg-primary)", color: "var(--text-primary)", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: "600" }}
                 >
                   Retry
                 </button>
               </div>
             ) : sheetUsers.length === 0 ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "#888", fontSize: 14 }}>
+              <div style={{ padding: "32px 20px", textAlign: "center", color: "var(--text-muted)", fontSize: 14 }}>
                 No followers yet
               </div>
             ) : (
@@ -1296,6 +1612,32 @@ const Profile = () => {
                     <span style={S.uName}>{f.name}</span>
                     <span style={S.uSub}>@{f.username || (f.name ? f.name.toLowerCase().replace(/\s+/g, '') : f.id)}</span>
                   </div>
+                  {isOwn && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${f.name || f.username || 'follower'}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setRemoveFollowerError(null);
+                        setRemoveConfirmTarget(f);
+                      }}
+                      style={{
+                        minHeight: 44,
+                        minWidth: 44,
+                        padding: "0 14px",
+                        borderRadius: 10,
+                        border: "1px solid var(--border)",
+                        background: "var(--bg-secondary)",
+                        color: "var(--text-primary)",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        flexShrink: 0,
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </div>
               ))
             )}
@@ -1304,7 +1646,7 @@ const Profile = () => {
       )}
 
       {/* ══════════ FOLLOWING ══════════ */}
-      {sheet === "following" && (
+      {sheet === "following" && !isLockedPrivateProfile && (
         <Ov onClose={() => setSheet(null)}>
           <div style={S.hdl} />
           <span style={S.shTitle}>Following · {followingCount}</span>
@@ -1465,12 +1807,32 @@ const Fld = ({ label, children }) => (
   </div>
 );
 
-const StatBox = ({ label, value, onClick, border, color, labelColor }) => (
-  <div style={{ ...S.statBox, borderLeft: border ? "1px solid var(--border)" : "none" }} onClick={onClick}>
-    <span style={{...S.statN, color: color || "var(--text-primary)"}}>{value}</span>
-    <span style={{...S.statL, color: labelColor || "rgba(255,255,255,0.55)"}}>{label}</span>
-  </div>
-);
+const StatBox = ({ label, value, onClick, border, color, labelColor }) => {
+  const isInteractive = typeof onClick === 'function';
+  if (isInteractive) {
+    return (
+      <button
+        type="button"
+        style={{
+          ...S.statBox,
+          background: 'transparent',
+          border: 'none',
+          borderLeft: border ? "1px solid var(--border)" : "none",
+        }}
+        onClick={onClick}
+      >
+        <span style={{...S.statN, color: color || "var(--text-primary)"}}>{value}</span>
+        <span style={{...S.statL, color: labelColor || "var(--text-muted)"}}>{label}</span>
+      </button>
+    );
+  }
+  return (
+    <div style={{ ...S.statBox, cursor: "default", borderLeft: border ? "1px solid var(--border)" : "none" }}>
+      <span style={{...S.statN, color: color || "var(--text-primary)"}}>{value}</span>
+      <span style={{...S.statL, color: labelColor || "var(--text-muted)"}}>{label}</span>
+    </div>
+  );
+};
 
 /* ─── constants ─────────────────────────────────────── */
 const CELL_BG = [

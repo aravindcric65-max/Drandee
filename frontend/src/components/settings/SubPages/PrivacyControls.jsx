@@ -97,7 +97,7 @@ export default function PrivacyControls() {
                 active={!!privacy?.isPrivate}
                 onChange={() => handleUpdate('isPrivate', !privacy?.isPrivate)}
                 label="Private account"
-                description="Only approved followers can see your posts."
+                description="New followers need your approval."
               />
               <SettingsToggle
                 active={!!privacy?.showActivityStatus}

@@ -540,16 +540,34 @@ export const UserProvider = ({ children }) => {
     }));
     try {
       const res = await fetch(`/api/user/follow/${targetUserId}`, { method: 'POST' });
-      if (!res.ok) throw new Error('Follow API failed');
-      window.dispatchEvent(new Event('profile_updated'));
-      // GA4: follow_creator fires ONLY after confirmed API success, never from optimistic update
-      trackEvent('follow_creator', { surface: 'profile' });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+      if (!res.ok || data.success === false) {
+        const err = new Error(data.error || 'Follow API failed');
+        err.status = res.status;
+        err.code = data.code;
+        throw err;
+      }
+      if (data.following === true) {
+        window.dispatchEvent(new Event('profile_updated'));
+        // GA4: follow_creator fires ONLY when following === true (never for requestPending)
+        trackEvent('follow_creator', { surface: 'profile' });
+      } else {
+        setUser((prev) => ({
+          ...prev,
+          following: (prev.following || []).filter(id => id !== targetUserId),
+        }));
+      }
+      return data;
     } catch (e) {
       // Rollback on failure — no event fired
       setUser((prev) => ({
         ...prev,
         following: (prev.following || []).filter(id => id !== targetUserId),
       }));
+      return { success: false, status: e?.status, code: e?.code, error: e?.message || 'Follow API failed' };
     }
   };
 
