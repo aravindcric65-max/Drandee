@@ -7,6 +7,14 @@ const { clearSafetyCache } = require("../utils/safetyFilter");
 const { checkCooldown } = require("../utils/antiBot");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
 const { commentLimiter, shareLimiter, saveLimiter } = require("../utils/rateLimiters");
+const {
+  applyPrivateNoStore,
+  getViewerFromReq,
+  buildVisibilityPredicate,
+  canViewerSeeUser,
+  canViewerSeePost,
+  isMissingFollowRequestsSchemaError,
+} = require("../utils/visibility");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -35,11 +43,13 @@ module.exports = (pool) => {
    * POST /api/engagement/respect/:postId
    */
   router.post("/respect/:postId", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     const client = await pool.connect();
 
     try {
       const postId = parseInt(req.params.postId, 10);
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
       if (!userId) return res.status(401).json({ success: false, error: "Authentication required" });
 if (!Number.isInteger(postId)) {
         return res.status(400).json({
@@ -69,6 +79,16 @@ if (!Number.isInteger(postId)) {
         return res.status(404).json({
           success: false,
           error: "Post not found",
+        });
+      }
+
+      const vis = await canViewerSeePost(client, viewer, postId);
+      if (!vis.allowed) {
+        await client.query("ROLLBACK");
+        const status = vis.reason === "not_found" || vis.reason === "blocked" ? 404 : 403;
+        return res.status(status).json({
+          success: false,
+          error: status === 404 ? "Post not found" : "This account is private",
         });
       }
 
@@ -158,7 +178,9 @@ if (!Number.isInteger(postId)) {
    * GET /api/engagement/comments/:postId - With pagination - NEW!
    */
   router.get("/comments/:postId", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
+      const viewer = getViewerFromReq(req);
       const postId = parseInt(req.params.postId, 10);
       const limit = Math.min(parseInt(req.query.limit) || 20, 100);
       const offset = parseInt(req.query.offset) || 0;
@@ -168,6 +190,16 @@ if (!Number.isInteger(postId)) {
         return res.status(400).json({
           success: false,
           error: "Invalid post ID",
+        });
+      }
+
+      const vis = await canViewerSeePost(pool, viewer, postId);
+      if (!vis.allowed) {
+        const status = vis.reason === "not_found" || vis.reason === "blocked" ? 404 : 403;
+        return res.status(status).json({
+          success: false,
+          comments: [],
+          error: status === 404 ? "Post not found" : "This account is private",
         });
       }
 
@@ -223,11 +255,13 @@ if (!Number.isInteger(postId)) {
    * POST /api/engagement/comments/:postId
    */
   router.post("/comments/:postId", authMiddleware, commentLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
     const client = await pool.connect();
 
     try {
       const postId = parseInt(req.params.postId, 10);
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
       if (!userId) return res.status(401).json({ success: false, error: "Authentication required" });
 const text = String(req.body.text || "").trim();
       const parentCommentId = req.body.parent_comment_id || null;
@@ -258,6 +292,16 @@ const text = String(req.body.text || "").trim();
         return res.status(404).json({
           success: false,
           error: "Post not found",
+        });
+      }
+
+      const vis = await canViewerSeePost(client, viewer, postId);
+      if (!vis.allowed) {
+        await client.query("ROLLBACK");
+        const status = vis.reason === "not_found" || vis.reason === "blocked" ? 404 : 403;
+        return res.status(status).json({
+          success: false,
+          error: status === 404 ? "Post not found" : "This account is private",
         });
       }
 
@@ -642,11 +686,13 @@ if (!Number.isInteger(commentId)) {
    * POST /api/engagement/share/:postId
    */
   router.post("/share/:postId", authMiddleware, shareLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
     const client = await pool.connect();
 
     try {
       const postId = parseInt(req.params.postId, 10);
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
       if (!userId) return res.status(401).json({ success: false, error: "Authentication required" });
 const platform = String(req.body.platform || "copy").trim().slice(0, 50);
 
@@ -669,6 +715,16 @@ const platform = String(req.body.platform || "copy").trim().slice(0, 50);
         return res.status(404).json({
           success: false,
           error: "Post not found",
+        });
+      }
+
+      const vis = await canViewerSeePost(client, viewer, postId);
+      if (!vis.allowed) {
+        await client.query("ROLLBACK");
+        const status = vis.reason === "not_found" || vis.reason === "blocked" ? 404 : 403;
+        return res.status(status).json({
+          success: false,
+          error: status === 404 ? "Post not found" : "This account is private",
         });
       }
 
@@ -720,9 +776,20 @@ const platform = String(req.body.platform || "copy").trim().slice(0, 50);
    * Returns: { views, totalRespects, comments, shares, lastUpdated }
    * ────────────────────────────────────────────────────────*/
   router.get("/stats/:postId", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
+      const viewer = getViewerFromReq(req);
       const postId = parseInt(req.params.postId, 10);
       if (!Number.isInteger(postId)) return res.status(400).json({ success: false, error: "Invalid post ID" });
+
+      const vis = await canViewerSeePost(pool, viewer, postId);
+      if (!vis.allowed) {
+        const status = vis.reason === "not_found" || vis.reason === "blocked" ? 404 : 403;
+        return res.status(status).json({
+          success: false,
+          error: status === 404 ? "Post not found" : "This account is private",
+        });
+      }
 
       const result = await pool.query(
         `SELECT
@@ -756,26 +823,38 @@ const platform = String(req.body.platform || "copy").trim().slice(0, 50);
    * Returns reels using a given audio name/id (3-column grid data)
    * ────────────────────────────────────────────────────────*/
   router.get("/audio/:audioId/reels", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
+      const viewer = getViewerFromReq(req);
       const { audioId } = req.params;
       const limit = Math.min(parseInt(req.query.limit) || 18, 50);
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$2",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
 
       // audioId can be an audio name string or numeric id
       const isNumeric = /^\d+$/.test(audioId);
       const query = isNumeric
-        ? `SELECT id, title, thumbnail_url, video_url,
-                  COALESCE(watch_count,0)     AS views,
-                  COALESCE(total_respects,0)  AS respects
-           FROM posts WHERE audio_id = $1 AND is_deleted = false
-           ORDER BY created_at DESC LIMIT $2`
-        : `SELECT id, title, thumbnail_url, video_url,
-                  COALESCE(watch_count,0)     AS views,
-                  COALESCE(total_respects,0)  AS respects
-           FROM posts WHERE audio_name ILIKE $1 AND is_deleted = false
-           ORDER BY created_at DESC LIMIT $2`;
+        ? `SELECT p.id, p.title, p.thumbnail_url, p.video_url,
+                  COALESCE(p.watch_count,0)     AS views,
+                  COALESCE(p.total_respects,0)  AS respects
+           FROM posts p
+           LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+           WHERE audio_id = $1 AND p.is_deleted = false AND ${visPredicate}
+           ORDER BY p.created_at DESC LIMIT $3`
+        : `SELECT p.id, p.title, p.thumbnail_url, p.video_url,
+                  COALESCE(p.watch_count,0)     AS views,
+                  COALESCE(p.total_respects,0)  AS respects
+           FROM posts p
+           LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+           WHERE audio_name ILIKE $1 AND p.is_deleted = false AND ${visPredicate}
+           ORDER BY p.created_at DESC LIMIT $3`;
 
       const param = isNumeric ? parseInt(audioId, 10) : `%${audioId}%`;
-      const result = await pool.query(query, [param, limit]);
+      const result = await pool.query(query, [param, viewer.userId, limit]);
 
       return res.json({
         success: true,
@@ -824,11 +903,22 @@ const platform = String(req.body.platform || "copy").trim().slice(0, 50);
            ON CONFLICT (blocker_id, blocked_id) DO NOTHING`,
           [blockerId, blockedId]
         );
-        // also unfollow both ways
+        // also unfollow both ways and clean up any follow requests in either direction
         await client.query(
           `DELETE FROM follows WHERE (follower_id=$1 AND following_id=$2) OR (follower_id=$2 AND following_id=$1)`,
           [blockerId, blockedId]
         );
+        try {
+          await client.query("SAVEPOINT sp_block_follow_req");
+          await client.query(
+            `DELETE FROM follow_requests WHERE (requester_id=$1 AND target_id=$2) OR (requester_id=$2 AND target_id=$1)`,
+            [blockerId, blockedId]
+          );
+          await client.query("RELEASE SAVEPOINT sp_block_follow_req");
+        } catch (reqErr) {
+          await client.query("ROLLBACK TO SAVEPOINT sp_block_follow_req").catch(() => {});
+          if (!isMissingFollowRequestsSchemaError(reqErr)) throw reqErr;
+        }
         blocked = true;
       }
 
@@ -1000,6 +1090,7 @@ const { category, action = "hide" } = req.body;
    * Idempotent save / unsave a post. Body: { collectionName?, action?: 'save'|'unsave', isSaved?: boolean }
    * ────────────────────────────────────────────────────────*/
   router.post("/save/:postId", authMiddleware, saveLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
     const client = await pool.connect();
     try {
       const userId = req.auth.userId;
@@ -1157,9 +1248,20 @@ const { category, action = "hide" } = req.body;
    * Returns user badge level and rank info
    * ────────────────────────────────────────────────────────*/
   router.get("/badge/:userId", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
+      const viewer = getViewerFromReq(req);
       const userId = parseInt(req.params.userId, 10);
       if (!Number.isInteger(userId)) return res.status(400).json({ success: false, error: "Invalid user ID" });
+
+      const vis = await canViewerSeeUser(pool, viewer, userId);
+      if (!vis.allowed) {
+        const status = vis.reason === "not_found" || vis.reason === "blocked" || vis.reason === "inactive" ? 404 : 403;
+        return res.status(status).json({
+          success: false,
+          error: status === 404 ? "User not found" : "This account is private",
+        });
+      }
 
       const result = await pool.query(
         `SELECT
@@ -1189,6 +1291,7 @@ const { category, action = "hide" } = req.body;
   });
 
   router.get("/viewers/:postId", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const postId = parseInt(req.params.postId, 10);
       const limit = Math.min(parseInt(req.query.limit, 10) || 20, 100);

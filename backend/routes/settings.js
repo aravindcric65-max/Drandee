@@ -2,6 +2,7 @@ const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const bcrypt = require("bcrypt");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
+const { applyPrivateNoStore, isMissingFollowRequestsSchemaError } = require("../utils/visibility");
 
 const checkForbiddenFields = (body) => {
   const forbidden = ['role', 'account_status', 'firebase_uid', 'is_admin', 'security_flags'];
@@ -616,6 +617,7 @@ module.exports = (pool) => {
    * GET /api/settings/privacy - Get privacy settings
    */
   router.get("/privacy", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const userId = req.auth.userId;
       
@@ -663,6 +665,9 @@ module.exports = (pool) => {
    * PUT /api/settings/privacy - Update privacy settings
    */
   router.put("/privacy", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    const client = await pool.connect();
+    let txOpen = false;
     try {
       const userId = req.auth.userId;
       
@@ -684,7 +689,21 @@ module.exports = (pool) => {
         });
       }
 
-      const result = await pool.query(
+      await client.query("BEGIN");
+      txOpen = true;
+
+      const prevRes = await client.query(
+        `SELECT is_protected FROM users WHERE id = $1 FOR UPDATE`,
+        [userId]
+      );
+      if (prevRes.rows.length === 0) {
+        await client.query("ROLLBACK");
+        txOpen = false;
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      const wasPrivate = Boolean(prevRes.rows[0].is_protected);
+
+      const result = await client.query(
         `UPDATE users
          SET
            is_protected = COALESCE($1, is_protected),
@@ -697,21 +716,54 @@ module.exports = (pool) => {
         [isPrivate, showActivityStatus, allowMentions, allowDms, userId]
       );
 
+      const nowPrivate = Boolean(result.rows[0].is_protected);
+      let clearedPendingCount = 0;
+
+      // Manual approval only: switching from protected -> public deletes pending follow requests
+      // without auto-approving followers or sending accepted notifications.
+      if (wasPrivate && !nowPrivate) {
+        try {
+          await client.query("SAVEPOINT sp_clear_pending_requests");
+          const delRes = await client.query(
+            `DELETE FROM follow_requests
+             WHERE target_id = $1 AND status = 'pending'
+             RETURNING id`,
+            [userId]
+          );
+          clearedPendingCount = delRes.rows ? delRes.rows.length : delRes.rowCount || 0;
+          await client.query("RELEASE SAVEPOINT sp_clear_pending_requests");
+        } catch (reqErr) {
+          await client.query("ROLLBACK TO SAVEPOINT sp_clear_pending_requests").catch(() => {});
+          if (!isMissingFollowRequestsSchemaError(reqErr)) {
+            throw reqErr;
+          }
+        }
+      }
+
+      await client.query("COMMIT");
+      txOpen = false;
+
       return res.json({
         success: true,
+        clearedPendingCount,
         privacy: {
-          isPrivate: Boolean(result.rows[0].is_protected),
+          isPrivate: nowPrivate,
           showActivityStatus: result.rows[0].show_activity_status,
           allowMentions: result.rows[0].allow_mentions,
           allowDms: result.rows[0].allow_dms,
         },
       });
     } catch (err) {
+      if (txOpen) {
+        try { await client.query("ROLLBACK"); } catch (_) {}
+      }
       console.error("Update privacy error:", err.message);
       return res.status(500).json({
         success: false,
         error: "Server error",
       });
+    } finally {
+      client.release();
     }
   });
 

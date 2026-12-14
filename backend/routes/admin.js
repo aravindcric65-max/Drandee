@@ -1,7 +1,8 @@
 const requireRole = require("../middleware/role");
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
-const { formatPost } = require("../models/postModel");
+const { formatPost, getPostById } = require("../models/postModel");
+const { applyPrivateNoStore, getPrivilegedReviewViewer } = require("../utils/visibility");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -196,6 +197,7 @@ module.exports = (pool) => {
    * GET /api/admin/users/:id - Get user details
    */
   router.get("/users/:id", authMiddleware, requireRole('ADMIN'), async (req, res) => {
+    applyPrivateNoStore(res);
     
 
     try {
@@ -510,6 +512,7 @@ module.exports = (pool) => {
    * GET /api/admin/posts - List all posts (with filters)
    */
   router.get("/posts", authMiddleware, requireRole('ADMIN'), async (req, res) => {
+    applyPrivateNoStore(res);
     
 
     try {
@@ -574,6 +577,53 @@ module.exports = (pool) => {
       });
     } catch (err) {
       console.error("Admin posts error:", err.message);
+      return res.status(500).json({
+        success: false,
+        error: "Server error",
+      });
+    }
+  });
+
+  /*
+   * GET /api/admin/posts/:id - Inspect any post (including protected accounts) for moderation/report review
+   * Role comes strictly from verified server-side req.auth.role (populated from users.role via Firebase UID).
+   */
+  router.get("/posts/:id", authMiddleware, requireRole('ADMIN', 'MODERATOR'), async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const adminId = req.auth.userId;
+      const postId = parseInt(req.params.id, 10);
+
+      if (!checkRateLimit(adminId)) {
+        return res.status(429).json({
+          success: false,
+          error: "Too many requests. Please slow down.",
+        });
+      }
+
+      if (!Number.isInteger(postId) || postId <= 0) {
+        return res.status(400).json({
+          success: false,
+          error: "Invalid post ID",
+        });
+      }
+
+      const viewer = getPrivilegedReviewViewer(req);
+      const post = await getPostById(pool, postId, viewer, { isPrivileged: viewer.isPrivileged });
+
+      if (!post) {
+        return res.status(404).json({
+          success: false,
+          error: "Post not found",
+        });
+      }
+
+      return res.json({
+        success: true,
+        post,
+      });
+    } catch (err) {
+      console.error("Admin post inspect error:", err.message);
       return res.status(500).json({
         success: false,
         error: "Server error",

@@ -1,8 +1,18 @@
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const { sendNotification } = require("../utils/notify");
+const { NOTIFICATION_TYPES, createNotification } = require("../utils/notificationService");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
-const { usernameCheckLimiter } = require("../utils/rateLimiters");
+const { usernameCheckLimiter, followRequestLimiter } = require("../utils/rateLimiters");
+const {
+  applyPrivateNoStore,
+  getViewerFromReq,
+  resolveOptionalViewer,
+  buildVisibilityPredicate,
+  canViewerSeeUser,
+  buildProtectedProfileShell,
+  isMissingFollowRequestsSchemaError,
+} = require("../utils/visibility");
 
 const router = express.Router();
 
@@ -12,6 +22,7 @@ module.exports = (pool, velocityTracker = null) => {
    * Own profile
    */
   router.get("/profile", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const userId = req.auth.userId;
 
@@ -225,13 +236,21 @@ module.exports = (pool, velocityTracker = null) => {
    * GET /api/user/respected-posts
    */
   router.get("/respected-posts", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
+      const viewer = getViewerFromReq(req);
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
       const result = await pool.query(
         `SELECT p.id, p.caption, p.image_url AS "imageUrl", p.video_url AS "videoUrl", p.content_type AS "contentType", p.type, p.total_respects AS "totalRespects", p.comment_count AS "comments", p.created_at AS "createdAt", u.username AS "creatorUsername", u.name AS "creatorName", u.profile_pic AS "creatorProfilePic"
         FROM respects r
         JOIN posts p ON r.post_id = p.id
         JOIN users u ON p.user_id = u.id
-        WHERE r.user_id = $1 AND p.is_deleted = false AND (COALESCE(p.type, '') != 'video' AND COALESCE(p.content_type, '') != 'video' AND p.video_url IS NULL)
+        WHERE r.user_id = $1 AND p.is_deleted = false AND (COALESCE(p.type, '') != 'video' AND COALESCE(p.content_type, '') != 'video' AND p.video_url IS NULL) AND ${visPredicate}
         ORDER BY r.created_at DESC LIMIT 50`,
         [req.auth.userId]
       );
@@ -246,13 +265,21 @@ module.exports = (pool, velocityTracker = null) => {
    * GET /api/user/respected-videos
    */
   router.get("/respected-videos", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
+      const viewer = getViewerFromReq(req);
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
       const result = await pool.query(
         `SELECT p.id, p.caption, p.image_url AS "imageUrl", p.video_url AS "videoUrl", p.content_type AS "contentType", p.type, p.total_respects AS "totalRespects", p.comment_count AS "comments", p.created_at AS "createdAt", u.username AS "creatorUsername", u.name AS "creatorName", u.profile_pic AS "creatorProfilePic"
         FROM respects r
         JOIN posts p ON r.post_id = p.id
         JOIN users u ON p.user_id = u.id
-        WHERE r.user_id = $1 AND p.is_deleted = false AND (p.type = 'video' OR p.content_type = 'video' OR p.video_url IS NOT NULL)
+        WHERE r.user_id = $1 AND p.is_deleted = false AND (p.type = 'video' OR p.content_type = 'video' OR p.video_url IS NOT NULL) AND ${visPredicate}
         ORDER BY r.created_at DESC LIMIT 50`,
         [req.auth.userId]
       );
@@ -267,13 +294,21 @@ module.exports = (pool, velocityTracker = null) => {
    * GET /api/user/commented-posts
    */
   router.get("/commented-posts", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
+      const viewer = getViewerFromReq(req);
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
       const result = await pool.query(
         `SELECT DISTINCT p.id, p.caption, p.image_url AS "imageUrl", p.video_url AS "videoUrl", p.content_type AS "contentType", p.type, p.total_respects AS "totalRespects", p.comment_count AS "comments", p.created_at AS "createdAt", u.username AS "creatorUsername", u.name AS "creatorName", u.profile_pic AS "creatorProfilePic"
         FROM comments c
         JOIN posts p ON c.post_id = p.id
         JOIN users u ON p.user_id = u.id
-        WHERE c.user_id = $1 AND p.is_deleted = false AND (COALESCE(p.type, '') != 'video' AND COALESCE(p.content_type, '') != 'video' AND p.video_url IS NULL)
+        WHERE c.user_id = $1 AND p.is_deleted = false AND (COALESCE(p.type, '') != 'video' AND COALESCE(p.content_type, '') != 'video' AND p.video_url IS NULL) AND ${visPredicate}
         LIMIT 50`,
         [req.auth.userId]
       );
@@ -288,13 +323,21 @@ module.exports = (pool, velocityTracker = null) => {
    * GET /api/user/commented-videos
    */
   router.get("/commented-videos", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
+      const viewer = getViewerFromReq(req);
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
       const result = await pool.query(
         `SELECT DISTINCT p.id, p.caption, p.image_url AS "imageUrl", p.video_url AS "videoUrl", p.content_type AS "contentType", p.type, p.total_respects AS "totalRespects", p.comment_count AS "comments", p.created_at AS "createdAt", u.username AS "creatorUsername", u.name AS "creatorName", u.profile_pic AS "creatorProfilePic"
         FROM comments c
         JOIN posts p ON c.post_id = p.id
         JOIN users u ON p.user_id = u.id
-        WHERE c.user_id = $1 AND p.is_deleted = false AND (p.type = 'video' OR p.content_type = 'video' OR p.video_url IS NOT NULL)
+        WHERE c.user_id = $1 AND p.is_deleted = false AND (p.type = 'video' OR p.content_type = 'video' OR p.video_url IS NOT NULL) AND ${visPredicate}
         LIMIT 50`,
         [req.auth.userId]
       );
@@ -306,8 +349,16 @@ module.exports = (pool, velocityTracker = null) => {
   });
 
   router.get("/saved-posts", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
       
       const result = await pool.query(
         `SELECT 
@@ -331,6 +382,7 @@ module.exports = (pool, velocityTracker = null) => {
           AND p.is_deleted = false 
           AND (p.content_type IS NULL OR p.content_type != 'video')
           AND (p.type IS NULL OR p.type != 'video')
+          AND ${visPredicate}
         ORDER BY sp.created_at DESC`,
         [userId]
       );
@@ -353,8 +405,16 @@ module.exports = (pool, velocityTracker = null) => {
    * Fetch all saved video posts for the authenticated user
    */
   router.get("/saved-videos", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
       
       // All saves are stored in saved_posts (has post_id + collection_name).
       // saved_reels uses reel_id (legacy column, no post_id) so we do not query it.
@@ -381,6 +441,7 @@ module.exports = (pool, velocityTracker = null) => {
           AND p.is_deleted = false 
           AND (p.content_type = 'video' OR p.type = 'video'
                OR p.video_url IS NOT NULL)
+          AND ${visPredicate}
         ORDER BY sp.created_at DESC`,
         [userId]
       );
@@ -400,36 +461,296 @@ module.exports = (pool, velocityTracker = null) => {
 
 
   /*
+   * GET /api/user/follow-requests (Owner only)
+   * Must remain registered BEFORE GET /:id so "follow-requests" is not matched as :id.
+   */
+  router.get("/follow-requests", authMiddleware, followRequestLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const ownerId = req.auth.userId;
+      if (!ownerId) {
+        return res.status(401).json({ success: false, error: "Authentication required" });
+      }
+
+      const limit = getLimit(req.query.limit);
+      const offset = getOffset(req.query.offset);
+
+      const result = await pool.query(
+        `SELECT
+           fr.id AS request_id,
+           fr.requester_id,
+           fr.target_id,
+           fr.status,
+           fr.created_at,
+           u.name,
+           u.username,
+           u.profile_pic AS "profilePic",
+           u.is_verified AS "isVerified"
+         FROM follow_requests fr
+         INNER JOIN users u ON u.id = fr.requester_id
+         WHERE fr.target_id = $1
+           AND fr.status = 'pending'
+           AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+           AND NOT EXISTS (
+             SELECT 1 FROM user_blocks ub
+             WHERE (ub.blocker_id = $1 AND ub.blocked_id = fr.requester_id)
+                OR (ub.blocker_id = fr.requester_id AND ub.blocked_id = $1)
+           )
+         ORDER BY fr.created_at DESC
+         LIMIT $2 OFFSET $3`,
+        [ownerId, limit, offset]
+      );
+
+      return res.json({
+        success: true,
+        requests: result.rows.map((r) => ({
+          id: r.request_id,
+          requesterId: r.requester_id,
+          status: r.status,
+          createdAt: r.created_at,
+          user: {
+            id: r.requester_id,
+            name: r.name || "",
+            username: r.username || "",
+            profilePic: normalizeMediaUrl(r.profilePic),
+            isVerified: Boolean(r.isVerified),
+          },
+        })),
+        pagination: {
+          limit,
+          offset,
+          count: result.rows.length,
+        },
+      });
+    } catch (err) {
+      if (isMissingFollowRequestsSchemaError(err)) {
+        return res.status(503).json({
+          success: false,
+          code: "FOLLOW_REQUESTS_UNAVAILABLE",
+          error: "Follow requests are temporarily unavailable.",
+        });
+      }
+      console.error("GET /follow-requests error:", err.message);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  });
+
+  /*
+   * POST /api/user/follow-requests/:id/approve (Owner only)
+   */
+  router.post("/follow-requests/:id/approve", authMiddleware, followRequestLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
+    const client = await pool.connect();
+    let txOpen = false;
+    try {
+      const ownerId = req.auth.userId;
+      if (!ownerId) {
+        return res.status(401).json({ success: false, error: "Authentication required" });
+      }
+      const requestId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(requestId) || requestId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid request ID" });
+      }
+
+      await client.query("BEGIN");
+      txOpen = true;
+
+      const reqRes = await client.query(
+        `SELECT id, requester_id, target_id, status
+         FROM follow_requests
+         WHERE id = $1 AND target_id = $2
+         FOR UPDATE`,
+        [requestId, ownerId]
+      );
+
+      if (reqRes.rows.length === 0 || reqRes.rows[0].status !== "pending") {
+        await client.query("ROLLBACK");
+        txOpen = false;
+        return res.status(404).json({ success: false, error: "Follow request not found" });
+      }
+
+      const requesterId = reqRes.rows[0].requester_id;
+
+      const blockRes = await client.query(
+        `SELECT 1 FROM user_blocks
+         WHERE (blocker_id = $1 AND blocked_id = $2)
+            OR (blocker_id = $2 AND blocked_id = $1)
+         LIMIT 1`,
+        [ownerId, requesterId]
+      );
+      if (blockRes.rows.length > 0) {
+        await client.query(`DELETE FROM follow_requests WHERE id = $1 AND target_id = $2`, [requestId, ownerId]);
+        await client.query("COMMIT");
+        txOpen = false;
+        return res.status(403).json({ success: false, error: "Cannot approve blocked user" });
+      }
+
+      await client.query(
+        `INSERT INTO follows (follower_id, following_id)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [requesterId, ownerId]
+      );
+
+      await client.query(
+        `UPDATE follow_requests
+         SET status = 'accepted', updated_at = NOW()
+         WHERE id = $1 AND target_id = $2`,
+        [requestId, ownerId]
+      );
+
+      await client.query("COMMIT");
+      txOpen = false;
+
+      try {
+        await createNotification(pool, {
+          userId: requesterId,
+          actorId: ownerId,
+          type: NOTIFICATION_TYPES.FOLLOW,
+          message: "accepted your follow request",
+          metadata: { followRequestAccepted: true, requestId },
+        });
+      } catch (_) {}
+
+      const counts = await getFollowCounts(pool, ownerId);
+      return res.json({
+        success: true,
+        approved: true,
+        requestId,
+        requesterId,
+        ...counts,
+      });
+    } catch (err) {
+      if (txOpen) {
+        try { await client.query("ROLLBACK"); } catch (_) {}
+      }
+      if (isMissingFollowRequestsSchemaError(err)) {
+        return res.status(503).json({
+          success: false,
+          code: "FOLLOW_REQUESTS_UNAVAILABLE",
+          error: "Follow requests are temporarily unavailable.",
+        });
+      }
+      console.error("Approve follow request error:", err.message);
+      return res.status(500).json({ success: false, error: "Server error" });
+    } finally {
+      client.release();
+    }
+  });
+
+  /*
+   * POST /api/user/follow-requests/:id/decline (Owner only)
+   */
+  router.post("/follow-requests/:id/decline", authMiddleware, followRequestLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const ownerId = req.auth.userId;
+      if (!ownerId) {
+        return res.status(401).json({ success: false, error: "Authentication required" });
+      }
+      const requestId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(requestId) || requestId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid request ID" });
+      }
+
+      const upd = await pool.query(
+        `UPDATE follow_requests
+         SET status = 'rejected', rejected_at = NOW(), updated_at = NOW()
+         WHERE id = $1 AND target_id = $2 AND status = 'pending'
+         RETURNING id, requester_id`,
+        [requestId, ownerId]
+      );
+
+      if (upd.rows.length === 0) {
+        return res.status(404).json({ success: false, error: "Follow request not found" });
+      }
+
+      return res.json({
+        success: true,
+        declined: true,
+        requestId,
+        requesterId: upd.rows[0].requester_id,
+      });
+    } catch (err) {
+      if (isMissingFollowRequestsSchemaError(err)) {
+        return res.status(503).json({
+          success: false,
+          code: "FOLLOW_REQUESTS_UNAVAILABLE",
+          error: "Follow requests are temporarily unavailable.",
+        });
+      }
+      console.error("Decline follow request error:", err.message);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  });
+
+  /*
+   * DELETE /api/user/followers/:id (Owner removes an existing follower)
+   */
+  router.delete("/followers/:id", authMiddleware, followRequestLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const ownerId = req.auth.userId;
+      if (!ownerId) {
+        return res.status(401).json({ success: false, error: "Authentication required" });
+      }
+      const followerId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(followerId) || followerId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid follower ID" });
+      }
+
+      const delFollow = await pool.query(
+        `DELETE FROM follows
+         WHERE follower_id = $1 AND following_id = $2
+         RETURNING follower_id`,
+        [followerId, ownerId]
+      );
+
+      try {
+        await pool.query(
+          `DELETE FROM follow_requests
+           WHERE requester_id = $1 AND target_id = $2`,
+          [followerId, ownerId]
+        );
+      } catch (reqErr) {
+        if (!isMissingFollowRequestsSchemaError(reqErr)) throw reqErr;
+      }
+
+      const counts = await getFollowCounts(pool, ownerId);
+      return res.json({
+        success: true,
+        removed: delFollow.rows.length > 0,
+        followerId,
+        ...counts,
+      });
+    } catch (err) {
+      console.error("Remove follower error:", err.message);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  });
+
+  /*
    * GET /api/user/:id/is-following
    * Returns whether the authenticated viewer follows this user.
    * Returns { isFollowing, isFollowedBy, requestPending } DTO.
    * Auth is optional — unauthenticated callers always get false.
    */
   router.get("/:id/is-following", async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const targetId = parseInt(req.params.id, 10);
       if (!Number.isInteger(targetId)) {
         return res.status(400).json({ success: false, error: "Invalid user ID" });
       }
 
-      // Resolve viewer ID from token (best-effort, fail-open for logged-out visitors)
-      let viewerId = req.auth?.userId || null;
-      if (!viewerId && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
-        try {
-          const { getAuth } = require("../config/firebase");
-          const decoded = await getAuth().verifyIdToken(req.headers.authorization.split(" ")[1]);
-          if (decoded?.uid) {
-            const uRes = await pool.query("SELECT id FROM users WHERE firebase_uid = $1 LIMIT 1", [decoded.uid]);
-            if (uRes.rows.length > 0) viewerId = uRes.rows[0].id;
-          }
-        } catch (_) {}
-      }
+      const viewer = await resolveOptionalViewer(req, pool);
+      const viewerId = viewer.userId;
 
       if (!viewerId) {
         return res.json({ success: true, isFollowing: false, isFollowedBy: false, requestPending: false, isOwn: false });
       }
 
-      const isOwn = viewerId === targetId;
+      const isOwn = String(viewerId) === String(targetId);
       if (isOwn) {
         return res.json({ success: true, isFollowing: false, isFollowedBy: false, requestPending: false, isOwn: true });
       }
@@ -439,11 +760,24 @@ module.exports = (pool, velocityTracker = null) => {
         pool.query("SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1", [targetId, viewerId]),
       ]);
 
+      let requestPending = false;
+      if (followRow.rows.length === 0) {
+        try {
+          const reqRow = await pool.query(
+            "SELECT 1 FROM follow_requests WHERE requester_id = $1 AND target_id = $2 AND status = 'pending' LIMIT 1",
+            [viewerId, targetId]
+          );
+          requestPending = reqRow.rows.length > 0;
+        } catch (reqErr) {
+          if (!isMissingFollowRequestsSchemaError(reqErr)) throw reqErr;
+        }
+      }
+
       return res.json({
         success: true,
         isFollowing: followRow.rows.length > 0,
         isFollowedBy: reverseRow.rows.length > 0,
-        requestPending: false,
+        requestPending,
         isOwn: false,
       });
     } catch (err) {
@@ -454,9 +788,10 @@ module.exports = (pool, velocityTracker = null) => {
 
   /*
    * GET /api/user/:id
-   * Public profile
+   * Public/protected profile
    */
   router.get("/:id", async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const userId = parseInt(req.params.id, 10);
 
@@ -466,32 +801,8 @@ module.exports = (pool, velocityTracker = null) => {
         });
       }
 
-      // If a block exists in either direction return minimal not-found response
-      let requesterId = req.auth?.userId;
-      if (!requesterId && req.headers.authorization && req.headers.authorization.startsWith("Bearer ")) {
-        try {
-          const token = req.headers.authorization.split(" ")[1];
-          const { getAuth } = require("../config/firebase");
-          const decoded = await getAuth().verifyIdToken(token);
-          if (decoded && decoded.uid) {
-            const uRes = await pool.query("SELECT id FROM users WHERE firebase_uid = $1 LIMIT 1", [decoded.uid]);
-            if (uRes.rows.length > 0) requesterId = uRes.rows[0].id;
-          }
-        } catch (_) {}
-      }
-
-      if (requesterId && requesterId !== userId) {
-        const blockCheck = await pool.query(
-          `SELECT 1 FROM user_blocks 
-           WHERE (blocker_id = $1 AND blocked_id = $2)
-              OR (blocker_id = $2 AND blocked_id = $1)
-           LIMIT 1`,
-          [requesterId, userId]
-        );
-        if (blockCheck.rows.length > 0) {
-          return res.status(404).json({ success: false, error: "User not found" });
-        }
-      }
+      const viewer = await resolveOptionalViewer(req, pool);
+      const requesterId = viewer.userId;
 
       const result = await pool.query(
         `
@@ -505,6 +816,8 @@ module.exports = (pool, velocityTracker = null) => {
           u.niche,
           u.frame_style,
           u.role,
+          u.is_protected,
+          u.account_status,
           u.current_badge,
           u.joined_since,
           u.star_friends,
@@ -546,10 +859,46 @@ module.exports = (pool, velocityTracker = null) => {
         });
       }
 
-      const isOwner = requesterId === userId;
+      const userRow = result.rows[0];
+      const vis = await canViewerSeeUser(pool, viewer, userRow, { checkBlocks: true, checkActive: true });
+      if (vis.reason === "blocked" || vis.reason === "inactive") {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+
+      let requestPending = false;
+      if (requesterId && !vis.isOwner && !vis.isFollower && userRow.is_protected === true) {
+        try {
+          const reqRow = await pool.query(
+            "SELECT 1 FROM follow_requests WHERE requester_id = $1 AND target_id = $2 AND status = 'pending' LIMIT 1",
+            [requesterId, userId]
+          );
+          requestPending = reqRow.rows.length > 0;
+        } catch (reqErr) {
+          if (!isMissingFollowRequestsSchemaError(reqErr)) throw reqErr;
+        }
+      }
+
+      const formatted = formatUser(userRow);
+      if (!vis.allowed) {
+        return res.json({
+          success: true,
+          user: buildProtectedProfileShell(formatted, {
+            isFollowing: false,
+            requestPending,
+          }),
+        });
+      }
+
+      const payloadUser = sanitizePublicUser(formatted, vis.isOwner);
+      if (!vis.isOwner) {
+        payloadUser.isProtected = Boolean(userRow.is_protected);
+        payloadUser.isFollowing = Boolean(vis.isFollower);
+        payloadUser.requestPending = Boolean(requestPending);
+      }
+
       return res.json({
         success: true,
-        user: sanitizePublicUser(formatUser(result.rows[0]), isOwner),
+        user: payloadUser,
       });
     } catch (err) {
       console.error("GET /:id error:", err);
@@ -562,7 +911,8 @@ module.exports = (pool, velocityTracker = null) => {
   /*
    * POST /api/user/follow/:id
    */
-  router.post("/follow/:id", authMiddleware, async (req, res) => {
+  router.post("/follow/:id", authMiddleware, followRequestLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const followerId = req.auth.userId;
       const followingId = parseInt(req.params.id, 10);
@@ -581,7 +931,7 @@ module.exports = (pool, velocityTracker = null) => {
 
       const targetUser = await pool.query(
         `
-        SELECT id
+        SELECT id, is_protected
         FROM users
         WHERE id = $1
         `,
@@ -592,6 +942,111 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(404).json({
           error: "User not found",
         });
+      }
+
+      const blockRes = await pool.query(
+        `SELECT 1 FROM user_blocks
+         WHERE (blocker_id = $1 AND blocked_id = $2)
+            OR (blocker_id = $2 AND blocked_id = $1)
+         LIMIT 1`,
+        [followerId, followingId]
+      );
+      if (blockRes.rows.length > 0) {
+        return res.status(403).json({
+          success: false,
+          following: false,
+          requestPending: false,
+          error: "Cannot follow this user",
+        });
+      }
+
+      const alreadyFollowing = await pool.query(
+        `SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1`,
+        [followerId, followingId]
+      );
+      if (alreadyFollowing.rows.length > 0) {
+        const counts = await getFollowCounts(pool, followingId);
+        return res.json({
+          success: true,
+          following: true,
+          requestPending: false,
+          ...counts,
+          velocity: null,
+        });
+      }
+
+      if (targetUser.rows[0].is_protected === true) {
+        try {
+          const existingReq = await pool.query(
+            `SELECT
+               id,
+               status,
+               (status = 'rejected' AND COALESCE(rejected_at, updated_at) > NOW() - INTERVAL '7 days') AS in_cooldown,
+               (COALESCE(rejected_at, updated_at) + INTERVAL '7 days') AS cooldown_until
+             FROM follow_requests
+             WHERE requester_id = $1 AND target_id = $2
+             LIMIT 1`,
+            [followerId, followingId]
+          );
+
+          if (existingReq.rows.length > 0 && existingReq.rows[0].in_cooldown === true) {
+            return res.status(429).json({
+              success: false,
+              following: false,
+              requestPending: false,
+              code: "REQUEST_COOLDOWN",
+              error: "You cannot send another follow request for 7 days after a decline.",
+              retryAfter: existingReq.rows[0].cooldown_until || null,
+            });
+          }
+
+          await pool.query(
+            `DELETE FROM follow_requests
+             WHERE requester_id = $1 AND target_id = $2 AND status <> 'pending'`,
+            [followerId, followingId]
+          );
+
+          const reqInserted = await pool.query(
+            `INSERT INTO follow_requests (requester_id, target_id, status)
+             VALUES ($1, $2, 'pending')
+             ON CONFLICT (requester_id, target_id) DO NOTHING
+             RETURNING id`,
+            [followerId, followingId]
+          );
+
+          if (reqInserted.rows.length > 0) {
+            try {
+              await createNotification(pool, {
+                userId: followingId,
+                actorId: followerId,
+                type: NOTIFICATION_TYPES.FOLLOW_REQUEST,
+                message: "requested to follow you",
+                metadata: { requestId: reqInserted.rows[0].id },
+              });
+            } catch (_) {}
+          }
+
+          const counts = await getFollowCounts(pool, followingId);
+          return res.json({
+            success: true,
+            following: false,
+            requestPending: true,
+            requestId: reqInserted.rows[0]?.id || null,
+            ...counts,
+            velocity: null,
+          });
+        } catch (reqErr) {
+          if (isMissingFollowRequestsSchemaError(reqErr)) {
+            return res.status(503).json({
+              success: false,
+              following: false,
+              requestPending: false,
+              code: "FOLLOW_REQUESTS_UNAVAILABLE",
+              error: "Follow requests are temporarily unavailable.",
+            });
+          }
+          throw reqErr;
+        }
       }
 
       const inserted = await pool.query(
@@ -642,6 +1097,7 @@ module.exports = (pool, velocityTracker = null) => {
       return res.json({
         success: true,
         following: inserted.rows.length > 0,
+        requestPending: false,
         ...counts,
         velocity,
       });
@@ -655,8 +1111,10 @@ module.exports = (pool, velocityTracker = null) => {
 
   /*
    * DELETE /api/user/follow/:id
+   * Unfollows OR cancels a pending follow request
    */
-  router.delete("/follow/:id", authMiddleware, async (req, res) => {
+  router.delete("/follow/:id", authMiddleware, followRequestLimiter, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const followerId = req.auth.userId;
       const followingId = parseInt(req.params.id, 10);
@@ -667,14 +1125,41 @@ module.exports = (pool, velocityTracker = null) => {
         });
       }
 
-      await pool.query(
+      const delFollow = await pool.query(
         `
         DELETE FROM follows
         WHERE follower_id = $1
           AND following_id = $2
+        RETURNING follower_id
         `,
         [followerId, followingId]
       );
+
+      let cancelledRequest = false;
+      try {
+        const delReq = await pool.query(
+          `DELETE FROM follow_requests
+           WHERE requester_id = $1 AND target_id = $2
+           RETURNING id`,
+          [followerId, followingId]
+        );
+        cancelledRequest = delReq.rows.length > 0;
+      } catch (reqErr) {
+        if (!isMissingFollowRequestsSchemaError(reqErr)) throw reqErr;
+        if (delFollow.rows.length === 0) {
+          const targetRes = await pool.query(
+            "SELECT is_protected FROM users WHERE id = $1 LIMIT 1",
+            [followingId]
+          );
+          if (targetRes.rows[0]?.is_protected === true) {
+            return res.status(503).json({
+              success: false,
+              code: "FOLLOW_REQUESTS_UNAVAILABLE",
+              error: "Follow requests are temporarily unavailable.",
+            });
+          }
+        }
+      }
 
       const counts = await getFollowCounts(
         pool,
@@ -684,6 +1169,8 @@ module.exports = (pool, velocityTracker = null) => {
       return res.json({
         success: true,
         following: false,
+        requestPending: false,
+        cancelledRequest,
         ...counts,
       });
     } catch (err) {
@@ -734,6 +1221,7 @@ module.exports = (pool, velocityTracker = null) => {
    * GET /api/user/:id/followers
    */
   router.get("/:id/followers", async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const userId = parseInt(req.params.id, 10);
 
@@ -741,6 +1229,15 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(400).json({
           error: "Invalid user ID",
         });
+      }
+
+      const viewer = await resolveOptionalViewer(req, pool);
+      const vis = await canViewerSeeUser(pool, viewer, userId);
+      if (vis.reason === "blocked" || vis.reason === "not_found" || vis.reason === "inactive") {
+        return res.status(404).json({ success: false, followers: [], error: "User not found" });
+      }
+      if (!vis.allowed) {
+        return res.status(403).json({ success: false, followers: [], error: "This account is private" });
       }
 
       const limit = getLimit(req.query.limit);
@@ -784,6 +1281,7 @@ module.exports = (pool, velocityTracker = null) => {
    * GET /api/user/:id/following
    */
   router.get("/:id/following", async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const userId = parseInt(req.params.id, 10);
 
@@ -791,6 +1289,15 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(400).json({
           error: "Invalid user ID",
         });
+      }
+
+      const viewer = await resolveOptionalViewer(req, pool);
+      const vis = await canViewerSeeUser(pool, viewer, userId);
+      if (vis.reason === "blocked" || vis.reason === "not_found" || vis.reason === "inactive") {
+        return res.status(404).json({ success: false, following: [], error: "User not found" });
+      }
+      if (!vis.allowed) {
+        return res.status(403).json({ success: false, following: [], error: "This account is private" });
       }
 
       const limit = getLimit(req.query.limit);
@@ -834,6 +1341,7 @@ module.exports = (pool, velocityTracker = null) => {
    * GET /api/user/:id/posts
    */
   router.get("/:id/posts", async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const userId = parseInt(req.params.id, 10);
 
@@ -842,6 +1350,26 @@ module.exports = (pool, velocityTracker = null) => {
           error: "Invalid user ID",
         });
       }
+
+      const viewer = await resolveOptionalViewer(req, pool);
+      const vis = await canViewerSeeUser(pool, viewer, userId);
+      if (vis.reason === "blocked" || vis.reason === "not_found" || vis.reason === "inactive") {
+        return res.status(404).json({ success: false, posts: [], error: "User not found" });
+      }
+      if (!vis.allowed) {
+        return res.json({
+          success: true,
+          posts: [],
+          isProtected: true,
+        });
+      }
+
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$2",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
 
       const result = await pool.query(
         `
@@ -863,10 +1391,13 @@ module.exports = (pool, velocityTracker = null) => {
           p.region,
           p.created_at AS "createdAt"
         FROM posts p
-        WHERE COALESCE(p.user_id, p.creator_id) = $1 AND p.is_deleted = false
+        LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+        WHERE COALESCE(p.user_id, p.creator_id) = $1
+          AND p.is_deleted = false
+          AND ${visPredicate}
         ORDER BY p.created_at DESC
         `,
-        [userId]
+        [userId, viewer.userId]
       );
 
       return res.json({
@@ -1027,36 +1558,15 @@ module.exports = (pool, velocityTracker = null) => {
    * Used by /u/:username clean URLs
    */
   router.get("/username/:username", async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const { username } = req.params;
       if (!username || typeof username !== 'string') {
         return res.status(400).json({ success: false, error: "Username required" });
       }
 
-      // Optionally determine requester for block-check (best-effort, no hard fail if no auth)
-      let requesterId = null;
-      try {
-        const authHeader = req.headers.authorization;
-        if (authHeader && authHeader.startsWith("Bearer ")) {
-          const { getAuth } = require("../config/firebase");
-          const decoded = await getAuth().verifyIdToken(authHeader.split(" ")[1]);
-          if (decoded?.uid) {
-            const uRes = await pool.query("SELECT id FROM users WHERE firebase_uid = $1 LIMIT 1", [decoded.uid]);
-            if (uRes.rows.length > 0) requesterId = uRes.rows[0].id;
-          }
-        }
-      } catch (_) { /* non-authed request — continue */ }
-
-      // Block check
-      if (requesterId) {
-        const blockCheck = await pool.query(
-          `SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = (SELECT id FROM users WHERE LOWER(username) = LOWER($2) LIMIT 1)) OR (blocker_id = (SELECT id FROM users WHERE LOWER(username) = LOWER($2) LIMIT 1) AND blocked_id = $1) LIMIT 1`,
-          [requesterId, username]
-        );
-        if (blockCheck.rows.length > 0) {
-          return res.status(404).json({ success: false, error: "User not found" });
-        }
-      }
+      const viewer = await resolveOptionalViewer(req, pool);
+      const requesterId = viewer.userId;
 
       const result = await pool.query(
         `SELECT u.*,
@@ -1073,8 +1583,44 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(404).json({ success: false, error: "User not found" });
       }
 
-      const isOwner = requesterId === result.rows[0].id;
-      return res.json({ success: true, user: sanitizePublicUser(formatUser(result.rows[0]), isOwner) });
+      const userRow = result.rows[0];
+      const vis = await canViewerSeeUser(pool, viewer, userRow, { checkBlocks: true, checkActive: true });
+      if (vis.reason === "blocked" || vis.reason === "inactive") {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+
+      let requestPending = false;
+      if (requesterId && !vis.isOwner && !vis.isFollower && userRow.is_protected === true) {
+        try {
+          const reqRow = await pool.query(
+            "SELECT 1 FROM follow_requests WHERE requester_id = $1 AND target_id = $2 AND status = 'pending' LIMIT 1",
+            [requesterId, userRow.id]
+          );
+          requestPending = reqRow.rows.length > 0;
+        } catch (reqErr) {
+          if (!isMissingFollowRequestsSchemaError(reqErr)) throw reqErr;
+        }
+      }
+
+      const formatted = formatUser(userRow);
+      if (!vis.allowed) {
+        return res.json({
+          success: true,
+          user: buildProtectedProfileShell(formatted, {
+            isFollowing: false,
+            requestPending,
+          }),
+        });
+      }
+
+      const payloadUser = sanitizePublicUser(formatted, vis.isOwner);
+      if (!vis.isOwner) {
+        payloadUser.isProtected = Boolean(userRow.is_protected);
+        payloadUser.isFollowing = Boolean(vis.isFollower);
+        payloadUser.requestPending = Boolean(requestPending);
+      }
+
+      return res.json({ success: true, user: payloadUser });
     } catch (err) {
       console.error("GET /user/username/:username error:", err.message);
       return res.status(500).json({ success: false, error: "Server error" });

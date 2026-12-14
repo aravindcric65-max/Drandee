@@ -2,6 +2,11 @@ const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const { formatPost } = require("../models/postModel");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
+const {
+  applyPrivateNoStore,
+  getViewerFromReq,
+  buildVisibilityPredicate,
+} = require("../utils/visibility");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -38,15 +43,38 @@ module.exports = (pool) => {
     return Number.isInteger(result) && result >= 0 ? result : fallback;
   };
 
-  const formatUser = (row) => ({
-    id: row.id,
-    name: row.name,
-    username: row.username,
-    avatar: normalizeMediaUrl(row.avatar_url),
-    bio: row.bio,
-    followerCount: parseInt(row.follower_count || 0, 10),
-    isVerified: row.is_verified,
-  });
+  const formatUser = (row, viewer = { userId: null, isPrivileged: false }) => {
+    const canSeeFull =
+      row.is_protected !== true ||
+      viewer.isPrivileged ||
+      (viewer.userId != null && String(row.id) === String(viewer.userId)) ||
+      Boolean(row.is_following);
+
+    if (row.is_protected === true && !canSeeFull) {
+      return {
+        id: row.id,
+        name: row.name || "",
+        username: row.username || "",
+        avatar: normalizeMediaUrl(row.avatar_url),
+        bio: row.bio || "",
+        followerCount: parseInt(row.follower_count || 0, 10),
+        isProtected: true,
+        isFollowing: false,
+      };
+    }
+
+    return {
+      id: row.id,
+      name: row.name,
+      username: row.username,
+      avatar: normalizeMediaUrl(row.avatar_url),
+      bio: row.bio,
+      followerCount: parseInt(row.follower_count || 0, 10),
+      isVerified: row.is_verified,
+      isProtected: Boolean(row.is_protected),
+      isFollowing: Boolean(row.is_following),
+    };
+  };
 
   const formatHashtag = (row) => ({
     id: row.id,
@@ -59,8 +87,10 @@ module.exports = (pool) => {
    * GET /api/search/posts - Search posts
    */
   router.get("/posts", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
       const query = sanitizeQuery(req.query.q);
       const limit = Math.min(toPositiveInteger(req.query.limit) || 20, 100);
       const offset = toPositiveInteger(req.query.offset) || 0;
@@ -82,9 +112,17 @@ module.exports = (pool) => {
         });
       }
 
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$2",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
+
       const params = [`%${query}%`, userId];
       let whereClause = `
         AND p.is_deleted = false
+        AND ${visPredicate}
         AND NOT EXISTS (
           SELECT 1 FROM user_blocks ub
           WHERE ub.blocker_id = $2 AND ub.blocked_id = p.user_id
@@ -196,8 +234,10 @@ module.exports = (pool) => {
    * GET /api/search/users - Search users
    */
   router.get("/users", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
       const query = sanitizeQuery(req.query.q);
       const limit = Math.min(toPositiveInteger(req.query.limit) || 20, 100);
       const offset = toPositiveInteger(req.query.offset) || 0;
@@ -224,7 +264,12 @@ module.exports = (pool) => {
           username,
           profile_pic AS avatar_url,
           bio,
-          is_verified
+          is_verified,
+          is_protected,
+          EXISTS (
+            SELECT 1 FROM follows f_priv
+            WHERE f_priv.follower_id = $2 AND f_priv.following_id = users.id
+          ) AS is_following
          FROM users
          WHERE (name ILIKE $1 OR username ILIKE $1)
            AND id != $2
@@ -247,7 +292,7 @@ module.exports = (pool) => {
 
       return res.json({
         success: true,
-        users: result.rows.map(formatUser),
+        users: result.rows.map((row) => formatUser(row, viewer)),
         pagination: {
           limit,
           offset,
@@ -327,6 +372,7 @@ module.exports = (pool) => {
    * GET /api/search/suggestions - Autocomplete suggestions
    */
   router.get("/suggestions", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const userId = req.auth.userId;
       const query = sanitizeQuery(req.query.q);

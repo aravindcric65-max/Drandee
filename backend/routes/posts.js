@@ -3,6 +3,12 @@ const authMiddleware = require("../middleware/auth");
 const { createPost, getPostById, getPostsByCreator } = require("../models/postModel");
 const { createPrivacyAudit } = require("../middleware/audit");
 const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
+const {
+  applyPrivateNoStore,
+  getViewerFromReq,
+  resolveOptionalViewer,
+  canViewerSeeUser,
+} = require("../utils/visibility");
 
 const ALLOWED_REGIONS = new Set([
   "local",
@@ -108,6 +114,7 @@ module.exports = (pool) => {
   });
 
   router.get("/:id", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const postId = parseInt(req.params.id, 10);
 
@@ -118,7 +125,8 @@ module.exports = (pool) => {
         });
       }
 
-      const post = await getPostById(pool, postId, req.auth.userId);
+      const viewer = getViewerFromReq(req);
+      const post = await getPostById(pool, postId, viewer);
 
       if (!post) {
         return res.status(404).json({
@@ -139,8 +147,9 @@ module.exports = (pool) => {
   });
 
   // Public endpoint: optional auth — unauthenticated visitors can view a public profile's posts.
-  // Block checks are still applied when the viewer is authenticated.
+  // Protected accounts and mutual block checks are enforced via visibility helper.
   router.get("/user/:userId", async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const creatorId = parseInt(req.params.userId, 10);
       const limit = parseInt(req.query.limit, 10) || 20;
@@ -149,35 +158,16 @@ module.exports = (pool) => {
         return res.status(400).json({ success: false, error: "Invalid user ID" });
       }
 
-      // Best-effort auth: resolve viewer ID from token if present, without hard-failing
-      let viewerId = null;
-      const authHeader = req.headers.authorization;
-      if (authHeader && authHeader.startsWith('Bearer ')) {
-        try {
-          const { getAuth } = require('../config/firebase');
-          const decoded = await getAuth().verifyIdToken(authHeader.split(' ')[1]);
-          if (decoded && decoded.uid) {
-            const uRow = await pool.query('SELECT id FROM users WHERE firebase_uid = $1 LIMIT 1', [decoded.uid]);
-            if (uRow.rows.length > 0) viewerId = uRow.rows[0].id;
-          }
-        } catch (_) { /* non-authed — continue */ }
+      const viewer = await resolveOptionalViewer(req, pool);
+      const vis = await canViewerSeeUser(pool, viewer, creatorId, { checkBlocks: true });
+      if (vis.reason === "blocked" || vis.reason === "not_found") {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      if (!vis.allowed) {
+        return res.json({ success: true, posts: [], isProtected: true });
       }
 
-      // If a block exists in either direction return minimal not-found response
-      if (viewerId && viewerId !== creatorId) {
-        const blockCheck = await pool.query(
-          `SELECT 1 FROM user_blocks 
-           WHERE (blocker_id = $1 AND blocked_id = $2)
-              OR (blocker_id = $2 AND blocked_id = $1)
-           LIMIT 1`,
-          [viewerId, creatorId]
-        );
-        if (blockCheck.rows.length > 0) {
-          return res.status(404).json({ success: false, error: "User not found" });
-        }
-      }
-
-      const posts = await getPostsByCreator(pool, creatorId, viewerId, limit);
+      const posts = await getPostsByCreator(pool, creatorId, viewer, limit);
       
       return res.json({ success: true, posts });
     } catch (err) {

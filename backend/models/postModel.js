@@ -1,6 +1,7 @@
 const {
   getSafetyWhereClause,
 } = require("../utils/safetyFilter");
+const { buildVisibilityPredicate } = require("../utils/visibility");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
 
 
@@ -303,10 +304,24 @@ const feedSelect = `
 */
 
 
+const normalizeViewerArg = (viewerOrId, options = {}) => {
+  if (viewerOrId && typeof viewerOrId === "object") {
+    return {
+      userId: viewerOrId.userId ?? viewerOrId.id ?? null,
+      isPrivileged: Boolean(viewerOrId.isPrivileged || options.isPrivileged),
+    };
+  }
+  return {
+    userId: viewerOrId ?? null,
+    isPrivileged: Boolean(options.isPrivileged),
+  };
+};
+
 const getFeedCandidates = async (
   pool,
   userId,
-  candidateLimit = 200
+  candidateLimit = 200,
+  options = {}
 ) => {
   if (!pool) {
     throw new Error("Database pool is required");
@@ -324,7 +339,7 @@ const getFeedCandidates = async (
     `
     ${feedSelect}
     WHERE p.user_id <> $1 AND p.is_deleted = false
-    ${getSafetyWhereClause()}
+    ${getSafetyWhereClause({ isPrivileged: Boolean(options.isPrivileged) })}
     ORDER BY p.created_at DESC NULLS LAST, p.id DESC
     LIMIT $2
     `,
@@ -348,7 +363,8 @@ const getFeedPosts = async (
   pool,
   userId,
   limit = 20,
-  offset = 0
+  offset = 0,
+  options = {}
 ) => {
   if (!pool) {
     throw new Error("Database pool is required");
@@ -365,7 +381,7 @@ const getFeedPosts = async (
     `
     ${feedSelect}
     WHERE p.user_id <> $1 AND p.is_deleted = false
-    ${getSafetyWhereClause()}
+    ${getSafetyWhereClause({ isPrivileged: Boolean(options.isPrivileged) })}
     ORDER BY p.created_at DESC NULLS LAST, p.id DESC
     LIMIT $2
     OFFSET $3
@@ -393,8 +409,9 @@ const getFeedPosts = async (
 const getPostsByCreator = async (
   pool,
   creatorId,
-  userId = null,
-  limit = 50
+  viewerOrId = null,
+  limit = 50,
+  options = {}
 ) => {
   if (!pool) {
     throw new Error("Database pool is required");
@@ -404,7 +421,14 @@ const getPostsByCreator = async (
     throw new Error("creatorId is required");
   }
 
+  const { userId, isPrivileged } = normalizeViewerArg(viewerOrId, options);
   const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 50, 1), 100);
+  const visPredicate = buildVisibilityPredicate({
+    viewerParam: '$2',
+    userAlias: 'u',
+    postAlias: 'p',
+    isPrivileged,
+  });
 
   const result = await pool.query(
     `
@@ -435,7 +459,10 @@ const getPostsByCreator = async (
 
 
     FROM posts p
-    WHERE p.user_id = $1 AND p.is_deleted = false
+    LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+    WHERE p.user_id = $1
+      AND p.is_deleted = false
+      AND ${visPredicate}
     ORDER BY p.created_at DESC NULLS LAST, p.id DESC
     LIMIT $3
     `,
@@ -458,7 +485,8 @@ const getPostsByCreator = async (
 const getPostById = async (
   pool,
   postId,
-  userId = null
+  viewerOrId = null,
+  options = {}
 ) => {
   if (!pool) {
     throw new Error("Database pool is required");
@@ -467,6 +495,14 @@ const getPostById = async (
   if (!postId) {
     return null;
   }
+
+  const { userId, isPrivileged } = normalizeViewerArg(viewerOrId, options);
+  const visPredicate = buildVisibilityPredicate({
+    viewerParam: '$2',
+    userAlias: 'u',
+    postAlias: 'p',
+    isPrivileged,
+  });
 
   const result = await pool.query(
     `
@@ -497,7 +533,10 @@ const getPostById = async (
 
 
     FROM posts p
-    WHERE p.id = $1 AND p.is_deleted = false
+    LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+    WHERE p.id = $1
+      AND p.is_deleted = false
+      AND ${visPredicate}
     LIMIT 1
     `,
     [postId, userId]

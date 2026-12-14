@@ -95,6 +95,14 @@ const activityLimiter = createLimiter({
   message: 'Too many activity requests. Please slow down.',
 });
 
+const followRequestLimiter = createLimiter({
+  windowMs: 10 * 60 * 1000,
+  limit: 10,
+  keyPrefix: 'followreq',
+  perUser: true,
+  message: 'Too many follow or follow-request actions. Please try again later.',
+});
+
 module.exports = {
   createLimiter,
   commentLimiter,
@@ -107,4 +115,5 @@ module.exports = {
   cspReportLimiter,
   audioReadLimiter,
   activityLimiter,
+  followRequestLimiter,
 };
