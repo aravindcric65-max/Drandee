@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import {
   getAnalyticsConsent,
   setAnalyticsConsent,
@@ -23,18 +24,33 @@ const HIDE_NAVBAR_ROUTES = [
 
 export default function AnalyticsConsentBanner() {
   const location = useLocation();
+  const authCtx = useAuth();
+  const backendUser = authCtx?.backendUser;
+  const isOnboardingLocked = Boolean(
+    (typeof document !== 'undefined' && document.documentElement?.dataset?.onboardingActive === '1') ||
+    (backendUser && backendUser.id && !backendUser.onboardingCompleted)
+  );
+  const [onboardingActive, setOnboardingActive] = useState(isOnboardingLocked);
   const [visible, setVisible] = useState(() => !isBrowserOptedOut() && getAnalyticsConsent() === null);
 
   useEffect(() => {
     const syncVisibility = () => {
       setVisible(!isBrowserOptedOut() && getAnalyticsConsent() === null);
+      const domActive = typeof document !== 'undefined' && document.documentElement?.dataset?.onboardingActive === '1';
+      setOnboardingActive(Boolean(domActive || (backendUser && backendUser.id && !backendUser.onboardingCompleted)));
     };
     syncVisibility();
     window.addEventListener(CONSENT_CHANGED_EVENT, syncVisibility);
-    return () => window.removeEventListener(CONSENT_CHANGED_EVENT, syncVisibility);
-  }, []);
+    window.addEventListener('drandee_onboarding_state', syncVisibility);
+    window.addEventListener('user_updated', syncVisibility);
+    return () => {
+      window.removeEventListener(CONSENT_CHANGED_EVENT, syncVisibility);
+      window.removeEventListener('drandee_onboarding_state', syncVisibility);
+      window.removeEventListener('user_updated', syncVisibility);
+    };
+  }, [backendUser]);
 
-  if (!visible) return null;
+  if (!visible || onboardingActive) return null;
 
   const hasBottomNav = !HIDE_NAVBAR_ROUTES.includes(location.pathname);
   const bottomPositionClass = hasBottomNav

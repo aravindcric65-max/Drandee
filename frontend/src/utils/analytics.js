@@ -103,6 +103,9 @@ const ALLOWED_EVENT_NAMES = new Set([
   'search_submitted',
   'video_view',
   'share',
+  'onboarding_step_view',
+  'onboarding_skip',
+  'onboarding_complete',
 ]);
 
 const ALLOWED_PARAM_KEYS = new Set([
@@ -114,6 +117,7 @@ const ALLOWED_PARAM_KEYS = new Set([
   'surface',
   'result',
   'results_bucket',
+  'step',
 ]);
 
 const PII_PATTERNS = [

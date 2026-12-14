@@ -4,6 +4,7 @@ const { sendNotification } = require("../utils/notify");
 const { NOTIFICATION_TYPES, createNotification } = require("../utils/notificationService");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
 const { usernameCheckLimiter, followRequestLimiter } = require("../utils/rateLimiters");
+const { validateUsername, findAvailableUsernameSuggestions } = require("../utils/usernameRules");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -132,52 +133,87 @@ module.exports = (pool, velocityTracker = null) => {
         code: 'ACCOUNT_NOT_FOUND',
       });
     }
-    let { username, interests } = req.body;
-    
+    let { username, name, bio, profilePic, interests, complete } = req.body || {};
+
     try {
-      if (username) {
-        username = username.trim().toLowerCase();
-        
-        if (username.length < 3 || username.length > 20) {
-          return res.status(400).json({ code: "INVALID_USERNAME", message: "Username must be between 3 and 20 characters." });
-        }
-        
-        if (!/^[a-z0-9_]+$/.test(username)) {
-          return res.status(400).json({ code: "INVALID_USERNAME", message: "Username can only contain letters, numbers, and underscores." });
-        }
-        
-        const check = await pool.query("SELECT id FROM users WHERE LOWER(username) = $1 AND id != $2", [username, userId]);
-        if (check.rows.length > 0) {
-          return res.status(409).json({ code: "USERNAME_TAKEN", message: "That username is already taken." });
-        }
-      }
-      
       const updateFields = [];
       const values = [];
       let valIdx = 1;
-      
-      if (username) {
+
+      if (username !== undefined) {
+        const validation = validateUsername(username);
+        if (!validation.valid) {
+          return res.status(400).json({
+            success: false,
+            code: validation.reason === "reserved" ? "RESERVED_USERNAME" : "INVALID_USERNAME",
+            message: validation.error,
+          });
+        }
+        username = validation.normalized;
+
+        const check = await pool.query(
+          "SELECT id FROM users WHERE LOWER(username) = $1 AND id != $2",
+          [username, userId]
+        );
+        if (check.rows.length > 0) {
+          return res.status(409).json({
+            success: false,
+            code: "USERNAME_TAKEN",
+            message: "That username is already taken.",
+          });
+        }
+
         updateFields.push(`username = $${valIdx++}`);
         updateFields.push(`username_set = true`);
         values.push(username);
       }
+
+      if (typeof name === "string") {
+        const cleanName = name.trim().slice(0, 50);
+        if (cleanName) {
+          updateFields.push(`name = $${valIdx++}`);
+          values.push(cleanName);
+        }
+      }
+
+      if (typeof bio === "string") {
+        const cleanBio = bio.trim().slice(0, 150);
+        updateFields.push(`bio = $${valIdx++}`);
+        values.push(cleanBio);
+      }
+
+      if (typeof profilePic === "string") {
+        const cleanPic = profilePic.trim();
+        if (cleanPic && (/^https?:\/\//i.test(cleanPic) || cleanPic.startsWith("/"))) {
+          updateFields.push(`profile_pic = $${valIdx++}`);
+          values.push(cleanPic);
+        }
+      }
+
       if (interests !== undefined) {
         if (Array.isArray(interests)) {
+          const cleanInterests = interests
+            .map((item) => String(item || "").trim().slice(0, 50))
+            .filter(Boolean)
+            .slice(0, 20);
           updateFields.push(`interests = $${valIdx++}::jsonb`);
-          values.push(JSON.stringify(interests));
+          values.push(JSON.stringify(cleanInterests));
         }
+      }
+
+      if (complete === true) {
         updateFields.push(`onboarding_completed = true`);
       }
-      
-      values.push(userId);
-      
+
       if (updateFields.length > 0) {
+        updateFields.push(`updated_at = NOW()`);
+        values.push(userId);
         await pool.query(
-          `UPDATE users SET ${updateFields.join(', ')} WHERE id = $${valIdx}`,
+          `UPDATE users SET ${updateFields.join(", ")} WHERE id = $${valIdx}`,
           values
         );
       }
-      
+
       const updated = await pool.query(`SELECT * FROM users WHERE id = $1`, [userId]);
       if (!updated.rows[0]) {
         return res.status(500).json({
@@ -187,10 +223,14 @@ module.exports = (pool, velocityTracker = null) => {
         });
       }
       return res.json({ success: true, user: formatUser(updated.rows[0]) });
-      
+
     } catch (err) {
-      if (err.code === '23505') { 
-        return res.status(409).json({ code: "USERNAME_TAKEN", message: "That username is already taken." });
+      if (err.code === '23505') {
+        return res.status(409).json({
+          success: false,
+          code: "USERNAME_TAKEN",
+          message: "That username is already taken.",
+        });
       }
       console.error("POST /onboarding error:", err);
       return res.status(500).json({ success: false, error: "Server error" });
@@ -208,22 +248,43 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(403).json({
           success: false,
           available: false,
+          reason: 'account_not_found',
+          suggestions: [],
           error: 'Account not set up. Please complete registration.',
           code: 'ACCOUNT_NOT_FOUND',
         });
       }
-      let { username } = req.query;
-      if (!username) return res.json({ available: false });
-      
-      username = username.trim().toLowerCase();
-      if (username.length < 3 || username.length > 20 || !/^[a-z0-9_]+$/.test(username)) {
-        return res.json({ available: false });
+      const rawUsername = req.query.username;
+      const validation = validateUsername(rawUsername);
+      if (!validation.valid) {
+        const suggestions =
+          validation.reason === "reserved"
+            ? await findAvailableUsernameSuggestions(pool, validation.normalized, 3)
+            : [];
+        return res.json({
+          available: false,
+          reason: validation.reason,
+          error: validation.error,
+          suggestions,
+        });
       }
-      
-      const check = await pool.query("SELECT id FROM users WHERE LOWER(username) = $1 AND id != $2", [username, userId]);
-      return res.json({ available: check.rows.length === 0 });
+
+      const clean = validation.normalized;
+      const check = await pool.query(
+        "SELECT id FROM users WHERE LOWER(username) = $1 AND id != $2",
+        [clean, userId]
+      );
+      if (check.rows.length > 0) {
+        const suggestions = await findAvailableUsernameSuggestions(pool, clean, 3);
+        return res.json({
+          available: false,
+          reason: 'taken',
+          suggestions,
+        });
+      }
+      return res.json({ available: true, reason: null, suggestions: [] });
     } catch (err) {
-      return res.status(500).json({ available: false });
+      return res.status(500).json({ available: false, reason: 'error', suggestions: [] });
     }
   });
 

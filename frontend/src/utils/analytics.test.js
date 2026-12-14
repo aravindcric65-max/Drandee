@@ -804,3 +804,48 @@ describe('try/catch safety', () => {
     expect(() => setAnalyticsConsent(false)).not.toThrow();
   });
 });
+
+// ── onboarding events: consent gate, allowlist & PII stripping ────────────────
+
+describe('onboarding GA4 events & sanitized step param', () => {
+  let setAnalyticsConsent, trackEvent;
+
+  beforeEach(() => {
+    setupProdHost();
+    setupEnv();
+    window.dataLayer = [];
+    window.gtag = jest.fn((...args) => { window.dataLayer.push(args); });
+    ({ setAnalyticsConsent, trackEvent } = loadAnalytics());
+  });
+
+  afterEach(() => { clearEnv(); });
+
+  test('onboarding events are blocked before consent and emitted with sanitized step only after consent', () => {
+    trackEvent('onboarding_step_view', { step: 'username' });
+    trackEvent('onboarding_skip', { step: 'profile' });
+    trackEvent('onboarding_complete', { step: 'creators' });
+    expect(window.gtag.mock.calls.filter((c) => c[0] === 'event').length).toBe(0);
+
+    setAnalyticsConsent(true);
+    window.gtag.mockClear();
+
+    trackEvent('onboarding_step_view', {
+      step: 'USERNAME',
+      username: 'should_strip',
+      bio: 'secret bio',
+      userId: 99,
+    });
+    trackEvent('onboarding_skip', { step: 'profile' });
+    trackEvent('onboarding_complete', { step: 'creators' });
+    // PII inside step param must be rejected
+    trackEvent('onboarding_step_view', { step: 'user@example.com' });
+
+    const eventCalls = window.gtag.mock.calls.filter((c) => c[0] === 'event');
+    expect(eventCalls).toEqual([
+      ['event', 'onboarding_step_view', { step: 'username' }],
+      ['event', 'onboarding_skip', { step: 'profile' }],
+      ['event', 'onboarding_complete', { step: 'creators' }],
+      ['event', 'onboarding_step_view', {}],
+    ]);
+  });
+});

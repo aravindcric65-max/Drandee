@@ -3,6 +3,7 @@ const authMiddleware = require("../middleware/auth");
 const bcrypt = require("bcrypt");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
 const { applyPrivateNoStore, isMissingFollowRequestsSchemaError } = require("../utils/visibility");
+const { normalizeUsername, validateUsername } = require("../utils/usernameRules");
 
 const checkForbiddenFields = (body) => {
   const forbidden = ['role', 'account_status', 'firebase_uid', 'is_admin', 'security_flags'];
@@ -125,24 +126,43 @@ module.exports = (pool) => {
       
       // Input Validation & Sanitization
       const cleanName = name ? name.substring(0, 50).trim() : undefined;
-      const cleanUsername = username ? username.replace(/[^a-zA-Z0-9_.]/g, "").substring(0, 30).trim() : undefined;
-      const cleanBio = bio ? bio.substring(0, 150).trim() : undefined;
+      const cleanBio = bio !== undefined ? String(bio || "").substring(0, 150).trim() : undefined;
       const cleanCity = city ? city.substring(0, 50).trim() : undefined;
       const cleanBirthday = birthday ? birthday : undefined; // simple date string
       const cleanNiche = niche ? JSON.stringify([niche]) : undefined; // Store as JSON array
 
       await client.query("BEGIN");
 
-      // Check username if changed
-      if (cleanUsername) {
+      const currentUserRes = await client.query(
+        `SELECT username FROM users WHERE id = $1 LIMIT 1`,
+        [userId]
+      );
+      const currentUsername = currentUserRes.rows[0]?.username || "";
+      const requestedNorm = typeof username === "string" ? normalizeUsername(username) : "";
+      let cleanUsername;
+      let shouldSetUsernameFlag = false;
+
+      // Apply strict rules only when changing to a new username; keep existing handles (even with dots) intact.
+      if (requestedNorm && requestedNorm !== normalizeUsername(currentUsername)) {
+        const validation = validateUsername(username);
+        if (!validation.valid) {
+          await client.query("ROLLBACK");
+          return res.status(400).json({
+            success: false,
+            code: validation.reason === "reserved" ? "RESERVED_USERNAME" : "INVALID_USERNAME",
+            error: validation.error,
+          });
+        }
         const existing = await client.query(
-          `SELECT id FROM users WHERE username = $1 AND id != $2`,
-          [cleanUsername, userId]
+          `SELECT id FROM users WHERE LOWER(username) = $1 AND id != $2`,
+          [validation.normalized, userId]
         );
         if (existing.rows.length > 0) {
           await client.query("ROLLBACK");
-          return res.status(400).json({ success: false, error: "Username already taken" });
+          return res.status(409).json({ success: false, code: "USERNAME_TAKEN", error: "Username already taken" });
         }
+        cleanUsername = validation.normalized;
+        shouldSetUsernameFlag = true;
       }
 
       const result = await client.query(
@@ -150,6 +170,7 @@ module.exports = (pool) => {
          SET
            name = COALESCE($1, name),
            username = COALESCE($2, username),
+           username_set = CASE WHEN $9 THEN true ELSE username_set END,
            bio = COALESCE($3, bio),
            profile_pic = COALESCE($4, profile_pic),
            city = COALESCE($5, city),
@@ -158,7 +179,7 @@ module.exports = (pool) => {
            updated_at = NOW()
          WHERE id = $8
          RETURNING id, name, username, email, profile_pic, bio, city, birthday, niche, is_protected, is_verified`,
-        [cleanName, cleanUsername, cleanBio, profilePic, cleanCity, cleanBirthday, cleanNiche, userId]
+        [cleanName, cleanUsername, cleanBio, profilePic, cleanCity, cleanBirthday, cleanNiche, userId, shouldSetUsernameFlag]
       );
 
       await client.query("COMMIT");
@@ -172,6 +193,9 @@ module.exports = (pool) => {
         await client.query("ROLLBACK");
       } catch (rollbackError) {
         console.error("Profile update rollback error:", rollbackError.message);
+      }
+      if (err.code === "23505") {
+        return res.status(409).json({ success: false, code: "USERNAME_TAKEN", error: "Username already taken" });
       }
       console.error("Update profile error:", err.message);
       return res.status(500).json({
@@ -210,25 +234,49 @@ module.exports = (pool) => {
         });
       }
 
-      if (!username || username.trim().length < 3 || username.trim().length > 30) {
-        return res.status(400).json({
-          success: false,
-          error: "Username must be 3–30 characters",
+      await client.query("BEGIN");
+
+      const currentRes = await client.query(
+        `SELECT id, name, username, email, profile_pic, bio, city, is_protected, is_verified, created_at
+         FROM users WHERE id = $1 LIMIT 1`,
+        [userId]
+      );
+      const currentRow = currentRes.rows[0];
+      if (!currentRow) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+
+      const requestedNorm = normalizeUsername(username);
+      if (requestedNorm && requestedNorm === normalizeUsername(currentRow.username)) {
+        await client.query("COMMIT");
+        return res.json({
+          success: true,
+          profile: formatProfile(currentRow),
         });
       }
 
-      await client.query("BEGIN");
+      const validation = validateUsername(username);
+      if (!validation.valid) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          success: false,
+          code: validation.reason === "reserved" ? "RESERVED_USERNAME" : "INVALID_USERNAME",
+          error: validation.error,
+        });
+      }
 
-      // Check if username is taken
+      // Check if username is taken (case-insensitive)
       const existing = await client.query(
-        `SELECT id FROM users WHERE username = $1 AND id != $2`,
-        [username.trim(), userId]
+        `SELECT id FROM users WHERE LOWER(username) = $1 AND id != $2`,
+        [validation.normalized, userId]
       );
 
       if (existing.rows.length > 0) {
         await client.query("ROLLBACK");
-        return res.status(400).json({
+        return res.status(409).json({
           success: false,
+          code: "USERNAME_TAKEN",
           error: "Username already taken",
         });
       }
@@ -237,10 +285,11 @@ module.exports = (pool) => {
         `UPDATE users
          SET
            username = $1,
+           username_set = true,
            updated_at = NOW()
          WHERE id = $2
          RETURNING id, name, username, email, profile_pic, bio, city, is_protected, is_verified, created_at`,
-        [username.trim(), userId]
+        [validation.normalized, userId]
       );
 
       await client.query("COMMIT");
@@ -254,6 +303,13 @@ module.exports = (pool) => {
         await client.query("ROLLBACK");
       } catch (rollbackError) {
         console.error("Username update rollback error:", rollbackError.message);
+      }
+      if (err.code === "23505") {
+        return res.status(409).json({
+          success: false,
+          code: "USERNAME_TAKEN",
+          error: "Username already taken",
+        });
       }
       console.error("Update username error:", err.message);
       return res.status(500).json({
