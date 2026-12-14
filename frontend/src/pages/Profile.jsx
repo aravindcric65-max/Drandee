@@ -447,7 +447,20 @@ const Profile = () => {
       });
       const data = await res.json();
       if (data.success) {
-        localStorage.setItem("user", JSON.stringify(data.profile));
+        let prevStored = {};
+        try {
+          prevStored = JSON.parse(localStorage.getItem("user") || "{}") || {};
+        } catch (_) {
+          prevStored = {};
+        }
+        const mergedStored = { ...prevStored, ...data.profile };
+        if (prevStored.onboardingCompleted !== undefined && data.profile?.onboardingCompleted === undefined) {
+          mergedStored.onboardingCompleted = prevStored.onboardingCompleted;
+        }
+        if (prevStored.usernameSet !== undefined && data.profile?.usernameSet === undefined) {
+          mergedStored.usernameSet = prevStored.usernameSet;
+        }
+        localStorage.setItem("user", JSON.stringify(mergedStored));
         
         // Dispatch custom event to notify other components (like Navbar) if needed
         window.dispatchEvent(new Event('user_updated'));
@@ -526,7 +539,20 @@ const Profile = () => {
       });
       const putData = await putRes.json();
       if (putData.success) {
-        localStorage.setItem("user", JSON.stringify(putData.profile));
+        let prevStored = {};
+        try {
+          prevStored = JSON.parse(localStorage.getItem("user") || "{}") || {};
+        } catch (_) {
+          prevStored = {};
+        }
+        const mergedStored = { ...prevStored, ...putData.profile };
+        if (prevStored.onboardingCompleted !== undefined && putData.profile?.onboardingCompleted === undefined) {
+          mergedStored.onboardingCompleted = prevStored.onboardingCompleted;
+        }
+        if (prevStored.usernameSet !== undefined && putData.profile?.usernameSet === undefined) {
+          mergedStored.usernameSet = prevStored.usernameSet;
+        }
+        localStorage.setItem("user", JSON.stringify(mergedStored));
         window.dispatchEvent(new Event('user_updated'));
       } else {
         alert("Failed to save new photo");

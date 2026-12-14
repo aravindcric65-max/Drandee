@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Globe, Users, Lock, ChevronLeft, Image as ImageIcon, Check } from 'lucide-react';
 import { SafeImage } from '../common/SafeImage';
+import Toggle from '../ui/Toggle';
 
 const PrivacyPanel = ({ initialSettings = {}, mode = 'video', error = '', onBack, onClose, onSave, onNext }) => {
   const isTextPost = mode === 'text';
@@ -43,21 +44,6 @@ const PrivacyPanel = ({ initialSettings = {}, mode = 'video', error = '', onBack
       setIsPublishing(false);
     }
   };
-
-  const Toggle = ({ enabled, onChange }) => (
-    <button
-      onClick={() => onChange(!enabled)}
-      className={`relative w-12 h-6 rounded-full transition-all ${
-        enabled ? 'bg-primary' : 'bg-white/10'
-      }`}
-    >
-      <div
-        className={`absolute top-1 w-4 h-4 bg-white rounded-full transition-all ${
-          enabled ? 'left-7' : 'left-1'
-        }`}
-      />
-    </button>
-  );
 
   return (
     <motion.div
@@ -144,7 +130,7 @@ const PrivacyPanel = ({ initialSettings = {}, mode = 'video', error = '', onBack
               <h4 className="font-medium text-[var(--text-primary)]">Allow comments</h4>
               <p className="text-xs text-[var(--text-muted)]">People can comment on this post</p>
             </div>
-            <Toggle enabled={allowComments} onChange={setAllowComments} />
+            <Toggle enabled={allowComments} onChange={setAllowComments} ariaLabel="Allow comments" />
           </div>
           
           {!isTextPost && (
@@ -153,7 +139,7 @@ const PrivacyPanel = ({ initialSettings = {}, mode = 'video', error = '', onBack
                 <h4 className="font-medium text-[var(--text-primary)]">Allow duet & stitch</h4>
                 <p className="text-xs text-[var(--text-muted)]">Other users can create videos with yours</p>
               </div>
-              <Toggle enabled={allowDuet} onChange={setAllowDuet} />
+              <Toggle enabled={allowDuet} onChange={setAllowDuet} ariaLabel="Allow duet and stitch" />
             </div>
           )}
         </div>

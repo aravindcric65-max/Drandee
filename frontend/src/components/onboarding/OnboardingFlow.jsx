@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { useUser } from '../../context/UserContext';
+import { useAuth } from '../../context/AuthContext';
 import DrandeeLogo from '../brand/DrandeeLogo';
-import { apiGet, apiPost } from '../../api';
+import { API_URL, apiPost } from '../../api';
 
 const interestsList = [
   { id: 'music', label: 'Music', icon: '🎵' },
@@ -24,6 +25,7 @@ const interestsList = [
 
 const OnboardingFlow = ({ onComplete }) => {
   const { user, updateUser } = useUser();
+  const { updateBackendUser } = useAuth() || {};
   const navigate = useNavigate();
   // Show username step if onboarding is not complete AND user hasn't explicitly
   // set a username yet (auto-generated usernames have usernameSet === false).
@@ -40,6 +42,8 @@ const OnboardingFlow = ({ onComplete }) => {
   });
   const [usernameStatus, setUsernameStatus] = useState('idle'); // idle, checking, available, taken, error
   const [errorMessage, setErrorMessage] = useState('');
+  const [canRetryCheck, setCanRetryCheck] = useState(false);
+  const [checkRetryTick, setCheckRetryTick] = useState(0);
 
   // Interests state
   const [selectedInterests, setSelectedInterests] = useState([]);
@@ -47,6 +51,22 @@ const OnboardingFlow = ({ onComplete }) => {
 
   // Track whether we've triggered the post-onboarding navigation to avoid double-fires.
   const navigationTriggeredRef = useRef(false);
+  const submitLockRef = useRef(false);
+  const checkSeqRef = useRef(0);
+  const activeCheckControllerRef = useRef(null);
+
+  const syncUserAndAuth = useCallback((updatedUser) => {
+    if (!updatedUser || typeof updatedUser !== 'object') return;
+    try {
+      const prevStored = JSON.parse(localStorage.getItem('user') || '{}') || {};
+      localStorage.setItem('user', JSON.stringify({ ...prevStored, ...updatedUser }));
+    } catch (_) {}
+    updateUser(updatedUser);
+    if (typeof updateBackendUser === 'function') {
+      updateBackendUser(updatedUser);
+    }
+    window.dispatchEvent(new Event('user_updated'));
+  }, [updateUser, updateBackendUser]);
 
   // Navigate to /feed once the context confirms onboardingCompleted === true.
   // This runs AFTER React commits the updateUser() state change, eliminating the
@@ -59,64 +79,127 @@ const OnboardingFlow = ({ onComplete }) => {
     }
   }, [user?.onboardingCompleted, navigate, onComplete]);
 
-  // Debounce username check
+  // Debounce username check with AbortController + sequence guard
   useEffect(() => {
-    if (step !== 'username') return;
+    if (step !== 'username') return undefined;
 
+    if (activeCheckControllerRef.current) {
+      activeCheckControllerRef.current.abort();
+      activeCheckControllerRef.current = null;
+    }
+
+    const seq = ++checkSeqRef.current;
+    const clean = usernameInput.trim().toLowerCase();
+
+    if (!clean) {
+      setUsernameStatus('idle');
+      setErrorMessage('');
+      setCanRetryCheck(false);
+      return undefined;
+    }
+    if (clean.length < 3 || clean.length > 20 || !/^[a-z0-9_]+$/.test(clean)) {
+      setUsernameStatus('error');
+      setErrorMessage('Use 3-20 letters, numbers, or underscores.');
+      setCanRetryCheck(false);
+      return undefined;
+    }
+
+    let timer = null;
     const checkUsername = async () => {
-      const clean = usernameInput.trim().toLowerCase();
-      if (!clean) {
-        setUsernameStatus('idle');
-        return;
-      }
-      if (clean.length < 3 || clean.length > 20 || !/^[a-z0-9_]+$/.test(clean)) {
-        setUsernameStatus('error');
-        setErrorMessage('Use 3-20 letters, numbers, or underscores.');
-        return;
-      }
-
+      const controller = new AbortController();
+      activeCheckControllerRef.current = controller;
       setUsernameStatus('checking');
+      setErrorMessage('');
+      setCanRetryCheck(false);
+
       try {
-        const res = await apiGet(`/api/user/check-username?username=${clean}`, {});
+        const response = await window.fetch(
+          `${API_URL}/api/user/check-username?username=${encodeURIComponent(clean)}`,
+          { method: 'GET', signal: controller.signal }
+        );
+        let res = {};
+        try {
+          res = await response.json();
+        } catch (_) {}
+
+        if (controller.signal.aborted || seq !== checkSeqRef.current) return;
+
+        if (!response.ok) {
+          const code = res?.code;
+          const status = response.status;
+          if (code === 'ACCOUNT_NOT_FOUND' || status === 403) {
+            setUsernameStatus('error');
+            setErrorMessage('Account setup incomplete. Please refresh and try again.');
+            setCanRetryCheck(false);
+          } else if (status === 401) {
+            setUsernameStatus('error');
+            setErrorMessage('Session expired. Please refresh and sign in again.');
+            setCanRetryCheck(false);
+          } else {
+            setUsernameStatus('error');
+            setErrorMessage('Could not check username right now. Please retry.');
+            setCanRetryCheck(true);
+          }
+          return;
+        }
+
         if (res.available) {
           setUsernameStatus('available');
+          setErrorMessage('');
+          setCanRetryCheck(false);
         } else {
           setUsernameStatus('taken');
           setErrorMessage('Username is already taken.');
+          setCanRetryCheck(false);
         }
       } catch (err) {
-        const code = err?.response?.data?.code || err?.code;
-        const status = err?.response?.status;
-        if (code === 'ACCOUNT_NOT_FOUND' || status === 403) {
-          setUsernameStatus('error');
-          setErrorMessage('Account setup incomplete. Please refresh and try again.');
-        } else if (status === 401) {
-          setUsernameStatus('error');
-          setErrorMessage('Session expired. Please refresh and sign in again.');
-        } else {
-          // Network or unexpected error — stay idle so user can retry by typing
-          setUsernameStatus('idle');
+        if (controller.signal.aborted || err?.name === 'AbortError' || seq !== checkSeqRef.current) {
+          return;
+        }
+        setUsernameStatus('error');
+        setErrorMessage('Network error checking username. Check your connection and retry.');
+        setCanRetryCheck(true);
+      } finally {
+        if (activeCheckControllerRef.current === controller) {
+          activeCheckControllerRef.current = null;
         }
       }
     };
 
-    const timer = setTimeout(checkUsername, 400);
-    return () => clearTimeout(timer);
-  }, [usernameInput, step, user?.token]);
+    timer = setTimeout(checkUsername, 400);
+    return () => {
+      clearTimeout(timer);
+      if (activeCheckControllerRef.current) {
+        activeCheckControllerRef.current.abort();
+        activeCheckControllerRef.current = null;
+      }
+    };
+  }, [usernameInput, step, user?.token, checkRetryTick]);
 
   const handleUsernameSubmit = async (e) => {
     if (e) e.preventDefault();
-    if (usernameStatus !== 'available') return;
+    const clean = usernameInput.trim().toLowerCase();
+    if (!clean) {
+      setUsernameStatus('error');
+      setErrorMessage('Please enter a username.');
+      setCanRetryCheck(false);
+      return;
+    }
+    if (submitLockRef.current || isSubmitting || usernameStatus !== 'available') return;
 
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
-      const res = await apiPost('/api/user/onboarding', { username: usernameInput }, {});
+      const res = await apiPost('/api/user/onboarding', { username: clean }, {});
       if (res.success) {
-        updateUser(res.user);
+        syncUserAndAuth(res.user);
         setStep('interests');
+      } else {
+        setErrorMessage(res.error || res.message || 'Something went wrong. Please try again.');
+        setUsernameStatus('error');
       }
     } catch (err) {
-      if (err?.response?.status === 409 || err?.code === 'USERNAME_TAKEN') {
+      if (err?.response?.status === 409 || err?.code === 'USERNAME_TAKEN' || err?.response?.data?.code === 'USERNAME_TAKEN') {
         setUsernameStatus('taken');
         setErrorMessage('Username is already taken.');
       } else {
@@ -124,11 +207,13 @@ const OnboardingFlow = ({ onComplete }) => {
         setUsernameStatus('error');
       }
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
 
   const handleSkipUsername = () => {
+    if (submitLockRef.current || isSubmitting) return;
     setStep('interests');
   };
 
@@ -139,15 +224,15 @@ const OnboardingFlow = ({ onComplete }) => {
   };
 
   const handleInterestsSubmit = async () => {
-    if (isSubmitting) return;
+    if (submitLockRef.current || isSubmitting) return;
+    submitLockRef.current = true;
     setIsSubmitting(true);
     try {
       const res = await apiPost('/api/user/onboarding', { interests: selectedInterests }, {});
       if (res.success) {
-        // updateUser merges onboardingCompleted:true into context + localStorage.
-        // The useEffect above watches user.onboardingCompleted and fires navigate
-        // AFTER React commits the state — eliminating the race condition.
-        updateUser(res.user);
+        // Sync both UserContext + AuthContext + localStorage immediately so
+        // ProtectedRoute exits onboarding without requiring a page reload.
+        syncUserAndAuth(res.user);
       } else {
         setErrorMessage(res.error || 'Something went wrong. Please try again.');
       }
@@ -166,6 +251,7 @@ const OnboardingFlow = ({ onComplete }) => {
         setErrorMessage('Failed to save preferences. Please try again.');
       }
     } finally {
+      submitLockRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -189,7 +275,7 @@ const OnboardingFlow = ({ onComplete }) => {
               Choose your unique username to get started.
             </p>
 
-            <form onSubmit={handleUsernameSubmit} className="w-full relative px-2">
+            <form onSubmit={handleUsernameSubmit} aria-label="Choose username form" className="w-full relative px-2">
               <label htmlFor="username-input" className="sr-only">Choose a username</label>
               <div className="relative flex items-center mb-2">
                 <span className="absolute left-4 text-[var(--text-muted)] font-medium text-lg select-none">@</span>
@@ -204,6 +290,8 @@ const OnboardingFlow = ({ onComplete }) => {
                   autoCorrect="off"
                   spellCheck="false"
                   disabled={isSubmitting}
+                  aria-invalid={usernameStatus === 'error' || usernameStatus === 'taken'}
+                  aria-describedby="username-status-msg"
                 />
 
                 {/* Status Indicator */}
@@ -221,9 +309,20 @@ const OnboardingFlow = ({ onComplete }) => {
               </div>
 
               {/* Status Message */}
-              <div className="h-6 px-2 mb-6">
+              <div id="username-status-msg" className="min-h-[24px] px-2 mb-6 flex items-center justify-between gap-2">
                 {usernameStatus === 'error' || usernameStatus === 'taken' ? (
-                  <p className="text-[length:var(--text-caption)] text-[#FF3B30]">{errorMessage}</p>
+                  <>
+                    <p role="alert" className="text-[length:var(--text-caption)] text-[#FF3B30]">{errorMessage}</p>
+                    {canRetryCheck && (
+                      <button
+                        type="button"
+                        onClick={() => setCheckRetryTick((t) => t + 1)}
+                        className="min-h-[44px] px-3 text-[length:var(--text-caption)] font-semibold text-[var(--primary)] underline flex-shrink-0"
+                      >
+                        Retry
+                      </button>
+                    )}
+                  </>
                 ) : usernameStatus === 'available' ? (
                   <p className="text-[length:var(--text-caption)] text-[#25D366]">Username is available!</p>
                 ) : null}

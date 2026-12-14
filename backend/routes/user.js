@@ -50,6 +50,7 @@ module.exports = (pool, velocityTracker = null) => {
           u.featured_posts,
           u.custom_badges,
           u.onboarding_completed,
+          u.username_set,
           u.interests,
 
           (

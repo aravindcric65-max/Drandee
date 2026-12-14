@@ -42,6 +42,8 @@ export default function Login() {
   const [showPass, setShowPass]     = useState(false);
   const [emailFocus, setEF]         = useState(false);
   const [passFocus, setPF]          = useState(false);
+  const authSubmitLockRef           = React.useRef(false);
+  const trackedAuthUidRef           = React.useRef(null);
   const { signInWithGoogle, signInWithEmail, signUpWithEmail, syncWithBackend } = useAuth();
   const navigate = useNavigate();
   React.useEffect(() => { document.title = 'Log In — Drandee'; }, []);
@@ -64,7 +66,11 @@ export default function Login() {
     const result = await syncWithBackend(firebaseUser);
     if (!result) throw new Error('Server sync failed. Please try again.');
     // GA4: fire only after confirmed backend sync — strictly sign_up OR login, never both
-    trackEvent(isNewAccount ? 'sign_up' : 'login', { method });
+    const syncKey = `${firebaseUser?.uid || 'anon'}:${isNewAccount ? 'sign_up' : 'login'}:${method}`;
+    if (trackedAuthUidRef.current !== syncKey) {
+      trackedAuthUidRef.current = syncKey;
+      trackEvent(isNewAccount ? 'sign_up' : 'login', { method });
+    }
     // Check for preserved redirect target from ProtectedRoute (validated against open redirects)
     const params = new URLSearchParams(window.location.search);
     const next = getSafeRedirectPath(params.get('next'), '/feed');
@@ -100,6 +106,8 @@ export default function Login() {
   };
 
   const handleGoogle = async () => {
+    if (authSubmitLockRef.current || loading || googleLoading) return;
+    authSubmitLockRef.current = true;
     setError(''); setGL(true);
     try {
       const u = await signInWithGoogle();
@@ -107,11 +115,14 @@ export default function Login() {
       const isNew = isFirstTimeFirebaseUser(u);
       await syncBackend(u, { isNewAccount: isNew, method: 'google' });
     } catch (e) { setError(cleanFirebaseError(e)); }
-    finally   { setGL(false); }
+    finally   { authSubmitLockRef.current = false; setGL(false); }
   };
 
   const handleEmail = async (e) => {
-    e.preventDefault(); setError(''); setLoading(true);
+    e.preventDefault();
+    if (authSubmitLockRef.current || loading || googleLoading) return;
+    authSubmitLockRef.current = true;
+    setError(''); setLoading(true);
     try {
       const trimmedEmail = email.trim();
       const u = isSignup
@@ -119,7 +130,7 @@ export default function Login() {
         : await signInWithEmail(trimmedEmail, password);
       await syncBackend(u, { isNewAccount: Boolean(isSignup), method: 'email' });
     } catch (e) { setError(cleanFirebaseError(e)); }
-    finally     { setLoading(false); }
+    finally     { authSubmitLockRef.current = false; setLoading(false); }
   };
 
   const busy = loading || googleLoading;
