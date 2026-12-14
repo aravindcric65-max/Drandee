@@ -5,15 +5,18 @@ const { rankFeedPosts } = require("../utils/feedRanker");
 const { loadUserSafetyLists, filterCandidates, getSafetyWhereClause } = require("../utils/safetyFilter");
 const { getVelocity } = require("../utils/engagementVelocity");
 const { formatPost } = require("../models/postModel");
+const { applyPrivateNoStore, getViewerFromReq } = require("../utils/visibility");
 
 // ────────────────────────────────────────────────────────
 // ROUTES
 // ────────────────────────────────────────────────────────
 
 router.get("/", authMiddleware, async (req, res) => {
+  applyPrivateNoStore(res);
   try {
     const pool = req.app.get("db");
-    const userId = req.auth.userId;
+    const viewer = getViewerFromReq(req);
+    const userId = viewer.userId;
     
     const limit = Math.min(parseInt(req.query.limit) || 20, 50);
     const offset = parseInt(req.query.offset) || 0;
@@ -44,6 +47,8 @@ router.get("/", authMiddleware, async (req, res) => {
 
     // 2. Fetch safety lists
     const userSafetyData = await loadUserSafetyLists(pool, userId);
+    userSafetyData.viewerId = userId;
+    userSafetyData.isPrivileged = viewer.isPrivileged;
 
     // 3. Fetch up to 100 candidate posts with SQL safety filter
     const candidatesQuery = `
@@ -53,6 +58,7 @@ router.get("/", authMiddleware, async (req, res) => {
         u.id AS creator_id,
         u.name AS creator_name,
         u.username AS creator_username,
+        u.is_protected AS creator_is_protected,
         EXISTS (
           SELECT 1 FROM respects r
           WHERE r.post_id = p.id AND r.user_id = $1
@@ -64,7 +70,7 @@ router.get("/", authMiddleware, async (req, res) => {
       FROM posts p
       LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
       WHERE 1=1
-        ${getSafetyWhereClause()}
+        ${getSafetyWhereClause({ isPrivileged: viewer.isPrivileged })}
       ORDER BY p.created_at DESC
       LIMIT 100
     `;

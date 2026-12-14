@@ -1,5 +1,10 @@
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
+const {
+  applyPrivateNoStore,
+  getViewerFromReq,
+  buildVisibilityPredicate,
+} = require("../utils/visibility");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -92,8 +97,10 @@ module.exports = (pool) => {
    * and orders "emerging" by follower count ASC. Fix deferred, do not change here.
    */
   router.get("/creators", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
       const limit = Math.min(parseInt(req.query.limit) || 20, 50);
       const type = req.query.type || "emerging"; // emerging, similar, top
 
@@ -104,6 +111,14 @@ module.exports = (pool) => {
           error: "Too many requests. Please slow down.",
         });
       }
+
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: null,
+        isPrivileged: viewer.isPrivileged,
+        checkPostPrivate: false,
+      });
 
       let query;
       const params = [userId, limit];
@@ -129,6 +144,7 @@ module.exports = (pool) => {
           ) pc ON pc.user_id = u.id
           WHERE u.id != $1
             AND u.account_status = 'ACTIVE'
+            AND ${visPredicate}
           ORDER BY COALESCE(fc.follower_count, 0) ASC
           LIMIT $2
         `;
@@ -153,6 +169,7 @@ module.exports = (pool) => {
           ) pc ON pc.user_id = u.id
           WHERE u.id != $1
             AND u.account_status = 'ACTIVE'
+            AND ${visPredicate}
           ORDER BY COALESCE(fc.follower_count, 0) DESC
           LIMIT $2
         `;
@@ -177,6 +194,7 @@ module.exports = (pool) => {
           ) pc ON pc.user_id = u.id
           WHERE u.id != $1
             AND u.account_status = 'ACTIVE'
+            AND ${visPredicate}
           ORDER BY u.id DESC
           LIMIT $2
         `;

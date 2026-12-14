@@ -9,6 +9,7 @@ const {
   applyDiversityEngine 
 } = require('../utils/rankingEngine');
 const { loadUserSafetyLists, filterCandidates, getSafetyWhereClause } = require('../utils/safetyFilter');
+const { applyPrivateNoStore, getViewerFromReq } = require('../utils/visibility');
 
 // ═════════════════════════════════════════════════════════
 // DEBUG HELPER: Feed Stage Diagnostics (Development Only)
@@ -26,11 +27,13 @@ const debugFeedStage = (stage, rows) => {
 
 // GET /api/home/feed
 router.get('/feed', authMiddleware, async (req, res) => {
+  applyPrivateNoStore(res);
   try {
     const rawMode = String(req.query.mode || 'for_you').trim().toLowerCase();
     const mode = ['for_you', 'following', 'local'].includes(rawMode) ? rawMode : 'for_you';
     const { cursor, limit = 20 } = req.query;
-    const userId = req.auth.userId;
+    const viewer = getViewerFromReq(req);
+    const userId = viewer.userId;
     
     if (!userId) {
       return res.status(401).json({
@@ -59,7 +62,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
     const followsSet = new Set(followsRes.rows.map(r => r.following_id));
 
     if (mode === 'following' && followsSet.size === 0) {
-      res.set('Cache-Control', 'private, no-store');
+      applyPrivateNoStore(res);
       return res.json({
         success: true,
         data: { items: [], nextCursor: null, hasMore: false, mode, emptyReason: 'no_follows' }
@@ -68,7 +71,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
 
     const hasUserLocation = Boolean(user?.city?.trim() || user?.state?.trim());
     if (mode === 'local' && !hasUserLocation) {
-      res.set('Cache-Control', 'private, no-store');
+      applyPrivateNoStore(res);
       return res.json({
         success: true,
         data: { items: [], nextCursor: null, hasMore: false, mode, emptyReason: 'no_location' }
@@ -77,6 +80,9 @@ router.get('/feed', authMiddleware, async (req, res) => {
     
     const userContext = { user, interests: userInterests, followsSet };
     const userSafetyData = await loadUserSafetyLists(pool, userId);
+    userSafetyData.viewerId = userId;
+    userSafetyData.isPrivileged = viewer.isPrivileged;
+    userSafetyData.followingIds = new Set(Array.from(followsSet, (id) => String(id)));
     
     if (process.env.NODE_ENV === "development") {
       console.info("[feed-debug] safety-lists", {
@@ -107,7 +113,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
       FROM posts p
       JOIN users u ON p.user_id = u.id
       WHERE 1=1
-        ${getSafetyWhereClause()}
+        ${getSafetyWhereClause({ isPrivileged: viewer.isPrivileged })}
     `;
     
     if (mode === 'following') {
@@ -179,7 +185,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
       console.info("[feed-debug] 6-response", { finalCount: formattedPosts.length, hasMore: formattedPosts.length === parseInt(limit) });
     }
     
-    res.set('Cache-Control', 'private, no-store');
+    applyPrivateNoStore(res);
     res.json({
       success: true,
       data: {

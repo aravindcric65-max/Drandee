@@ -29,6 +29,12 @@ const {
   signatureCorsGuard,
   createUploadSignatureHandler,
 } = require('../utils/imagekitSignature');
+const {
+  applyPrivateNoStore,
+  getViewerFromReq,
+  buildVisibilityPredicate,
+  canViewerSeeUser,
+} = require('../utils/visibility');
 
 // Reuse BullMQ queue connection
 let mediaCleanupQueue = null;
@@ -334,12 +340,25 @@ router.delete('/:id', authMiddleware, async (req, res) => {
 
 // GET /api/media/:id
 router.get('/:id', authMiddleware, async (req, res) => {
+  applyPrivateNoStore(res);
   try {
     const { id } = req.params;
-
+    const viewer = getViewerFromReq(req);
+    const visPredicate = buildVisibilityPredicate({
+      viewerParam: '$2',
+      userAlias: 'u',
+      postAlias: null,
+      isPrivileged: viewer.isPrivileged,
+      checkPostPrivate: false,
+    });
     const result = await pool.query(
-      "SELECT * FROM media WHERE id = $1 AND (user_id = $2 OR status = 'published')",
-      [id, req.auth.userId]
+      `SELECT m.*
+       FROM media m
+       LEFT JOIN users u ON u.id = m.user_id
+       WHERE m.id = $1
+         AND (m.user_id = $2 OR m.status = 'published')
+         AND ${visPredicate}`,
+      [id, viewer.userId]
     );
 
     if (result.rows.length === 0) {
@@ -364,23 +383,53 @@ router.get('/:id', authMiddleware, async (req, res) => {
 
 // GET /api/media/user/:userId
 router.get('/user/:userId', authMiddleware, async (req, res) => {
+  applyPrivateNoStore(res);
   try {
     const { userId } = req.params;
+    const targetId = parseInt(userId, 10);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      return res.status(400).json({ success: false, media: [], error: 'Invalid user ID' });
+    }
+
+    const viewer = getViewerFromReq(req);
+    const vis = await canViewerSeeUser(pool, viewer, targetId);
+    if (vis.reason === 'blocked' || vis.reason === 'not_found' || vis.reason === 'inactive') {
+      return res.status(404).json({ success: false, media: [], error: 'User not found' });
+    }
+    if (!vis.allowed) {
+      return res.status(403).json({ success: false, media: [], error: 'This account is private' });
+    }
+
     const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 50);
     const offset = (page - 1) * limit;
 
+    const visPredicate = buildVisibilityPredicate({
+      viewerParam: '$2',
+      userAlias: 'u',
+      postAlias: null,
+      isPrivileged: viewer.isPrivileged,
+      checkPostPrivate: false,
+    });
+
     const result = await pool.query(
-      `SELECT * FROM media 
-       WHERE user_id = $1 AND status = 'published'
-       ORDER BY created_at DESC
-       LIMIT $2 OFFSET $3`,
-      [userId, limit, offset]
+      `SELECT m.*
+       FROM media m
+       INNER JOIN users u ON u.id = m.user_id
+       WHERE m.user_id = $1 AND m.status = 'published'
+         AND ${visPredicate}
+       ORDER BY m.created_at DESC
+       LIMIT $3 OFFSET $4`,
+      [targetId, viewer.userId, limit, offset]
     );
 
     const countResult = await pool.query(
-      'SELECT COUNT(*) FROM media WHERE user_id = $1 AND status = \'published\'',
-      [userId]
+      `SELECT COUNT(*)
+       FROM media m
+       INNER JOIN users u ON u.id = m.user_id
+       WHERE m.user_id = $1 AND m.status = 'published'
+         AND ${visPredicate}`,
+      [targetId, viewer.userId]
     );
 
     res.json({

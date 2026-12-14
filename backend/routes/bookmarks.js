@@ -1,6 +1,11 @@
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const { formatPost } = require("../models/postModel");
+const {
+  applyPrivateNoStore,
+  getViewerFromReq,
+  buildVisibilityPredicate,
+} = require("../utils/visibility");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -36,8 +41,10 @@ module.exports = (pool) => {
    * GET /api/bookmarks - Get all saved posts (paginated)
    */
   router.get("/", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
-      const userId = req.auth.userId;
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
       const limit = Math.min(parseInt(req.query.limit) || 20, 100);
       const offset = parseInt(req.query.offset) || 0;
       const collectionId = req.query.collection_id || null;
@@ -45,6 +52,13 @@ module.exports = (pool) => {
       if (!checkRateLimit(userId)) {
         return res.status(429).json({ success: false, error: "Too many requests. Please slow down." });
       }
+
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
 
       let query = `
         SELECT
@@ -64,6 +78,7 @@ module.exports = (pool) => {
         INNER JOIN posts p ON p.id = b.post_id
         INNER JOIN users u ON u.id = p.user_id
         WHERE b.user_id = $1
+          AND ${visPredicate}
       `;
 
       const params = [userId];

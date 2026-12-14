@@ -2,11 +2,24 @@ const express = require('express');
 const router = express.Router();
 const { pool } = require('../config/database');
 const authMiddleware = require('../middleware/auth');
+const {
+  applyPrivateNoStore,
+  getViewerFromReq,
+  buildVisibilityPredicate,
+} = require('../utils/visibility');
 
 router.get('/respects-given', authMiddleware, async (req, res) => {
+  applyPrivateNoStore(res);
+  const viewer = getViewerFromReq(req);
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 20;
   const offset = (page - 1) * limit;
+  const visPredicate = buildVisibilityPredicate({
+    viewerParam: '$1',
+    userAlias: 'u',
+    postAlias: 'p',
+    isPrivileged: viewer.isPrivileged,
+  });
 
   try {
     const result = await pool.query(`
@@ -14,7 +27,7 @@ router.get('/respects-given', authMiddleware, async (req, res) => {
       FROM respects r
       JOIN posts p ON r.post_id = p.id
       JOIN users u ON p.user_id = u.id
-      WHERE r.user_id = $1 AND p.is_deleted = false
+      WHERE r.user_id = $1 AND p.is_deleted = false AND ${visPredicate}
       ORDER BY r.created_at DESC
       LIMIT $2 OFFSET $3
     `, [req.auth.userId, limit, offset]);
@@ -71,9 +84,17 @@ router.get('/comments', authMiddleware, async (req, res) => {
 });
 
 router.get('/saved-posts', authMiddleware, async (req, res) => {
+  applyPrivateNoStore(res);
+  const viewer = getViewerFromReq(req);
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 20;
   const offset = (page - 1) * limit;
+  const visPredicate = buildVisibilityPredicate({
+    viewerParam: '$1',
+    userAlias: 'u',
+    postAlias: 'p',
+    isPrivileged: viewer.isPrivileged,
+  });
 
   try {
     const result = await pool.query(`
@@ -81,7 +102,7 @@ router.get('/saved-posts', authMiddleware, async (req, res) => {
       FROM saved_posts sp
       JOIN posts p ON sp.post_id = p.id
       JOIN users u ON p.user_id = u.id
-      WHERE sp.user_id = $1 AND p.is_deleted = false AND (p.content_type IS NULL OR p.content_type != 'video')
+      WHERE sp.user_id = $1 AND p.is_deleted = false AND (p.content_type IS NULL OR p.content_type != 'video') AND ${visPredicate}
       ORDER BY sp.created_at DESC
       LIMIT $2 OFFSET $3
     `, [req.auth.userId, limit, offset]);
@@ -94,9 +115,17 @@ router.get('/saved-posts', authMiddleware, async (req, res) => {
 });
 
 router.get('/saved-videos', authMiddleware, async (req, res) => {
+  applyPrivateNoStore(res);
+  const viewer = getViewerFromReq(req);
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 20;
   const offset = (page - 1) * limit;
+  const visPredicate = buildVisibilityPredicate({
+    viewerParam: '$1',
+    userAlias: 'u',
+    postAlias: 'p',
+    isPrivileged: viewer.isPrivileged,
+  });
 
   try {
     const result = await pool.query(`
@@ -104,7 +133,7 @@ router.get('/saved-videos', authMiddleware, async (req, res) => {
       FROM saved_posts sp
       JOIN posts p ON sp.post_id = p.id
       JOIN users u ON p.user_id = u.id
-      WHERE sp.user_id = $1 AND p.is_deleted = false AND p.content_type = 'video'
+      WHERE sp.user_id = $1 AND p.is_deleted = false AND p.content_type = 'video' AND ${visPredicate}
       ORDER BY sp.created_at DESC
       LIMIT $2 OFFSET $3
     `, [req.auth.userId, limit, offset]);

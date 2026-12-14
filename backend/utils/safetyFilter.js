@@ -1,4 +1,5 @@
 const NodeCache = require("node-cache");
+const { buildVisibilityPredicate } = require("./visibility");
 
 // Cache for safety lists (10 mins TTL) - NEW!
 const safetyCache = new NodeCache({ stdTTL: 600, checkperiod: 120 });
@@ -59,7 +60,13 @@ const cleanString = (value) => {
 | $1 is always the requesting userId.
 |--------------------------------------------------------------------------
 */
-const getSafetyWhereClause = () => {
+const getSafetyWhereClause = (options = {}) => {
+  const visibilitySql = buildVisibilityPredicate({
+    viewerParam: '$1',
+    userAlias: 'u',
+    postAlias: 'p',
+    isPrivileged: Boolean(options.isPrivileged),
+  });
   return `
     /* Safety: exclude deleted posts */
     AND (p.is_deleted IS NOT TRUE)
@@ -103,14 +110,8 @@ const getSafetyWhereClause = () => {
       WHERE pr.reporter_id = $1 AND pr.post_id = p.id
     )
 
-    /* Safety: exclude private posts from non-followed creators */
-    AND (
-      p.is_private IS NOT TRUE
-      OR EXISTS (
-        SELECT 1 FROM follows f_priv
-        WHERE f_priv.follower_id = $1 AND f_priv.following_id = p.user_id
-      )
-    )
+    /* Safety: exclude private posts & protected accounts unless owner, approved follower, or moderator/admin */
+    AND ${visibilitySql}
 
     /* Safety: age restrictions - NEW! */
     AND (
@@ -379,6 +380,23 @@ const filterCandidates = (candidates, safetyLists) => {
     // Exclude reported posts
     if (reportedPostIds.has(postId)) {
       return false;
+    }
+
+    // Exclude protected-account posts unless viewer is owner, approved follower, or admin/moderator
+    if (
+      (post.is_protected === true || post.creator_is_protected === true || post.isProtected === true) &&
+      !safetyLists.isPrivileged
+    ) {
+      const viewerStr = safetyLists.viewerId != null ? toId(safetyLists.viewerId) : null;
+      const isSelf = viewerStr && creatorId === viewerStr;
+      const isFollowing = Boolean(
+        safetyLists.followingIds &&
+        typeof safetyLists.followingIds.has === "function" &&
+        safetyLists.followingIds.has(creatorId)
+      );
+      if (!isSelf && !isFollowing) {
+        return false;
+      }
     }
 
     // Mark soft-blocked posts (reduce score, don't exclude) - NEW!
