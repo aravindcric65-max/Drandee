@@ -2,6 +2,8 @@ const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const bcrypt = require("bcrypt");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
+const { NOTIFICATION_TYPES, createNotification } = require("../utils/notificationService");
+const { applyPrivateNoStore, isMissingFollowRequestsSchemaError } = require("../utils/visibility");
 
 const checkForbiddenFields = (body) => {
   const forbidden = ['role', 'account_status', 'firebase_uid', 'is_admin', 'security_flags'];
@@ -616,6 +618,7 @@ module.exports = (pool) => {
    * GET /api/settings/privacy - Get privacy settings
    */
   router.get("/privacy", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const userId = req.auth.userId;
       
@@ -663,6 +666,9 @@ module.exports = (pool) => {
    * PUT /api/settings/privacy - Update privacy settings
    */
   router.put("/privacy", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    const client = await pool.connect();
+    let txOpen = false;
     try {
       const userId = req.auth.userId;
       
@@ -684,7 +690,21 @@ module.exports = (pool) => {
         });
       }
 
-      const result = await pool.query(
+      await client.query("BEGIN");
+      txOpen = true;
+
+      const prevRes = await client.query(
+        `SELECT is_protected FROM users WHERE id = $1 FOR UPDATE`,
+        [userId]
+      );
+      if (prevRes.rows.length === 0) {
+        await client.query("ROLLBACK");
+        txOpen = false;
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      const wasPrivate = Boolean(prevRes.rows[0].is_protected);
+
+      const result = await client.query(
         `UPDATE users
          SET
            is_protected = COALESCE($1, is_protected),
@@ -697,21 +717,84 @@ module.exports = (pool) => {
         [isPrivate, showActivityStatus, allowMentions, allowDms, userId]
       );
 
+      const nowPrivate = Boolean(result.rows[0].is_protected);
+      let approvedRequests = [];
+
+      // Switching from protected -> public auto-approves all pending follow requests
+      if (wasPrivate && !nowPrivate) {
+        try {
+          await client.query("SAVEPOINT sp_auto_approve_requests");
+          const pendingRes = await client.query(
+            `SELECT id, requester_id
+             FROM follow_requests
+             WHERE target_id = $1 AND status = 'pending'
+             FOR UPDATE`,
+            [userId]
+          );
+          if (pendingRes.rows.length > 0) {
+            approvedRequests = pendingRes.rows;
+            await client.query(
+              `INSERT INTO follows (follower_id, following_id)
+               SELECT requester_id, target_id
+               FROM follow_requests
+               WHERE target_id = $1 AND status = 'pending'
+               ON CONFLICT DO NOTHING`,
+              [userId]
+            );
+            await client.query(
+              `UPDATE follow_requests
+               SET status = 'accepted', updated_at = NOW()
+               WHERE target_id = $1 AND status = 'pending'`,
+              [userId]
+            );
+          }
+          await client.query("RELEASE SAVEPOINT sp_auto_approve_requests");
+        } catch (reqErr) {
+          await client.query("ROLLBACK TO SAVEPOINT sp_auto_approve_requests").catch(() => {});
+          if (!isMissingFollowRequestsSchemaError(reqErr)) {
+            throw reqErr;
+          }
+        }
+      }
+
+      await client.query("COMMIT");
+      txOpen = false;
+
+      for (const reqRow of approvedRequests) {
+        try {
+          await createNotification(pool, {
+            userId: reqRow.requester_id,
+            actorId: userId,
+            type: NOTIFICATION_TYPES.FOLLOW,
+            message: "accepted your follow request",
+            metadata: { followRequestAccepted: true, requestId: reqRow.id },
+          });
+        } catch (_) {
+          // Non-fatal notification failure
+        }
+      }
+
       return res.json({
         success: true,
+        autoApprovedCount: approvedRequests.length,
         privacy: {
-          isPrivate: Boolean(result.rows[0].is_protected),
+          isPrivate: nowPrivate,
           showActivityStatus: result.rows[0].show_activity_status,
           allowMentions: result.rows[0].allow_mentions,
           allowDms: result.rows[0].allow_dms,
         },
       });
     } catch (err) {
+      if (txOpen) {
+        try { await client.query("ROLLBACK"); } catch (_) {}
+      }
       console.error("Update privacy error:", err.message);
       return res.status(500).json({
         success: false,
         error: "Server error",
       });
+    } finally {
+      client.release();
     }
   });
 
