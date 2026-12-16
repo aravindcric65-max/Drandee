@@ -98,19 +98,29 @@ export const BottomSection = ({
           </button>
         )}
         
-        {postTags && postTags.length > 0 && (
-          <div className="hashtags">
-            {postTags.map((tag, i) => (
-              <span 
-                key={i}
-                className="hashtag"
-                onClick={(e) => { e.stopPropagation(); onTagClick(tag.replace('#', '')); }}
-              >
-                #{tag.replace('#', '')}
-              </span>
-            ))}
-          </div>
-        )}
+        {(() => {
+          // Deduplicate: only show tags that are NOT already in the caption text.
+          // This fixes the double-hashtag display for posts where tags are also
+          // embedded in the caption (e.g. caption "great shot #travel" + tags:["travel"]).
+          const inCaption = new Set(
+            (captionText.match(/#([\p{L}\p{N}_]+)/gu) || []).map(t => t.slice(1).toLowerCase())
+          );
+          const extraTags = postTags.filter(t => !inCaption.has(t.replace(/^#+/, '').toLowerCase()));
+          if (extraTags.length === 0) return null;
+          return (
+            <div className="hashtags">
+              {extraTags.map((tag, i) => (
+                <span
+                  key={i}
+                  className="hashtag"
+                  onClick={(e) => { e.stopPropagation(); onTagClick(tag.replace(/^#+/, '')); }}
+                >
+                  #{tag.replace(/^#+/, '')}
+                </span>
+              ))}
+            </div>
+          );
+        })()}
       </div>
     );
 
@@ -126,8 +136,9 @@ export const BottomSection = ({
         >
           <DefaultAvatar
             size={36}
-            src={post.profilePic || post.creatorAvatarUrl}
-            creatorName={post.creatorName || "Creator"}
+            src={post.creator?.avatarUrl || post.creatorAvatarUrl || post.profilePic}
+            creatorId={post.creator?.id ?? post.creatorId}
+            creatorName={post.creator?.displayName || post.creatorName || "Creator"}
             style={{ border: '1px solid #d0d0d0' }}
           />
         </div>
@@ -182,6 +193,10 @@ export const BottomSection = ({
           post.audio?.title ||
           post.audio?.name ||
           null;
+        // Only show the audio label row when a real stored audio name exists.
+        // "Original audio" text must NOT appear here — it lives on the audio
+        // icon in RightActionBar only.
+        if (!resolvedAudioName) return null;
         const creatorHandle =
           post.creatorUsername ||
           post.creator?.username ||
@@ -194,7 +209,6 @@ export const BottomSection = ({
           post.content?.audio?.artist ||
           post.audio?.artist ||
           creatorHandle;
-        const displayTitle = resolvedAudioName || (creatorHandle ? `Original audio · @${creatorHandle.replace(/^@+/, '')}` : 'Original audio');
         return (
           <div
             onClick={(e) => { e.stopPropagation(); onAudioClick(); }}
@@ -203,9 +217,9 @@ export const BottomSection = ({
               <MusicNoteIcon />
             </div>
             <span style={{ fontSize: 'var(--text-caption)', fontWeight: 500, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flex: 1 }}>
-              {displayTitle}
+              {resolvedAudioName}
             </span>
-            {resolvedAudioName && resolvedAudioArtist && (
+            {resolvedAudioArtist && (
               <span style={{ fontSize: 'var(--text-caption)', color: 'rgba(255,255,255,0.45)', flexShrink: 0, maxWidth: 96, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 · {resolvedAudioArtist}
               </span>

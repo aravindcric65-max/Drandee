@@ -291,7 +291,7 @@ module.exports = (pool) => {
   });
 
   // GET /api/audio/post/:postId - Read-only audio view for an individual post / original audio
-  // When p.audio_id is null (post uses its own sound), returns only that visible post without fabricating groupings.
+  // When a post uses its own sound (no linked audio row), returns only that visible post without fabricating groupings.
   router.get('/post/:postId', audioReadLimiter, optionalAuth, async (req, res) => {
     try {
       const postId = parseInt(req.params.postId, 10);
@@ -301,16 +301,20 @@ module.exports = (pool) => {
 
       const viewerId = req.auth?.userId ?? null;
       const hasViewer = viewerId != null;
-      const params = hasViewer ? [postId, viewerId] : [postId];
-      const visClause = buildPublicVisibilityClause(hasViewer ? '$2' : null);
 
+      // LEFT JOIN so a missing/deleted user row still returns the post row.
+      // We do NOT use buildPublicVisibilityClause here — it includes
+      // AND (u.is_protected IS NOT TRUE) which blocks protected-creator posts
+      // for all viewers, including the owner and approved followers.
       const postRes = await pool.query(
         `SELECT
            p.id, p.type, p.content_type, p.caption,
            p.video_url, p.image_url, p.thumbnail_url, p.duration,
            p.is_deleted, p.is_private, p.moderation_status,
+           p.rights_status, p.rights_expires_at,
            p.total_respects, p.comment_count, p.share_count, p.save_count, p.watch_count,
            p.created_at,
+           COALESCE(p.user_id, p.creator_id) AS post_owner_id,
            u.username AS creator_username,
            u.name AS creator_display_name,
            u.profile_pic AS creator_avatar,
@@ -318,11 +322,10 @@ module.exports = (pool) => {
            u.is_protected AS creator_is_protected,
            u.account_status AS creator_account_status
          FROM posts p
-         JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+         LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
          WHERE p.id = $1
-         ${visClause}
          LIMIT 1`,
-        params
+        [postId]
       );
 
       if (postRes.rows.length === 0) {
@@ -330,8 +333,60 @@ module.exports = (pool) => {
       }
 
       const row = postRes.rows[0];
-      if (!isPublicCreator(row)) {
+
+      // ── Hard stops (always hidden regardless of viewer) ──────────────────
+      if (row.is_deleted === true) {
         return res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Audio is unavailable' });
+      }
+      if (row.moderation_status && row.moderation_status !== 'approved') {
+        return res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Audio is unavailable' });
+      }
+      if (row.rights_status && row.rights_status !== 'licensed') {
+        const expiry = row.rights_expires_at ? new Date(row.rights_expires_at) : null;
+        if (!expiry || expiry > new Date()) {
+          return res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Audio is unavailable' });
+        }
+      }
+      // Creator account must be ACTIVE (null means creator row missing — treat as public)
+      if (row.creator_account_status != null && row.creator_account_status !== 'ACTIVE') {
+        return res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Audio is unavailable' });
+      }
+
+      // ── Protected creator: owner or follower can see; strangers cannot ───
+      const postOwnerId = row.post_owner_id;
+      const isOwner = hasViewer && String(viewerId) === String(postOwnerId);
+      if (row.creator_is_protected === true && !isOwner) {
+        // Check follow relationship — same pattern as hashtags.js
+        const followCheck = hasViewer
+          ? await pool.query(
+              `SELECT 1 FROM follows
+               WHERE follower_id = $1 AND following_id = $2
+               LIMIT 1`,
+              [viewerId, postOwnerId]
+            )
+          : { rows: [] };
+        if (followCheck.rows.length === 0) {
+          return res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Audio is unavailable' });
+        }
+      }
+
+      // ── Private post: only owner can see ────────────────────────────────
+      if (row.is_private === true && !isOwner) {
+        return res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Audio is unavailable' });
+      }
+
+      // ── Block check (only when viewer is known) ──────────────────────────
+      if (hasViewer && !isOwner) {
+        const blockCheck = await pool.query(
+          `SELECT 1 FROM user_blocks
+           WHERE (blocker_id = $1 AND blocked_id = $2)
+              OR (blocker_id = $2 AND blocked_id = $1)
+           LIMIT 1`,
+          [viewerId, postOwnerId]
+        );
+        if (blockCheck.rows.length > 0) {
+          return res.status(404).json({ success: false, code: 'AUDIO_NOT_FOUND', error: 'Audio is unavailable' });
+        }
       }
 
       const views = Number(row.watch_count ?? 0) || 0;

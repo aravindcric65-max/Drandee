@@ -637,13 +637,21 @@ module.exports = (pool) => {
         });
       }
 
-      // Soft delete - mark as deleted
+      // users has no is_deleted/deleted_at columns — use account_status + deletion request
       await client.query(
         `UPDATE users
-         SET
-           is_deleted = TRUE,
-           deleted_at = NOW()
+         SET account_status = 'DELETION_PENDING',
+             updated_at = NOW()
          WHERE id = $1`,
+        [userId]
+      );
+      await client.query(
+        `INSERT INTO account_deletion_requests (user_id, status, scheduled_for, created_at, updated_at)
+         VALUES ($1, 'pending', NOW() + INTERVAL '30 days', NOW(), NOW())
+         ON CONFLICT (user_id) DO UPDATE
+           SET status = 'pending',
+               scheduled_for = NOW() + INTERVAL '30 days',
+               updated_at = NOW()`,
         [userId]
       );
 

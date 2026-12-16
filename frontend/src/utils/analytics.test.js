@@ -849,3 +849,44 @@ describe('onboarding GA4 events & sanitized step param', () => {
     ]);
   });
 });
+
+// ── post_published & search_submitted allowlist + PII stripping ──────────────
+
+describe('post_published and search_submitted allowlists', () => {
+  let setAnalyticsConsent, trackEvent;
+
+  beforeEach(() => {
+    setupProdHost();
+    setupEnv();
+    window.dataLayer = [];
+    window.gtag = jest.fn((...args) => { window.dataLayer.push(args); });
+    ({ setAnalyticsConsent, trackEvent } = loadAnalytics());
+  });
+
+  afterEach(() => { clearEnv(); });
+
+  test('post_published and search_submitted are blocked before consent and allow only sanitized content_type / results_bucket after consent', () => {
+    trackEvent('post_published', { content_type: 'video' });
+    trackEvent('search_submitted', { results_bucket: '1-9' });
+    expect(window.gtag.mock.calls.filter((c) => c[0] === 'event').length).toBe(0);
+
+    setAnalyticsConsent(true);
+    window.gtag.mockClear();
+
+    trackEvent('post_published', { content_type: 'image', postId: 42, caption: 'private' });
+    trackEvent('post_published', { content_type: 'text' });
+    trackEvent('search_submitted', {
+      results_bucket: '10+',
+      q: 'secret search query',
+      query: 'another secret',
+      term: 'username_lookup',
+    });
+
+    const eventCalls = window.gtag.mock.calls.filter((c) => c[0] === 'event');
+    expect(eventCalls).toEqual([
+      ['event', 'post_published', { content_type: 'image' }],
+      ['event', 'post_published', { content_type: 'text' }],
+      ['event', 'search_submitted', { results_bucket: '10+' }],
+    ]);
+  });
+});
