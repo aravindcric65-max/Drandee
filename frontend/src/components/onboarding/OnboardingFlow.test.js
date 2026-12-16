@@ -466,4 +466,79 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
     });
     postSpy.mockRestore();
   });
+
+  test('legacy 21-char handle can be kept without sending username and onboarding completes', async () => {
+    mockUserState = {
+      id: 17,
+      name: 'User',
+      username: 'businessapp858_oaihyp',
+      usernameSet: false,
+      onboardingCompleted: false,
+      interests: [],
+    };
+    window.localStorage.setItem('user', JSON.stringify(mockUserState));
+
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes('/api/discover/creators')) {
+        return { ok: true, status: 200, json: async () => ({ success: true, creators: [] }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ available: true, reason: 'current', suggestions: [] }) };
+    });
+
+    const postSpy = jest.spyOn(api, 'apiPost').mockImplementation(async (_url, body) => ({
+      success: true,
+      user: {
+        ...mockUserState,
+        ...(body.complete ? { onboardingCompleted: true } : {}),
+      },
+    }));
+
+    render(
+      <MemoryRouter>
+        <OnboardingFlow />
+      </MemoryRouter>
+    );
+
+    const keepBtn = screen.getByRole('button', { name: /Keep @businessapp858_oaihyp for now/i });
+    fireEvent.click(keepBtn);
+
+    expect(trackEvent).toHaveBeenCalledWith('onboarding_skip', { step: 'username' });
+    expect(postSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '4');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Skip to feed' }));
+
+    await waitFor(() => {
+      expect(trackEvent).toHaveBeenCalledWith('onboarding_complete', { step: 'creators' });
+    });
+    expect(postSpy).toHaveBeenCalledTimes(1);
+    expect(postSpy).toHaveBeenCalledWith('/api/user/onboarding', { complete: true }, {});
+    expect(mockUpdateUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 17,
+        username: 'businessapp858_oaihyp',
+        onboardingCompleted: true,
+      })
+    );
+    expect(mockUpdateBackendUser).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 17,
+        username: 'businessapp858_oaihyp',
+        onboardingCompleted: true,
+      })
+    );
+    const savedUser = JSON.parse(window.localStorage.getItem('user') || '{}');
+    expect(savedUser.username).toBe('businessapp858_oaihyp');
+    expect(savedUser.onboardingCompleted).toBe(true);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Skip to feed' })).toBeEnabled();
+    });
+    postSpy.mockRestore();
+  });
 });

@@ -4,7 +4,7 @@ const { sendNotification } = require("../utils/notify");
 const { NOTIFICATION_TYPES, createNotification } = require("../utils/notificationService");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
 const { usernameCheckLimiter, followRequestLimiter } = require("../utils/rateLimiters");
-const { validateUsername, findAvailableUsernameSuggestions } = require("../utils/usernameRules");
+const { validateUsername, normalizeUsername, findAvailableUsernameSuggestions } = require("../utils/usernameRules");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -141,31 +141,48 @@ module.exports = (pool, velocityTracker = null) => {
       let valIdx = 1;
 
       if (username !== undefined) {
-        const validation = validateUsername(username);
-        if (!validation.valid) {
-          return res.status(400).json({
-            success: false,
-            code: validation.reason === "reserved" ? "RESERVED_USERNAME" : "INVALID_USERNAME",
-            message: validation.error,
-          });
-        }
-        username = validation.normalized;
-
-        const check = await pool.query(
-          "SELECT id FROM users WHERE LOWER(username) = $1 AND id != $2",
-          [username, userId]
+        const requestedNorm = normalizeUsername(username);
+        const currentUserRes = await pool.query(
+          "SELECT username FROM users WHERE id = $1 LIMIT 1",
+          [userId]
         );
-        if (check.rows.length > 0) {
-          return res.status(409).json({
+        if (!currentUserRes.rows[0]) {
+          return res.status(403).json({
             success: false,
-            code: "USERNAME_TAKEN",
-            message: "That username is already taken.",
+            error: 'Account not set up. Please complete registration.',
+            code: 'ACCOUNT_NOT_FOUND',
           });
         }
+        const currentNorm = normalizeUsername(currentUserRes.rows[0].username);
+        const isUnchangedCurrent = requestedNorm !== "" && requestedNorm === currentNorm;
 
-        updateFields.push(`username = $${valIdx++}`);
-        updateFields.push(`username_set = true`);
-        values.push(username);
+        if (!isUnchangedCurrent) {
+          const validation = validateUsername(username);
+          if (!validation.valid) {
+            return res.status(400).json({
+              success: false,
+              code: validation.reason === "reserved" ? "RESERVED_USERNAME" : "INVALID_USERNAME",
+              message: validation.error,
+            });
+          }
+          username = validation.normalized;
+
+          const check = await pool.query(
+            "SELECT id FROM users WHERE LOWER(username) = $1 AND id != $2",
+            [username, userId]
+          );
+          if (check.rows.length > 0) {
+            return res.status(409).json({
+              success: false,
+              code: "USERNAME_TAKEN",
+              message: "That username is already taken.",
+            });
+          }
+
+          updateFields.push(`username = $${valIdx++}`);
+          updateFields.push(`username_set = true`);
+          values.push(username);
+        }
       }
 
       if (typeof name === "string") {
@@ -255,6 +272,18 @@ module.exports = (pool, velocityTracker = null) => {
         });
       }
       const rawUsername = req.query.username;
+      const requestedNorm = normalizeUsername(rawUsername);
+      if (requestedNorm) {
+        const currentUserRes = await pool.query(
+          "SELECT username FROM users WHERE id = $1 LIMIT 1",
+          [userId]
+        );
+        const currentNorm = normalizeUsername(currentUserRes.rows[0]?.username);
+        if (currentNorm && requestedNorm === currentNorm) {
+          return res.json({ available: true, reason: "current", suggestions: [] });
+        }
+      }
+
       const validation = validateUsername(rawUsername);
       if (!validation.valid) {
         const suggestions =

@@ -235,6 +235,8 @@ function request(server, method, urlPath, { token, body } = {}) {
       { id: 1, name: 'User', username: 'user_abc123', email: 'new@example.com', onboarding_completed: false, username_set: false, interests: [] },
       { id: 2, name: 'Existing Hero', username: 'Hero_One', email: 'hero@example.com', onboarding_completed: true, username_set: true },
       { id: 3, name: 'Legacy Dotted', username: 'john.doe', email: 'john@example.com', onboarding_completed: true, username_set: true, bio: 'Old bio' },
+      { id: 4, name: 'Biz User', username: 'businessapp858_oaihyp', email: 'biz@example.com', onboarding_completed: false, username_set: false, interests: [] },
+      { id: 5, name: 'Upper User', username: 'LegacyUpper_2025', email: 'up@example.com', onboarding_completed: false, username_set: false, interests: [] },
     ],
   });
   const server = await new Promise((resolve) => {
@@ -337,6 +339,84 @@ function request(server, method, urlPath, { token, body } = {}) {
       });
       assert.strictEqual(rCol.status, 409);
     });
+
+    await check('5. Unchanged legacy handles (21-char, uppercase, dotted) pass check-username & onboarding; changes enforce 400/409', async () => {
+      // Unauthenticated caller still blocked with 401
+      const rUnauth = await request(server, 'GET', '/api/user/check-username?username=businessapp858_oaihyp');
+      assert.strictEqual(rUnauth.status, 401);
+
+      // Own legacy 21-char handle in check-username returns { available: true, reason: 'current', suggestions: [] }
+      const rChk21 = await request(server, 'GET', '/api/user/check-username?username=businessapp858_oaihyp', { token: 'user-4' });
+      assert.strictEqual(rChk21.status, 200);
+      assert.deepStrictEqual(rChk21.json, { available: true, reason: 'current', suggestions: [] });
+
+      // Own uppercase handle (case-insensitive) in check-username
+      const rChkUp = await request(server, 'GET', '/api/user/check-username?username=legacyupper_2025', { token: 'user-5' });
+      assert.strictEqual(rChkUp.status, 200);
+      assert.deepStrictEqual(rChkUp.json, { available: true, reason: 'current', suggestions: [] });
+
+      // Own dotted handle (case-insensitive) in check-username
+      const rChkDot = await request(server, 'GET', '/api/user/check-username?username=John.Doe', { token: 'user-3' });
+      assert.strictEqual(rChkDot.status, 200);
+      assert.deepStrictEqual(rChkDot.json, { available: true, reason: 'current', suggestions: [] });
+
+      // Another user still sees reserved/taken/invalid_chars for other values
+      const rOtherTaken = await request(server, 'GET', '/api/user/check-username?username=businessapp858_oaihyp', { token: 'user-1' });
+      assert.strictEqual(rOtherTaken.json.available, false);
+      assert.strictEqual(rOtherTaken.json.reason, 'length');
+
+      // POST /api/user/onboarding with unchanged 21-char legacy handle succeeds without modifying handle
+      const rOnb21 = await request(server, 'POST', '/api/user/onboarding', {
+        token: 'user-4',
+        body: { username: 'businessapp858_oaihyp', bio: 'Kept 21' },
+      });
+      assert.strictEqual(rOnb21.status, 200);
+      assert.strictEqual(rOnb21.json.user.username, 'businessapp858_oaihyp');
+      assert.strictEqual(rOnb21.json.user.usernameSet, false);
+      assert.strictEqual(rOnb21.json.user.bio, 'Kept 21');
+
+      // POST /api/user/onboarding with unchanged uppercase handle succeeds without modifying casing
+      const rOnbUp = await request(server, 'POST', '/api/user/onboarding', {
+        token: 'user-5',
+        body: { username: '  legacyupper_2025  ', complete: true },
+      });
+      assert.strictEqual(rOnbUp.status, 200);
+      assert.strictEqual(rOnbUp.json.user.username, 'LegacyUpper_2025');
+      assert.strictEqual(rOnbUp.json.user.onboardingCompleted, true);
+
+      // POST /api/user/onboarding with unchanged dotted handle succeeds
+      const rOnbDot = await request(server, 'POST', '/api/user/onboarding', {
+        token: 'user-3',
+        body: { username: 'John.Doe', name: 'Johnny' },
+      });
+      assert.strictEqual(rOnbDot.status, 200);
+      assert.strictEqual(rOnbDot.json.user.username, 'john.doe');
+      assert.strictEqual(rOnbDot.json.user.name, 'Johnny');
+
+      // Changing to an invalid handle -> 400
+      const rChgInv = await request(server, 'POST', '/api/user/onboarding', {
+        token: 'user-4',
+        body: { username: 'new_bad.dot' },
+      });
+      assert.strictEqual(rChgInv.status, 400);
+      assert.strictEqual(rChgInv.json.code, 'INVALID_USERNAME');
+
+      // Changing to a taken handle -> 409
+      const rChgTaken = await request(server, 'POST', '/api/user/onboarding', {
+        token: 'user-4',
+        body: { username: 'hero_one' },
+      });
+      assert.strictEqual(rChgTaken.status, 409);
+      assert.strictEqual(rChgTaken.json.code, 'USERNAME_TAKEN');
+
+      // Changing to a reserved handle -> 400
+      const rChgRes = await request(server, 'POST', '/api/user/onboarding', {
+        token: 'user-4',
+        body: { username: 'admin' },
+      });
+      assert.strictEqual(rChgRes.status, 400);
+      assert.strictEqual(rChgRes.json.code, 'RESERVED_USERNAME');
+    });
   } finally {
     await new Promise((r) => server.close(r));
   }
@@ -350,7 +430,7 @@ function request(server, method, urlPath, { token, body } = {}) {
     const s = raceCtx.app.listen(0, '127.0.0.1', () => resolve(s));
   });
   try {
-    await check('5. POST /api/user/onboarding maps PG 23505 unique constraint violation to 409 USERNAME_TAKEN', async () => {
+    await check('6. POST /api/user/onboarding maps PG 23505 unique constraint violation to 409 USERNAME_TAKEN', async () => {
       const r = await request(raceServer, 'POST', '/api/user/onboarding', {
         token: 'user-1',
         body: { username: 'race_handle' },
