@@ -638,20 +638,39 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(401).json({ success: false, error: "Authentication required" });
       }
       const requestId = parseInt(req.params.id, 10);
-      if (!Number.isInteger(requestId) || requestId <= 0) {
+      const bodyTargetUserId = req.body?.targetUserId != null ? parseInt(req.body.targetUserId, 10) : null;
+      if ((!Number.isInteger(requestId) || requestId <= 0) && (!Number.isInteger(bodyTargetUserId) || bodyTargetUserId <= 0)) {
         return res.status(400).json({ success: false, error: "Invalid request ID" });
       }
 
       await client.query("BEGIN");
       txOpen = true;
 
-      const reqRes = await client.query(
-        `SELECT id, requester_id, target_id, status
-         FROM follow_requests
-         WHERE id = $1 AND target_id = $2
-         FOR UPDATE`,
-        [requestId, ownerId]
-      );
+      let reqRes = Number.isInteger(requestId) && requestId > 0
+        ? await client.query(
+            `SELECT id, requester_id, target_id, status
+             FROM follow_requests
+             WHERE id = $1 AND target_id = $2
+             FOR UPDATE`,
+            [requestId, ownerId]
+          )
+        : { rows: [] };
+
+      if (
+        Number.isInteger(bodyTargetUserId) &&
+        bodyTargetUserId > 0 &&
+        (reqRes.rows.length === 0 || Number(reqRes.rows[0].requester_id) !== bodyTargetUserId)
+      ) {
+        reqRes = await client.query(
+          `SELECT id, requester_id, target_id, status
+           FROM follow_requests
+           WHERE requester_id = $1 AND target_id = $2 AND status = 'pending'
+           ORDER BY created_at DESC
+           LIMIT 1
+           FOR UPDATE`,
+          [bodyTargetUserId, ownerId]
+        );
+      }
 
       if (reqRes.rows.length === 0 || reqRes.rows[0].status !== "pending") {
         await client.query("ROLLBACK");
@@ -659,6 +678,7 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(404).json({ success: false, error: "Follow request not found" });
       }
 
+      const resolvedRequestId = reqRes.rows[0].id;
       const requesterId = reqRes.rows[0].requester_id;
 
       const blockRes = await client.query(
@@ -669,7 +689,7 @@ module.exports = (pool, velocityTracker = null) => {
         [ownerId, requesterId]
       );
       if (blockRes.rows.length > 0) {
-        await client.query(`DELETE FROM follow_requests WHERE id = $1 AND target_id = $2`, [requestId, ownerId]);
+        await client.query(`DELETE FROM follow_requests WHERE id = $1 AND target_id = $2`, [resolvedRequestId, ownerId]);
         await client.query("COMMIT");
         txOpen = false;
         return res.status(403).json({ success: false, error: "Cannot approve blocked user" });
@@ -686,7 +706,7 @@ module.exports = (pool, velocityTracker = null) => {
         `UPDATE follow_requests
          SET status = 'accepted', updated_at = NOW()
          WHERE id = $1 AND target_id = $2`,
-        [requestId, ownerId]
+        [resolvedRequestId, ownerId]
       );
 
       await client.query("COMMIT");
@@ -696,9 +716,9 @@ module.exports = (pool, velocityTracker = null) => {
         await createNotification(pool, {
           userId: requesterId,
           actorId: ownerId,
-          type: NOTIFICATION_TYPES.FOLLOW,
+          type: NOTIFICATION_TYPES.FOLLOW_REQUEST_ACCEPTED,
+          title: "Follow Request Accepted",
           message: "accepted your follow request",
-          metadata: { followRequestAccepted: true, requestId },
         });
       } catch (_) {}
 
@@ -706,7 +726,7 @@ module.exports = (pool, velocityTracker = null) => {
       return res.json({
         success: true,
         approved: true,
-        requestId,
+        requestId: resolvedRequestId,
         requesterId,
         ...counts,
       });
@@ -739,17 +759,30 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(401).json({ success: false, error: "Authentication required" });
       }
       const requestId = parseInt(req.params.id, 10);
-      if (!Number.isInteger(requestId) || requestId <= 0) {
+      const bodyTargetUserId = req.body?.targetUserId != null ? parseInt(req.body.targetUserId, 10) : null;
+      if ((!Number.isInteger(requestId) || requestId <= 0) && (!Number.isInteger(bodyTargetUserId) || bodyTargetUserId <= 0)) {
         return res.status(400).json({ success: false, error: "Invalid request ID" });
       }
 
-      const upd = await pool.query(
-        `UPDATE follow_requests
-         SET status = 'rejected', rejected_at = NOW(), updated_at = NOW()
-         WHERE id = $1 AND target_id = $2 AND status = 'pending'
-         RETURNING id, requester_id`,
-        [requestId, ownerId]
-      );
+      let upd = Number.isInteger(requestId) && requestId > 0
+        ? await pool.query(
+            `UPDATE follow_requests
+             SET status = 'rejected', rejected_at = NOW(), updated_at = NOW()
+             WHERE id = $1 AND target_id = $2 AND status = 'pending'
+             RETURNING id, requester_id`,
+            [requestId, ownerId]
+          )
+        : { rows: [] };
+
+      if (upd.rows.length === 0 && Number.isInteger(bodyTargetUserId) && bodyTargetUserId > 0) {
+        upd = await pool.query(
+          `UPDATE follow_requests
+           SET status = 'rejected', rejected_at = NOW(), updated_at = NOW()
+           WHERE requester_id = $1 AND target_id = $2 AND status = 'pending'
+           RETURNING id, requester_id`,
+          [bodyTargetUserId, ownerId]
+        );
+      }
 
       if (upd.rows.length === 0) {
         return res.status(404).json({ success: false, error: "Follow request not found" });
@@ -758,7 +791,7 @@ module.exports = (pool, velocityTracker = null) => {
       return res.json({
         success: true,
         declined: true,
-        requestId,
+        requestId: upd.rows[0].id,
         requesterId: upd.rows[0].requester_id,
       });
     } catch (err) {
@@ -1110,8 +1143,8 @@ module.exports = (pool, velocityTracker = null) => {
                 userId: followingId,
                 actorId: followerId,
                 type: NOTIFICATION_TYPES.FOLLOW_REQUEST,
+                title: "Follow Request",
                 message: "requested to follow you",
-                metadata: { requestId: reqInserted.rows[0].id },
               });
             } catch (_) {}
           }
