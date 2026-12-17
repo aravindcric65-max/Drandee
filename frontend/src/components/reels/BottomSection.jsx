@@ -126,28 +126,55 @@ export const BottomSection = ({
 
   };
 
+  const resolvedCreatorId = post.creator?.id ?? post.creatorId ?? post.user_id ?? post.creator_id ?? null;
+  const resolvedCreatorUsername =
+    post.creator?.username ||
+    post.creatorUsername ||
+    post.creator_username ||
+    post.username ||
+    "";
+  const resolvedCreatorName =
+    post.creator?.displayName ||
+    post.creatorName ||
+    post.creator_display_name ||
+    post.creator_name ||
+    resolvedCreatorUsername ||
+    "Creator";
+  const resolvedCreatorAvatar =
+    post.creator?.avatarUrl ||
+    post.creatorAvatarUrl ||
+    post.creator_avatar ||
+    post.profilePic ||
+    null;
+  const displayHandle =
+    resolvedCreatorUsername ||
+    (resolvedCreatorName !== "Creator"
+      ? resolvedCreatorName.toLowerCase().replace(/\s+/g, "")
+      : "") ||
+    (resolvedCreatorId != null ? `user_${resolvedCreatorId}` : "creator");
+
   return (
     <div style={{ flex: 1, padding: '0 8px 0 16px', minWidth: 0 }}>
       {/* Creator row */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
         <div
           style={{ flexShrink: 0, cursor: 'pointer' }}
-          onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId, post.creatorUsername || post.creator?.username); }}
+          onClick={(e) => { e.stopPropagation(); onCreatorClick(resolvedCreatorId, resolvedCreatorUsername); }}
         >
           <DefaultAvatar
             size={36}
-            src={post.creator?.avatarUrl || post.creatorAvatarUrl || post.profilePic}
-            creatorId={post.creator?.id ?? post.creatorId}
-            creatorName={post.creator?.displayName || post.creatorName || "Creator"}
-            style={{ border: '1px solid #d0d0d0' }}
+            src={resolvedCreatorAvatar}
+            creatorId={resolvedCreatorId}
+            creatorName={resolvedCreatorName !== "Creator" ? resolvedCreatorName : resolvedCreatorUsername}
+            style={{ border: '1px solid rgba(255,255,255,0.28)' }}
           />
         </div>
 
         <span
           style={{ fontSize: 'var(--text-body)', fontWeight: 600, color: '#ffffff', textShadow: '0 1px 4px rgba(0,0,0,0.6)', lineHeight: '1.3', cursor: 'pointer' }}
-          onClick={(e) => { e.stopPropagation(); onCreatorClick(post.creatorId, post.creatorUsername || post.creator?.username); }}
+          onClick={(e) => { e.stopPropagation(); onCreatorClick(resolvedCreatorId, resolvedCreatorUsername); }}
         >
-          @{post.creatorUsername || (post.creatorName || `user_${post.creatorId}`).toLowerCase().replace(/\s+/g, '')}
+          @{displayHandle}
         </span>
 
         {/* Rank pill */}

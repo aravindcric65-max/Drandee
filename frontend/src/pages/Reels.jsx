@@ -18,6 +18,7 @@ import { ReportModal } from "../components/home/ReportModal";
 import { CommentModal } from "../components/home/CommentModal";
 import { ViewersModal } from "../components/home/ViewersModal";
 import { determineContentType } from "../utils/contentType";
+import { normalizePost } from "../utils/normalizePost";
 
 // Icons (kept for sheets)
 import {
@@ -186,10 +187,11 @@ const Reels = () => {
 
       const data = await res.json();
       if (data.success) { 
+        const incoming = (data.posts || []).map((p) => normalizePost(p) || p);
         if (isRefresh) {
-          setApiFeed(data.posts || []);
+          setApiFeed(incoming);
         } else {
-          setApiFeed(prev => [...prev, ...(data.posts || [])]);
+          setApiFeed(prev => [...prev, ...incoming]);
         }
         setOffset(currentOffset + 20);
         setHasMore(data.pagination?.hasMore ?? false);

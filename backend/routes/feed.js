@@ -57,7 +57,10 @@ router.get("/", authMiddleware, async (req, res) => {
         COALESCE(u.current_badge, 'new') AS creator_badge,
         u.id AS creator_id,
         u.name AS creator_name,
+        u.name AS creator_display_name,
         u.username AS creator_username,
+        u.profile_pic AS creator_avatar,
+        u.identity_level AS creator_identity_level,
         u.is_protected AS creator_is_protected,
         EXISTS (
           SELECT 1 FROM respects r
