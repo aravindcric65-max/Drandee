@@ -652,13 +652,13 @@ const Reels = () => {
         .speed-modal-content .close-btn { width: 100%; padding: 12px; background: linear-gradient(135deg, var(--primary), var(--primary-dark)); border: none; border-radius: 8px; color: #FFFFFF; font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
         .speed-modal-content .close-btn:hover { opacity: 0.9; }
 
-        /* Caption */
-        .caption-container { max-width: 85%; background: rgba(0, 0, 0, 0.6); padding: 10px 14px; border-radius: 8px; margin: 8px 0; cursor: pointer; }
-        .caption-text { font-size: 14px; color: #FFFFFF; line-height: 1.5; word-wrap: break-word; margin-bottom: 8px; max-height: 60px; overflow: hidden; }
+        /* Caption — clean white text over gradient scrim, never a solid black box */
+        .caption-container { max-width: 100%; background: transparent; padding: 0; border-radius: 0; margin: 4px 0; cursor: pointer; }
+        .caption-text { font-size: 14px; color: #FFFFFF; line-height: 1.45; word-wrap: break-word; margin-bottom: 4px; max-height: 60px; overflow: hidden; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.85); }
         .caption-text.expanded { max-height: none; overflow: visible; }
-        .more-less-btn { font-size: 12px; color: var(--text-link, #FF6B8B); background: none; border: none; cursor: pointer; font-weight: 600; display: block; margin-top: 4px; padding: 0; }
-        .hashtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-        .hashtag { font-size: 13px; color: var(--text-link, #FF6B8B); font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+        .more-less-btn { font-size: 12px; color: rgba(255, 255, 255, 0.88); background: none; border: none; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; min-height: 32px; padding: 0; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
+        .hashtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+        .hashtag { font-size: 13px; color: #FFFFFF; font-weight: 600; cursor: pointer; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); transition: opacity 0.2s; }
         .hashtag:hover { opacity: 0.8; text-decoration: underline; }
         /* Tag Page */
         .tag-page-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); display: flex; align-items: center; justify-content: center; z-index: 1000; animation: fadeIn 0.2s ease; }

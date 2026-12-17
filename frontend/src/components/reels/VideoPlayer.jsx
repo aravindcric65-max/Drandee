@@ -155,10 +155,10 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
           <span style={{ color: 'var(--text-secondary)', fontSize: 13, fontWeight: 500 }}>Media not available</span>
         </div>
       )}
-      {/* Gradient vignette */}
+      {/* Subtle bottom gradient scrim for clean contrast without caption boxes */}
       <div style={{
         position: 'absolute', inset: 0, pointerEvents: 'none',
-        background: 'linear-gradient(to top, rgba(0,0,0,0.92) 0%, rgba(0,0,0,0.18) 55%, transparent 100%)',
+        background: 'linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.28) 32%, transparent 58%)',
       }} />
     </div>
   );
