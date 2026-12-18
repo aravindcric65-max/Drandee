@@ -1,5 +1,6 @@
 import { useParams, useNavigate } from "react-router-dom";
 import { useState, useRef, useEffect, useContext, useCallback, Suspense } from "react";
+import FollowersModal from "../components/profile/FollowersModal";
 import { getFollowersList, getFollowingList } from "../api";
 import { UserContext } from "../context/UserContext";
 import DefaultAvatar from "../components/DefaultAvatar";
@@ -252,16 +253,27 @@ const Profile = () => {
   const crName    = isOwn ? (user?.name || "") : (profileData?.name || crPosts[0]?.creatorName || "Unknown");
   const crUsername = isOwn ? (user?.username || "") : (resolvedUsername || profileData?.username || "");
 
-  // Sync real follower counts from profileData
+  // Fetch fresh own counts on mount — localStorage user has stale counts at 0
+  useEffect(() => {
+    if (!isOwn) return;
+    const controller = new AbortController();
+    fetch('/api/user/profile', { signal: controller.signal })
+      .then(r => r.ok ? r.json() : null)
+      .then(data => {
+        if (!data?.user) return;
+        setFollowerCount(Number(data.user.followersCount) || 0);
+        setFollowingCount(Number(data.user.followingCount) || 0);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isOwn]);
+
   useEffect(() => {
     if (profileData) {
-      setFollowerCount(profileData.followersCount || 0);
-      setFollowingCount(profileData.followingCount || 0);
-    } else if (user && isOwn) {
-      setFollowerCount(user.followersCount || 0);
-      setFollowingCount(user.followingCount || 0);
+      setFollowerCount(Number(profileData.followersCount) || 0);
+      setFollowingCount(Number(profileData.followingCount) || 0);
     }
-  }, [profileData, user, isOwn]);
+  }, [profileData]);
 
   // Check follow status via dedicated endpoint (not follower-list scan)
   useEffect(() => {
@@ -1506,188 +1518,26 @@ const Profile = () => {
         </Ov>
       )}
 
-      {/* ══════════ FOLLOWERS ══════════ */}
-      {sheet === "followers" && !isLockedPrivateProfile && (
-        <Ov onClose={() => { setRemoveConfirmTarget(null); setRemoveFollowerError(null); setSheet(null); }}>
-          <div style={S.hdl} />
-          <span style={S.shTitle}>Followers · {followerCount}</span>
-          {removeFollowerError && (
-            <div role="alert" style={{ margin: "0 20px 10px", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--border)", color: "var(--error, #FF3B30)", fontSize: 13 }}>
-              {removeFollowerError}
-            </div>
-          )}
-          {removeConfirmTarget && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Confirm remove follower"
-              style={{
-                margin: "0 20px 12px",
-                padding: "14px",
-                borderRadius: 12,
-                background: "var(--bg-primary)",
-                border: "1px solid var(--border)",
-              }}
-            >
-              <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "var(--text-primary)" }}>
-                Remove @{removeConfirmTarget.username || removeConfirmTarget.name || "this user"}?
-              </p>
-              <p style={{ margin: "4px 0 12px", fontSize: 12, color: "var(--text-muted)" }}>
-                They will no longer follow you and will need to request again if your account is private.
-              </p>
-              <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-                <button
-                  type="button"
-                  onClick={() => { setRemoveConfirmTarget(null); setRemoveFollowerError(null); }}
-                  style={{
-                    minHeight: 44,
-                    minWidth: 44,
-                    padding: "0 16px",
-                    borderRadius: 10,
-                    border: "1px solid var(--border)",
-                    background: "var(--bg-secondary)",
-                    color: "var(--text-primary)",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={removeFollowerLoading}
-                  onClick={handleConfirmRemoveFollower}
-                  style={{
-                    minHeight: 44,
-                    minWidth: 44,
-                    padding: "0 16px",
-                    borderRadius: 10,
-                    border: "none",
-                    background: "var(--error, #FF3B30)",
-                    color: "#ffffff",
-                    fontSize: 13,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                    opacity: removeFollowerLoading ? 0.6 : 1,
-                  }}
-                >
-                  {removeFollowerLoading ? "Removing..." : "Confirm"}
-                </button>
-              </div>
-            </div>
-          )}
-          <div style={S.listWrap}>
-            {sheetLoading ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "var(--text-muted)", fontSize: 14 }}>
-                Loading followers...
-              </div>
-            ) : sheetError ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "var(--error, #e05555)", fontSize: 14 }}>
-                <p style={{ margin: 0, marginBottom: 12 }}>{sheetError}</p>
-                <button
-                  type="button"
-                  onClick={() => fetchSheetData("followers", targetId)}
-                  style={{ minHeight: 44, padding: "6px 16px", background: "var(--bg-primary)", color: "var(--text-primary)", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: "600" }}
-                >
-                  Retry
-                </button>
-              </div>
-            ) : sheetUsers.length === 0 ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "var(--text-muted)", fontSize: 14 }}>
-                No followers yet
-              </div>
-            ) : (
-              sheetUsers.map((f) => (
-                <div
-                  key={f.id}
-                  style={S.uRow}
-                  onClick={() => { setSheet(null); navigate(`/profile/${f.id}`); }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = 'var(--border-light)'}
-                  onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                >
-                  <DefaultAvatar size={44} src={f.profilePic || f.profile_pic} name={f.name} />
-                  <div style={S.uInfo}>
-                    <span style={S.uName}>{f.name}</span>
-                    <span style={S.uSub}>@{f.username || (f.name ? f.name.toLowerCase().replace(/\s+/g, '') : f.id)}</span>
-                  </div>
-                  {isOwn && (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${f.name || f.username || 'follower'}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setRemoveFollowerError(null);
-                        setRemoveConfirmTarget(f);
-                      }}
-                      style={{
-                        minHeight: 44,
-                        minWidth: 44,
-                        padding: "0 14px",
-                        borderRadius: 10,
-                        border: "1px solid var(--border)",
-                        background: "var(--bg-secondary)",
-                        color: "var(--text-primary)",
-                        fontSize: 13,
-                        fontWeight: 600,
-                        cursor: "pointer",
-                        flexShrink: 0,
-                      }}
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              ))
-            )}
-          </div>
-        </Ov>
-      )}
-
-      {/* ══════════ FOLLOWING ══════════ */}
-      {sheet === "following" && !isLockedPrivateProfile && (
-        <Ov onClose={() => setSheet(null)}>
-          <div style={S.hdl} />
-          <span style={S.shTitle}>Following · {followingCount}</span>
-          <div style={S.listWrap}>
-            {sheetLoading ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "#888", fontSize: 14 }}>
-                Loading following...
-              </div>
-            ) : sheetError ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "#e05555", fontSize: 14 }}>
-                <p style={{ margin: 0, marginBottom: 12 }}>{sheetError}</p>
-                <button
-                  type="button"
-                  onClick={() => fetchSheetData("following", targetId)}
-                  style={{ padding: "6px 16px", background: "var(--bg-primary)", color: "var(--text-primary)", border: "1px solid var(--border)", borderRadius: 8, cursor: "pointer", fontSize: 13, fontWeight: "600" }}
-                >
-                  Retry
-                </button>
-              </div>
-            ) : sheetUsers.length === 0 ? (
-              <div style={{ padding: "32px 20px", textAlign: "center", color: "#888", fontSize: 14 }}>
-                Not following anyone yet
-              </div>
-            ) : (
-              sheetUsers.map((f) => (
-                <div
-                  key={f.id}
-                  style={S.uRow}
-                  onClick={() => { setSheet(null); navigate(`/profile/${f.id}`); }}
-                  onMouseEnter={(e) => e.currentTarget.style.background = 'var(--border-light)'}
-                  onMouseLeave={(e) => e.currentTarget.style.background = 'transparent'}
-                >
-                  <DefaultAvatar size={44} src={f.profilePic || f.profile_pic} name={f.name} />
-                  <div style={S.uInfo}>
-                    <span style={S.uName}>{f.name}</span>
-                    <span style={S.uSub}>@{f.username || (f.name ? f.name.toLowerCase().replace(/\s+/g, '') : f.id)}</span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Ov>
+      {/* ══════════ FOLLOWERS / FOLLOWING ══════════ */}
+      {(sheet === "followers" || sheet === "following") && !isLockedPrivateProfile && (
+        <FollowersModal
+          mode={sheet}
+          userId={targetId}
+          currentUserId={user?.id}
+          onClose={() => setSheet(null)}
+          fetchList={(uid, mode, limit, offset) => {
+            const fn = mode === "followers" ? getFollowersList : getFollowingList;
+            return fn(uid, undefined, limit, offset);
+          }}
+          onFollowToggle={isOwn ? undefined : (uid, currentlyFollowing) => {
+            if (currentlyFollowing) {
+              fetch(`/api/user/follow/${uid}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json' } }).catch(() => {});
+            } else {
+              fetch(`/api/user/follow/${uid}`, { method: 'POST', headers: { 'Content-Type': 'application/json' } }).catch(() => {});
+            }
+          }}
+          followingIds={user?.following || []}
+        />
       )}
 
       {/* ══════════ STAR FRIENDS ══════════ */}
