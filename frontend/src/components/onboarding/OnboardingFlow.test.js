@@ -61,7 +61,7 @@ jest.mock('react-router-dom', () => {
   };
 });
 
-describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () => {
+describe('OnboardingFlow 3-step overhaul, validation, draft resume & GA4', () => {
   let origFetch;
 
   beforeEach(() => {
@@ -287,7 +287,7 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
     expect(screen.getByLabelText('Bio')).toHaveValue('Filmmaker from Chennai');
   });
 
-  test('draft persists in localStorage keyed by user.id, resumes after refresh, interests do not complete onboarding, and Step 4 Finish completes + clears draft', async () => {
+  test('draft persists in localStorage keyed by user.id, resumes after refresh, and Step 3 Finish completes optimistically without blocking spinner', async () => {
     mockUserState = {
       id: 22,
       name: 'Priya',
@@ -298,36 +298,21 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
       profilePic: 'https://lh3.googleusercontent.com/photo.jpg',
     };
 
-    const postSpy = jest.spyOn(api, 'apiPost').mockImplementation(async (_url, body) => ({
-      success: true,
-      user: {
-        ...mockUserState,
-        ...(body.interests ? { interests: body.interests } : {}),
-        ...(body.complete ? { onboardingCompleted: true } : { onboardingCompleted: false }),
-      },
-    }));
-
-    global.fetch = jest.fn(async (url, opts = {}) => {
-      if (String(url).includes('/api/discover/creators')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({
-            success: true,
-            creators: Array.from({ length: 10 }, (_, idx) => ({
-              id: idx + 100,
-              name: `Creator ${idx + 1}`,
-              username: `creator_${idx + 1}`,
-              isVerified: idx === 0,
-            })),
-          }),
-        };
-      }
-      if (String(url).includes('/api/user/follow/') && opts.method === 'POST') {
-        return { ok: false, status: 429, json: async () => ({ success: false }) };
-      }
-      return { ok: true, status: 200, json: async () => ({ success: true }) };
-    });
+    let resolveFinishPost;
+    const postSpy = jest.spyOn(api, 'apiPost').mockImplementation(
+      (_url, body) =>
+        new Promise((resolve) => {
+          resolveFinishPost = () =>
+            resolve({
+              success: true,
+              user: {
+                ...mockUserState,
+                ...(body.interests ? { interests: body.interests } : {}),
+                onboardingCompleted: true,
+              },
+            });
+        })
+    );
 
     // Harness mirroring ProtectedRoute watching user_updated
     const ProtectedHarness = () => {
@@ -356,7 +341,8 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
     // AnalyticsConsentBanner must be hidden while OnboardingFlow is mounted
     expect(screen.queryByTestId('analytics-consent-banner')).not.toBeInTheDocument();
 
-    // Google user starts at Profile with name + avatar pre-filled
+    // Google user starts at Profile with name + avatar pre-filled (3-step flow max=3)
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '3');
     expect(screen.getByLabelText('Display name')).toHaveValue('Priya');
     expect(screen.getByTestId('onboarding-avatar')).toHaveAttribute(
       'data-src',
@@ -365,62 +351,49 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
 
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     expect(screen.getByText('What are you into?')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3');
 
     // Pre-hydrated interest 'Music' has aria-pressed="true"
     const musicPill = screen.getByRole('button', { name: /Music/i });
     expect(musicPill).toHaveAttribute('aria-pressed', 'true');
     expect(musicPill.className).toContain('min-h-[44px]');
 
-    // Select 2 more interests -> save Step 3
+    // Select 2 more interests -> draft saved at step 'interests'
     fireEvent.click(screen.getByRole('button', { name: /Technology/i }));
     fireEvent.click(screen.getByRole('button', { name: /Travel/i }));
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
-    await waitFor(() => {
-      expect(screen.getByText('Voices worth respecting')).toBeInTheDocument();
-    });
-
-    // Interests save MUST NOT complete onboarding or pass complete:true
-    expect(postSpy).toHaveBeenCalledWith(
-      '/api/user/onboarding',
-      { interests: ['music', 'technology', 'travel'] },
-      {}
-    );
-    expect(screen.queryByTestId('feed-unlocked')).toBeNull();
-
-    // Draft is saved at step 'creators' — simulate browser refresh (unmount + remount)
+    // Draft is saved at step 'interests' — simulate browser refresh (unmount + remount)
     const draftRaw = window.localStorage.getItem('drandee_onboarding_draft_22');
-    expect(JSON.parse(draftRaw).step).toBe('creators');
+    expect(JSON.parse(draftRaw).step).toBe('interests');
+    expect(JSON.parse(draftRaw).selectedInterests).toEqual(['music', 'technology', 'travel']);
     unmount();
 
     render(<ProtectedHarness />);
-    expect(await screen.findByText('Voices worth respecting')).toBeInTheDocument();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '4');
+    expect(await screen.findByText('What are you into?')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuemax', '3');
+    expect(screen.queryByText('Voices worth respecting')).toBeNull();
 
-    // Renders max 8 creators
-    await waitFor(() => {
-      expect(screen.getByText('Creator 8')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('Creator 9')).toBeNull();
-
-    // Follow returns 429 — must NOT block Finish
-    fireEvent.click(screen.getByRole('button', { name: 'Follow Creator 1' }));
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent(/Finish to enter Drandee/i);
-    });
-
+    // Finish completes immediately (optimistic navigation BEFORE backend resolves!)
     fireEvent.click(screen.getByRole('button', { name: 'Finish' }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId('feed-unlocked')).toBeInTheDocument();
-    });
-    expect(postSpy).toHaveBeenCalledWith('/api/user/onboarding', { complete: true }, {});
+    expect(postSpy).toHaveBeenCalledWith(
+      '/api/user/onboarding',
+      { interests: ['music', 'technology', 'travel'], complete: true },
+      {}
+    );
+    expect(screen.getByTestId('feed-unlocked')).toBeInTheDocument();
+    expect(mockNavigate).toHaveBeenCalledWith('/feed', { replace: true });
     expect(window.localStorage.getItem('drandee_onboarding_draft_22')).toBeNull();
-    expect(trackEvent).toHaveBeenCalledWith('onboarding_complete', { step: 'creators' });
+    expect(trackEvent).toHaveBeenCalledWith('onboarding_complete', { step: 'interests' });
+
+    await act(async () => {
+      resolveFinishPost();
+    });
     postSpy.mockRestore();
   });
 
-  test('StrictMode emits onboarding_step_view only once and creator fetch failure does not block Skip to feed', async () => {
+  test('StrictMode emits onboarding_step_view only once and Skip on Step 3 completes optimistically without blocking on backend', async () => {
     mockUserState = {
       id: 22,
       name: 'Sam',
@@ -429,16 +402,13 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
       onboardingCompleted: false,
       interests: [],
     };
+    // Also verify stale 'creators' draft resumes cleanly onto Step 3 ('interests')
     window.localStorage.setItem(
       'drandee_onboarding_draft_22',
       JSON.stringify({ step: 'creators', selectedInterests: [] })
     );
 
-    global.fetch = jest.fn().mockRejectedValue(new Error('503 Unavailable'));
-    const postSpy = jest.spyOn(api, 'apiPost').mockResolvedValue({
-      success: true,
-      user: { ...mockUserState, onboardingCompleted: true },
-    });
+    const postSpy = jest.spyOn(api, 'apiPost').mockRejectedValue(new Error('503 Unavailable'));
 
     render(
       <React.StrictMode>
@@ -448,26 +418,23 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
       </React.StrictMode>
     );
 
+    expect(screen.getByText('What are you into?')).toBeInTheDocument();
     const stepViews = trackEvent.mock.calls.filter(([ev]) => ev === 'onboarding_step_view');
     expect(stepViews.length).toBe(1);
-    expect(stepViews[0][1]).toEqual({ step: 'creators' });
+    expect(stepViews[0][1]).toEqual({ step: 'interests' });
 
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
+    expect(postSpy).toHaveBeenCalledWith('/api/user/onboarding', { complete: true }, {});
+    expect(trackEvent).toHaveBeenCalledWith('onboarding_skip', { step: 'interests' });
+    expect(trackEvent).toHaveBeenCalledWith('onboarding_complete', { step: 'interests' });
+    expect(mockNavigate).toHaveBeenCalledWith('/feed', { replace: true });
     await waitFor(() => {
-      expect(screen.getByText(/Could not load creator suggestions/i)).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Skip to feed' }));
-    await waitFor(() => {
-      expect(postSpy).toHaveBeenCalledWith('/api/user/onboarding', { complete: true }, {});
-    });
-    expect(trackEvent).toHaveBeenCalledWith('onboarding_skip', { step: 'creators' });
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Skip to feed' })).toBeEnabled();
+      expect(postSpy).toHaveBeenCalledTimes(1);
     });
     postSpy.mockRestore();
   });
 
-  test('legacy 21-char handle can be kept without sending username and onboarding completes', async () => {
+  test('legacy 21-char handle can be kept without sending username and onboarding completes in 3 steps', async () => {
     mockUserState = {
       id: 17,
       name: 'User',
@@ -478,12 +445,11 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
     };
     window.localStorage.setItem('user', JSON.stringify(mockUserState));
 
-    global.fetch = jest.fn(async (url) => {
-      if (String(url).includes('/api/discover/creators')) {
-        return { ok: true, status: 200, json: async () => ({ success: true, creators: [] }) };
-      }
-      return { ok: true, status: 200, json: async () => ({ available: true, reason: 'current', suggestions: [] }) };
-    });
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ available: true, reason: 'current', suggestions: [] }),
+    }));
 
     const postSpy = jest.spyOn(api, 'apiPost').mockImplementation(async (_url, body) => ({
       success: true,
@@ -510,13 +476,8 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '3');
 
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '4');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Skip to feed' }));
-
-    await waitFor(() => {
-      expect(trackEvent).toHaveBeenCalledWith('onboarding_complete', { step: 'creators' });
-    });
+    expect(trackEvent).toHaveBeenCalledWith('onboarding_complete', { step: 'interests' });
     expect(postSpy).toHaveBeenCalledTimes(1);
     expect(postSpy).toHaveBeenCalledWith('/api/user/onboarding', { complete: true }, {});
     expect(mockUpdateUser).toHaveBeenCalledWith(
@@ -536,8 +497,9 @@ describe('OnboardingFlow 4-step overhaul, validation, draft resume & GA4', () =>
     const savedUser = JSON.parse(window.localStorage.getItem('user') || '{}');
     expect(savedUser.username).toBe('businessapp858_oaihyp');
     expect(savedUser.onboardingCompleted).toBe(true);
+
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: 'Skip to feed' })).toBeEnabled();
+      expect(mockNavigate).toHaveBeenCalledWith('/feed', { replace: true });
     });
     postSpy.mockRestore();
   });
