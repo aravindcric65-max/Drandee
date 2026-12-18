@@ -86,17 +86,26 @@ export const ProfileContentViewer = ({
   const [currentIndex, setCurrentIndex] = useState(() =>
     Math.max(0, viewerPosts.findIndex((p) => String(p.id) === String(selectedPostId)))
   );
+  const programmaticScrollRef = useRef(true);
 
   useEffect(() => {
     const idx = viewerPosts.findIndex((p) => String(p.id) === String(selectedPostId));
-    if (idx >= 0) setCurrentIndex(idx);
+    if (idx >= 0) {
+      programmaticScrollRef.current = true;
+      setCurrentIndex(idx);
+    }
   }, [selectedPostId, viewerPosts]);
 
-  // Scroll to current post
+  // Jump immediately to selected post without smooth-scroll snapping back to index 0
   useEffect(() => {
-    if (containerRef.current) {
-      containerRef.current.scrollTo({ top: currentIndex * window.innerHeight, behavior: 'smooth' });
-    }
+    if (!containerRef.current) return;
+    programmaticScrollRef.current = true;
+    const h = containerRef.current.clientHeight || window.innerHeight || 0;
+    containerRef.current.scrollTop = currentIndex * h;
+    const raf = requestAnimationFrame(() => {
+      programmaticScrollRef.current = false;
+    });
+    return () => cancelAnimationFrame(raf);
   }, [currentIndex]);
 
   // Track view when post becomes active — deduplicated per session
@@ -113,8 +122,9 @@ export const ProfileContentViewer = ({
   }, [currentIndex, viewerPosts, markWatched, onNavigate]);
 
   const handleScroll = useCallback(() => {
-    if (!containerRef.current) return;
-    const idx = Math.round(containerRef.current.scrollTop / window.innerHeight);
+    if (programmaticScrollRef.current || !containerRef.current) return;
+    const h = containerRef.current.clientHeight || window.innerHeight || 1;
+    const idx = Math.round(containerRef.current.scrollTop / h);
     if (idx !== currentIndex && idx >= 0 && idx < viewerPosts.length) {
       setCurrentIndex(idx);
     }

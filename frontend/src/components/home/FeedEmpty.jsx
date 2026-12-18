@@ -71,7 +71,10 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) =
       </div>
       
       {/* Title */}
-      <h2 className="text-[var(--text-primary)] text-[18px] sm:text-[20px] md:text-[22px] font-bold mb-2.5 sm:mb-3 tracking-tight leading-tight">
+      <h2
+        style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", serif' }}
+        className="text-[var(--text-primary)] text-[20px] sm:text-[22px] font-bold mb-2.5 sm:mb-3 tracking-tight leading-tight"
+      >
         {title}
       </h2>
       
@@ -84,7 +87,7 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) =
       <button 
         onClick={handleExplore}
         onKeyDown={handleKeyDown}
-        className="group px-6 sm:px-8 py-3 sm:py-3.5 rounded-full bg-[var(--primary)] text-white font-bold text-[13px] sm:text-[14px] hover:bg-[var(--primary-dark)] active:bg-[var(--primary-dark)] transition-all active:scale-95 shadow-[var(--glow-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 min-h-[44px] min-w-[120px]"
+        className="group px-6 sm:px-8 py-3 sm:py-3.5 rounded-full bg-[var(--primary-btn,var(--primary))] text-white font-bold text-[13px] sm:text-[14px] hover:bg-[var(--primary-dark)] active:bg-[var(--primary-dark)] transition-all active:scale-95 shadow-[var(--glow-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/50 min-h-[44px] min-w-[120px]"
         aria-label={btn}
       >
         <span className="flex items-center gap-2">

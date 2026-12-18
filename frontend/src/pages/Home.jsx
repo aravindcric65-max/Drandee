@@ -20,7 +20,7 @@ const SaveModal = lazyWithRetry(() => import('../components/home/SaveModal'));
 const ShareModal = lazyWithRetry(() => import('../components/home/ShareModal'));
 const AudioPage = lazyWithRetry(() => import('../components/reels/AudioPage'));
 const ProfileContentViewer = lazyNamedWithRetry(
-  () => import('../components/profile/ProfileContentViewer'),
+  () => import(/* webpackPrefetch: true */ '../components/profile/ProfileContentViewer'),
   'ProfileContentViewer'
 );
 
@@ -313,7 +313,7 @@ const Home = () => {
       {activeViewPostId && (
         <Suspense fallback={null}>
           <ProfileContentViewer
-            posts={postsByMode[feedMode] || []}
+            posts={(postsByMode[feedMode] || []).filter((p) => p && p.id != null && !String(p.type || '').startsWith('module_'))}
             selectedPostId={activeViewPostId}
             selectedPostSnapshot={activeViewPostSnapshot}
             tab="all"

@@ -109,7 +109,11 @@ export const TextPost = ({ post, isActive, index, interactionProps }) => {
                     ? 'text-[22px] sm:text-[24px] md:text-[28px] font-bold tracking-tight text-[var(--text-primary)]' 
                     : 'text-[16px] sm:text-[17px] md:text-[18px] font-medium tracking-normal text-[var(--text-secondary)]'
                 }`}
-                style={{ fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" }}
+                style={{
+                  fontFamily: idx === 0
+                    ? 'Georgia, Cambria, "Times New Roman", serif'
+                    : "-apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif",
+                }}
               >
                 {text}
                 {!isExpanded && isLong && idx === displayParagraphs.length - 1 && '...'}

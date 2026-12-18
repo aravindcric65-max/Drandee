@@ -32,6 +32,8 @@ router.get('/feed', authMiddleware, async (req, res) => {
     const rawMode = String(req.query.mode || 'for_you').trim().toLowerCase();
     const mode = ['for_you', 'following', 'local'].includes(rawMode) ? rawMode : 'for_you';
     const { cursor, limit = 20 } = req.query;
+    const parsedLimit = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 50);
+    const parsedCursor = cursor != null && /^\d+$/.test(String(cursor)) ? parseInt(String(cursor), 10) : null;
     const viewer = getViewerFromReq(req);
     const userId = viewer.userId;
     
@@ -42,23 +44,25 @@ router.get('/feed', authMiddleware, async (req, res) => {
       });
     }
     
-    // 1. Fetch user context for personalization
-    const userRes = await pool.query('SELECT * FROM users WHERE id = $1', [userId]);
+    // 1. Fetch user context, interests, follows, and safety lists in parallel
+    const [userRes, userInterests, followsRes, userSafetyData] = await Promise.all([
+      pool.query('SELECT id, city, state, country, interests FROM users WHERE id = $1', [userId]),
+      pool.query('SELECT interests, session_interests FROM user_interests WHERE user_id = $1', [userId])
+        .then((r) => r.rows[0] || { interests: [], session_interests: [] })
+        .catch(() => ({ interests: [], session_interests: [] })),
+      pool.query('SELECT following_id FROM follows WHERE follower_id = $1', [userId]),
+      loadUserSafetyLists(pool, userId),
+    ]);
+
     const user = userRes.rows[0];
-    
+    if (user && (!userInterests.interests || userInterests.interests.length === 0) && Array.isArray(user.interests)) {
+      userInterests.interests = user.interests;
+    }
+
     if (process.env.NODE_ENV === "development") {
       console.info("[feed-debug] auth-context", { userId, hasUser: !!user });
     }
-    
-    let userInterests = { interests: [], session_interests: [] };
-    try {
-      const interestsRes = await pool.query('SELECT * FROM user_interests WHERE user_id = $1', [userId]);
-      userInterests = interestsRes.rows[0] || { interests: [], session_interests: [] };
-    } catch (_) {
-      // user_interests table may not exist yet — use defaults
-    }
-    
-    const followsRes = await pool.query('SELECT following_id FROM follows WHERE follower_id = $1', [userId]);
+
     const followsSet = new Set(followsRes.rows.map(r => r.following_id));
 
     if (mode === 'following' && followsSet.size === 0) {
@@ -69,7 +73,9 @@ router.get('/feed', authMiddleware, async (req, res) => {
       });
     }
 
-    const hasUserLocation = Boolean(user?.city?.trim() || user?.state?.trim());
+    const trimmedCity = String(user?.city || '').trim().toLowerCase();
+    const trimmedState = String(user?.state || '').trim().toLowerCase();
+    const hasUserLocation = Boolean(trimmedCity || trimmedState);
     if (mode === 'local' && !hasUserLocation) {
       applyPrivateNoStore(res);
       return res.json({
@@ -79,7 +85,6 @@ router.get('/feed', authMiddleware, async (req, res) => {
     }
     
     const userContext = { user, interests: userInterests, followsSet };
-    const userSafetyData = await loadUserSafetyLists(pool, userId);
     userSafetyData.viewerId = userId;
     userSafetyData.isPrivileged = viewer.isPrivileged;
     userSafetyData.followingIds = new Set(Array.from(followsSet, (id) => String(id)));
@@ -116,24 +121,26 @@ router.get('/feed', authMiddleware, async (req, res) => {
         ${getSafetyWhereClause({ isPrivileged: viewer.isPrivileged })}
     `;
     
+    let candidateValues = [userId]; // userId is $1 for safety filter
+
     if (mode === 'following') {
       candidateQuery += ` AND p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1) AND p.user_id != $1`;
     } else if (mode === 'local') {
-      // Match creators from same city/state (case/whitespace normalized; fallback to state if city missing), excluding own posts
+      // Match creators from same city/state using already-loaded user city/state params (no scalar subqueries)
+      candidateValues.push(trimmedCity, trimmedState);
+      const cityParam = `$${candidateValues.length - 1}`;
+      const stateParam = `$${candidateValues.length}`;
       candidateQuery += ` AND p.user_id != $1
         AND (
           (
-            NULLIF(TRIM((SELECT city FROM users WHERE id = $1)), '') IS NOT NULL
-            AND LOWER(TRIM(COALESCE(u.city, ''))) = LOWER(TRIM((SELECT city FROM users WHERE id = $1)))
-            AND (
-              NULLIF(TRIM((SELECT state FROM users WHERE id = $1)), '') IS NULL
-              OR LOWER(TRIM(COALESCE(u.state, ''))) = LOWER(TRIM((SELECT state FROM users WHERE id = $1)))
-            )
+            ${cityParam} <> ''
+            AND LOWER(TRIM(COALESCE(u.city, ''))) = ${cityParam}
+            AND (${stateParam} = '' OR LOWER(TRIM(COALESCE(u.state, ''))) = ${stateParam})
           )
           OR (
-            NULLIF(TRIM((SELECT city FROM users WHERE id = $1)), '') IS NULL
-            AND NULLIF(TRIM((SELECT state FROM users WHERE id = $1)), '') IS NOT NULL
-            AND LOWER(TRIM(COALESCE(u.state, ''))) = LOWER(TRIM((SELECT state FROM users WHERE id = $1)))
+            ${cityParam} = ''
+            AND ${stateParam} <> ''
+            AND LOWER(TRIM(COALESCE(u.state, ''))) = ${stateParam}
           )
         )`;
     }
@@ -144,9 +151,14 @@ router.get('/feed', authMiddleware, async (req, res) => {
       OR p.image_url IS NOT NULL
     )`;
 
-    candidateQuery += ` ORDER BY p.created_at DESC LIMIT 100`;
-    
-    let candidateValues = [userId]; // userId is $1 for safety filter
+    if (parsedCursor) {
+      candidateValues.push(parsedCursor);
+      candidateQuery += ` AND p.id < $${candidateValues.length}`;
+    }
+
+    const candidateLimit = Math.min(Math.max(parsedLimit * 3, 60), 100);
+    candidateValues.push(candidateLimit);
+    candidateQuery += ` ORDER BY p.created_at DESC, p.id DESC LIMIT $${candidateValues.length}`;
     
     const candidatesResult = await pool.query(candidateQuery, candidateValues);
     debugFeedStage("1-sql-candidates", candidatesResult.rows);
@@ -166,7 +178,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
     debugFeedStage("3-ranking", rankedPosts);
     
     // 4. Apply Diversity and Rhythm Engine
-    const finalFeed = applyDiversityEngine(rankedPosts, parseInt(limit));
+    const finalFeed = applyDiversityEngine(rankedPosts, parsedLimit);
     debugFeedStage("4-diversity", finalFeed);
     
     const { formatPost } = require('../models/postModel');
@@ -182,7 +194,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
       : null;
     
     if (process.env.NODE_ENV === "development") {
-      console.info("[feed-debug] 6-response", { finalCount: formattedPosts.length, hasMore: formattedPosts.length === parseInt(limit) });
+      console.info("[feed-debug] 6-response", { finalCount: formattedPosts.length, hasMore: formattedPosts.length === parsedLimit });
     }
     
     applyPrivateNoStore(res);
@@ -191,7 +203,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
       data: {
         items: formattedPosts,
         nextCursor,
-        hasMore: formattedPosts.length === parseInt(limit),
+        hasMore: formattedPosts.length === parsedLimit,
         mode
       }
     });

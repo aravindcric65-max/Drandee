@@ -10,6 +10,7 @@ import { UserContext } from '../../context/UserContext';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 
 const VALID_MODES = ['for_you', 'following', 'local'];
+const FEED_STALE_MS = 60 * 1000;
 
 const feedCache = new Map();
 
@@ -21,6 +22,7 @@ const createEmptyCacheEntry = () => ({
   hasMore: true,
   scrollTop: 0,
   emptyReason: null,
+  fetchedAt: 0,
 });
 
 const getCacheEntry = (userId, mode) => {
@@ -111,6 +113,7 @@ export const Feed = ({
   const refreshCooldownRef = useRef(0);
   const prevRefreshTriggerRef = useRef(refreshTrigger);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isRevalidating, setIsRevalidating] = useState(false);
 
   activeModeRef.current = mode;
   activeUserRef.current = userId;
@@ -131,7 +134,7 @@ export const Feed = ({
   // Memoize hidden posts set for faster lookup
   const hiddenPostsSet = useMemo(() => new Set(hiddenPosts), [hiddenPosts]);
 
-  const fetchFeed = useCallback(async (isLoadMore = false, retryCount = 0, isManualRefresh = false) => {
+  const fetchFeed = useCallback(async (isLoadMore = false, retryCount = 0, isManualRefresh = false, isBackground = false) => {
     const reqMode = mode;
     const reqUserId = user?.id ? String(user.id) : null;
     const currentState = stateRef.current;
@@ -154,7 +157,8 @@ export const Feed = ({
     const controller = new AbortController();
     abortControllerRef.current = controller;
 
-    if (!isLoadMore && retryCount === 0) setLoading(true);
+    if (!isLoadMore && retryCount === 0 && !isBackground) setLoading(true);
+    if (isBackground) setIsRevalidating(true);
     setError(false);
 
     const isStale = () =>
@@ -235,27 +239,29 @@ export const Feed = ({
         entry.cursor = nextCursor;
         entry.hasMore = nextHasMore;
         entry.emptyReason = reason;
+        entry.fetchedAt = Date.now();
       } else {
         throw new Error(data.error?.message || 'Failed to fetch feed');
       }
     } catch (err) {
       if (err?.name === 'AbortError' || isStale()) return;
       console.error('Feed error:', err);
-      if (retryCount < 1) {
+      if (retryCount < 1 && !isBackground) {
         loadingMoreRef.current = false;
         retryTimerRef.current = setTimeout(() => {
           if (!isStale()) {
-            fetchFeed(isLoadMore, retryCount + 1, isManualRefresh);
+            fetchFeed(isLoadMore, retryCount + 1, isManualRefresh, isBackground);
           }
         }, 3000);
         return;
       }
-      setError(true);
+      if (!isBackground) setError(true);
       setNetworkLow(true);
       networkLowTimerRef.current = setTimeout(() => setNetworkLow(false), 2000);
     } finally {
       if (!isStale()) {
         setLoading(false);
+        setIsRevalidating(false);
         if (isLoadMore) loadingMoreRef.current = false;
       }
     }
@@ -301,6 +307,10 @@ export const Feed = ({
       setActivePostIndex(0);
       trackedImpressions.current = new Set();
       setLoading(false);
+      // Stale-while-revalidate: refresh quietly in background if cache entry is stale
+      if (!cached.fetchedAt || Date.now() - cached.fetchedAt > FEED_STALE_MS) {
+        fetchFeed(false, 0, false, true);
+      }
     } else {
       setPosts([]);
       setCursor(null);
@@ -537,10 +547,15 @@ export const Feed = ({
         <div className="w-6 h-6 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
       </div>
 
-      {/* Refresh in-progress spinner */}
-      {isRefreshing && (
-        <div className="w-full flex justify-center py-3 sticky top-0 z-10" role="status" aria-live="polite" aria-label="Refreshing feed">
-          <div className="w-5 h-5 border-2 border-[var(--primary)] border-t-transparent rounded-full animate-spin" />
+      {/* Refresh or stale-while-revalidate progress bar */}
+      {(isRefreshing || isRevalidating) && (
+        <div
+          className="w-full flex justify-center py-2 sticky top-0 z-10 pointer-events-none"
+          role="status"
+          aria-live="polite"
+          aria-label="Refreshing feed"
+        >
+          <div className="w-5 h-5 border-2 border-[var(--primary-btn,var(--primary))] border-t-transparent rounded-full animate-spin" />
         </div>
       )}
 
@@ -569,13 +584,12 @@ export const Feed = ({
           return (
             <motion.article 
               key={post.id} 
-              layout
-              initial={{ opacity: 0, y: 8, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, height: 0, marginBottom: 0, paddingBottom: 0, scale: 0.95 }}
-              transition={{ duration: 0.25, ease: "easeOut" }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
               ref={(el) => setRef(el, index)} 
-              className="w-full mb-5 sm:mb-6 md:mb-8 pb-5 sm:pb-6 md:pb-8 border-b border-white/[0.05] last:border-0 last:mb-24 sm:last:mb-32 overflow-hidden"
+              className="w-full mb-4 sm:mb-5 last:mb-24 sm:last:mb-32 rounded-[20px] bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] shadow-[var(--shadow-sm)] px-3.5 sm:px-4 pt-1.5 pb-3.5 overflow-hidden"
               role="article"
               aria-label={`Post ${index + 1} of ${posts.length}`}
             >
