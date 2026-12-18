@@ -80,18 +80,42 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
 
   const saveProfile = async () => {
     if (!profile) return;
+    const trimmedCity = String(profile.city || '').trim();
+    const trimmedState = String(profile.state || '').trim();
     const res = await apiCall('/settings/profile', 'PUT', {
       name: profile.name,
       username: profile.username,
       bio: profile.bio,
-      city: profile.city,
+      city: trimmedCity,
+      state: trimmedState,
+      clearLocation: !trimmedCity && !trimmedState,
       birthday: profile.birthday || null,
     });
     if (res.success) {
       setProfile(res.profile);
+      try {
+        const stored = JSON.parse(localStorage.getItem('user') || '{}');
+        localStorage.setItem('user', JSON.stringify({ ...stored, city: res.profile.city || '', state: res.profile.state || '' }));
+        window.dispatchEvent(new Event('user_updated'));
+      } catch (_) {}
       showToast('Profile updated');
     } else {
       showToast(res.error || 'Failed to update', 'error');
+    }
+  };
+
+  const removeLocation = async () => {
+    const res = await apiCall('/user/location', 'PUT', { clearLocation: true });
+    if (res.success) {
+      setProfile((p) => (p ? { ...p, city: '', state: '' } : p));
+      try {
+        const stored = JSON.parse(localStorage.getItem('user') || '{}');
+        localStorage.setItem('user', JSON.stringify({ ...stored, city: '', state: '' }));
+        window.dispatchEvent(new Event('user_updated'));
+      } catch (_) {}
+      showToast('Location removed');
+    } else {
+      showToast(res.error || 'Could not remove location', 'error');
     }
   };
 
@@ -211,14 +235,36 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
                 </span>
               </div>
               <div>
-                <label className={labelCls}>City</label>
-                <input
-                  className={inputCls}
-                  value={profile?.city || ''}
-                  onChange={e => setProfile(p => p ? { ...p, city: e.target.value } : p)}
-                  maxLength={50}
-                  placeholder="Your city"
-                />
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-[13px] font-medium text-[var(--text-secondary)]">City &amp; Region</label>
+                  {(profile?.city || profile?.state) && (
+                    <button
+                      type="button"
+                      onClick={removeLocation}
+                      className="text-[12px] font-semibold text-[var(--error)] hover:underline min-h-[32px] px-2"
+                    >
+                      Remove location
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    className={inputCls}
+                    value={profile?.city || ''}
+                    onChange={e => setProfile(p => p ? { ...p, city: e.target.value } : p)}
+                    maxLength={50}
+                    placeholder="City (e.g. Chennai)"
+                    aria-label="City"
+                  />
+                  <input
+                    className={inputCls}
+                    value={profile?.state || ''}
+                    onChange={e => setProfile(p => p ? { ...p, state: e.target.value } : p)}
+                    maxLength={50}
+                    placeholder="Region / State"
+                    aria-label="Region or State"
+                  />
+                </div>
               </div>
               <div>
                 <label className={labelCls}>Username</label>

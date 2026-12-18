@@ -41,6 +41,7 @@ module.exports = (pool) => {
     profilePic: normalizeMediaUrl(row.profile_pic),
     bio: row.bio,
     city: row.city,
+    state: row.state || "",
     birthday: row.birthday,
     niche: row.niche,
     isPrivate: row.is_protected,
@@ -68,6 +69,7 @@ module.exports = (pool) => {
           profile_pic,
           bio,
           city,
+          state,
           birthday,
           niche,
           is_protected,
@@ -114,7 +116,7 @@ module.exports = (pool) => {
         return res.status(400).json({ success: false, error: "Validation failed: restricted fields present." });
       }
 
-      const { name, username, bio, profilePic, city, birthday, niche } = req.body;
+      const { name, username, bio, profilePic, city, state, birthday, niche, clearLocation } = req.body;
 
       // Rate limit check
       if (!checkRateLimit(userId)) {
@@ -127,7 +129,8 @@ module.exports = (pool) => {
       // Input Validation & Sanitization
       const cleanName = name ? name.substring(0, 50).trim() : undefined;
       const cleanBio = bio !== undefined ? String(bio || "").substring(0, 150).trim() : undefined;
-      const cleanCity = city ? city.substring(0, 50).trim() : undefined;
+      const cleanCity = city ? String(city).substring(0, 50).trim() : undefined;
+      const cleanState = state !== undefined ? (String(state || "").substring(0, 50).trim() || null) : undefined;
       const cleanBirthday = birthday ? birthday : undefined; // simple date string
       const cleanNiche = niche ? JSON.stringify([niche]) : undefined; // Store as JSON array
 
@@ -165,22 +168,53 @@ module.exports = (pool) => {
         shouldSetUsernameFlag = true;
       }
 
-      const result = await client.query(
-        `UPDATE users
-         SET
-           name = COALESCE($1, name),
-           username = COALESCE($2, username),
-           username_set = CASE WHEN $9 THEN true ELSE username_set END,
-           bio = COALESCE($3, bio),
-           profile_pic = COALESCE($4, profile_pic),
-           city = COALESCE($5, city),
-           birthday = COALESCE($6, birthday),
-           niche = COALESCE($7, niche),
-           updated_at = NOW()
-         WHERE id = $8
-         RETURNING id, name, username, email, profile_pic, bio, city, birthday, niche, is_protected, is_verified`,
-        [cleanName, cleanUsername, cleanBio, profilePic, cleanCity, cleanBirthday, cleanNiche, userId, shouldSetUsernameFlag]
-      );
+      const hasStateOrClear = clearLocation === true || cleanState !== undefined || city === "" || city === null;
+      const result = hasStateOrClear
+        ? await client.query(
+            `UPDATE users
+             SET
+               name = COALESCE($1, name),
+               username = COALESCE($2, username),
+               username_set = CASE WHEN $9 THEN true ELSE username_set END,
+               bio = COALESCE($3, bio),
+               profile_pic = COALESCE($4, profile_pic),
+               city = CASE WHEN $10 THEN NULL ELSE COALESCE($5, city) END,
+               state = CASE WHEN $10 THEN NULL WHEN $11::varchar IS NOT NULL THEN $11 ELSE state END,
+               birthday = COALESCE($6, birthday),
+               niche = COALESCE($7, niche),
+               updated_at = NOW()
+             WHERE id = $8
+             RETURNING id, name, username, email, profile_pic, bio, city, state, birthday, niche, is_protected, is_verified`,
+            [
+              cleanName,
+              cleanUsername,
+              cleanBio,
+              profilePic,
+              clearLocation ? null : cleanCity,
+              cleanBirthday,
+              cleanNiche,
+              userId,
+              shouldSetUsernameFlag,
+              Boolean(clearLocation || city === "" || city === null),
+              cleanState ?? null,
+            ]
+          )
+        : await client.query(
+            `UPDATE users
+             SET
+               name = COALESCE($1, name),
+               username = COALESCE($2, username),
+               username_set = CASE WHEN $9 THEN true ELSE username_set END,
+               bio = COALESCE($3, bio),
+               profile_pic = COALESCE($4, profile_pic),
+               city = COALESCE($5, city),
+               birthday = COALESCE($6, birthday),
+               niche = COALESCE($7, niche),
+               updated_at = NOW()
+             WHERE id = $8
+             RETURNING id, name, username, email, profile_pic, bio, city, birthday, niche, is_protected, is_verified`,
+            [cleanName, cleanUsername, cleanBio, profilePic, cleanCity, cleanBirthday, cleanNiche, userId, shouldSetUsernameFlag]
+          );
 
       await client.query("COMMIT");
 

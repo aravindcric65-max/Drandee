@@ -317,6 +317,44 @@ module.exports = (pool, velocityTracker = null) => {
     }
   });
 
+  // PUT /api/user/location — Save approximate city & region only (never precise coordinates)
+  router.put("/location", authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const userId = req.auth.userId;
+      if (!userId) {
+        return res.status(401).json({ success: false, error: "Authentication required" });
+      }
+      const rawCity = req.body?.city;
+      const rawState = req.body?.state;
+      const clear = Boolean(req.body?.clearLocation);
+      const city = clear ? null : (typeof rawCity === "string" ? rawCity.trim().slice(0, 50) : null) || null;
+      const state = clear ? null : (typeof rawState === "string" ? rawState.trim().slice(0, 50) : null) || null;
+
+      const updated = await pool.query(
+        `UPDATE users
+         SET city = $1, state = $2, updated_at = NOW()
+         WHERE id = $3
+         RETURNING id, city, state`,
+        [city, state, userId]
+      );
+      if (updated.rows.length === 0) {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      const row = updated.rows[0];
+      return res.json({
+        success: true,
+        location: {
+          city: row.city || "",
+          state: row.state || "",
+        },
+      });
+    } catch (err) {
+      console.error("PUT /location error:", err.message);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  });
+
   /*
    * GET /api/user/saved-posts
    * Fetch all saved non-video posts for the authenticated user

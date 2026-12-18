@@ -2,7 +2,8 @@ import React, { useState, useContext, useCallback, useMemo, Suspense } from 'rea
 import FeedModeTabs from '../components/home/FeedModeTabs';
 import { Feed } from '../components/home/Feed';
 import { UserContext } from '../context/UserContext';
-import { Search, Bell, RefreshCw } from 'lucide-react';
+import { Search, Bell, RefreshCw, MapPin } from 'lucide-react';
+import { detectApproximateCityRegion } from '../utils/locationLookup';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
@@ -82,7 +83,51 @@ const Home = () => {
 
   React.useEffect(() => { document.title = 'Feed — Drandee'; }, []);
   
-  const { giveRespect, savePost, incrementShare, unreadCount, muteCreator, user } = useContext(UserContext) || {};
+  const { giveRespect, savePost, incrementShare, unreadCount, muteCreator, user, updateUser } = useContext(UserContext) || {};
+  const [showLocationPrompt, setShowLocationPrompt] = useState(false);
+  const [locationBusy, setLocationBusy] = useState(false);
+  const [locationError, setLocationError] = useState('');
+
+  const userCityLabel = (user?.city || user?.state || '').trim();
+
+  const handleOpenLocationPrompt = useCallback(() => {
+    setLocationError('');
+    setShowLocationPrompt(true);
+  }, []);
+
+  const handleConfirmGeolocation = useCallback(async () => {
+    if (locationBusy) return;
+    setLocationBusy(true);
+    setLocationError('');
+    try {
+      const { city, state } = await detectApproximateCityRegion();
+      const res = await fetch('/api/user/location', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ city, state }),
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+      if (!res.ok || !data?.success) {
+        throw new Error(data?.error || 'Could not save your city. Please try again.');
+      }
+      const savedCity = data.location?.city ?? city;
+      const savedState = data.location?.state ?? state;
+      updateUser?.({ city: savedCity, state: savedState });
+      window.dispatchEvent(new Event('user_updated'));
+      setShowLocationPrompt(false);
+      setRefreshTriggerByMode((prev) => ({
+        ...prev,
+        local: (prev.local || 0) + 1,
+      }));
+    } catch (err) {
+      setLocationError(err?.message || 'Could not set location. You can enter your city in Settings.');
+    } finally {
+      setLocationBusy(false);
+    }
+  }, [locationBusy, updateUser]);
   
   const handleNotInterested = async (postId) => {
     setHiddenPosts((prev) => (prev.includes(postId) ? prev : [...prev, postId]));
@@ -181,6 +226,35 @@ const Home = () => {
             </div>
 
             <FeedModeTabs mode={feedMode} setMode={setFeedMode} />
+
+            {/* Location status bar: pin+city tag when set; Set location button when unset */}
+            <div className="flex items-center justify-between px-4 py-1.5 border-t border-[var(--border)] bg-[var(--bg-elevated,var(--bg-secondary))]">
+              {userCityLabel ? (
+                <button
+                  type="button"
+                  data-testid="home-location-tag"
+                  onClick={() => navigate('/settings')}
+                  aria-label={`Location set to ${userCityLabel}. Change in Settings`}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[12px] font-medium text-[var(--text-primary)] hover:border-[var(--primary)] transition-colors min-h-[32px]"
+                >
+                  <MapPin size={13} className="text-[var(--primary)]" aria-hidden="true" />
+                  <span>{userCityLabel}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="home-set-location-btn"
+                  onClick={handleOpenLocationPrompt}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--primary-btn,var(--primary))] text-white text-[12px] font-semibold hover:bg-[var(--primary-dark)] transition-colors min-h-[36px]"
+                >
+                  <MapPin size={13} aria-hidden="true" />
+                  <span>Set location</span>
+                </button>
+              )}
+              <span className="text-[11px] text-[var(--text-muted)]">
+                {userCityLabel ? 'Local discovery active' : 'City-level only'}
+              </span>
+            </div>
           </header>
       
           <section className="relative h-full w-full flex-1 overflow-hidden" aria-label="Home feed">
@@ -202,6 +276,7 @@ const Home = () => {
                 hiddenPosts={hiddenPosts}
                 onViewPost={handleViewPost}
                 onPostsLoaded={handlePostsLoaded}
+                onRequestLocation={handleOpenLocationPrompt}
                 refreshTrigger={refreshTriggerByMode[feedMode] || 0}
                 interactionProps={feedInteractionProps}
               />
@@ -215,6 +290,68 @@ const Home = () => {
           />
         </Suspense>
       </main>
+      {showLocationPrompt && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="location-consent-title"
+          className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/70 px-4"
+          onClick={() => !locationBusy && setShowLocationPrompt(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] p-5 shadow-xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-full bg-[var(--primary)]/15 flex items-center justify-center text-[var(--primary)]">
+                <MapPin size={20} aria-hidden="true" />
+              </div>
+              <h2 id="location-consent-title" className="text-[17px] font-bold text-[var(--text-primary)]">
+                Set your city for Local feed
+              </h2>
+            </div>
+            <p className="text-[13.5px] leading-relaxed text-[var(--text-secondary)]">
+              Drandee asks your browser once for approximate location to look up your city and region.
+              Exact GPS coordinates are never saved or tracked, and you can change or remove your city anytime in Settings.
+            </p>
+            {locationError && (
+              <div role="alert" className="rounded-xl border border-[var(--error)]/40 bg-[var(--error)]/10 px-3 py-2 text-[13px] text-[var(--text-primary)]">
+                {locationError}
+              </div>
+            )}
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                onClick={handleConfirmGeolocation}
+                disabled={locationBusy}
+                className="w-full min-h-[44px] rounded-xl bg-[var(--primary-btn,var(--primary))] text-white font-semibold text-[14px] hover:bg-[var(--primary-dark)] disabled:opacity-60"
+              >
+                {locationBusy ? 'Detecting city...' : 'Use current location'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLocationPrompt(false);
+                  navigate('/settings');
+                }}
+                disabled={locationBusy}
+                className="w-full min-h-[44px] rounded-xl bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-primary)] font-medium text-[14px]"
+              >
+                Enter manually in Settings
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowLocationPrompt(false)}
+                disabled={locationBusy}
+                className="w-full min-h-[44px] rounded-xl text-[var(--text-muted)] text-[13px] font-medium"
+              >
+                Not now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Global Modals/Overlays */}
       <ErrorBoundary variant="route">
       {!!activeMorePostId && (

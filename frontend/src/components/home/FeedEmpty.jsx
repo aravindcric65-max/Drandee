@@ -2,7 +2,7 @@ import React, { useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Compass, Users, MapPin, Sparkles } from 'lucide-react';
 
-export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) => {
+export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore, onRequestLocation }) => {
   const navigate = useNavigate();
   const isNoLocation = mode === 'local' && emptyReason === 'no_location';
   const content = useMemo(() => ({
@@ -23,8 +23,8 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) =
     local: isNoLocation ? {
       icon: <MapPin className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
       title: "Add your location first.",
-      text: "Set your city or state in Profile or Settings to discover nearby creators.",
-      btn: "Set Location",
+      text: "Share your approximate city once to discover nearby creators. Coordinates are never saved.",
+      btn: "Set location",
       bgGradient: "from-[var(--primary)]/20 to-[var(--primary)]/5"
     } : {
       icon: <MapPin className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
@@ -38,14 +38,16 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) =
   const { icon, title, text, btn, bgGradient } = content[mode] || content.for_you;
 
   const handleExplore = useCallback(() => {
-    if (onExplore) {
+    if (isNoLocation && onRequestLocation) {
+      onRequestLocation();
+    } else if (onExplore) {
       onExplore(mode);
     } else if (isNoLocation) {
       navigate('/settings');
     } else {
       navigate('/search');
     }
-  }, [onExplore, mode, isNoLocation, navigate]);
+  }, [onExplore, onRequestLocation, mode, isNoLocation, navigate]);
 
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' || e.key === ' ') {

@@ -69,6 +69,7 @@ export const Feed = ({
   interactionProps,
   onViewPost,
   onPostsLoaded,
+  onRequestLocation,
   refreshTrigger = 0,
 }) => {
   const { user } = useContext(UserContext) || {};
@@ -526,7 +527,7 @@ export const Feed = ({
   }
 
   if (!loading && posts.length === 0) {
-    return <FeedEmpty mode={mode} emptyReason={emptyReason} />;
+    return <FeedEmpty mode={mode} emptyReason={emptyReason} onRequestLocation={onRequestLocation} />;
   }
 
   return (
