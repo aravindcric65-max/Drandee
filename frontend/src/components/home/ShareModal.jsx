@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { WAIcon, TGIcon, TWIcon, LinkIcon, CheckCircleIcon } from '../reels/ReelsIcons';
+import { WAIcon, IGIcon, XIcon, TGIcon, LinkIcon, CheckCircleIcon } from '../reels/ReelsIcons';
 import { postUrl } from '../../config/seo';
 
 export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = false }) => {
@@ -52,11 +52,16 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
     
     try {
       if (platform === "whatsapp") {
-        window.open(`https://wa.me/?text=${encodeURIComponent(shareText + " " + deepLink)}`, "_blank");
+        window.open(`https://wa.me/?text=${encodeURIComponent(shareText + " " + deepLink)}`, "_blank", "noopener,noreferrer");
+      } else if (platform === "instagram") {
+        try {
+          await navigator.clipboard?.writeText(deepLink);
+        } catch (_) {}
+        window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
       } else if (platform === "telegram") {
-        window.open(`https://t.me/share/url?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank");
+        window.open(`https://t.me/share/url?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank", "noopener,noreferrer");
       } else if (platform === "twitter") {
-        window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank");
+        window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank", "noopener,noreferrer");
       } else if (platform === "copy") {
         try {
           await navigator.clipboard.writeText(deepLink);
@@ -88,11 +93,11 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
   }, []);
 
   const platforms = useMemo(() => [
-    { id: 'whatsapp', name: 'WhatsApp', icon: <WAIcon />, color: 'hover:bg-[#25D366]/10 text-[#25D366]' },
-    { id: 'telegram', name: 'Telegram', icon: <TGIcon />, color: 'hover:bg-[#0088cc]/10 text-[#0088cc]' },
-    { id: 'twitter', name: 'X (Twitter)', icon: <TWIcon />, color: 'hover:bg-[var(--border-light)] text-[var(--text-primary)]' },
-    { id: 'copy', name: copied ? 'Copied!' : 'Copy Link', icon: copied ? <CheckCircleIcon /> : <LinkIcon />, color: 'hover:bg-[var(--primary)]/10 text-[var(--text-primary)]' }
-  ], [copied]);
+    { id: 'whatsapp', name: 'WhatsApp', icon: <WAIcon />, color: 'hover:bg-[#25D366]/10 text-[#25D366]', badgeBg: 'bg-[#25D366]/10 border-[#25D366]/30' },
+    { id: 'instagram', name: 'Instagram', icon: <IGIcon />, color: 'hover:bg-[#E4405F]/10 text-[#E4405F]', badgeBg: 'bg-[#E4405F]/10 border-[#E4405F]/30' },
+    { id: 'twitter', name: 'X', icon: <XIcon />, color: 'hover:bg-[var(--border-light)] text-[var(--text-primary)]', badgeBg: 'bg-[var(--bg-primary)] border-[var(--border)] text-[var(--text-primary)]' },
+    { id: 'telegram', name: 'Telegram', icon: <TGIcon />, color: 'hover:bg-[#26A5E4]/10 text-[#26A5E4]', badgeBg: 'bg-[#26A5E4]/10 border-[#26A5E4]/30' },
+  ], []);
 
   const modalVariants = {
     hidden: {
@@ -164,32 +169,53 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
             {/* Platforms Grid */}
             <div className="grid grid-cols-4 gap-2 sm:gap-2.5 px-4 sm:px-5" role="list" aria-label="Share platforms">
               {platforms.map((p, index) => (
-                <button 
+                <button
                   key={p.id}
+                  type="button"
                   ref={index === 0 ? firstButtonRef : null}
                   onClick={() => handleShare(p.id)}
                   onKeyDown={(e) => handleKeyDown(e, () => handleShare(p.id))}
-                  className={`flex flex-col items-center justify-center gap-2 p-2.5 sm:p-3 rounded-2xl transition-all focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 ${p.color} ${isSharing ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  className={`min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-2 p-2 sm:p-2.5 rounded-2xl transition-all focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 ${p.color} ${isSharing ? 'opacity-50 cursor-not-allowed' : ''}`}
                   role="listitem"
                   aria-label={`Share to ${p.name}`}
                   disabled={isSharing}
                 >
-                  <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] flex items-center justify-center">
+                  <div className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full border flex items-center justify-center ${p.badgeBg}`}>
                     {p.icon}
                   </div>
-                  <span className="text-[10px] sm:text-[11px] font-medium text-[var(--text-secondary)] text-center">
+                  <span className="text-[11px] font-medium text-[var(--text-secondary)] text-center">
                     {p.name}
                   </span>
                 </button>
               ))}
             </div>
+
+            {/* Copy link */}
+            <div className="px-4 sm:px-5 pt-3">
+              <button
+                type="button"
+                onClick={() => handleShare('copy')}
+                disabled={isSharing}
+                aria-label="Copy link"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--bg-primary)] border border-[var(--border)] flex items-center gap-3 text-left hover:bg-[var(--border-light)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
+              >
+                <span className="text-[var(--text-muted)] flex-shrink-0">
+                  {copied ? <CheckCircleIcon /> : <LinkIcon />}
+                </span>
+                <span className="flex-1 text-[13px] text-[var(--text-muted)] truncate">{deepLink}</span>
+                <span className={`text-[13px] font-semibold flex-shrink-0 ${copied ? 'text-[#1D9E75]' : 'text-[var(--primary)]'}`}>
+                  {copied ? 'Copied!' : 'Copy link'}
+                </span>
+              </button>
+            </div>
             
             {/* Cancel Button */}
-            <div className="px-4 sm:px-5 pt-4 sm:pt-5 mt-2 border-t border-[var(--border)]">
+            <div className="px-4 sm:px-5 pt-3 mt-3 border-t border-[var(--border)]">
               <button
+                type="button"
                 onClick={onClose}
                 onKeyDown={(e) => handleKeyDown(e, onClose)}
-                className="w-full py-2.5 sm:py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] font-semibold text-[13px] sm:text-[14px] transition-all focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
+                className="w-full min-h-[44px] py-2.5 sm:py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] font-semibold text-[13px] sm:text-[14px] transition-all focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30"
                 aria-label="Cancel share"
               >
                 Cancel

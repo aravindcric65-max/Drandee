@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { profileUrl as buildProfileUrl } from "../../config/seo";
+import { WAIcon, IGIcon, XIcon, TGIcon } from "../reels/ReelsIcons";
 
 /* ── QR code generator (deterministic, permanent per userId) ── */
 const generateQRCells = (userId) => {
@@ -107,17 +108,17 @@ const ShareProfileModal = ({ user, onClose }) => {
   };
 
   const shareToWhatsApp = () =>
-    window.open(`https://wa.me/?text=${encodeURIComponent(`Check out my Drandee profile: ${profileUrl}`)}`, "_blank");
+    window.open(`https://wa.me/?text=${encodeURIComponent(`Check out my Drandee profile: ${profileUrl}`)}`, "_blank", "noopener,noreferrer");
 
   const shareToTwitter = () =>
-    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(`Find me on @DrandeeApp 🌟 ${profileUrl}`)}`, "_blank");
+    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(`Find me on @DrandeeApp 🌟 ${profileUrl}`)}`, "_blank", "noopener,noreferrer");
 
   const shareToTelegram = () =>
-    window.open(`https://t.me/share/url?url=${encodeURIComponent(profileUrl)}&text=${encodeURIComponent("Check out my Drandee profile!")}`, "_blank");
+    window.open(`https://t.me/share/url?url=${encodeURIComponent(profileUrl)}&text=${encodeURIComponent("Check out my Drandee profile!")}`, "_blank", "noopener,noreferrer");
 
   const shareToInstagram = () => {
     copyLink();
-    window.open("https://www.instagram.com", "_blank");
+    window.open("https://www.instagram.com", "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -152,23 +153,26 @@ const ShareProfileModal = ({ user, onClose }) => {
         {/* Platform buttons */}
         <div style={S.platformGrid}>
           {[
-            { label: "WhatsApp",  color: "#25D366", icon: "💬", fn: shareToWhatsApp },
-            { label: "Telegram",  color: "#0088cc", icon: "✈️", fn: shareToTelegram },
-            { label: "Twitter",   color: "#1DA1F2", icon: "🐦", fn: shareToTwitter },
-            { label: "Instagram", color: "#E1306C", icon: "📸", fn: shareToInstagram },
+            { label: "WhatsApp",  color: "#25D366", icon: <WAIcon />, fn: shareToWhatsApp },
+            { label: "Instagram", color: "#E4405F", icon: <IGIcon />, fn: shareToInstagram },
+            { label: "X",         color: "var(--text-primary, #fff)", icon: <XIcon />, fn: shareToTwitter, monochrome: true },
+            { label: "Telegram",  color: "#26A5E4", icon: <TGIcon />, fn: shareToTelegram },
           ].map((p) => (
             <button
               key={p.label}
               type="button"
+              aria-label={`Share via ${p.label}`}
               style={{
                 ...S.platBtn,
-                background: `${p.color}12`,
-                border: `0.5px solid ${p.color}30`,
+                minHeight: 44,
+                minWidth: 44,
+                background: p.monochrome ? "var(--bg-primary, #121215)" : `${p.color}12`,
+                border: p.monochrome ? "1px solid var(--border, #2E2E38)" : `0.5px solid ${p.color}30`,
                 color: p.color,
               }}
               onClick={p.fn}
             >
-              <span style={{ fontSize: 18 }}>{p.icon}</span>
+              {p.icon}
               <span style={S.platLabel}>{p.label}</span>
             </button>
           ))}

@@ -2,6 +2,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useState, useRef, useEffect, useContext, useCallback, Suspense } from "react";
 import FollowersModal from "../components/profile/FollowersModal";
 import { getFollowersList, getFollowingList } from "../api";
+import { WAIcon, IGIcon, XIcon, TGIcon } from "../components/reels/ReelsIcons";
 import { UserContext } from "../context/UserContext";
 import DefaultAvatar from "../components/DefaultAvatar";
 import { calculateRank, getRankProgress, getRespectsForNextLevel, formatRespects, LEVELS } from "../utils/badgeSystem";
@@ -676,7 +677,13 @@ const Profile = () => {
       telegram: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
       twitter:  `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
     };
-    if (map[platform]) { window.open(map[platform], "_blank"); return; }
+    if (map[platform]) { window.open(map[platform], "_blank", "noopener,noreferrer"); return; }
+    if (platform === "instagram") {
+      navigator.clipboard?.writeText(url).catch(() => {});
+      setCopied(true); setTimeout(() => setCopied(false), 2000);
+      window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
+      return;
+    }
     if (platform === "native") {
       if (shareBusy.current) return;
       if (navigator.share) {
@@ -1398,21 +1405,33 @@ const Profile = () => {
           )}
           <div style={S.shareGrid}>
             {[
-              { label: "WhatsApp", platform: "whatsapp", color: "#25D366" },
-              { label: "Telegram", platform: "telegram", color: "#0088cc" },
-              { label: "Twitter",  platform: "twitter",  color: "#1DA1F2" },
-              { label: "More",     platform: "native",   color: "var(--primary)" },
+              { label: "WhatsApp",  platform: "whatsapp",  color: "#25D366", icon: <WAIcon /> },
+              { label: "Instagram", platform: "instagram", color: "#E4405F", icon: <IGIcon /> },
+              { label: "X",         platform: "twitter",   color: "var(--text-primary)", icon: <XIcon />, monochrome: true },
+              { label: "Telegram",  platform: "telegram",  color: "#26A5E4", icon: <TGIcon /> },
             ].map((s) => (
-              <button key={s.label} type="button" style={S.shrOpt}
-                onClick={() => doShare(s.platform)}>
-                <div style={{ ...S.shrIco, background: `${s.color}16`, borderColor: `${s.color}30` }}>
-                  <SharePfIco color={s.color} />
+              <button
+                key={s.label}
+                type="button"
+                aria-label={`Share via ${s.label}`}
+                style={{ ...S.shrOpt, minWidth: 44, minHeight: 44 }}
+                onClick={() => doShare(s.platform)}
+              >
+                <div
+                  style={{
+                    ...S.shrIco,
+                    background: s.monochrome ? "var(--bg-primary)" : `${s.color}16`,
+                    borderColor: s.monochrome ? "var(--border)" : `${s.color}30`,
+                    color: s.color,
+                  }}
+                >
+                  {s.icon}
                 </div>
                 <span style={S.shrLabel}>{s.label}</span>
               </button>
             ))}
           </div>
-          <button type="button" style={S.cpRow} onClick={() => doShare("copy")}>
+          <button type="button" aria-label="Copy link" style={{ ...S.cpRow, minHeight: 44 }} onClick={() => doShare("copy")}>
             <LinkIco />
             <span style={S.cpUrl}>{SITE_HOST}/u/{user?.username || user?.id}</span>
             <span style={{ ...S.cpBtn, color: copied ? "#1D9E75" : "var(--primary)" }}>

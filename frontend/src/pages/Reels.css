@@ -999,6 +999,8 @@
   border: none;
   cursor: pointer;
   flex: 1;
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .reels-share-ico {
@@ -1013,12 +1015,13 @@
 
 .reels-share-ico:active { transform: scale(0.92); }
 
-.reels-share-label { font-size: 11px; color: rgba(255, 255, 255, 0.6); }
+.reels-share-label { font-size: 11px; color: rgba(255, 255, 255, 0.72); }
 
 .reels-copy-row {
   display: flex;
   align-items: center;
   gap: 10px;
+  min-height: 44px;
   background: rgba(255, 255, 255, 0.04);
   border: 1.5px solid rgba(255, 255, 255, 0.06);
   border-radius: 12px;

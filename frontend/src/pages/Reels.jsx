@@ -29,7 +29,7 @@ import { normalizePost } from "../utils/normalizePost";
 // Icons (kept for sheets)
 import {
   DoubleTapIcon, LinkIcon, LoopIcon, ChevSmIcon, BookmarkSolidIcon,
-  BookmarkSmIcon, WAIcon, TGIcon, TWIcon, MoreIcon,
+  BookmarkSmIcon, WAIcon, IGIcon, XIcon, TGIcon, MoreIcon,
 } from "../components/reels/ReelsIcons";
 import Navbar from "../components/Navbar";
 import { postUrl, SITE_HOST } from "../config/seo";
@@ -685,13 +685,17 @@ const Reels = () => {
     const shareText = "Check out this reel on Drandee!";
     // incrementShare is called only AFTER a confirmed share action, not on modal open
     if (platform === "whatsapp") {
-      window.open(`https://wa.me/?text=${encodeURIComponent(shareText + " " + deepLink)}`, "_blank");
+      window.open(`https://wa.me/?text=${encodeURIComponent(shareText + " " + deepLink)}`, "_blank", "noopener,noreferrer");
+      incrementShare && incrementShare(postId);
+    } else if (platform === "instagram") {
+      navigator.clipboard?.writeText(deepLink).catch(() => {});
+      window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
       incrementShare && incrementShare(postId);
     } else if (platform === "telegram") {
-      window.open(`https://t.me/share/url?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank");
+      window.open(`https://t.me/share/url?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank", "noopener,noreferrer");
       incrementShare && incrementShare(postId);
     } else if (platform === "twitter") {
-      window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank");
+      window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank", "noopener,noreferrer");
       incrementShare && incrementShare(postId);
     } else if (platform === "more" || platform === "copy") {
       if (isSharing.current) return;
@@ -1192,12 +1196,22 @@ const Reels = () => {
             <div className="reels-share-grid">
               {[
                 { label: "WhatsApp", platform: "whatsapp", icon: <WAIcon />, color: "#25D366" },
-                { label: "Telegram", platform: "telegram", icon: <TGIcon />, color: "#0088cc" },
-                { label: "Twitter",  platform: "twitter",  icon: <TWIcon />, color: "#1DA1F2" },
-                { label: "More",     platform: "more",     icon: <MoreIcon />, color: "var(--primary)" },
+                { label: "Instagram", platform: "instagram", icon: <IGIcon />, color: "#E4405F" },
+                { label: "X", platform: "twitter", icon: <XIcon />, color: "var(--text-primary)", monochrome: true },
+                { label: "Telegram", platform: "telegram", icon: <TGIcon />, color: "#26A5E4" },
+                { label: "More", platform: "more", icon: <MoreIcon />, color: "var(--primary)" },
               ].map((s) => (
                 <button key={s.label} type="button" aria-label={`Share via ${s.label}`} className="reels-share-opt" onClick={() => handleShare(s.platform, openShare)}>
-                  <div className="reels-share-ico" style={{ background: `${s.color}15`, border: `0.5px solid ${s.color}30` }}>{s.icon}</div>
+                  <div
+                    className="reels-share-ico"
+                    style={
+                      s.monochrome
+                        ? { background: "rgba(255,255,255,0.08)", border: "0.5px solid var(--border)", color: "var(--text-primary)" }
+                        : { background: `${s.color}15`, border: `0.5px solid ${s.color}30`, color: s.color }
+                    }
+                  >
+                    {s.icon}
+                  </div>
                   <span className="reels-share-label">{s.label}</span>
                 </button>
               ))}
