@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 const svgI = (path, w = 24, stroke = 'rgba(255,255,255,0.88)') => (
   <svg width={w} height={w} viewBox="0 0 24 24" fill="none">
@@ -22,29 +22,30 @@ export const SearchIcon = () => (
 );
 
 export const CommentIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
 export const ShareIcon = () => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-    <circle cx="18" cy="5" r="3" stroke="currentColor" strokeWidth="1.4" />
-    <circle cx="6" cy="12" r="3" stroke="currentColor" strokeWidth="1.4" />
-    <circle cx="18" cy="19" r="3" stroke="currentColor" strokeWidth="1.4" />
-    <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" stroke="currentColor" strokeWidth="1.4" />
-    <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" stroke="currentColor" strokeWidth="1.4" />
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="18" cy="5" r="3" stroke="currentColor" strokeWidth="1.75" />
+    <circle cx="6" cy="12" r="3" stroke="currentColor" strokeWidth="1.75" />
+    <circle cx="18" cy="19" r="3" stroke="currentColor" strokeWidth="1.75" />
+    <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
   </svg>
 );
 
 export const BookmarkIcon = ({ active }) => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
     <path
       d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"
       stroke="currentColor"
       fill={active ? 'currentColor' : 'none'}
-      strokeWidth="1.5"
+      strokeWidth="1.75"
       strokeLinecap="round"
+      strokeLinejoin="round"
     />
   </svg>
 );
@@ -62,10 +63,10 @@ export const BookmarkSmIcon = () => (
 );
 
 export const DotsIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-    <circle cx="12" cy="5" r="1.5" fill="rgba(255,255,255,0.75)" />
-    <circle cx="12" cy="12" r="1.5" fill="rgba(255,255,255,0.75)" />
-    <circle cx="12" cy="19" r="1.5" fill="rgba(255,255,255,0.75)" />
+  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="12" cy="5" r="1.6" fill="currentColor" />
+    <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+    <circle cx="12" cy="19" r="1.6" fill="currentColor" />
   </svg>
 );
 
@@ -93,9 +94,9 @@ export const EmojiIcon = ({ active }) => (
 );
 
 export const RespectIcon = ({ active }) => (
-  <svg width="24" height="24" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'}>
+  <svg width="24" height="24" viewBox="0 0 24 24" fill={active ? 'currentColor' : 'none'} aria-hidden="true">
     <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
-      stroke="currentColor" strokeWidth={active ? '0' : '1.4'} strokeLinecap="round" strokeLinejoin="round" />
+      stroke="currentColor" strokeWidth={active ? '0' : '1.75'} strokeLinecap="round" strokeLinejoin="round" />
   </svg>
 );
 
@@ -106,7 +107,7 @@ export const DoubleTapIcon = ({ color }) => (
 );
 
 export const SendIcon = () => svgI('M22 2L11 13M22 2L15 22L11 13M11 13L2 9L22 2', 16, '#fff');
-export const LinkIcon = () => svgI('M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71', 14, 'rgba(255,255,255,0.35)');
+export const LinkIcon = ({ color = 'currentColor' }) => svgI('M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71', 16, color);
 export const LoopIcon = () => svgI('M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3', 16, 'var(--primary)');
 export const ChevSmIcon = () => svgI('M9 18L15 12L9 6', 16, 'rgba(255,255,255,0.35)');
 export const PlaySmIcon = () => svgI('M6 4L20 12L6 20V4Z', 20, 'rgba(255,255,255,0.2)');
@@ -150,23 +151,45 @@ export const PlusIcon = () => (
   </svg>
 );
 
-export const WAIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-    <path d="M12 2C6.48 2 2 6.48 2 12c0 1.85.5 3.55 1.35 5L2 22l5.15-1.3C8.55 21.52 10.22 22 12 22c5.52 0 10-4.48 10-10S17.52 2 12 2z" stroke="#25D366" strokeWidth="1.6" />
+// Official brand marks (inline SVG geometry compatible with Simple Icons CC0 1.0 Public Domain)
+export const WAIcon = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="#25D366" aria-hidden="true" data-testid="brand-icon-whatsapp">
+    <path d="M12.04 2C6.51 2 2.02 6.49 2.02 12.02c0 1.77.46 3.5 1.34 5.02L2 22l5.09-1.33c1.47.8 3.12 1.22 4.95 1.22h.01c5.53 0 10.02-4.49 10.02-10.02S17.57 2 12.04 2zm5.82 14.23c-.25.7-1.45 1.34-2.01 1.42-.51.08-1.17.11-1.88-.12-.44-.14-1-.32-1.72-.63-3.03-1.31-5.01-4.38-5.16-4.58-.15-.2-1.23-1.64-1.23-3.13 0-1.49.78-2.22 1.05-2.52.27-.3.6-.38.8-.38.2 0 .4 0 .58.01.19.01.44-.07.69.53.25.6.86 2.1.94 2.25.08.15.13.33.03.53-.1.2-.15.33-.3.5-.15.18-.32.4-.45.54-.15.15-.3.32-.13.62.18.3.78 1.28 1.67 2.07 1.15 1.02 2.11 1.34 2.41 1.49.3.15.48.13.66-.08.18-.2.75-.88.95-1.18.2-.3.4-.25.67-.15.27.1 1.75.83 2.05.98.3.15.5.22.58.35.07.12.07.72-.18 1.42z" />
   </svg>
 );
 
-export const TGIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-    <path d="M21.5 2L1.5 9.7l6.6 2.5 10.2-6.4-7.9 7.3V20l3.8-3.7 4.9 3.7z" stroke="#0088cc" strokeWidth="1.6" strokeLinejoin="round" />
+export const IGIcon = ({ size = 22 }) => {
+  const gradId = `ig-brand-${useId().replace(/:/g, '')}`;
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" data-testid="brand-icon-instagram">
+      <defs>
+        <linearGradient id={gradId} x1="0%" y1="100%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#F58529" />
+          <stop offset="50%" stopColor="#DD2A7B" />
+          <stop offset="100%" stopColor="#8134AF" />
+        </linearGradient>
+      </defs>
+      <path
+        fill={`url(#${gradId})`}
+        d="M7.8 2h8.4C19.4 2 22 4.6 22 7.8v8.4a5.8 5.8 0 0 1-5.8 5.8H7.8C4.6 22 2 19.4 2 16.2V7.8A5.8 5.8 0 0 1 7.8 2m-.2 2A3.6 3.6 0 0 0 4 7.6v8.8C4 18.39 5.61 20 7.6 20h8.8a3.6 3.6 0 0 0 3.6-3.6V7.6C20 5.61 18.39 4 16.4 4H7.6m9.65 1.5a1.25 1.25 0 0 1 1.25 1.25A1.25 1.25 0 0 1 17.25 8 1.25 1.25 0 0 1 16 6.75a1.25 1.25 0 0 1 1.25-1.25M12 7a5 5 0 0 1 5 5 5 5 0 0 1-5 5 5 5 0 0 1-5-5 5 5 0 0 1 5-5m0 2a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3z"
+      />
+    </svg>
+  );
+};
+
+export const TGIcon = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="#26A5E4" aria-hidden="true" data-testid="brand-icon-telegram">
+    <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
   </svg>
 );
 
-export const TWIcon = () => (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-    <path d="M4 4l16 16M20 4L4 20" stroke="#1DA1F2" strokeWidth="1.6" strokeLinecap="round" />
+export const XIcon = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" data-testid="brand-icon-x">
+    <path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z" />
   </svg>
 );
+
+export const TWIcon = XIcon;
 
 export const MoreIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">

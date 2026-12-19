@@ -137,7 +137,8 @@ const formatPost = (row) => {
     // Legacy flat fields for backward compatibility
     creatorId: row.user_id ?? row.creator_id ?? null,
     creatorName: row.creator_display_name || row.creator_name || "",
-    creatorUsername: row.creator_username || "",
+    creatorUsername: row.creator_username || row.username || "",
+    creatorAvatarUrl: normalizeMediaUrl(row.creator_avatar || row.profile_pic),
     videoUrl: normalizeMediaUrl(row.video_url),
     imageUrl: resolvedImageUrl,
     thumbnailUrl: resolvedThumbnailUrl,
@@ -155,9 +156,9 @@ const formatPost = (row) => {
     
     creator: {
       id: row.user_id ?? row.creator_id ?? null,
-      username: row.creator_username || "",
+      username: row.creator_username || row.username || "",
       displayName: row.creator_display_name || row.creator_name || "",
-      avatarUrl: normalizeMediaUrl(row.creator_avatar),
+      avatarUrl: normalizeMediaUrl(row.creator_avatar || row.profile_pic),
       isVerified: row.creator_identity_level === 'Icon' || row.creator_identity_level === 'Legend',
       followerCount: 0
     },

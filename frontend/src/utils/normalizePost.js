@@ -32,6 +32,29 @@ export function normalizePost(post) {
   const privacy = normalizePrivacy(post);
   const contentType = determineContentType(post);
 
+  const resolvedCreatorId = post.creator?.id ?? post.creatorId ?? post.user_id ?? post.creator_id ?? null;
+  const resolvedCreatorUsername =
+    post.creator?.username ||
+    post.creatorUsername ||
+    post.creator_username ||
+    post.username ||
+    '';
+  const resolvedCreatorDisplayName =
+    post.creator?.displayName ||
+    post.creatorName ||
+    post.creator_display_name ||
+    post.creator_name ||
+    post.displayName ||
+    '';
+  const resolvedCreatorAvatar = resolveMediaUrl(
+    post.creator?.avatarUrl ||
+    post.creatorAvatarUrl ||
+    post.creator_avatar ||
+    post.avatarUrl ||
+    post.profilePic ||
+    post.profile_pic
+  );
+
   return {
     ...post,
     id: post.id,
@@ -39,12 +62,17 @@ export function normalizePost(post) {
     post_type: post.post_type || contentType,
     content_type: post.content_type || contentType,
     created_at: post.created_at || post.createdAt,
-    creator: post.creator || {
-      id: post.creatorId || post.user_id || post.creator_id,
-      username: post.creatorName || post.username,
-      displayName: post.creator?.displayName || post.creatorName || post.displayName,
-      avatarUrl: resolveMediaUrl(post.creator?.avatarUrl || post.avatarUrl || post.profilePic),
-      isVerified: post.creator?.isVerified || post.isVerified || post.is_verified,
+    creatorId: resolvedCreatorId,
+    creatorUsername: resolvedCreatorUsername,
+    creatorName: resolvedCreatorDisplayName,
+    creatorAvatarUrl: resolvedCreatorAvatar,
+    creator: {
+      ...(post.creator || {}),
+      id: resolvedCreatorId,
+      username: resolvedCreatorUsername,
+      displayName: resolvedCreatorDisplayName,
+      avatarUrl: resolvedCreatorAvatar,
+      isVerified: Boolean(post.creator?.isVerified || post.isVerified || post.is_verified),
     },
     content: {
       videoUrl: resolveMediaUrl(post.content?.videoUrl || post.videoUrl),

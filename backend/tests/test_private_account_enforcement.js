@@ -479,20 +479,14 @@ const mockPool = {
       return { rows: [] };
     }
 
-    // Notifications insert (from notificationService)
+    // Notifications insert (from notificationService) — map values by column list
     if (/^\s*INSERT\s+INTO\s+notifications\b/i.test(s)) {
-      const notif = {
-        id: NOTIFICATIONS.length + 1,
-        user_id: params[0],
-        type: params[1],
-        actor_id: params[2],
-        post_id: params[3],
-        comment_id: params[4],
-        message: params[5],
-        metadata: params[6],
-        read: false,
-        created_at: new Date(),
-      };
+      const colMatch = s.match(/INSERT\s+INTO\s+notifications\s*\(([^)]+)\)/i);
+      const cols = colMatch ? colMatch[1].split(',').map((c) => c.trim().toLowerCase()) : [];
+      const notif = { id: NOTIFICATIONS.length + 1, read: false, created_at: new Date() };
+      cols.forEach((col, idx) => {
+        if (idx < params.length) notif[col] = params[idx];
+      });
       NOTIFICATIONS.push(notif);
       return { rows: [notif] };
     }
@@ -1559,7 +1553,7 @@ function assertPrivateNoStoreHeaders(r, label) {
       assert.strictEqual(rApproveByOwner.status, 200);
       assert.strictEqual(rApproveByOwner.json.approved, true);
       assert.strictEqual(
-        NOTIFICATIONS.some((n) => n.user_id === STRANGER_ID && n.actor_id === PROTECTED_ID && n.type === 'follow' && n.message === 'accepted your follow request'),
+        NOTIFICATIONS.some((n) => n.user_id === STRANGER_ID && n.actor_id === PROTECTED_ID && n.type === 'follow_request_accepted' && n.message === 'accepted your follow request'),
         true
       );
 

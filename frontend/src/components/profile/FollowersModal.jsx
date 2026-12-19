@@ -1,197 +1,396 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from "react-router-dom";
 import DefaultAvatar from "../DefaultAvatar";
+import { ArrowLeft, Search, UserCheck, UserPlus } from "lucide-react";
 
-/* ─── FollowersModal ────────────────────────────────────── */
 /**
+ * FollowersModal — full-screen sheet
+ *
  * Props:
  *   mode          – "followers" | "following"
  *   userId        – owner user id
  *   currentUserId – logged-in user id
- *   starFriends   – array of userIds marked as star friends
  *   onClose
- *   onToggleStar  – (userId) => void
- *   fetchList     – async (userId, mode) => [{ id, name, username, profilePic }]
+ *   fetchList     – async (userId, mode, limit, offset) => [{ id, name, username, profilePic }]
+ *   onFollowToggle – optional (userId, currentlyFollowing) => void
+ *   followingIds  – Set or array of ids the current viewer follows
  */
 const FollowersModal = ({
   mode = "followers",
   userId,
   currentUserId,
-  starFriends = [],
   onClose,
-  onToggleStar,
   fetchList,
+  onFollowToggle,
+  onRemoveFollower,
+  followingIds = [],
 }) => {
   const navigate = useNavigate();
-  const [list,    setList]    = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [search,  setSearch]  = useState("");
+  const [list,     setList]     = useState([]);
+  const [loading,  setLoading]  = useState(true);
+  const [error,    setError]    = useState(null);
+  const [search,   setSearch]   = useState("");
+  const [page,     setPage]     = useState(0);
+  const [hasMore,  setHasMore]  = useState(false);
+  const [loadMore, setLoadMore] = useState(false);
+  const [removeConfirmTarget, setRemoveConfirmTarget] = useState(null);
+  const [removeFollowerLoading, setRemoveFollowerLoading] = useState(false);
+  const [removeFollowerError, setRemoveFollowerError] = useState(null);
+  const followingSet = useMemo(
+    () => new Set(Array.isArray(followingIds) ? followingIds.map(String) : []),
+    [followingIds]
+  );
+  const isOwn = currentUserId != null && userId != null && String(userId) === String(currentUserId);
 
-  const load = useCallback(async () => {
-    setLoading(true);
+  const PAGE_SIZE = 30;
+
+  const load = useCallback(async (pageOffset = 0, append = false) => {
+    if (append) setLoadMore(true);
+    else setLoading(true);
+    setError(null);
     try {
-      const data = await fetchList(userId, mode);
-      setList(data || []);
-    } catch {
-      setList([]);
+      const data = await fetchList(userId, mode, PAGE_SIZE, pageOffset * PAGE_SIZE);
+      const rows = Array.isArray(data) ? data : [];
+      if (append) {
+        setList(prev => {
+          const seen = new Set(prev.map(u => String(u.id)));
+          return [...prev, ...rows.filter(u => !seen.has(String(u.id)))];
+        });
+      } else {
+        setList(rows);
+      }
+      setHasMore(rows.length === PAGE_SIZE);
+      if (append) setPage(p => p + 1);
+    } catch (err) {
+      const code = err?.response?.data?.code;
+      setError(
+        code === 'ACCOUNT_PRIVATE'
+          ? 'This account is private.'
+          : `Could not load ${mode}. Please try again.`
+      );
     } finally {
       setLoading(false);
+      setLoadMore(false);
     }
   }, [userId, mode, fetchList]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(0, false); }, [load]);
 
-  const filtered = list.filter((u) => {
-    const q = search.toLowerCase();
-    return !q || (u.name || "").toLowerCase().includes(q) || (u.username || "").toLowerCase().includes(q);
-  });
+  // Close on Escape
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
-  const isOwn = userId === currentUserId;
+  const filtered = useMemo(() => {
+    const q = search.toLowerCase().trim();
+    if (!q) return list;
+    return list.filter(u =>
+      (u.name || '').toLowerCase().includes(q) ||
+      (u.username || '').toLowerCase().includes(q)
+    );
+  }, [list, search]);
+
   const title = mode === "followers" ? "Followers" : "Following";
 
+  const handleConfirmRemove = async () => {
+    if (!removeConfirmTarget?.id || removeFollowerLoading || typeof onRemoveFollower !== 'function') return;
+    setRemoveFollowerLoading(true);
+    setRemoveFollowerError(null);
+    try {
+      const result = await onRemoveFollower(removeConfirmTarget);
+      if (result?.ok) {
+        setList(prev => prev.filter(item => String(item.id) !== String(removeConfirmTarget.id)));
+        setRemoveConfirmTarget(null);
+      } else {
+        setRemoveFollowerError(result?.error || 'Could not remove follower. Please try again.');
+      }
+    } catch (_) {
+      setRemoveFollowerError('Could not remove follower. Please try again.');
+    } finally {
+      setRemoveFollowerLoading(false);
+    }
+  };
+
   return (
-    <div style={S.backdrop} onClick={onClose}>
-      <div style={S.sheet} onClick={(e) => e.stopPropagation()}>
-        <div style={S.handle} />
+    <div
+      style={{
+        position: 'fixed', inset: 0, zIndex: 10100,
+        background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column',
+        fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      {/* Header */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 8,
+        padding: 'calc(12px + env(safe-area-inset-top)) 8px 12px',
+        borderBottom: '1px solid var(--border)',
+        background: 'var(--bg-primary)',
+        flexShrink: 0,
+      }}>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Back"
+          style={{
+            width: 44, height: 44, borderRadius: '50%', border: 'none',
+            background: 'transparent', display: 'flex', alignItems: 'center',
+            justifyContent: 'center', cursor: 'pointer', color: 'var(--text-primary)',
+            flexShrink: 0,
+          }}
+        >
+          <ArrowLeft size={22} />
+        </button>
+        <span style={{ fontSize: 17, fontWeight: 700, color: 'var(--text-primary)', flex: 1 }}>
+          {title}
+        </span>
+      </div>
 
-        {/* header */}
-        <div style={S.header}>
-          <span style={S.title}>{title}</span>
-          <button type="button" style={S.closeBtn} onClick={onClose} aria-label="Close">✕</button>
+      {/* Search */}
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 8,
+        margin: '12px 16px 0',
+        background: 'var(--bg-elevated, var(--bg-secondary))',
+        border: '1px solid var(--border)',
+        borderRadius: 12, padding: '0 12px', height: 44, flexShrink: 0,
+      }}>
+        <Search size={16} color="var(--text-muted)" />
+        <input
+          type="search"
+          placeholder={`Search ${title.toLowerCase()}…`}
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          style={{
+            flex: 1, background: 'transparent', border: 'none', outline: 'none',
+            fontSize: 15, color: 'var(--text-primary)', caretColor: 'var(--primary)',
+          }}
+          aria-label={`Search ${title.toLowerCase()}`}
+        />
+      </div>
+
+      {removeFollowerError && (
+        <div
+          role="alert"
+          style={{
+            margin: '10px 16px 0',
+            padding: '10px 12px',
+            borderRadius: 10,
+            border: '1px solid var(--border)',
+            color: 'var(--error, #FF3B30)',
+            fontSize: 13,
+          }}
+        >
+          {removeFollowerError}
         </div>
+      )}
 
-        {/* search */}
-        <div style={S.searchRow}>
-          <SearchIcon />
-          <input
-            style={S.searchInput}
-            placeholder={`Search ${title.toLowerCase()}...`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </div>
-
-        {/* star friends header — only for following tab */}
-        {mode === "following" && isOwn && starFriends.length > 0 && !search && (
-          <div style={S.starBanner}>
-            <StarIcon /> <span style={S.starBannerTxt}>Star Friends ({starFriends.length}/5)</span>
+      {removeConfirmTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm remove follower"
+          style={{
+            margin: '10px 16px 0',
+            padding: 14,
+            borderRadius: 12,
+            background: 'var(--bg-elevated, var(--bg-secondary))',
+            border: '1px solid var(--border)',
+            flexShrink: 0,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+            Remove @{removeConfirmTarget.username || removeConfirmTarget.name || 'this user'}?
+          </p>
+          <p style={{ margin: '4px 0 12px', fontSize: 12, color: 'var(--text-muted)' }}>
+            They will no longer follow you and will need to request again if your account is private.
+          </p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              onClick={() => { setRemoveConfirmTarget(null); setRemoveFollowerError(null); }}
+              style={{
+                minHeight: 44, minWidth: 44, padding: '0 16px', borderRadius: 10,
+                border: '1px solid var(--border)', background: 'var(--bg-primary)',
+                color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={removeFollowerLoading}
+              onClick={handleConfirmRemove}
+              style={{
+                minHeight: 44, minWidth: 44, padding: '0 16px', borderRadius: 10,
+                border: 'none', background: 'var(--error, #FF3B30)',
+                color: '#ffffff', fontSize: 13, fontWeight: 600,
+                cursor: removeFollowerLoading ? 'not-allowed' : 'pointer',
+                opacity: removeFollowerLoading ? 0.6 : 1,
+              }}
+            >
+              {removeFollowerLoading ? 'Removing...' : 'Confirm'}
+            </button>
           </div>
-        )}
+        </div>
+      )}
 
-        {/* list */}
-        <div style={S.listWrap}>
-          {loading ? (
-            <div style={S.center}>
-              <div style={S.loader} />
-            </div>
-          ) : filtered.length === 0 ? (
-            <div style={S.center}>
-              <p style={S.empty}>
-                {search ? "No results found" : mode === "followers" ? "No followers yet" : "Not following anyone yet"}
-              </p>
-            </div>
-          ) : (
-            filtered.map((u) => {
-              const isStar = starFriends.includes(u.id);
-              const isCurrentUser = u.id === currentUserId;
+      {/* List */}
+      <div style={{ flex: 1, overflowY: 'auto', marginTop: 8, paddingBottom: 'env(safe-area-inset-bottom, 24px)' }}>
+        {loading ? (
+          // Skeleton
+          <div style={{ padding: '0 16px' }}>
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0' }}>
+                <div style={{ width: 48, height: 48, borderRadius: '50%', background: 'var(--bg-elevated, var(--bg-secondary))', flexShrink: 0 }} />
+                <div style={{ flex: 1 }}>
+                  <div style={{ height: 13, width: '55%', borderRadius: 6, background: 'var(--bg-elevated, var(--bg-secondary))', marginBottom: 6 }} />
+                  <div style={{ height: 11, width: '35%', borderRadius: 6, background: 'var(--bg-elevated, var(--bg-secondary))' }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : error ? (
+          <div style={{ padding: '32px 24px', textAlign: 'center' }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: 14, marginBottom: 16 }}>{error}</p>
+            <button
+              onClick={() => load(0, false)}
+              style={{
+                padding: '10px 24px', background: 'var(--bg-elevated, var(--bg-secondary))',
+                border: '1px solid var(--border)', borderRadius: 10,
+                color: 'var(--text-primary)', fontSize: 14, cursor: 'pointer',
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        ) : filtered.length === 0 ? (
+          <div style={{ padding: '48px 24px', textAlign: 'center' }}>
+            <p style={{ color: 'var(--text-muted)', fontSize: 14 }}>
+              {search
+                ? `No results for "${search}"`
+                : mode === 'followers'
+                  ? 'No followers yet.'
+                  : 'Not following anyone yet.'}
+            </p>
+          </div>
+        ) : (
+          <div style={{ padding: '0 16px' }}>
+            {filtered.map(u => {
+              const isCurrentUser = String(u.id) === String(currentUserId);
+              const isFollowing = followingSet.has(String(u.id));
               return (
-                <div key={u.id} style={{ ...S.row, background: isStar ? "rgba(255,215,0,0.05)" : "transparent" }}>
-                  {/* avatar */}
-                  <div
-                    style={S.avatarWrap}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => { onClose(); navigate(`/profile/${u.id}`); }}
-                    onKeyDown={(e) => e.key === "Enter" && (onClose(), navigate(`/profile/${u.id}`))}
+                <div
+                  key={u.id}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 12,
+                    padding: '10px 0',
+                    borderBottom: '1px solid var(--border)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => { onClose(); navigate(u.username ? `/u/${u.username}` : `/profile/${u.id}`); }}
+                    style={{ flexShrink: 0, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                    aria-label={`View ${u.name || u.username}'s profile`}
                   >
                     <DefaultAvatar
-                      size={46}
+                      size={48}
                       src={u.profilePic}
                       creatorId={u.id}
-                      creatorName={u.name}
+                      creatorName={u.name || u.username}
                     />
-                    {isStar && <div style={S.starBadge}>⭐</div>}
-                  </div>
-
-                  {/* info */}
-                  <div
-                    style={S.info}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => { onClose(); navigate(`/profile/${u.id}`); }}
-                    onKeyDown={(e) => e.key === "Enter" && (onClose(), navigate(`/profile/${u.id}`))}
-                  >
-                    <span style={S.name}>{u.name || u.username}</span>
-                    {u.username && <span style={S.username}>@{u.username}</span>}
-                    {isStar && <span style={S.starLabel}>Star Friend</span>}
-                  </div>
-
-                  {/* star toggle — only for own following */}
-                  {mode === "following" && isOwn && !isCurrentUser && (
+                  </button>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <button
                       type="button"
+                      onClick={() => { onClose(); navigate(u.username ? `/u/${u.username}` : `/profile/${u.id}`); }}
                       style={{
-                        ...S.starBtn,
-                        background: isStar ? "rgba(245,158,11,0.15)" : "var(--bg-primary, #121215)",
-                        border: isStar ? "1px solid rgba(245,158,11,0.45)" : "1px solid var(--border, #2E2E38)",
-                        color: isStar ? "var(--accent-gold, #F59E0B)" : "var(--text-muted, rgba(255,255,255,0.4))",
+                        background: 'none', border: 'none', cursor: 'pointer', padding: 0,
+                        textAlign: 'left', display: 'block', width: '100%',
                       }}
-                      onClick={() => onToggleStar?.(u.id)}
-                      aria-label={isStar ? "Remove star friend" : "Add star friend"}
-                      title={!isStar && starFriends.length >= 5 ? "Max 5 star friends" : ""}
-                      disabled={!isStar && starFriends.length >= 5}
                     >
-                      ⭐ {isStar ? "Starred" : "Star"}
+                      <span style={{ display: 'block', fontSize: 15, fontWeight: 600, color: 'var(--text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        {u.name || u.username}
+                      </span>
+                      <span style={{ display: 'block', fontSize: 13, color: 'var(--text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        @{u.username}
+                      </span>
+                    </button>
+                  </div>
+                  {mode === 'followers' && isOwn && !isCurrentUser && typeof onRemoveFollower === 'function' && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${u.name || u.username || 'follower'}`}
+                      onClick={() => {
+                        setRemoveFollowerError(null);
+                        setRemoveConfirmTarget(u);
+                      }}
+                      style={{
+                        minHeight: 44,
+                        minWidth: 44,
+                        padding: '0 14px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-elevated, var(--bg-secondary))',
+                        color: 'var(--text-primary)',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
+                  {!isCurrentUser && onFollowToggle && (
+                    <button
+                      type="button"
+                      onClick={() => onFollowToggle(u.id, isFollowing)}
+                      aria-label={isFollowing ? `Unfollow ${u.name || u.username}` : `Follow ${u.name || u.username}`}
+                      style={{
+                        flexShrink: 0,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        width: 44, height: 44, borderRadius: '50%',
+                        background: isFollowing ? 'var(--bg-elevated, var(--bg-secondary))' : 'var(--primary)',
+                        border: isFollowing ? '1px solid var(--border)' : 'none',
+                        color: isFollowing ? 'var(--text-secondary)' : '#fff',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {isFollowing
+                        ? <UserCheck size={18} />
+                        : <UserPlus size={18} />}
                     </button>
                   )}
                 </div>
               );
-            })
-          )}
-        </div>
+            })}
+            {/* Load more */}
+            {hasMore && !search && (
+              <div style={{ padding: '16px 0', textAlign: 'center' }}>
+                <button
+                  onClick={() => load(page + 1, true)}
+                  disabled={loadMore}
+                  style={{
+                    padding: '10px 32px', background: 'var(--bg-elevated, var(--bg-secondary))',
+                    border: '1px solid var(--border)', borderRadius: 10,
+                    color: 'var(--text-primary)', fontSize: 14, cursor: loadMore ? 'not-allowed' : 'pointer',
+                    opacity: loadMore ? 0.6 : 1,
+                  }}
+                >
+                  {loadMore ? 'Loading…' : 'Load more'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );
-};
-
-/* ── Icons ── */
-const SearchIcon = () => (
-  <svg width={16} height={16} viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
-    <circle cx="11" cy="11" r="8" stroke="rgba(255,255,255,0.3)" strokeWidth="1.8" />
-    <path d="M21 21l-4.35-4.35" stroke="rgba(255,255,255,0.3)" strokeWidth="1.8" strokeLinecap="round" />
-  </svg>
-);
-const StarIcon = () => (
-  <svg width={14} height={14} viewBox="0 0 24 24" fill="var(--accent-gold, #F59E0B)">
-    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
-  </svg>
-);
-
-/* ── Styles ── */
-const S = {
-  backdrop: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.8)", zIndex: 1200, display: "flex", alignItems: "flex-end", backdropFilter: "blur(6px)" },
-  sheet: { width: "100%", maxWidth: 540, margin: "0 auto", background: "var(--bg-elevated, #1C1C22)", borderTop: "1px solid var(--border, #2E2E38)", borderTopLeftRadius: 22, borderTopRightRadius: 22, maxHeight: "80vh", display: "flex", flexDirection: "column" },
-  handle: { width: 36, height: 4, background: "var(--border, #2E2E38)", borderRadius: 2, alignSelf: "center", marginTop: 10, marginBottom: 0, flexShrink: 0 },
-  header: { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 16px 10px", flexShrink: 0 },
-  title: { fontSize: "16px", fontWeight: "700", color: "var(--text-primary, #fff)" },
-  closeBtn: { background: "none", border: "none", color: "var(--text-muted, rgba(255,255,255,0.4))", fontSize: "16px", cursor: "pointer", width: 32, height: 32, display: "flex", alignItems: "center", justifyContent: "center" },
-  searchRow: { display: "flex", alignItems: "center", gap: 10, margin: "0 16px 12px", background: "var(--bg-primary, #121215)", border: "1px solid var(--border, #2E2E38)", borderRadius: 12, padding: "10px 12px", flexShrink: 0 },
-  searchInput: { flex: 1, background: "none", border: "none", outline: "none", color: "var(--text-primary, #fff)", fontSize: "14px" },
-  starBanner: { display: "flex", alignItems: "center", gap: 6, margin: "0 16px 10px", padding: "8px 12px", background: "rgba(245,158,11,0.1)", border: "1px solid rgba(245,158,11,0.25)", borderRadius: 10, flexShrink: 0 },
-  starBannerTxt: { fontSize: "12px", fontWeight: "600", color: "var(--accent-gold, #F59E0B)" },
-  listWrap: { overflowY: "auto", flex: 1, padding: "0 16px 20px", WebkitOverflowScrolling: "touch" },
-  center: { display: "flex", alignItems: "center", justifyContent: "center", padding: "40px 0" },
-  loader: { width: 28, height: 28, borderRadius: "50%", border: "3px solid var(--border, #2E2E38)", borderTopColor: "var(--primary)", animation: "spin 0.8s linear infinite" },
-  empty: { fontSize: "13px", color: "var(--text-muted, rgba(255,255,255,0.35))", textAlign: "center" },
-  row: { display: "flex", alignItems: "center", gap: 12, padding: "10px 8px", borderRadius: 12, marginBottom: 2 },
-  avatarWrap: { position: "relative", cursor: "pointer", flexShrink: 0 },
-  avatar: { width: 46, height: 46, borderRadius: "50%", objectFit: "cover" },
-  starBadge: { position: "absolute", bottom: -2, right: -2, fontSize: 12, lineHeight: 1 },
-  info: { flex: 1, display: "flex", flexDirection: "column", gap: 2, cursor: "pointer", minWidth: 0 },
-  name: { fontSize: "14px", fontWeight: "600", color: "var(--text-primary, #fff)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  username: { fontSize: "12px", color: "var(--text-muted, rgba(255,255,255,0.4))", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  starLabel: { fontSize: "11px", color: "var(--accent-gold, #F59E0B)", fontWeight: "600" },
-  starBtn: { flexShrink: 0, padding: "6px 12px", borderRadius: 20, fontSize: "12px", cursor: "pointer", fontWeight: "600" },
 };
 
 export default FollowersModal;

@@ -338,7 +338,7 @@ export const HashtagPage = () => {
                     return (
                       <button
                         key={post.id}
-                        onClick={() => setOpenPostIndex(idx)}
+                        onClick={() => setOpenPostIndex(post.id)}
                         className="relative aspect-square rounded-lg overflow-hidden bg-[var(--bg-elevated)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
                         aria-label={`Open post ${idx + 1}`}
                       >
@@ -511,10 +511,11 @@ export const HashtagPage = () => {
       </div>
 
       {/* Post viewer */}
-      {openPostIndex !== null && posts[openPostIndex] && (
+      {openPostIndex !== null && (
         <ProfileContentViewer
           posts={posts}
-          selectedPostId={posts[openPostIndex].id}
+          selectedPostId={openPostIndex}
+          selectedPostSnapshot={posts.find((p) => String(p.id) === String(openPostIndex)) || null}
           tab="all"
           onClose={() => setOpenPostIndex(null)}
           isOwn={false}

@@ -25,19 +25,27 @@ module.exports = (pool) => {
     return true;
   };
 
-  const formatNotification = (row) => ({
-    id: row.id,
-    type: row.type,
-    title: row.title,
-    message: row.message,
-    postId: row.post_id,
-    actorId: row.actor_id,
-    actorName: row.actor_name,
-    actorUsername: row.actor_username || null,
-    actorAvatar: normalizeMediaUrl(row.actor_avatar),
-    read: row.read,
-    createdAt: row.created_at,
-  });
+  const formatNotification = (row, frMap = null) => {
+    const base = {
+      id: row.id,
+      type: row.type,
+      title: row.title,
+      message: row.message,
+      postId: row.post_id,
+      actorId: row.actor_id,
+      actorName: row.actor_name,
+      actorUsername: row.actor_username || null,
+      actorAvatar: normalizeMediaUrl(row.actor_avatar),
+      read: row.read,
+      createdAt: row.created_at,
+    };
+    if (row.type === "follow_request" && row.actor_id && frMap) {
+      const fr = frMap.get(String(row.actor_id));
+      base.followRequestId = fr ? fr.id : null;
+      base.followRequestStatus = fr ? fr.status : "accepted";
+    }
+    return base;
+  };
 
   /*
    * GET /api/notifications - Get all notifications (paginated)
@@ -107,9 +115,41 @@ module.exports = (pool) => {
 
       const result = await pool.query(query, params);
 
+      const reqActorIds = [
+        ...new Set(
+          result.rows
+            .filter((r) => r.type === "follow_request" && r.actor_id)
+            .map((r) => r.actor_id)
+        ),
+      ];
+      let frMap = null;
+      if (reqActorIds.length > 0) {
+        try {
+          const frRes = await pool.query(
+            `SELECT id, requester_id, status
+             FROM follow_requests
+             WHERE target_id = $1 AND requester_id = ANY($2::int[])
+             ORDER BY created_at DESC`,
+            [userId, reqActorIds]
+          );
+          frMap = new Map();
+          for (const fr of frRes.rows || []) {
+            const key = String(fr.requester_id);
+            if (!frMap.has(key)) {
+              frMap.set(key, { id: fr.id, status: fr.status });
+            }
+          }
+        } catch (frErr) {
+          // Graceful fallback when follow_requests table is missing in older DBs
+          if (frErr?.code !== "42P01" && frErr?.code !== "42703") {
+            console.warn("Follow request status lookup failed:", frErr.message);
+          }
+        }
+      }
+
       return res.json({
         success: true,
-        notifications: result.rows.map(formatNotification),
+        notifications: result.rows.map((row) => formatNotification(row, frMap)),
         pagination: {
           limit,
           offset,

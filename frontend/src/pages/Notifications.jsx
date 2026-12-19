@@ -52,6 +52,9 @@ const Notifications = () => {
   const [followState, setFollowState] = useState({});
   const [requestedState, setRequestedState] = useState({});
   const [followLoading, setFollowLoading] = useState({});
+  const [requestStatusState, setRequestStatusState] = useState({});
+  const [requestActionLoading, setRequestActionLoading] = useState({});
+  const [actionError, setActionError] = useState(null);
   const [toast, setToast] = useState(null);
 
   const totalRespects = posts.reduce((s, p) => s + (p.totalRespects || 0), 0);
@@ -99,25 +102,101 @@ const Notifications = () => {
     e.stopPropagation();
     const id = n.actorId;
     if (!id || followLoading[id]) return;
-    
+
+    const prevFollowing = isFollowing(id);
+    const prevRequested = isRequested(id);
+    setActionError(null);
     setFollowLoading((p) => ({ ...p, [id]: true }));
-    
+
     try {
-      if (isFollowing(id)) {
+      if (prevFollowing) {
         setFollowState((p) => ({ ...p, [id]: false }));
-        unfollowUser && unfollowUser(id);
-      } else if (isRequested(id)) {
+        const ok = unfollowUser ? await unfollowUser(id) : true;
+        if (ok === false) {
+          setFollowState((p) => ({ ...p, [id]: true }));
+          setActionError("Could not update follow status. Please try again.");
+        }
+      } else if (prevRequested) {
         setRequestedState((p) => ({ ...p, [id]: false }));
+        const ok = unfollowUser ? await unfollowUser(id) : true;
+        if (ok === false) {
+          setRequestedState((p) => ({ ...p, [id]: true }));
+          setActionError("Could not cancel follow request. Please try again.");
+        }
       } else if (n.creatorIsPrivate) {
         setRequestedState((p) => ({ ...p, [id]: true }));
+        const res = followUser ? await followUser(id) : { following: false, requestPending: true };
+        if (res === false) {
+          setRequestedState((p) => ({ ...p, [id]: false }));
+          setActionError("Could not send follow request. Please try again.");
+        }
       } else {
         setFollowState((p) => ({ ...p, [id]: true }));
-        followUser && followUser(id);
-        setToast(`Now following @${n.actorName}`);
-        setTimeout(() => setToast(null), 2000);
+        const res = followUser ? await followUser(id) : true;
+        if (res === false) {
+          setFollowState((p) => ({ ...p, [id]: false }));
+          setActionError("Could not follow user. Please try again.");
+        } else {
+          setToast(`Now following @${n.actorUsername || n.actorName}`);
+          setTimeout(() => setToast(null), 2000);
+        }
       }
+    } catch (_) {
+      setFollowState((p) => ({ ...p, [id]: prevFollowing }));
+      setRequestedState((p) => ({ ...p, [id]: prevRequested }));
+      setActionError("Could not update follow status. Please try again.");
     } finally {
       setFollowLoading((p) => ({ ...p, [id]: false }));
+    }
+  };
+
+  const getFollowRequestStatus = (n) =>
+    requestStatusState[n.id] ?? n.followRequestStatus ?? "pending";
+
+  const handleFollowRequestAction = async (e, n, action) => {
+    e.stopPropagation();
+    const targetUserId = n.actorId;
+    if (!targetUserId || requestActionLoading[n.id]) return;
+
+    const prevStatus = getFollowRequestStatus(n);
+    const optimisticStatus = action === "approve" ? "accepted" : "rejected";
+
+    setActionError(null);
+    setRequestStatusState((p) => ({ ...p, [n.id]: optimisticStatus }));
+    setRequestActionLoading((p) => ({ ...p, [n.id]: action }));
+
+    try {
+      const endpoint = `/api/user/follow-requests/${targetUserId}/${action}`;
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserId }),
+      });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+
+      if (!res.ok || data?.success === false) {
+        throw new Error(data?.error || `Could not ${action} follow request`);
+      }
+
+      markRead && markRead(n.id);
+      setToast(
+        action === "approve"
+          ? `Accepted @${n.actorUsername || n.actorName || "user"}'s follow request`
+          : `Declined follow request`
+      );
+      setTimeout(() => setToast(null), 2500);
+    } catch (err) {
+      setRequestStatusState((p) => ({ ...p, [n.id]: prevStatus }));
+      setActionError(err?.message || "Could not update follow request. Please try again.");
+    } finally {
+      setRequestActionLoading((p) => {
+        const next = { ...p };
+        delete next[n.id];
+        return next;
+      });
     }
   };
 
@@ -125,6 +204,8 @@ const Notifications = () => {
     ({
       respect: { icon: <HBadge />, bg: "var(--primary)" },
       follow: { icon: <UBadge />, bg: "var(--primary)" },
+      follow_request: { icon: <UBadge />, bg: "var(--primary)" },
+      follow_request_accepted: { icon: <ChkBadge />, bg: "#1D9E75" },
       comment: { icon: <CBadge />, bg: "#1D9E75" },
       spotlight: { icon: <SBadge />, bg: "var(--accent-gold, #F59E0B)" },
       milestone: { icon: <TBadge />, bg: "var(--accent-gold, #F59E0B)" },
@@ -132,13 +213,18 @@ const Notifications = () => {
 
   const getText = (n) => {
     const B = ({ c }) => <b style={S.bold}>{c}</b>;
+    const handle = `@${n.actorUsername || n.actorName || "someone"}`;
     switch (n.type) {
       case "respect":
-        return <><B c={`@${n.actorName || "someone"}`} /> respected your post</>;
+        return <><B c={handle} /> respected your post</>;
       case "follow":
-        return <><B c={`@${n.actorName || "someone"}`} /> started following you</>;
+        return <><B c={handle} /> started following you</>;
+      case "follow_request":
+        return <><B c={handle} /> requested to follow you</>;
+      case "follow_request_accepted":
+        return <><B c={handle} /> accepted your follow request</>;
       case "comment":
-        return <><B c={`@${n.actorName || "someone"}`} /> commented: <span style={S.dim}>"{n.message || ""}"</span></>;
+        return <><B c={handle} /> commented: <span style={S.dim}>"{n.message || ""}"</span></>;
       case "spotlight":
         return <>You've been featured in <B c="Spotlight" /></>;
       case "milestone":
@@ -165,6 +251,12 @@ const Notifications = () => {
           </button>
         ) : <div style={{ width: 60 }} />}
       </div>
+
+      {actionError && (
+        <div role="alert" style={S.errorBanner}>
+          <span>{actionError}</span>
+        </div>
+      )}
 
       {toast && (
         <div style={S.toast}>
@@ -211,16 +303,22 @@ const Notifications = () => {
             {grouped.today.length > 0 && (
               <Group label="Today" items={grouped.today} getBadge={getBadge} getText={getText}
                 timeAgo={timeAgo} onTap={handleTap} onFollow={handleFollow}
+                onFollowRequestAction={handleFollowRequestAction} getFollowRequestStatus={getFollowRequestStatus}
+                requestActionLoading={requestActionLoading}
                 isFollowing={isFollowing} isRequested={isRequested} followLoading={followLoading} />
             )}
             {grouped.week.length > 0 && (
               <Group label="This week" items={grouped.week} getBadge={getBadge} getText={getText}
                 timeAgo={timeAgo} onTap={handleTap} onFollow={handleFollow}
+                onFollowRequestAction={handleFollowRequestAction} getFollowRequestStatus={getFollowRequestStatus}
+                requestActionLoading={requestActionLoading}
                 isFollowing={isFollowing} isRequested={isRequested} followLoading={followLoading} />
             )}
             {grouped.earlier.length > 0 && (
               <Group label="Earlier" items={grouped.earlier} getBadge={getBadge} getText={getText}
                 timeAgo={timeAgo} onTap={handleTap} onFollow={handleFollow}
+                onFollowRequestAction={handleFollowRequestAction} getFollowRequestStatus={getFollowRequestStatus}
+                requestActionLoading={requestActionLoading}
                 isFollowing={isFollowing} isRequested={isRequested} followLoading={followLoading} />
             )}
           </>
@@ -231,13 +329,30 @@ const Notifications = () => {
   );
 };
 
-const Group = ({ label, items, getBadge, getText, timeAgo, onTap, onFollow, isFollowing, isRequested, followLoading }) => (
+const Group = ({
+  label,
+  items,
+  getBadge,
+  getText,
+  timeAgo,
+  onTap,
+  onFollow,
+  onFollowRequestAction,
+  getFollowRequestStatus,
+  requestActionLoading,
+  isFollowing,
+  isRequested,
+  followLoading,
+}) => (
   <>
     <div style={S.secLabel}>{label}</div>
     {items.map((n) => {
       const badge = getBadge(n.type);
       const following = n.actorId ? isFollowing(n.actorId) : false;
       const requested = n.actorId ? isRequested(n.actorId) : false;
+      const reqStatus = n.type === "follow_request" ? getFollowRequestStatus(n) : null;
+      const reqBusy = requestActionLoading[n.id];
+      const actorHandle = n.actorUsername || n.actorName || "user";
       return (
         <div
           key={n.id}
@@ -262,22 +377,71 @@ const Group = ({ label, items, getBadge, getText, timeAgo, onTap, onFollow, isFo
           </div>
 
           <div style={S.rowRight}>
+            {n.type === "follow_request" && n.actorId && (
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <motion.button
+                  whileTap={{ scale: 0.95 }}
+                  type="button"
+                  disabled={Boolean(reqBusy) || reqStatus === "accepted" || reqStatus === "rejected"}
+                  aria-pressed={reqStatus === "accepted"}
+                  aria-label={reqStatus === "accepted" ? `Accepted ${actorHandle}` : `Accept follow request from ${actorHandle}`}
+                  style={{
+                    ...S.followBtn,
+                    minHeight: 44,
+                    background:
+                      reqStatus === "accepted"
+                        ? "var(--bg-elevated, var(--bg-secondary))"
+                        : "var(--primary-btn, var(--primary))",
+                    color: reqStatus === "accepted" ? "var(--text-primary)" : "#FFFFFF",
+                    border: reqStatus === "accepted" ? "1px solid var(--border)" : "none",
+                    opacity: reqBusy ? 0.6 : 1,
+                    display: reqStatus === "rejected" ? "none" : "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                  onClick={(e) => onFollowRequestAction(e, n, "approve")}
+                >
+                  {reqBusy === "approve" ? "..." : reqStatus === "accepted" ? "Accepted" : "Accept"}
+                </motion.button>
+                {reqStatus !== "accepted" && (
+                  <motion.button
+                    whileTap={{ scale: 0.95 }}
+                    type="button"
+                    disabled={Boolean(reqBusy) || reqStatus === "rejected"}
+                    aria-label={`Decline follow request from ${actorHandle}`}
+                    style={{
+                      ...S.followBtn,
+                      minHeight: 44,
+                      background: "var(--bg-elevated, var(--bg-secondary))",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--border)",
+                      opacity: reqBusy ? 0.6 : 1,
+                    }}
+                    onClick={(e) => onFollowRequestAction(e, n, "decline")}
+                  >
+                    {reqBusy === "decline" ? "..." : reqStatus === "rejected" ? "Declined" : "Decline"}
+                  </motion.button>
+                )}
+              </div>
+            )}
             {n.type === "follow" && n.actorId && (
               <motion.button
                 whileTap={{ scale: 0.95 }}
                 type="button"
                 disabled={followLoading[n.actorId]}
-                aria-label={following ? "Unfollow" : "Follow back"}
+                aria-pressed={following || requested}
+                aria-label={following ? `Unfollow ${actorHandle}` : requested ? `Cancel request to ${actorHandle}` : `Follow back ${actorHandle}`}
                 style={{
                   ...S.followBtn,
-                  background: following ? "var(--bg-elevated, var(--bg-secondary))" : "var(--primary)",
-                  color: following ? "var(--text-primary)" : "#FFFFFF",
-                  border: following ? "1px solid var(--border)" : "none",
-                  opacity: followLoading[n.actorId] ? 0.6 : 1
+                  minHeight: 44,
+                  background: following || requested ? "var(--bg-elevated, var(--bg-secondary))" : "var(--primary-btn, var(--primary))",
+                  color: following || requested ? "var(--text-primary)" : "#FFFFFF",
+                  border: following || requested ? "1px solid var(--border)" : "none",
+                  opacity: followLoading[n.actorId] ? 0.6 : 1,
                 }}
                 onClick={(e) => onFollow(e, n)}
               >
-                {followLoading[n.actorId] ? "Loading..." : following ? "Following" : requested ? "Requested" : "Follow"}
+                {followLoading[n.actorId] ? "Loading..." : following ? "Following" : requested ? "Requested" : "Follow back"}
               </motion.button>
             )}
             {!n.read && <div style={S.unreadDot} />}
@@ -304,6 +468,7 @@ const UBadge = () => ic("M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 
 const CBadge = () => ic("M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z");
 const SBadge = () => ic("M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z");
 const TBadge = () => ic("M8 21h8M12 17v4M17 4H7v6a5 5 0 0 0 10 0V4zM7 4H4v2a3 3 0 0 0 3 3M17 4h3v2a3 3 0 0 1-3 3");
+const ChkBadge = () => ic("M20 6L9 17l-5-5");
 const BellBadge = () => ic("M15 17H9V18.5C9 19.88 10.12 21 11.5 21H12.5C13.88 21 15 19.88 15 18.5V17ZM18 17H6V10C6 7.24 8.24 5 11 5H13C15.76 5 18 7.24 18 10V17Z");
 const BackIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
@@ -362,6 +527,11 @@ const S = {
     background: "none", border: "none", fontSize: "13px",
     color: "var(--primary)", cursor: "pointer", padding: 0,
     minWidth: 60, minHeight: 44, textAlign: "right",
+  },
+  errorBanner: {
+    margin: "10px 16px 0", padding: "10px 14px",
+    background: "rgba(255, 69, 58, 0.12)", border: "0.5px solid rgba(255, 69, 58, 0.35)",
+    borderRadius: 10, fontSize: "13px", color: "var(--text-primary)",
   },
   toast: {
     display: "flex", alignItems: "center", gap: 8,

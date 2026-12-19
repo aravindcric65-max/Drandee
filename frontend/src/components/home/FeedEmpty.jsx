@@ -2,7 +2,7 @@ import React, { useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Compass, Users, MapPin, Sparkles } from 'lucide-react';
 
-export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) => {
+export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore, onRequestLocation }) => {
   const navigate = useNavigate();
   const isNoLocation = mode === 'local' && emptyReason === 'no_location';
   const content = useMemo(() => ({
@@ -23,8 +23,8 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) =
     local: isNoLocation ? {
       icon: <MapPin className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
       title: "Add your location first.",
-      text: "Set your city or state in Profile or Settings to discover nearby creators.",
-      btn: "Set Location",
+      text: "Share your approximate city once to discover nearby creators. Coordinates are never saved.",
+      btn: "Set location",
       bgGradient: "from-[var(--primary)]/20 to-[var(--primary)]/5"
     } : {
       icon: <MapPin className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
@@ -38,14 +38,16 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) =
   const { icon, title, text, btn, bgGradient } = content[mode] || content.for_you;
 
   const handleExplore = useCallback(() => {
-    if (onExplore) {
+    if (isNoLocation && onRequestLocation) {
+      onRequestLocation();
+    } else if (onExplore) {
       onExplore(mode);
     } else if (isNoLocation) {
       navigate('/settings');
     } else {
       navigate('/search');
     }
-  }, [onExplore, mode, isNoLocation, navigate]);
+  }, [onExplore, onRequestLocation, mode, isNoLocation, navigate]);
 
   const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -71,7 +73,10 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) =
       </div>
       
       {/* Title */}
-      <h2 className="text-[var(--text-primary)] text-[18px] sm:text-[20px] md:text-[22px] font-bold mb-2.5 sm:mb-3 tracking-tight leading-tight">
+      <h2
+        style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", serif' }}
+        className="text-[var(--text-primary)] text-[20px] sm:text-[22px] font-bold mb-2.5 sm:mb-3 tracking-tight leading-tight"
+      >
         {title}
       </h2>
       
@@ -84,7 +89,7 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore }) =
       <button 
         onClick={handleExplore}
         onKeyDown={handleKeyDown}
-        className="group px-6 sm:px-8 py-3 sm:py-3.5 rounded-full bg-[var(--primary)] text-white font-bold text-[13px] sm:text-[14px] hover:bg-[var(--primary-dark)] active:bg-[var(--primary-dark)] transition-all active:scale-95 shadow-[var(--glow-subtle)] focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 min-h-[44px] min-w-[120px]"
+        className="group px-6 sm:px-8 py-3 sm:py-3.5 rounded-full bg-[var(--primary-btn,var(--primary))] text-white font-bold text-[13px] sm:text-[14px] hover:bg-[var(--primary-dark)] active:bg-[var(--primary-dark)] transition-all active:scale-95 shadow-[var(--glow-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/50 min-h-[44px] min-w-[120px]"
         aria-label={btn}
       >
         <span className="flex items-center gap-2">

@@ -56,6 +56,8 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
   const hueSeed = String(creatorId || '') || creatorName || '';
   const hue = stringToHue(hueSeed);
   const bgColor = `hsl(${hue}, 42%, 40%)`;
+  const cleanLabel = String(creatorName || alt || '').replace(/^@+/, '').trim();
+  const initialLetter = cleanLabel ? cleanLabel.charAt(0).toUpperCase() : '';
 
   const handleClick = (e) => {
     if (onClick) onClick(e);
@@ -81,13 +83,23 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
       onClick={handleClick}
       title={creatorName || "User"}
     >
-      {/* Fallback layer — always rendered (silhouette) */}
+      {/* Fallback layer — initial letter when name/username exists, else silhouette */}
       <div
         role={!showImage ? "img" : undefined}
         aria-label={!showImage ? (alt || (creatorName ? `${creatorName} avatar` : "User avatar")) : undefined}
-        style={{ zIndex: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        style={{
+          zIndex: 0,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: '#FFFFFF',
+          fontWeight: 700,
+          fontSize: Math.max(12, Math.round(size * 0.42)),
+          lineHeight: 1,
+          userSelect: 'none',
+        }}
       >
-        <SilhouetteIcon size={size} />
+        {initialLetter || <SilhouetteIcon size={size} />}
       </div>
 
       {/* Image layer — on top, hidden when no src or on error */}

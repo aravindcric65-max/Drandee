@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, Camera, CheckCircle2, UserPlus, Check } from 'lucide-react';
+import { ArrowLeft, Camera } from 'lucide-react';
 import { useUser } from '../../context/UserContext';
 import { useAuth } from '../../context/AuthContext';
 import DrandeeLogo from '../brand/DrandeeLogo';
@@ -11,14 +11,18 @@ import { validateUsername } from '../../utils/usernameRules';
 import { resolveMediaUrl } from '../../utils/mediaUrl';
 import { trackEvent } from '../../utils/analytics';
 
-const STEPS = ['username', 'profile', 'interests', 'creators'];
+const STEPS = ['username', 'profile', 'interests'];
 
 const STEP_META = {
   username: { num: 1, label: 'Handle' },
   profile: { num: 2, label: 'Profile' },
-  interests: { num: 3, label: 'Interests' },
-  creators: { num: 4, label: 'Creators' },
+  interests: { num: 3, label: 'Pick 3 interests' },
 };
+
+function resolveValidStep(rawStep) {
+  if (rawStep === 'creators') return 'interests';
+  return STEPS.includes(rawStep) ? rawStep : null;
+}
 
 const interestsList = [
   { id: 'music', label: 'Music', icon: '🎵' },
@@ -82,8 +86,9 @@ const OnboardingFlow = ({ onComplete }) => {
   const initialDraft = readDraft(user?.id);
 
   const [step, setStep] = useState(() => {
-    if (initialDraft?.step && STEPS.includes(initialDraft.step)) {
-      return initialDraft.step;
+    const draftStep = resolveValidStep(initialDraft?.step);
+    if (draftStep) {
+      return draftStep;
     }
     return !user?.onboardingCompleted && !user?.usernameSet ? 'username' : 'profile';
   });
@@ -123,14 +128,6 @@ const OnboardingFlow = ({ onComplete }) => {
     return Array.isArray(user?.interests) ? user.interests : [];
   });
 
-  // Step 4: Creator suggestions
-  const [creators, setCreators] = useState([]);
-  const [creatorsLoading, setCreatorsLoading] = useState(false);
-  const [creatorsNotice, setCreatorsNotice] = useState('');
-  const [followedIds, setFollowedIds] = useState(() => new Set());
-  const [followingBusyIds, setFollowingBusyIds] = useState(() => new Set());
-  const followInFlightRef = useRef(new Set());
-
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [stepError, setStepError] = useState('');
 
@@ -161,7 +158,8 @@ const OnboardingFlow = ({ onComplete }) => {
     hydratedUserIdRef.current = user.id;
     const saved = readDraft(user.id);
     if (saved) {
-      if (saved.step && STEPS.includes(saved.step)) setStep(saved.step);
+      const savedStep = resolveValidStep(saved.step);
+      if (savedStep) setStep(savedStep);
       if (typeof saved.usernameInput === 'string') setUsernameInput(saved.usernameInput);
       if (typeof saved.displayName === 'string') setDisplayName(saved.displayName);
       if (typeof saved.bio === 'string') setBio(saved.bio.slice(0, 150));
@@ -333,40 +331,6 @@ const OnboardingFlow = ({ onComplete }) => {
     };
   }, [usernameInput, step, checkRetryTick]);
 
-  // Fetch up to 8 public creator suggestions when entering Step 4
-  useEffect(() => {
-    if (step !== 'creators') return undefined;
-    const controller = new AbortController();
-    setCreatorsLoading(true);
-    setCreatorsNotice('');
-
-    window.fetch(`${API_URL}/api/discover/creators?type=emerging&limit=8`, {
-      method: 'GET',
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        let data = {};
-        try {
-          data = await res.json();
-        } catch (_) {}
-        if (!res.ok || !data?.success) {
-          throw new Error(data?.error || 'Could not load creator suggestions.');
-        }
-        const list = Array.isArray(data.creators) ? data.creators.slice(0, 8) : [];
-        setCreators(list);
-      })
-      .catch((err) => {
-        if (err?.name === 'AbortError') return;
-        setCreators([]);
-        setCreatorsNotice('Could not load creator suggestions right now. You can discover creators anytime in Feed.');
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setCreatorsLoading(false);
-      });
-
-    return () => controller.abort();
-  }, [step]);
-
   const goToStep = (nextStep) => {
     setStepError('');
     setStep(nextStep);
@@ -493,121 +457,55 @@ const OnboardingFlow = ({ onComplete }) => {
     goToStep('interests');
   };
 
-  // Step 3: Interests
+  // Step 3: Interests (final step — optimistic completion & instant navigation)
   const toggleInterest = (id) => {
     setSelectedInterests((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
     );
   };
 
-  const handleInterestsSubmit = async () => {
+  const finishOnboarding = (payload, { wasSkipped = false } = {}) => {
     if (submitLockRef.current || isSubmitting) return;
     submitLockRef.current = true;
-    setIsSubmitting(true);
     setStepError('');
-    try {
-      const res = await apiPost('/api/user/onboarding', { interests: selectedInterests }, {});
-      if (res?.success) {
-        syncUserAndAuth(res.user);
-        goToStep('creators');
-      } else {
-        setStepError(res?.error || 'Something went wrong. Please try again.');
-      }
-    } catch (err) {
-      const code = err?.response?.data?.code || err?.code;
-      const status = err?.response?.status;
-      if (code === 'ACCOUNT_NOT_FOUND' || status === 403) {
-        setStepError('Account setup incomplete. Please refresh and try again.');
-      } else if (status === 401) {
-        setStepError('Your session expired. Please refresh and sign in again.');
-      } else {
-        setStepError('Failed to save interests. Please try again.');
-      }
-    } finally {
-      submitLockRef.current = false;
-      setIsSubmitting(false);
+
+    clearDraft(user?.id);
+    if (wasSkipped) {
+      trackEvent('onboarding_skip', { step: 'interests' });
     }
+    trackEvent('onboarding_complete', { step: 'interests' });
+
+    const optimisticUser = {
+      ...(user && typeof user === 'object' ? user : {}),
+      ...(Array.isArray(payload.interests) ? { interests: payload.interests } : {}),
+      onboardingCompleted: true,
+    };
+    syncUserAndAuth(optimisticUser);
+
+    if (!navigationTriggeredRef.current) {
+      navigationTriggeredRef.current = true;
+      if (typeof onComplete === 'function') onComplete();
+      navigate('/feed', { replace: true });
+    }
+
+    apiPost('/api/user/onboarding', payload, {})
+      .then((res) => {
+        if (res?.success && res?.user) {
+          syncUserAndAuth({ ...res.user, onboardingCompleted: true });
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        submitLockRef.current = false;
+      });
+  };
+
+  const handleInterestsSubmit = () => {
+    finishOnboarding({ interests: selectedInterests, complete: true });
   };
 
   const handleSkipInterests = () => {
-    if (submitLockRef.current || isSubmitting) return;
-    trackEvent('onboarding_skip', { step: 'interests' });
-    goToStep('creators');
-  };
-
-  // Step 4: Follow suggestions (Follow-only) + Finish / Skip
-  const handleFollowSuggestion = async (creatorId) => {
-    if (!creatorId || followedIds.has(creatorId) || followInFlightRef.current.has(creatorId)) return;
-    followInFlightRef.current.add(creatorId);
-    setFollowingBusyIds((prev) => new Set(prev).add(creatorId));
-
-    try {
-      const res = await window.fetch(`${API_URL}/api/user/follow/${creatorId}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-      });
-      let data = {};
-      try {
-        data = await res.json();
-      } catch (_) {}
-
-      if (res.status === 429) {
-        setCreatorsNotice('Follow limit reached for now — tap Finish to enter Drandee.');
-        return;
-      }
-      if (!res.ok || data?.success === false) {
-        setCreatorsNotice('Could not follow right now — you can always follow creators in Feed.');
-        return;
-      }
-      setFollowedIds((prev) => new Set(prev).add(creatorId));
-      if (data.following === true) {
-        trackEvent('follow_creator', { surface: 'profile' });
-      }
-    } catch (_) {
-      setCreatorsNotice('Network issue — tap Finish anytime to continue to your feed.');
-    } finally {
-      followInFlightRef.current.delete(creatorId);
-      setFollowingBusyIds((prev) => {
-        const next = new Set(prev);
-        next.delete(creatorId);
-        return next;
-      });
-    }
-  };
-
-  const handleCompleteOnboarding = async (wasSkipped = false) => {
-    if (submitLockRef.current || isSubmitting) return;
-    submitLockRef.current = true;
-    setIsSubmitting(true);
-    setStepError('');
-
-    if (wasSkipped) {
-      trackEvent('onboarding_skip', { step: 'creators' });
-    }
-
-    try {
-      const res = await apiPost('/api/user/onboarding', { complete: true }, {});
-      if (res?.success) {
-        clearDraft(user?.id);
-        trackEvent('onboarding_complete', { step: 'creators' });
-        syncUserAndAuth(res.user);
-      } else {
-        setStepError(res?.error || 'Could not finish setup. Please try again.');
-      }
-    } catch (err) {
-      const code = err?.response?.data?.code || err?.code;
-      const status = err?.response?.status;
-      if (code === 'ACCOUNT_NOT_FOUND' || status === 403) {
-        setStepError('Account setup incomplete. Please refresh and try again.');
-      } else if (status === 401) {
-        setStepError('Your session expired. Please refresh and sign in again.');
-      } else {
-        setStepError('Could not finish setup. Please try again.');
-      }
-    } finally {
-      submitLockRef.current = false;
-      setIsSubmitting(false);
-    }
+    finishOnboarding({ complete: true }, { wasSkipped: true });
   };
 
   return (
@@ -946,7 +844,7 @@ const OnboardingFlow = ({ onComplete }) => {
                   disabled={isSubmitting}
                   className="w-full py-3.5 min-h-[44px] rounded-[var(--radius-md)] font-semibold text-[length:var(--text-body)] bg-[var(--primary-btn,var(--primary))] text-white hover:bg-[var(--primary-dark)] disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Saving...' : 'Continue'}
+                  Finish
                 </button>
                 <button
                   type="button"
@@ -955,121 +853,6 @@ const OnboardingFlow = ({ onComplete }) => {
                   className="w-full py-3 min-h-[44px] rounded-[var(--radius-md)] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] text-[length:var(--text-body)]"
                 >
                   Skip for now
-                </button>
-              </div>
-            </motion.div>
-          )}
-
-          {/* STEP 4: FOLLOW SUGGESTIONS */}
-          {step === 'creators' && (
-            <motion.div
-              key="creators"
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -16 }}
-              className="w-full flex flex-col items-center py-4"
-            >
-              <h1 className="text-[length:var(--text-h1)] sm:text-[length:var(--text-display)] font-bold tracking-[-0.02em] mb-2 text-center">
-                Voices worth respecting
-              </h1>
-              <p className="text-[var(--text-secondary)] text-[length:var(--text-body)] leading-[1.6] mb-6 text-center max-w-sm">
-                Follow a few rising creators to fill your home feed right away.
-              </p>
-
-              <div className="w-full max-w-md mb-6">
-                {creatorsLoading ? (
-                  <div className="flex items-center justify-center py-12" role="status" aria-label="Loading creators">
-                    <div className="w-7 h-7 border-2 border-[var(--border)] border-t-[var(--primary)] rounded-full animate-spin" />
-                  </div>
-                ) : creators.length === 0 ? (
-                  <div className="rounded-2xl bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] p-6 text-center text-[14px] text-[var(--text-secondary)]">
-                    {creatorsNotice || 'Fresh creators are waiting in your feed — tap Finish to explore.'}
-                  </div>
-                ) : (
-                  <ul className="divide-y divide-[var(--border)] rounded-2xl bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] px-4" aria-label="Suggested creators">
-                    {creators.slice(0, 8).map((c) => {
-                      const isDone = followedIds.has(c.id);
-                      const isBusy = followingBusyIds.has(c.id);
-                      return (
-                        <li key={c.id} className="flex items-center justify-between gap-3 py-3">
-                          <div className="flex items-center gap-3 min-w-0 flex-1">
-                            <DefaultAvatar
-                              size={44}
-                              src={resolveMediaUrl(c.avatar)}
-                              creatorId={c.id}
-                              creatorName={c.name || c.username}
-                            />
-                            <div className="min-w-0 flex-1">
-                              <div className="flex items-center gap-1">
-                                <span className="text-[14px] font-semibold text-[var(--text-primary)] truncate">
-                                  {c.name || c.username}
-                                </span>
-                                {c.isVerified && (
-                                  <CheckCircle2 size={14} aria-label="Verified creator" className="text-[var(--accent-gold,#F59E0B)] flex-shrink-0" />
-                                )}
-                              </div>
-                              <span className="block text-[12px] text-[var(--text-muted)] truncate">
-                                @{c.username}
-                              </span>
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            disabled={isDone || isBusy}
-                            onClick={() => handleFollowSuggestion(c.id)}
-                            aria-label={isDone ? `Following ${c.name || c.username}` : `Follow ${c.name || c.username}`}
-                            className={`min-h-[44px] min-w-[44px] px-4 rounded-xl text-[13px] font-semibold inline-flex items-center gap-1.5 flex-shrink-0 transition-opacity ${
-                              isDone
-                                ? 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border)]'
-                                : 'bg-[var(--primary-btn,var(--primary))] text-white'
-                            }`}
-                          >
-                            {isDone ? (
-                              <>
-                                <Check size={14} aria-hidden="true" /> Following
-                              </>
-                            ) : (
-                              <>
-                                <UserPlus size={14} aria-hidden="true" /> Follow
-                              </>
-                            )}
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-
-                {creatorsNotice && creators.length > 0 && (
-                  <p role="status" className="text-[length:var(--text-caption)] text-[var(--text-muted)] mt-3 text-center">
-                    {creatorsNotice}
-                  </p>
-                )}
-              </div>
-
-              {stepError && (
-                <p role="alert" className="text-[length:var(--text-caption)] text-[var(--error)] mb-4 text-center">
-                  {stepError}
-                </p>
-              )}
-
-              <div className="w-full max-w-md space-y-2">
-                <button
-                  type="button"
-                  onClick={() => handleCompleteOnboarding(false)}
-                  disabled={isSubmitting}
-                  className="w-full py-3.5 min-h-[44px] rounded-[var(--radius-md)] font-semibold text-[length:var(--text-body)] bg-[var(--primary-btn,var(--primary))] text-white hover:bg-[var(--primary-dark)] disabled:opacity-50"
-                >
-                  {isSubmitting ? 'Entering Drandee...' : 'Finish'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleCompleteOnboarding(true)}
-                  disabled={isSubmitting}
-                  className="w-full py-3 min-h-[44px] rounded-[var(--radius-md)] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] text-[length:var(--text-body)]"
-                >
-                  Skip to feed
                 </button>
               </div>
             </motion.div>

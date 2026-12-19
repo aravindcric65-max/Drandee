@@ -58,7 +58,7 @@ const FeedModeTabs = ({ mode, setMode }) => {
               {isSelected && (
                 <motion.span 
                   layoutId="activeFeedTab"
-                  className="absolute bottom-0 inset-x-4 sm:inset-x-6 h-[2.5px] sm:h-[3px] rounded-t-full bg-[var(--primary)]"
+                  className="absolute bottom-0 inset-x-4 sm:inset-x-6 h-[2.5px] sm:h-[3px] rounded-t-full bg-[var(--primary-btn,var(--primary))]"
                   aria-hidden="true"
                   transition={{ type: "spring", stiffness: 400, damping: 30 }}
                 />

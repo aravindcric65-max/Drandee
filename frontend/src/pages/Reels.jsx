@@ -1,8 +1,14 @@
 import { useContext, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { UserContext } from "../context/UserContext";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useSwipeable } from "react-swipeable";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
+import {
+  REEL_PRESS_HOLD_PAUSE_MS,
+  REEL_WHEEL_COOLDOWN_MS,
+  REEL_GESTURE_LOCK_MS,
+  REEL_WHEEL_DELTA_THRESHOLD,
+  resolveVerticalSwipeDelta,
+} from "../utils/reelsGesture";
 import "./Reels.css";
 
 // Sub-components
@@ -18,11 +24,12 @@ import { ReportModal } from "../components/home/ReportModal";
 import { CommentModal } from "../components/home/CommentModal";
 import { ViewersModal } from "../components/home/ViewersModal";
 import { determineContentType } from "../utils/contentType";
+import { normalizePost } from "../utils/normalizePost";
 
 // Icons (kept for sheets)
 import {
   DoubleTapIcon, LinkIcon, LoopIcon, ChevSmIcon, BookmarkSolidIcon,
-  BookmarkSmIcon, WAIcon, TGIcon, TWIcon, MoreIcon,
+  BookmarkSmIcon, WAIcon, IGIcon, XIcon, TGIcon, MoreIcon,
 } from "../components/reels/ReelsIcons";
 import Navbar from "../components/Navbar";
 import { postUrl, SITE_HOST } from "../config/seo";
@@ -130,16 +137,12 @@ const Reels = () => {
   const [showSpeedControl, setShowSpeedControl] = useState(false);
   const [showPauseIcon, setShowPauseIcon] = useState(false);
   
-  const longPressTimer = useRef(null);
   const pauseTimer = useRef(null);
   
-  const [isMuted, setIsMuted] = useState(false);
+  const isMutedState = useState(false);
+  const isMuted = isMutedState[0];
+  const setIsMuted = isMutedState[1];
   const handleMuteToggle = () => setIsMuted(prev => !prev);
-  
-  const handleSpeedLongPress = () => {
-    longPressTimer.current = setTimeout(() => setShowSpeedControl(true), 500);
-  };
-  const handleSpeedRelease = () => clearTimeout(longPressTimer.current);
 
   /* ── Floating hearts ── */
   const [floatingIcons, setFloatingIcons] = useState([]);
@@ -186,10 +189,11 @@ const Reels = () => {
 
       const data = await res.json();
       if (data.success) { 
+        const incoming = (data.posts || []).map((p) => normalizePost(p) || p);
         if (isRefresh) {
-          setApiFeed(data.posts || []);
+          setApiFeed(incoming);
         } else {
-          setApiFeed(prev => [...prev, ...(data.posts || [])]);
+          setApiFeed(prev => [...prev, ...incoming]);
         }
         setOffset(currentOffset + 20);
         setHasMore(data.pagination?.hasMore ?? false);
@@ -214,11 +218,13 @@ const Reels = () => {
   }, [loadFeed, apiFeed.length]);
 
   useEffect(() => {
+    const abortRef = feedAbortRef;
+    const pTimer = pauseTimer;
+    const stTimer = singleTapTimerRef;
     return () => {
-      if (feedAbortRef.current) feedAbortRef.current.abort();
-      if (longPressTimer.current) clearTimeout(longPressTimer.current);
-      if (pauseTimer.current) clearTimeout(pauseTimer.current);
-      if (singleTapTimerRef.current) clearTimeout(singleTapTimerRef.current);
+      if (abortRef.current) abortRef.current.abort();
+      if (pTimer.current) clearTimeout(pTimer.current);
+      if (stTimer.current) clearTimeout(stTimer.current);
     };
   }, []);
 
@@ -429,18 +435,160 @@ const Reels = () => {
     { canPull: () => cur === 0 && !anySheetOpen && !feedLoading }
   );
 
-  /* ── Swipeable ── */
-  const swipeHandlers = useSwipeable({
-    onSwipedUp:    () => { if (!anySheetOpen) goTo(cur + 1); },
-    onSwipedDown:  () => { if (!anySheetOpen && cur > 0) goTo(cur - 1); },
-    onSwipedLeft:  () => { if (!anySheetOpen && feed[cur]) navigate(`/profile/${feed[cur].creatorId}`); },
-    onSwipedRight: () => { if (!anySheetOpen && feed[cur]) { setOpenCmt(feed[cur].id); } },
-    preventScrollOnSwipe: true,
-    trackMouse: true,
-  });
+  /* ── Controlled one-gesture-one-reel swipe, press-hold pause, keyboard & wheel ── */
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
+  const pointerGestureRef = useRef(null);
+  const pressHoldTimerRef = useRef(null);
+  const holdPausedRef = useRef(false);
+  const suppressNextClickRef = useRef(false);
+  const gestureLockUntilRef = useRef(0);
+  const wheelLockUntilRef = useRef(0);
+
+  const clearPressHoldTimer = useCallback(() => {
+    if (pressHoldTimerRef.current) {
+      clearTimeout(pressHoldTimerRef.current);
+      pressHoldTimerRef.current = null;
+    }
+  }, []);
+
+  const stepReel = useCallback((delta) => {
+    if (!delta || anySheetOpen) return false;
+    const now = Date.now();
+    if (now < gestureLockUntilRef.current) return false;
+    const nextIdx = cur + delta;
+    if (nextIdx < 0 || nextIdx >= feed.length) return false;
+    gestureLockUntilRef.current = now + REEL_GESTURE_LOCK_MS;
+    goTo(nextIdx);
+    return true;
+  }, [anySheetOpen, cur, feed.length, goTo]);
+
+  useEffect(() => {
+    return () => clearPressHoldTimer();
+  }, [clearPressHoldTimer]);
+
+  // Keyboard navigation (ArrowDown/PageDown = next, ArrowUp/PageUp = prev, Space = pause)
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (anySheetOpen) return;
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+      if (e.key === 'ArrowDown' || e.key === 'PageDown') {
+        e.preventDefault();
+        stepReel(1);
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+        e.preventDefault();
+        stepReel(-1);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        setPaused((p) => !p);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [anySheetOpen, stepReel]);
+
+  const handlePointerDown = useCallback((e) => {
+    if (anySheetOpen) return;
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    if (e.target?.closest?.('button, a, input, textarea, [role="button"], [role="tab"]')) return;
+
+    clearPressHoldTimer();
+    holdPausedRef.current = false;
+    suppressNextClickRef.current = false;
+    pointerGestureRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      lastY: e.clientY,
+      startTime: Date.now(),
+      moved: false,
+    };
+
+    pressHoldTimerRef.current = setTimeout(() => {
+      pressHoldTimerRef.current = null;
+      if (pointerGestureRef.current && !pointerGestureRef.current.moved) {
+        holdPausedRef.current = true;
+        suppressNextClickRef.current = true;
+        setPaused(true);
+      }
+    }, REEL_PRESS_HOLD_PAUSE_MS);
+  }, [anySheetOpen, clearPressHoldTimer]);
+
+  const handlePointerMove = useCallback((e) => {
+    const g = pointerGestureRef.current;
+    if (!g || (e.pointerId != null && g.pointerId != null && e.pointerId !== g.pointerId)) return;
+    const dx = e.clientX - g.startX;
+    const dy = e.clientY - g.startY;
+    if (!g.moved && (Math.abs(dy) > 10 || Math.abs(dx) > 10)) {
+      g.moved = true;
+      clearPressHoldTimer();
+      setIsDragging(true);
+    }
+    if (g.moved && Math.abs(dy) > Math.abs(dx)) {
+      g.lastY = e.clientY;
+      // Edge resistance when trying to drag past first or last reel
+      const atBoundary = (cur === 0 && dy > 0) || (cur >= feed.length - 1 && dy < 0);
+      setDragOffsetPx(atBoundary ? dy * 0.25 : dy * 0.85);
+    }
+  }, [clearPressHoldTimer, cur, feed.length]);
+
+  const finishPointerGesture = useCallback((e, cancelled = false) => {
+    clearPressHoldTimer();
+    const g = pointerGestureRef.current;
+    pointerGestureRef.current = null;
+
+    if (holdPausedRef.current) {
+      holdPausedRef.current = false;
+      setPaused(false);
+    }
+
+    if (!g) {
+      setIsDragging(false);
+      setDragOffsetPx(0);
+      return;
+    }
+
+    setIsDragging(false);
+    setDragOffsetPx(0);
+
+    if (cancelled || !g.moved) return;
+
+    suppressNextClickRef.current = true;
+    const endX = e?.clientX ?? g.startX;
+    const endY = e?.clientY ?? g.lastY;
+    const dx = endX - g.startX;
+    const dy = endY - g.startY;
+    const durationMs = Math.max(1, Date.now() - g.startTime);
+
+    if (Math.abs(dx) > Math.abs(dy) * 1.2 && Math.abs(dx) >= 72) {
+      if (dx < 0 && feed[cur]) navigate(`/profile/${feed[cur].creatorId}`);
+      else if (dx > 0 && feed[cur]) setOpenCmt(feed[cur].id);
+      return;
+    }
+
+    const viewportHeight = reelsViewportRef.current?.clientHeight || window.innerHeight || 800;
+    const delta = resolveVerticalSwipeDelta({ deltaY: dy, durationMs, viewportHeight });
+    if (delta !== 0) {
+      stepReel(delta);
+    }
+  }, [clearPressHoldTimer, cur, feed, navigate, stepReel]);
+
+  const handleViewportWheel = useCallback((e) => {
+    if (anySheetOpen) return;
+    const now = Date.now();
+    if (now < wheelLockUntilRef.current || now < gestureLockUntilRef.current) return;
+    if (Math.abs(e.deltaY) < REEL_WHEEL_DELTA_THRESHOLD) return;
+    wheelLockUntilRef.current = now + REEL_WHEEL_COOLDOWN_MS;
+    stepReel(e.deltaY > 0 ? 1 : -1);
+  }, [anySheetOpen, stepReel]);
 
   /* ── Double tap (Respect) / Single tap (Pause) ── */
   const handleViewportClick = useCallback((e) => {
+    if (suppressNextClickRef.current) {
+      suppressNextClickRef.current = false;
+      return;
+    }
     if (anySheetOpen) return;
     const now = Date.now();
     const tapX = e.clientX;
@@ -537,13 +685,17 @@ const Reels = () => {
     const shareText = "Check out this reel on Drandee!";
     // incrementShare is called only AFTER a confirmed share action, not on modal open
     if (platform === "whatsapp") {
-      window.open(`https://wa.me/?text=${encodeURIComponent(shareText + " " + deepLink)}`, "_blank");
+      window.open(`https://wa.me/?text=${encodeURIComponent(shareText + " " + deepLink)}`, "_blank", "noopener,noreferrer");
+      incrementShare && incrementShare(postId);
+    } else if (platform === "instagram") {
+      navigator.clipboard?.writeText(deepLink).catch(() => {});
+      window.open("https://www.instagram.com/", "_blank", "noopener,noreferrer");
       incrementShare && incrementShare(postId);
     } else if (platform === "telegram") {
-      window.open(`https://t.me/share/url?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank");
+      window.open(`https://t.me/share/url?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank", "noopener,noreferrer");
       incrementShare && incrementShare(postId);
     } else if (platform === "twitter") {
-      window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank");
+      window.open(`https://twitter.com/intent/tweet?url=${encodeURIComponent(deepLink)}&text=${encodeURIComponent(shareText)}`, "_blank", "noopener,noreferrer");
       incrementShare && incrementShare(postId);
     } else if (platform === "more" || platform === "copy") {
       if (isSharing.current) return;
@@ -650,13 +802,13 @@ const Reels = () => {
         .speed-modal-content .close-btn { width: 100%; padding: 12px; background: linear-gradient(135deg, var(--primary), var(--primary-dark)); border: none; border-radius: 8px; color: #FFFFFF; font-size: 16px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
         .speed-modal-content .close-btn:hover { opacity: 0.9; }
 
-        /* Caption */
-        .caption-container { max-width: 85%; background: rgba(0, 0, 0, 0.6); padding: 10px 14px; border-radius: 8px; margin: 8px 0; cursor: pointer; }
-        .caption-text { font-size: 14px; color: #FFFFFF; line-height: 1.5; word-wrap: break-word; margin-bottom: 8px; max-height: 60px; overflow: hidden; }
+        /* Caption — clean white text over gradient scrim, never a solid black box */
+        .caption-container { max-width: 100%; background: transparent; padding: 0; border-radius: 0; margin: 4px 0; cursor: pointer; }
+        .caption-text { font-size: 14px; color: #FFFFFF; line-height: 1.45; word-wrap: break-word; margin-bottom: 4px; max-height: 60px; overflow: hidden; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.92), 0 0 2px rgba(0, 0, 0, 0.85); }
         .caption-text.expanded { max-height: none; overflow: visible; }
-        .more-less-btn { font-size: 12px; color: var(--text-link, #FF6B8B); background: none; border: none; cursor: pointer; font-weight: 600; display: block; margin-top: 4px; padding: 0; }
-        .hashtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-        .hashtag { font-size: 13px; color: var(--text-link, #FF6B8B); font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+        .more-less-btn { font-size: 12px; color: rgba(255, 255, 255, 0.88); background: none; border: none; cursor: pointer; font-weight: 600; display: inline-flex; align-items: center; min-height: 32px; padding: 0; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9); }
+        .hashtags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+        .hashtag { font-size: 13px; color: #FFFFFF; font-weight: 600; cursor: pointer; text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9); transition: opacity 0.2s; }
         .hashtag:hover { opacity: 0.8; text-decoration: underline; }
         /* Tag Page */
         .tag-page-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.8); display: flex; align-items: center; justify-content: center; z-index: 1000; animation: fadeIn 0.2s ease; }
@@ -706,11 +858,14 @@ const Reels = () => {
       {/* Swipeable viewport */}
       <div
         className="reels-viewport"
-        {...swipeHandlers}
-        ref={(el) => {
-          reelsViewportRef.current = el;
-          if (typeof swipeHandlers.ref === 'function') swipeHandlers.ref(el);
-        }}
+        ref={reelsViewportRef}
+        data-testid="reels-viewport"
+        style={{ touchAction: 'pan-x' }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={(e) => finishPointerGesture(e, false)}
+        onPointerCancel={(e) => finishPointerGesture(e, true)}
+        onWheel={handleViewportWheel}
         onClick={handleViewportClick}
       >
         {/* Pull-to-refresh indicator on Reels */}
@@ -798,7 +953,13 @@ const Reels = () => {
               <div
                 key={p.id}
                 className="reels-card"
-                style={{ transform: `translateY(${(i - cur) * 100}%)`, background: "#0b0b0e" }}
+                style={{
+                  transform: isDragging && Math.abs(i - cur) <= 1
+                    ? `translateY(calc(${(i - cur) * 100}% + ${dragOffsetPx}px))`
+                    : `translateY(${(i - cur) * 100}%)`,
+                  transition: isDragging ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
+                  background: "#0b0b0e",
+                }}
               >
                 {/* Video — only mount adjacent for performance */}
                 {Math.abs(i - cur) <= 1 && (
@@ -888,8 +1049,6 @@ const Reels = () => {
                     onSave={() => handleSavePress(p.id)}
                     onMore={() => { setOpenPrivacy({ post: p, isMuted: isCreatorMuted }); setOpenCmt(null); setOpenShare(null); setOpenSave(null); setShowSpeedControl(false); }}
                     onAudioClick={() => setOpenAudio(p)}
-                    onSpeedLongPress={handleSpeedLongPress}
-                    onSpeedRelease={handleSpeedRelease}
                   />
                 </div>
               </div>
@@ -1037,12 +1196,22 @@ const Reels = () => {
             <div className="reels-share-grid">
               {[
                 { label: "WhatsApp", platform: "whatsapp", icon: <WAIcon />, color: "#25D366" },
-                { label: "Telegram", platform: "telegram", icon: <TGIcon />, color: "#0088cc" },
-                { label: "Twitter",  platform: "twitter",  icon: <TWIcon />, color: "#1DA1F2" },
-                { label: "More",     platform: "more",     icon: <MoreIcon />, color: "var(--primary)" },
+                { label: "Instagram", platform: "instagram", icon: <IGIcon />, color: "#E4405F" },
+                { label: "X", platform: "twitter", icon: <XIcon />, color: "var(--text-primary)", monochrome: true },
+                { label: "Telegram", platform: "telegram", icon: <TGIcon />, color: "#26A5E4" },
+                { label: "More", platform: "more", icon: <MoreIcon />, color: "var(--primary)" },
               ].map((s) => (
                 <button key={s.label} type="button" aria-label={`Share via ${s.label}`} className="reels-share-opt" onClick={() => handleShare(s.platform, openShare)}>
-                  <div className="reels-share-ico" style={{ background: `${s.color}15`, border: `0.5px solid ${s.color}30` }}>{s.icon}</div>
+                  <div
+                    className="reels-share-ico"
+                    style={
+                      s.monochrome
+                        ? { background: "rgba(255,255,255,0.08)", border: "0.5px solid var(--border)", color: "var(--text-primary)" }
+                        : { background: `${s.color}15`, border: `0.5px solid ${s.color}30`, color: s.color }
+                    }
+                  >
+                    {s.icon}
+                  </div>
                   <span className="reels-share-label">{s.label}</span>
                 </button>
               ))}
