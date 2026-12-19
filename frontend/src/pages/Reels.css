@@ -62,7 +62,6 @@
   max-width: 100%;
   overflow: hidden;
   position: relative;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   color: var(--text-primary);
@@ -162,7 +161,7 @@
   animation: fadeIn 0.2s ease;
 }
 
-.reels-fb-title { font-size: 16px; font-weight: 600; }
+.reels-fb-title { font-size: 16px; font-weight: 400; }
 .reels-fb-sub { font-size: 13px; color: rgba(255, 255, 255, 0.55); }
 
 /* ── Card Body ── */
@@ -223,7 +222,7 @@
 
 .reels-username {
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
   cursor: pointer;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
 }
@@ -236,7 +235,7 @@
 
 .reels-follow-btn {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 14px;
   padding: 4px 12px;
@@ -282,7 +281,7 @@
   padding: 0;
   margin-top: 2px;
   color: rgba(255, 255, 255, 0.6);
-  font-weight: 600;
+  font-weight: 400;
   cursor: pointer;
   font-size: 13px;
 }
@@ -298,7 +297,7 @@
 
 .reels-tag {
   font-size: 12.5px;
-  font-weight: 600;
+  font-weight: 400;
   color: rgba(255, 255, 255, 0.75);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
   cursor: pointer;
@@ -331,7 +330,7 @@
 
 .reels-audio-name {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -415,7 +414,7 @@
 
 .reels-action-count {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
 }
 
@@ -448,7 +447,7 @@
 .reels-coll-chip-txt {
   font-size: 11px;
   color: rgba(255, 255, 255, 0.75);
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* ── Top Section ── */
@@ -473,7 +472,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   color: rgba(255, 255, 255, 0.8);
   background: rgba(0, 0, 0, 0.3);
   padding: 4px 10px;
@@ -503,7 +502,7 @@
 
 .reels-tab.active {
   color: var(--text-primary);
-  font-weight: 600;
+  font-weight: 400;
 }
 
 .reels-tab-line {
@@ -549,7 +548,7 @@
 
 .reels-badge-title {
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 400;
   letter-spacing: 0.5px;
 }
 
@@ -679,7 +678,7 @@
 
 .reels-nav-label {
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 400;
   transition: color var(--transition-fast);
 }
 
@@ -737,7 +736,7 @@
   background: var(--text-primary);
   color: var(--bg-primary);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 400;
   border: none;
   border-radius: 14px;
   padding: 8px 20px;
@@ -795,7 +794,7 @@
 
 .reels-sheet-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 400;
   text-align: center;
   margin: 8px 0 16px;
 }
@@ -833,11 +832,11 @@
   flex-shrink: 0;
 }
 
-.reels-cmt-title { font-size: 14px; font-weight: 600; }
+.reels-cmt-title { font-size: 14px; font-weight: 400; }
 
 .reels-cmt-badge {
   font-size: 11px;
-  font-weight: 500;
+  font-weight: 400;
   color: rgba(255, 255, 255, 0.6);
   background: rgba(255, 255, 255, 0.08);
   padding: 2px 6px;
@@ -872,7 +871,7 @@
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 400;
   flex-shrink: 0;
   cursor: pointer;
 }
@@ -886,7 +885,7 @@
 
 .reels-cmt-user {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   color: rgba(255, 255, 255, 0.8);
   cursor: pointer;
 }
@@ -980,7 +979,7 @@
 .reels-share-banner-txt {
   font-size: 12px;
   color: rgba(255, 255, 255, 0.65);
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .reels-share-grid {
@@ -1039,7 +1038,7 @@
   text-overflow: ellipsis;
 }
 
-.reels-copy-btn { font-size: 12px; font-weight: 600; }
+.reels-copy-btn { font-size: 12px; font-weight: 400; }
 
 /* ── Save Sheet ── */
 
@@ -1067,7 +1066,7 @@
   justify-content: center;
 }
 
-.reels-save-quick-label { font-size: 13px; font-weight: 600; }
+.reels-save-quick-label { font-size: 13px; font-weight: 400; }
 .reels-save-quick-sub { font-size: 11px; color: rgba(255, 255, 255, 0.45); margin-top: 2px; }
 
 .reels-save-divider {
@@ -1080,7 +1079,7 @@
 .reels-save-line { flex: 1; height: 0.5px; background: rgba(255, 255, 255, 0.08); }
 .reels-save-div-txt { font-size: 11px; color: rgba(255, 255, 255, 0.35); }
 
-.reels-input-label { font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.6); margin-bottom: 4px; }
+.reels-input-label { font-size: 12px; font-weight: 400; color: rgba(255, 255, 255, 0.6); margin-bottom: 4px; }
 
 .reels-input {
   background: rgba(255, 255, 255, 0.05);
@@ -1104,7 +1103,7 @@
   border-radius: 10px;
   padding: 12px;
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 400;
   cursor: pointer;
   margin-top: 8px;
   transition: opacity 0.2s;
@@ -1118,7 +1117,7 @@
   color: rgba(255, 255, 255, 0.4);
   padding: 8px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
   text-align: center;
 }
@@ -1154,7 +1153,7 @@
   flex-shrink: 0;
 }
 
-.reels-feedback-label { font-size: 13.5px; font-weight: 600; }
+.reels-feedback-label { font-size: 13.5px; font-weight: 400; }
 .reels-feedback-sub { font-size: 11.5px; color: rgba(255, 255, 255, 0.45); }
 
 /* ── Report ── */
@@ -1192,7 +1191,7 @@
 .reels-report-row:active { background: rgba(255, 255, 255, 0.05); }
 
 .reels-report-emoji { font-size: 16px; }
-.reels-report-label { flex: 1; font-size: 13px; font-weight: 500; }
+.reels-report-label { flex: 1; font-size: 13px; font-weight: 400; }
 
 /* ── Toggle ── */
 
@@ -1241,7 +1240,7 @@
   justify-content: center;
 }
 
-.reels-audio-title { font-size: 16px; font-weight: 700; }
+.reels-audio-title { font-size: 16px; font-weight: 400; }
 .reels-audio-artist { font-size: 13px; color: rgba(255, 255, 255, 0.5); margin-top: 2px; }
 
 .reels-audio-stats {
@@ -1254,7 +1253,7 @@
 }
 
 .reels-audio-stat { text-align: center; flex: 1; }
-.reels-audio-stat-val { font-size: 18px; font-weight: 700; }
+.reels-audio-stat-val { font-size: 18px; font-weight: 400; }
 .reels-audio-stat-label { font-size: 11px; color: rgba(255, 255, 255, 0.5); margin-top: 2px; }
 
 .reels-audio-use-btn {
@@ -1264,7 +1263,7 @@
   border-radius: 12px;
   padding: 14px;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 400;
   cursor: pointer;
   width: 100%;
   margin: 12px 0;
@@ -1321,7 +1320,7 @@
 
 .reels-badge-modal-title {
   font-size: 28px;
-  font-weight: 800;
+  font-weight: 400;
   letter-spacing: 1px;
   margin-bottom: 6px;
 }
@@ -1338,7 +1337,7 @@
   margin-bottom: 20px;
 }
 
-.reels-badge-modal-stat-val { font-size: 22px; font-weight: 700; }
+.reels-badge-modal-stat-val { font-size: 22px; font-weight: 400; }
 .reels-badge-modal-stat-label { font-size: 11px; color: rgba(255, 255, 255, 0.6); margin-top: 2px; }
 
 .reels-badge-modal-progress {
@@ -1369,7 +1368,7 @@
   border-radius: 12px;
   padding: 10px 28px;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 400;
   cursor: pointer;
   transition: background 0.2s;
 }
@@ -1382,7 +1381,7 @@
 
 .reels-rank-pill {
   font-size: 9px;
-  font-weight: 700;
+  font-weight: 400;
   text-transform: uppercase;
   padding: 2px 6px;
   border-radius: 4px;
@@ -1392,7 +1391,7 @@
 
 .reels-badge-pill {
   font-size: 9px;
-  font-weight: 800;
+  font-weight: 400;
   text-transform: uppercase;
   padding: 2px 6px;
   border-radius: 4px;
@@ -1420,8 +1419,8 @@
 .reels-privacy-item:active { background: rgba(255, 255, 255, 0.04); }
 .reels-privacy-item:last-child { border-bottom: none; }
 
-.reels-privacy-label { font-size: 14px; font-weight: 500; }
-.reels-privacy-check { color: var(--primary); font-weight: 600; font-size: 16px; }
+.reels-privacy-label { font-size: 14px; font-weight: 400; }
+.reels-privacy-check { color: var(--primary); font-weight: 400; font-size: 16px; }
 
 /* ── Floating Hearts ── */
 
