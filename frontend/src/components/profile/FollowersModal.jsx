@@ -22,6 +22,7 @@ const FollowersModal = ({
   onClose,
   fetchList,
   onFollowToggle,
+  onRemoveFollower,
   followingIds = [],
 }) => {
   const navigate = useNavigate();
@@ -32,10 +33,14 @@ const FollowersModal = ({
   const [page,     setPage]     = useState(0);
   const [hasMore,  setHasMore]  = useState(false);
   const [loadMore, setLoadMore] = useState(false);
+  const [removeConfirmTarget, setRemoveConfirmTarget] = useState(null);
+  const [removeFollowerLoading, setRemoveFollowerLoading] = useState(false);
+  const [removeFollowerError, setRemoveFollowerError] = useState(null);
   const followingSet = useMemo(
     () => new Set(Array.isArray(followingIds) ? followingIds.map(String) : []),
     [followingIds]
   );
+  const isOwn = currentUserId != null && userId != null && String(userId) === String(currentUserId);
 
   const PAGE_SIZE = 30;
 
@@ -88,6 +93,25 @@ const FollowersModal = ({
   }, [list, search]);
 
   const title = mode === "followers" ? "Followers" : "Following";
+
+  const handleConfirmRemove = async () => {
+    if (!removeConfirmTarget?.id || removeFollowerLoading || typeof onRemoveFollower !== 'function') return;
+    setRemoveFollowerLoading(true);
+    setRemoveFollowerError(null);
+    try {
+      const result = await onRemoveFollower(removeConfirmTarget);
+      if (result?.ok) {
+        setList(prev => prev.filter(item => String(item.id) !== String(removeConfirmTarget.id)));
+        setRemoveConfirmTarget(null);
+      } else {
+        setRemoveFollowerError(result?.error || 'Could not remove follower. Please try again.');
+      }
+    } catch (_) {
+      setRemoveFollowerError('Could not remove follower. Please try again.');
+    } finally {
+      setRemoveFollowerLoading(false);
+    }
+  };
 
   return (
     <div
@@ -147,6 +171,72 @@ const FollowersModal = ({
           aria-label={`Search ${title.toLowerCase()}`}
         />
       </div>
+
+      {removeFollowerError && (
+        <div
+          role="alert"
+          style={{
+            margin: '10px 16px 0',
+            padding: '10px 12px',
+            borderRadius: 10,
+            border: '1px solid var(--border)',
+            color: 'var(--error, #FF3B30)',
+            fontSize: 13,
+          }}
+        >
+          {removeFollowerError}
+        </div>
+      )}
+
+      {removeConfirmTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm remove follower"
+          style={{
+            margin: '10px 16px 0',
+            padding: 14,
+            borderRadius: 12,
+            background: 'var(--bg-elevated, var(--bg-secondary))',
+            border: '1px solid var(--border)',
+            flexShrink: 0,
+          }}
+        >
+          <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: 'var(--text-primary)' }}>
+            Remove @{removeConfirmTarget.username || removeConfirmTarget.name || 'this user'}?
+          </p>
+          <p style={{ margin: '4px 0 12px', fontSize: 12, color: 'var(--text-muted)' }}>
+            They will no longer follow you and will need to request again if your account is private.
+          </p>
+          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              onClick={() => { setRemoveConfirmTarget(null); setRemoveFollowerError(null); }}
+              style={{
+                minHeight: 44, minWidth: 44, padding: '0 16px', borderRadius: 10,
+                border: '1px solid var(--border)', background: 'var(--bg-primary)',
+                color: 'var(--text-primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={removeFollowerLoading}
+              onClick={handleConfirmRemove}
+              style={{
+                minHeight: 44, minWidth: 44, padding: '0 16px', borderRadius: 10,
+                border: 'none', background: 'var(--error, #FF3B30)',
+                color: '#ffffff', fontSize: 13, fontWeight: 600,
+                cursor: removeFollowerLoading ? 'not-allowed' : 'pointer',
+                opacity: removeFollowerLoading ? 0.6 : 1,
+              }}
+            >
+              {removeFollowerLoading ? 'Removing...' : 'Confirm'}
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* List */}
       <div style={{ flex: 1, overflowY: 'auto', marginTop: 8, paddingBottom: 'env(safe-area-inset-bottom, 24px)' }}>
@@ -231,6 +321,31 @@ const FollowersModal = ({
                       </span>
                     </button>
                   </div>
+                  {mode === 'followers' && isOwn && !isCurrentUser && typeof onRemoveFollower === 'function' && (
+                    <button
+                      type="button"
+                      aria-label={`Remove ${u.name || u.username || 'follower'}`}
+                      onClick={() => {
+                        setRemoveFollowerError(null);
+                        setRemoveConfirmTarget(u);
+                      }}
+                      style={{
+                        minHeight: 44,
+                        minWidth: 44,
+                        padding: '0 14px',
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        background: 'var(--bg-elevated, var(--bg-secondary))',
+                        color: 'var(--text-primary)',
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        flexShrink: 0,
+                      }}
+                    >
+                      Remove
+                    </button>
+                  )}
                   {!isCurrentUser && onFollowToggle && (
                     <button
                       type="button"

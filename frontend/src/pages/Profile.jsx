@@ -107,9 +107,6 @@ const Profile = () => {
   const pendingFollowRef = useRef(false);
   const [followerCount, setFollowerCount] = useState(0);
   const [followingCount, setFollowingCount] = useState(0);
-  const [removeConfirmTarget, setRemoveConfirmTarget] = useState(null);
-  const [removeFollowerLoading, setRemoveFollowerLoading] = useState(false);
-  const [removeFollowerError, setRemoveFollowerError] = useState(null);
 
   const isProtectedAccount = Boolean(
     isOwn
@@ -367,24 +364,16 @@ const Profile = () => {
 
   /* sheets: null | "edit"|"share"|"qr"|"followers"|"following"|"starred"|"picOpts" */
   const [sheet, setSheet]       = useState(null);
-  const [sheetUsers, setSheetUsers] = useState([]);
-  const [sheetLoading, setSheetLoading] = useState(false);
-  const [sheetError, setSheetError] = useState(null);
 
   const openFollowSheet = useCallback((type) => {
     if (isLockedPrivateProfile) return;
-    setRemoveConfirmTarget(null);
-    setRemoveFollowerError(null);
     setSheet(type);
   }, [isLockedPrivateProfile]);
 
-  const handleConfirmRemoveFollower = async () => {
-    if (!removeConfirmTarget?.id || removeFollowerLoading) return;
-    setRemoveFollowerLoading(true);
-    setRemoveFollowerError(null);
-    const followerId = removeConfirmTarget.id;
+  const handleRemoveFollower = async (target) => {
+    if (!target?.id) return { ok: false, error: 'Invalid follower.' };
     try {
-      const res = await fetch(`/api/user/followers/${followerId}`, {
+      const res = await fetch(`/api/user/followers/${target.id}`, {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
       });
@@ -393,65 +382,24 @@ const Profile = () => {
         data = await res.json();
       } catch (_) {}
       if (!res.ok || !data?.success) {
-        setRemoveFollowerError(
-          res.status === 429 || data?.code === 'REQUEST_COOLDOWN'
-            ? 'Try again later'
-            : (data?.error || 'Could not remove follower. Please try again.')
-        );
-        return;
+        return {
+          ok: false,
+          error:
+            res.status === 429 || data?.code === 'REQUEST_COOLDOWN'
+              ? 'Try again later'
+              : (data?.error || 'Could not remove follower. Please try again.'),
+        };
       }
-      setSheetUsers((prev) => prev.filter((u) => String(u.id) !== String(followerId)));
       if (typeof data.followersCount === 'number') {
         setFollowerCount(data.followersCount);
       } else {
         setFollowerCount((c) => Math.max(0, c - 1));
       }
-      setRemoveConfirmTarget(null);
+      return { ok: true };
     } catch (_) {
-      setRemoveFollowerError('Could not remove follower. Please try again.');
-    } finally {
-      setRemoveFollowerLoading(false);
+      return { ok: false, error: 'Could not remove follower. Please try again.' };
     }
   };
-
-  const fetchSheetData = useCallback((type, uid) => {
-    if (type !== "followers" && type !== "following") return;
-    if (!uid || isLockedPrivateProfile) return;
-
-    let active = true;
-    setSheetLoading(true);
-    setSheetError(null);
-
-    const fetchList = type === "followers" ? getFollowersList : getFollowingList;
-    fetchList(uid)
-      .then((users) => {
-        if (!active) return;
-        setSheetUsers(Array.isArray(users) ? users : []);
-        setSheetLoading(false);
-      })
-      .catch((err) => {
-        if (!active) return;
-        console.error(`Failed to fetch ${type}:`, err);
-        const code = err?.response?.data?.code;
-        setSheetError(
-          code === 'ACCOUNT_PRIVATE'
-            ? 'This account is private.'
-            : `Could not load ${type}. Please try again.`
-        );
-        setSheetLoading(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [isLockedPrivateProfile]);
-
-  useEffect(() => {
-    const cancel = fetchSheetData(sheet, targetId);
-    return () => {
-      if (cancel) cancel();
-    };
-  }, [sheet, targetId, fetchSheetData]);
 
   // Dynamic page title, canonical URL, and Person JSON-LD SEO
   useEffect(() => {
@@ -1536,6 +1484,7 @@ const Profile = () => {
               fetch(`/api/user/follow/${uid}`, { method: 'POST', headers: { 'Content-Type': 'application/json' } }).catch(() => {});
             }
           }}
+          onRemoveFollower={isOwn ? handleRemoveFollower : undefined}
           followingIds={user?.following || []}
         />
       )}
