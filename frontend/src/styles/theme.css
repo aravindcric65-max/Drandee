@@ -7,18 +7,18 @@
 body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
-  font-family: "Inter", Arial, sans-serif;
+  font-family: var(--font-brand);
   line-height: 1.4;
 }
 
 h1, h2 {
   font-size: 20px;
-  font-weight: 600;
+  font-weight: 400;
 }
 
 h3 {
   font-size: 15px;
-  font-weight: 500;
+  font-weight: 400;
   opacity: 0.9;
 }
 
@@ -34,7 +34,7 @@ button {
   padding: 8px 14px;
   border-radius: 20px;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
 }
 
@@ -46,7 +46,7 @@ button {
   border-radius: 20px;
   border: none;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
   cursor: pointer;
 }
 
@@ -87,7 +87,7 @@ video {
   justify-content: space-between;
   margin-top: 6px;
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 .feed-actions {
@@ -193,7 +193,7 @@ video {
   top: 8px;
   left: 8px;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   color: var(--accent-gold, #F59E0B);
   background: rgba(0,0,0,0.6);
   padding: 2px 7px;
@@ -202,7 +202,7 @@ video {
 }
 
 .spotlight-creator {
-  font-weight: 500;
+  font-weight: 400;
   font-size: 14px;
   cursor: pointer;
 }
@@ -293,7 +293,7 @@ video {
 
 .search-input {
   font-size: 16px;
-  font-weight: 500;
+  font-weight: 400;
 }
 
 /* ===== SCROLL ===== */
@@ -348,7 +348,7 @@ select {
   left: 50%;
   transform: translateX(-50%);
   color: white;
-  font-weight: 600;
+  font-weight: 400;
   font-size: 18px;
   text-align: center;
   width: 90%;
@@ -369,7 +369,7 @@ select {
   left: 50%;
   transform: translate(-50%, -50%) scale(1);
   font-size: 18px;
-  font-weight: 600;
+  font-weight: 400;
   color: #fff;
   opacity: 1;
   z-index: 10;
