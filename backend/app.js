@@ -521,7 +521,7 @@ const seoInterceptor = async (req, res, next) => {
       html = html.replace(/<noscript>[\s\S]*?<\/noscript>/i, noscriptHtml);
     }
 
-    if (jsonLdObj) {
+    if (jsonLdObj && typeof jsonLdObj === 'object' && Object.keys(jsonLdObj).length > 0) {
       const ldScript = `  <script type="application/ld+json">${JSON.stringify(jsonLdObj).replace(/</g, '\\u003c')}</script>\n`;
       html = html.replace(/<\/head>/i, `${ldScript}  </head>`);
     }
