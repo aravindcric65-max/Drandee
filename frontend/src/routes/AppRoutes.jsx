@@ -38,7 +38,7 @@ const PrivacyPolicy = lazyWithRetry(() => import('../pages/PrivacyPolicy'));
 const GrievanceOfficer = lazyWithRetry(() => import('../pages/GrievanceOfficer'));
 const SupportContact = lazyWithRetry(() => import('../pages/SupportContact'));
 
-const RouteSkeleton = () => <BrandLoader size={48} label="Loading page" />;
+const RouteSkeleton = () => <BrandLoader label="Loading page" />;
 
 // 1. Protected Route
 const ProtectedRoute = ({ children }) => {
@@ -53,7 +53,7 @@ const ProtectedRoute = ({ children }) => {
 
   // 1. Firebase auth still initializing
   if (loading) {
-    return <BrandLoader size={48} />;
+    return <BrandLoader />;
   }
 
   // 2. Not signed in → login (preserve the intended relative destination safely)
@@ -64,7 +64,7 @@ const ProtectedRoute = ({ children }) => {
 
   // 3. Backend sync in progress — show loader, NOT a login redirect
   if (backendSyncStatus === 'idle' || backendSyncStatus === 'syncing') {
-    return <BrandLoader size={48} />;
+    return <BrandLoader />;
   }
 
   // 4. Backend sync failed — show retry, NOT a login redirect

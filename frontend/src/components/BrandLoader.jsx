@@ -1,13 +1,14 @@
 import React from "react";
-import DrandeeLogo from "./brand/DrandeeLogo";
+import { useBrandPulse } from "../hooks/useBrandPulse";
 
 /**
  * BrandLoader — the single shared loading surface for Drandee.
- * Uses the official DrandeeLogo D mark; glow is dark-mode/size-gated by the
- * logo component itself. Animation respects prefers-reduced-motion.
- * Colors come only from existing CSS variables.
+ * Uses the official /logo192.png inside .logo-chip at the same 72px baseline
+ * as #brand-splash so the opening splash-to-React handoff is seamless.
  */
-export default function BrandLoader({ label = "Loading Drandee", size = 64, fullHeight = true }) {
+export default function BrandLoader({ label = "Loading Drandee", size = 72, fullHeight = true }) {
+  const { pulseClassName } = useBrandPulse(true);
+
   return (
     <div
       role="status"
@@ -16,8 +17,17 @@ export default function BrandLoader({ label = "Loading Drandee", size = 64, full
       className={"brand-loader flex flex-col items-center justify-center gap-4 " + (fullHeight ? "min-h-[100dvh]" : "py-16")}
       style={{ background: "var(--bg-primary)" }}
     >
-      <span className="logo-chip logo-chip-lg brand-loader-mark">
-        <DrandeeLogo style={{ width: size, height: size }} />
+      <span
+        className={`logo-chip ${pulseClassName}`.trim()}
+        style={{ padding: 8, borderRadius: 16 }}
+      >
+        <img
+          src="/logo192.png"
+          alt="Drandee"
+          width={size}
+          height={size}
+          style={{ width: size, height: size, display: "block", objectFit: "contain" }}
+        />
       </span>
       <span
         aria-hidden="true"

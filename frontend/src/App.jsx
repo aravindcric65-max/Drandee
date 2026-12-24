@@ -13,6 +13,7 @@ import OfflineBanner from './components/OfflineBanner';
 import AnalyticsConsentBanner from './components/AnalyticsConsentBanner';
 import { initAnalyticsConsent } from './utils/analytics';
 import { applyTheme, getTheme, THEME_STORAGE_KEY } from './utils/theme';
+import { startVersionCheck } from './utils/versionCheck';
 import './index.css';
 
 function App() {
@@ -44,6 +45,9 @@ function App() {
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
+
+  // Silently check for newer deployed bundles every 15m and on window focus.
+  useEffect(() => startVersionCheck(), []);
 
   return (
     <MotionConfig reducedMotion="user">
