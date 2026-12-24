@@ -3,15 +3,22 @@
 require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
-const { pool } = require('../config/database');
-const { logger } = require('../utils/logger');
 
-async function runMigrations() {
-  console.log('[MIGRATE] Starting database migrations runner...');
+async function runMigrations(options = {}) {
+  const isCli = Boolean(options.isCli);
+  const logger = options.logger || console;
+  const migrationsDir = options.migrationsDir || path.join(__dirname, '../migrations');
+  const dbPool = options.pool || require('../config/database').pool;
+
+  logger.log('[MIGRATE] Starting database migrations runner...');
+
+  let currentFile = null;
+  const applied = [];
+  const skipped = [];
 
   try {
     // 1. Ensure _migrations tracking table exists
-    await pool.query(`
+    await dbPool.query(`
       CREATE TABLE IF NOT EXISTS _migrations (
         id SERIAL PRIMARY KEY,
         name VARCHAR(255) UNIQUE NOT NULL,
@@ -20,14 +27,17 @@ async function runMigrations() {
     `);
 
     // 2. Query already applied migrations
-    const appliedResult = await pool.query('SELECT name FROM _migrations ORDER BY id ASC');
+    const appliedResult = await dbPool.query('SELECT name FROM _migrations ORDER BY id ASC');
     const appliedNames = new Set(appliedResult.rows.map((r) => r.name));
 
     // 3. Scan migrations directory
-    const migrationsDir = path.join(__dirname, '../migrations');
     if (!fs.existsSync(migrationsDir)) {
-      console.log('[MIGRATE] No migrations directory found at ' + migrationsDir);
-      process.exit(0);
+      logger.log('[MIGRATE] No migrations directory found at ' + migrationsDir);
+      if (isCli) {
+        await dbPool.end().catch(() => {});
+        process.exit(0);
+      }
+      return { appliedCount: 0, applied, skipped };
     }
 
     const allFiles = fs.readdirSync(migrationsDir)
@@ -38,51 +48,69 @@ async function runMigrations() {
 
     for (const file of allFiles) {
       if (appliedNames.has(file)) {
+        skipped.push(file);
         continue;
       }
 
-      console.log(`[MIGRATE] Applying migration: ${file}...`);
+      currentFile = file;
+      logger.log(`[MIGRATE] Applying migration: ${file}...`);
       const filePath = path.join(migrationsDir, file);
 
       if (file.endsWith('.sql')) {
         const sql = fs.readFileSync(filePath, 'utf8');
-        await pool.query(sql);
+        await dbPool.query(sql);
       } else if (file.endsWith('.js')) {
         const migrationModule = require(filePath);
         if (typeof migrationModule === 'function') {
-          await migrationModule(pool);
+          await migrationModule(dbPool);
         } else if (migrationModule && typeof migrationModule.up === 'function') {
-          await migrationModule.up(pool);
+          await migrationModule.up(dbPool);
         } else if (migrationModule && typeof migrationModule.migrate === 'function') {
-          await migrationModule.migrate(pool);
+          await migrationModule.migrate(dbPool);
+        } else if (migrationModule && typeof migrationModule.then === 'function') {
+          await migrationModule;
         }
       }
 
-      await pool.query('INSERT INTO _migrations (name) VALUES ($1)', [file]);
-      console.log(`[MIGRATE] ✓ Applied: ${file}`);
+      await dbPool.query(
+        'INSERT INTO _migrations (name) VALUES ($1) ON CONFLICT (name) DO NOTHING',
+        [file]
+      );
+      logger.log(`[MIGRATE] ✓ Applied: ${file}`);
+      applied.push(file);
       appliedCount++;
+      currentFile = null;
     }
 
     if (appliedCount === 0) {
-      console.log('[MIGRATE] Database is up to date. No pending migrations.');
+      logger.log('[MIGRATE] Database is up to date. No pending migrations.');
     } else {
-      console.log(`[MIGRATE] Successfully applied ${appliedCount} migration(s).`);
+      logger.log(`[MIGRATE] Successfully applied ${appliedCount} migration(s).`);
     }
 
-    await pool.end();
-    process.exit(0);
+    if (isCli) {
+      await dbPool.end().catch(() => {});
+      process.exit(0);
+    }
+
+    return { appliedCount, applied, skipped };
   } catch (error) {
-    console.error('[MIGRATE] ✗ Migration failed:', error.message);
-    if (error.code) console.error('[MIGRATE] Error code:', error.code);
-    try {
-      await pool.end();
-    } catch (_) {}
-    process.exit(1);
+    const scope = currentFile ? ` (${currentFile})` : '';
+    logger.error(`[MIGRATE] ✗ Migration failed${scope}:`, error.message);
+    if (error.code) logger.error('[MIGRATE] Error code:', error.code);
+    if (isCli) {
+      try {
+        await dbPool.end();
+      } catch (_) {}
+      process.exit(1);
+    }
+    error.failedMigration = currentFile;
+    throw error;
   }
 }
 
 if (require.main === module) {
-  runMigrations();
+  runMigrations({ isCli: true });
 }
 
 module.exports = { runMigrations };
