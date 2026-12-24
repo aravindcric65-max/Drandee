@@ -38,7 +38,7 @@ export default function PrivacyPolicy() {
         </div>
 
         <h1 style={S.h1}>Privacy Policy</h1>
-        <p style={{ ...S.p, fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>Last updated: December 2026 — DRAFT</p>
+        <p style={{ ...S.p, fontSize: 13, color: 'var(--text-muted)' }}>Last updated: December 2026 — DRAFT</p>
 
         <p style={S.p}>The data controller for Drandee is [Company/Individual name, registered address — to be confirmed by legal counsel].</p>
 

@@ -89,7 +89,7 @@ const ProfileHeader = ({
           <span style={S.statLbl}>Journeys</span>
         </div>
         <div
-          style={{ ...S.stat, borderLeft: "0.5px solid #1e1e1e", borderRight: "0.5px solid #1e1e1e" }}
+          style={{ ...S.stat, borderLeft: "0.5px solid var(--border)", borderRight: "0.5px solid var(--border)" }}
           role="button"
           tabIndex={0}
           onClick={onFollowersOpen}

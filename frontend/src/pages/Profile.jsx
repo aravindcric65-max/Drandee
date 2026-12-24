@@ -934,7 +934,7 @@ const Profile = () => {
                   <EditIco /> Edit profile
                 </button>
                 <button style={{ ...S.actBtn, ...S.actSecondary }} onClick={() => setSheet("share")}>
-                  <ShareIco /> Share
+                  <ShareIco color="var(--text-primary)" /> Share
                 </button>
                 <button type="button" aria-label="Show profile QR code" style={{ ...S.actBtn, ...S.actSecondary, flex: "none", padding: "0 14px" }}
                   onClick={() => setSheet("qr")}>
@@ -1728,11 +1728,11 @@ const StarTinyIco = ({ color = "#fff" }) => (
   </svg>
 );
 
-const ChevIco      = () => si("M9 18L15 12L9 6", 16, "rgba(255,255,255,0.3)");
-const LinkIco      = () => si("M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", 14, "rgba(255,255,255,0.4)");
+const ChevIco      = () => si("M9 18L15 12L9 6", 16, "var(--text-muted)");
+const LinkIco      = () => si("M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71", 14, "var(--text-muted)");
 const ChkIco       = () => si("M20 6L9 17l-5-5", 14, "#1D9E75");
-const PlayIco      = () => si("M6 4L20 12L6 20V4Z", 22, "rgba(255,255,255,0.2)");
-const ImgIco       = () => si("M21 19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3l2-3h4l2 3h3a2 2 0 0 1 2 2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", 22, "rgba(255,255,255,0.2)");
+const PlayIco      = () => si("M6 4L20 12L6 20V4Z", 22, "var(--text-muted)");
+const ImgIco       = () => si("M21 19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3l2-3h4l2 3h3a2 2 0 0 1 2 2zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z", 22, "var(--text-muted)");
 const EyeTinyIco   = () => <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="rgba(255,255,255,0.6)" strokeWidth="2"/><circle cx="12" cy="12" r="3" stroke="rgba(255,255,255,0.6)" strokeWidth="2"/></svg>;
 const HandTinyIco  = () => <svg width="11" height="11" viewBox="0 0 24 24" fill="none"><path d="M7 11v8a1 1 0 0 0 1 1h7.5a2.5 2.5 0 0 0 2.45-2L19 13.5a1.5 1.5 0 0 0-1.5-1.8h-3.6l.5-3A2 2 0 0 0 12.4 6.3L9 11H7zM3 11h4v9H3v-9z" stroke="rgba(255,255,255,0.6)" strokeWidth="2" strokeLinecap="round"/></svg>;
 const PlusSmIco    = () => si("M12 5v14M5 12h14", 15, "var(--primary)");

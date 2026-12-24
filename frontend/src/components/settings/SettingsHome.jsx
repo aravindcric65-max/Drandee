@@ -7,7 +7,9 @@ import {
 } from 'lucide-react';
 import SettingsRow from './SettingsRow';
 import SettingsSection from './SettingsSection';
+import SettingsToggle from './SettingsToggle';
 import BackButton from './BackButton';
+import { getTheme, toggleTheme, applyTheme, THEME_STORAGE_KEY, THEME_CHANGE_EVENT } from '../../utils/theme';
 
 const ROWS = [
   { id: 'account',    section: 'account',    icon: <User size={20}/>,          title: 'Account Centre',        description: 'Avatar, name, username', keywords: 'profile photo avatar name username account' },
@@ -51,6 +53,48 @@ export default function SettingsHome({ onNavigate, isDesktop, activeSection }) {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
+  const [theme, setThemeState] = useState(() => getTheme());
+
+  useEffect(() => {
+    const syncTheme = () => {
+      const current = getTheme();
+      applyTheme(current);
+      setThemeState(current);
+    };
+    syncTheme();
+
+    const onThemeChange = (e) => {
+      const next = e?.detail?.theme;
+      if (next === 'light' || next === 'dark') {
+        setThemeState(next);
+      } else {
+        syncTheme();
+      }
+    };
+    const onStorage = (e) => {
+      if (!e || e.key === THEME_STORAGE_KEY || e.key === null) {
+        syncTheme();
+      }
+    };
+
+    window.addEventListener(THEME_CHANGE_EVENT, onThemeChange);
+    window.addEventListener('storage', onStorage);
+    return () => {
+      window.removeEventListener(THEME_CHANGE_EVENT, onThemeChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const handleThemeToggle = useCallback(() => {
+    const next = toggleTheme();
+    setThemeState(next);
+  }, []);
+
+  const showAppearance = useMemo(() => {
+    const q = search.toLowerCase().trim();
+    if (!q) return true;
+    return 'appearance dark mode light mode theme'.includes(q);
+  }, [search]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -117,6 +161,16 @@ export default function SettingsHome({ onNavigate, isDesktop, activeSection }) {
         </div>
       </div>
       <div className={`flex-1 overflow-y-auto ${!isDesktop ? 'pb-[calc(80px+env(safe-area-inset-bottom))]' : ''}`}>
+        {showAppearance && (
+          <SettingsSection label="Appearance">
+            <SettingsToggle
+              label="Dark mode"
+              description={theme === 'dark' ? 'Dark theme' : 'Light theme'}
+              active={theme === 'dark'}
+              onChange={handleThemeToggle}
+            />
+          </SettingsSection>
+        )}
         {Object.entries(SECTION_LABELS).map(([sId, label]) => {
           const rows = sections[sId];
           if (!rows || rows.length === 0) return null;

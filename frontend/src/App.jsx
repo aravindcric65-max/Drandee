@@ -12,6 +12,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import OfflineBanner from './components/OfflineBanner';
 import AnalyticsConsentBanner from './components/AnalyticsConsentBanner';
 import { initAnalyticsConsent } from './utils/analytics';
+import { applyTheme, getTheme, THEME_STORAGE_KEY } from './utils/theme';
 import './index.css';
 
 function App() {
@@ -30,6 +31,18 @@ function App() {
   // Initialize stored analytics preference after mount (respects GPC/DNT and defaults to disabled).
   useEffect(() => {
     initAnalyticsConsent();
+  }, []);
+
+  // Sync persisted theme preference across initial mount and other tabs.
+  useEffect(() => {
+    applyTheme(getTheme());
+    const onStorage = (e) => {
+      if (!e || e.key === THEME_STORAGE_KEY || e.key === null) {
+        applyTheme(getTheme());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
   }, []);
 
   return (
