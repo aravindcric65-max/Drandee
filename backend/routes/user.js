@@ -1025,6 +1025,9 @@ module.exports = (pool, velocityTracker = null) => {
       if (vis.reason === "blocked" || vis.reason === "inactive") {
         return res.status(404).json({ success: false, error: "User not found" });
       }
+      if (!vis.isOwner) {
+        await recordProfileVisit(pool, userRow.id, requesterId);
+      }
 
       let requestPending = false;
       if (requesterId && !vis.isOwner && !vis.isFollower && userRow.is_protected === true) {
@@ -1576,6 +1579,27 @@ module.exports = (pool, velocityTracker = null) => {
   /*
    * Helpers
    */
+  // One row per non-owner profile view (no per-day dedupe). Non-blocking on errors.
+  async function recordProfileVisit(poolInstance, profileUserId, visitorUserId) {
+    try {
+      const targetId = Number(profileUserId);
+      if (!Number.isInteger(targetId) || targetId <= 0) return;
+      const parsedVisitor = visitorUserId != null ? Number(visitorUserId) : null;
+      const viewerId = parsedVisitor !== null && Number.isInteger(parsedVisitor) && parsedVisitor > 0
+        ? parsedVisitor
+        : null;
+      if (viewerId !== null && viewerId === targetId) return;
+
+      await poolInstance.query(
+        `INSERT INTO profile_visits (profile_user_id, visitor_user_id, created_at)
+         VALUES ($1, $2, NOW())`,
+        [targetId, viewerId]
+      );
+    } catch (visitErr) {
+      console.warn("Profile visit log warning:", visitErr.message);
+    }
+  }
+
   async function getFollowCounts(poolInstance, userId) {
     const result = await poolInstance.query(
       `
@@ -1748,6 +1772,9 @@ module.exports = (pool, velocityTracker = null) => {
       const vis = await canViewerSeeUser(pool, viewer, userRow, { checkBlocks: true, checkActive: true });
       if (vis.reason === "blocked" || vis.reason === "inactive") {
         return res.status(404).json({ success: false, error: "User not found" });
+      }
+      if (!vis.isOwner) {
+        await recordProfileVisit(pool, userRow.id, requesterId);
       }
 
       let requestPending = false;
