@@ -58,6 +58,7 @@ const abuseRoutes = require('./routes/abuse')(pool, redisClient);
 const adminRoutes = require('./routes/admin')(pool);
 const aiCaptionRoutes = require('./routes/ai-caption');
 const analyticsRoutes = require('./routes/analytics')(pool);
+const studioRoutes = require('./routes/studio');
 const sharePreviewModule = require('./routes/sharePreview');
 const sharePreviewRoutes = sharePreviewModule(pool, redisClient);
 const { escapeHtml } = sharePreviewModule;
@@ -302,6 +303,7 @@ app.use('/api/abuse', abuseRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/ai-caption', aiCaptionRoutes);
 app.use('/api/analytics', analyticsRoutes);
+app.use('/api/studio', studioRoutes);
 
 // ============================================
 // Root API Info

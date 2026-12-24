@@ -32,6 +32,7 @@ const CreatorDashboard = lazyWithRetry(() => import('../pages/creator/Dashboard'
 const CreatorAnalytics = lazyWithRetry(() => import('../pages/creator/Analytics'));
 const CreatorTopPosts = lazyWithRetry(() => import('../pages/creator/TopPosts'));
 const CreatorAudience = lazyWithRetry(() => import('../pages/creator/Audience'));
+const AnalyticsDashboard = lazyWithRetry(() => import('../pages/AnalyticsDashboard'));
 const TermsOfService = lazyWithRetry(() => import('../pages/TermsOfService'));
 const PrivacyPolicy = lazyWithRetry(() => import('../pages/PrivacyPolicy'));
 const GrievanceOfficer = lazyWithRetry(() => import('../pages/GrievanceOfficer'));
@@ -213,6 +214,7 @@ const AppRoutes = () => {
         <Route path="/creator/analytics" element={wrapRoute(<ProtectedRoute><CreatorAnalytics /></ProtectedRoute>)} />
         <Route path="/creator/top-posts" element={wrapRoute(<ProtectedRoute><CreatorTopPosts /></ProtectedRoute>)} />
         <Route path="/creator/audience" element={wrapRoute(<ProtectedRoute><CreatorAudience /></ProtectedRoute>)} />
+        <Route path="/analytics" element={wrapRoute(<ProtectedRoute><AnalyticsDashboard /></ProtectedRoute>)} />
 
         {/* 404 — sets noindex so Google doesn't waste crawl budget on SPA routes */}
         <Route path="*" element={<ErrorBoundary variant="route"><NotFound /></ErrorBoundary>} />
