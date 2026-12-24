@@ -40,28 +40,45 @@ const NICHES = [
 /* ─── Real QR Implementation ─────────────────────────── */
 const QRView = ({ userId, size = 196 }) => {
   const safeSize = Number(size) || 196;
+  const logoSize = Math.max(8, Math.round(safeSize * 0.16));
+  const pad = Math.max(2, Math.round(safeSize * 0.03));
+  const radius = Math.max(4, Math.round(safeSize * 0.05));
   return (
-    <div style={{ position: 'relative', width: safeSize, height: safeSize, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <QRCodeSVG 
-        value={userId || SITE_URL} 
-        size={safeSize} 
-        level="H" 
-        bgColor="#ffffff" 
-        fgColor="#000000" 
+    <div
+      role="img"
+      aria-label="Profile QR Code"
+      style={{ position: 'relative', width: safeSize, height: safeSize, display: 'inline-block' }}
+    >
+      <QRCodeSVG
+        value={userId || SITE_URL}
+        size={safeSize}
+        level="H"
+        bgColor="#ffffff"
+        fgColor="#000000"
         includeMargin={true}
-        style={{ borderRadius: 14 }}
+        style={{ display: 'block', borderRadius: 14 }}
       />
-      <div style={{ 
-        position: 'absolute', 
-        background: '#ffffff', 
-        padding: Math.max(1, Math.floor(safeSize * 0.04)), 
-        borderRadius: '50%',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        boxShadow: '0 0 0 2px #fff'
-      }}>
-        <DrandeeLogo glow={false} style={{ width: Math.max(8, Math.floor(safeSize * 0.22)), height: Math.max(8, Math.floor(safeSize * 0.22)), color: "#111" }} className="" />
+      <div
+        style={{
+          position: 'absolute',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
+          zIndex: 2,
+          background: 'var(--bg-primary)',
+          padding: pad,
+          borderRadius: radius,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          pointerEvents: 'none',
+        }}
+      >
+        <DrandeeLogo
+          glow={false}
+          className=""
+          style={{ width: logoSize, height: logoSize, display: 'block', color: 'var(--text-primary)' }}
+        />
       </div>
     </div>
   );

@@ -1,88 +1,52 @@
-import { useMemo, useState } from "react";
-import { profileUrl as buildProfileUrl } from "../../config/seo";
+import { useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
+import { SITE_URL, profileUrl as buildProfileUrl } from "../../config/seo";
 import { WAIcon, IGIcon, XIcon, TGIcon } from "../reels/ReelsIcons";
 import DrandeeLogo from "../brand/DrandeeLogo";
 
-/* ── QR code generator (deterministic, permanent per userId) ── */
-const generateQRCells = (userId) => {
-  const seed = String(userId)
-    .split("")
-    .reduce((a, c) => (Math.imul(31, a) + c.charCodeAt(0)) | 0, 0);
-  const abs = Math.abs(seed);
-  const cells = [];
-
-  for (let r = 0; r < 25; r++) {
-    for (let c = 0; c < 25; c++) {
-      // Finder patterns (top-left, top-right, bottom-left corners)
-      const isFinderPattern =
-        (r < 9 && c < 9) ||
-        (r < 9 && c > 15) ||
-        (r > 15 && c < 9);
-
-      let filled;
-      if (isFinderPattern) {
-        // Classic finder pattern squares
-        const inTopLeft   = r < 8 && c < 8;
-        const inTopRight  = r < 8 && c > 16;
-        const inBotLeft   = r > 16 && c < 8;
-        const borderTL    = inTopLeft   && (r === 0 || r === 6 || c === 0 || c === 6);
-        const centerTL    = inTopLeft   && r >= 2 && r <= 4 && c >= 2 && c <= 4;
-        const borderTR    = inTopRight  && (r === 0 || r === 6 || c === 17 || c === 24);
-        const centerTR    = inTopRight  && r >= 2 && r <= 4 && c >= 19 && c <= 22;
-        const borderBL    = inBotLeft   && (r === 17 || r === 24 || c === 0 || c === 6);
-        const centerBL    = inBotLeft   && r >= 19 && r <= 22 && c >= 2 && c <= 4;
-        filled = borderTL || centerTL || borderTR || centerTR || borderBL || centerBL;
-      } else {
-        filled = ((abs * (r + 3) * (c + 7) + r * c) % 5) < 2;
-      }
-      if (filled) cells.push({ r, c });
-    }
-  }
-  return cells;
-};
-
-const QRCode = ({ userId, size = 180 }) => {
-  const cells = useMemo(() => generateQRCells(userId), [userId]);
-  const cell  = size / 25;
-  const logoBox = Math.max(24, Math.floor(size * 0.2));
-  const logoSize = Math.max(16, Math.floor(size * 0.14));
+/* ── QR code with centred brand logo overlay ── */
+const QRCode = ({ value, userId, size = 180 }) => {
+  const safeSize = Number(size) || 180;
+  const qrValue = value || (userId ? buildProfileUrl(userId) : SITE_URL);
+  const logoSize = Math.max(8, Math.round(safeSize * 0.16));
+  const pad = Math.max(2, Math.round(safeSize * 0.03));
+  const radius = Math.max(4, Math.round(safeSize * 0.05));
   return (
     <div
       role="img"
       aria-label="Profile QR Code"
-      style={{ position: "relative", width: size, height: size, display: "flex", alignItems: "center", justifyContent: "center" }}
+      style={{ position: "relative", width: safeSize, height: safeSize, display: "inline-block" }}
     >
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        aria-hidden="true"
-      >
-        <rect width={size} height={size} fill="var(--bg-primary, #121215)" rx={14} />
-        {cells.map(({ r, c }) => (
-          <rect
-            key={`${r}-${c}`}
-            x={c * cell + 0.5}
-            y={r * cell + 0.5}
-            width={cell - 1}
-            height={cell - 1}
-            fill="var(--primary)"
-            rx={1}
-          />
-        ))}
-        {/* Center logo cutout */}
-        <rect x={(size - logoBox) / 2} y={(size - logoBox) / 2} width={logoBox} height={logoBox} fill="var(--bg-primary, #121215)" rx={6} />
-      </svg>
+      <QRCodeSVG
+        value={qrValue}
+        size={safeSize}
+        level="H"
+        bgColor="#ffffff"
+        fgColor="#000000"
+        includeMargin={true}
+        style={{ display: "block", borderRadius: 14 }}
+      />
       <div
         style={{
           position: "absolute",
+          top: "50%",
+          left: "50%",
+          transform: "translate(-50%, -50%)",
+          zIndex: 2,
+          background: "var(--bg-primary)",
+          padding: pad,
+          borderRadius: radius,
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
           pointerEvents: "none",
         }}
       >
-        <DrandeeLogo glow={false} className="" style={{ width: logoSize, height: logoSize, color: "var(--text-primary)" }} />
+        <DrandeeLogo
+          glow={false}
+          className=""
+          style={{ width: logoSize, height: logoSize, display: "block", color: "var(--text-primary)" }}
+        />
       </div>
     </div>
   );
@@ -154,7 +118,7 @@ const ShareProfileModal = ({ user, onClose }) => {
         <div style={S.qrSection}>
           <div style={S.qrCard}>
             <div style={S.qrGlow} />
-            <QRCode userId={user?.id || "default"} size={180} />
+            <QRCode value={profileUrl} userId={user?.id || "default"} size={180} />
           </div>
           <p style={S.qrName}>@{user?.username || user?.name || "profile"}</p>
           <p style={S.qrHint}>Scan to visit profile</p>
