@@ -61,7 +61,7 @@ const analyticsRoutes = require('./routes/analytics')(pool);
 const studioRoutes = require('./routes/studio');
 const sharePreviewModule = require('./routes/sharePreview');
 const sharePreviewRoutes = sharePreviewModule(pool, redisClient);
-const { escapeHtml } = sharePreviewModule;
+const { escapeHtml, buildPlainHeading, SR_ONLY_STYLE } = sharePreviewModule;
 
 const app = express();
 
@@ -402,6 +402,7 @@ const seoInterceptor = async (req, res, next) => {
 
     let html = fs.readFileSync(indexPath, 'utf8');
     let title = 'Drandee';
+    let heading = 'Discover Talent. Not Just Followers.';
     let description = 'Check out this content on Drandee!';
     const SEO_BASE = getSiteUrl();
     let imageUrl = `${SEO_BASE}/og-image.png`;
@@ -412,10 +413,12 @@ const seoInterceptor = async (req, res, next) => {
 
     if (staticMeta) {
       title = staticMeta.title;
+      heading = staticMeta.heading;
       description = staticMeta.description;
     } else if (isTag && id) {
       const cleanTag = decodeURIComponent(String(id)).replace(/^#+/, '').toLowerCase();
       title = `#${cleanTag} Creators & Posts | Drandee`;
+      heading = `#${cleanTag} on Drandee`;
       description = `Explore top #${cleanTag} videos, photos, and creators on Drandee.`;
       ogUrl = `${SEO_BASE}/tag/${encodeURIComponent(cleanTag)}`;
       jsonLdObj = {
@@ -427,7 +430,8 @@ const seoInterceptor = async (req, res, next) => {
       };
     } else if (isReel && !isNaN(id)) {
       try {
-        const postResult = await pool.query(
+        const db = req.app.get('db') || pool;
+        const postResult = await db.query(
           'SELECT id, caption, image_url, thumbnail_url, video_url, content_type, created_at, creator_name, creator_id, is_private, is_deleted FROM posts WHERE id = $1 LIMIT 1',
           [id]
         );
@@ -438,6 +442,7 @@ const seoInterceptor = async (req, res, next) => {
           } else {
             const creatorLabel = post.creator_name || 'Creator';
             title = post.caption ? `${creatorLabel} on Drandee — "${post.caption.slice(0, 60)}"` : `${creatorLabel} on Drandee`;
+            heading = post.caption ? `${creatorLabel} on Drandee: ${post.caption.slice(0, 60)}` : `${creatorLabel} on Drandee`;
             description = post.caption || description;
             imageUrl = post.thumbnail_url || post.image_url || `${SEO_BASE}/og-image.png`;
             ogUrl = `${SEO_BASE}/v/${post.id}`;
@@ -475,6 +480,7 @@ const seoInterceptor = async (req, res, next) => {
             const displayName = user.name || user.username || 'Creator';
             const handle = user.username || id;
             title = `${displayName} (@${handle}) | Drandee Creator`;
+            heading = `${displayName} (@${handle}) on Drandee`;
             description = user.bio || `Discover ${displayName} (@${handle}) on Drandee — short videos, posts, and creator rank.`;
             imageUrl = user.profile_pic || imageUrl;
             ogUrl = `${SEO_BASE}/u/${encodeURIComponent(handle)}`;
@@ -519,9 +525,15 @@ const seoInterceptor = async (req, res, next) => {
     }
 
     if (staticMeta) {
-      const noscriptHtml = `<noscript><main><h1>${escapeHtml(staticMeta.heading)}</h1><p>${escapeHtml(staticMeta.summary)}</p><nav><a href="/">Home</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/creator-guidelines">Creator guidelines</a> · <a href="/faq">FAQ</a></nav></main></noscript>`;
+      const noscriptHtml = `<noscript><main><p><strong>${escapeHtml(staticMeta.heading)}</strong></p><p>${escapeHtml(staticMeta.summary)}</p><nav><a href="/">Home</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/creator-guidelines">Creator guidelines</a> · <a href="/faq">FAQ</a></nav></main></noscript>`;
       html = html.replace(/<noscript>[\s\S]*?<\/noscript>/i, noscriptHtml);
     }
+
+    const eHeading = escapeHtml(buildPlainHeading(heading, 150) || 'Discover Talent. Not Just Followers.');
+    html = html.replace(
+      /<div\s+id=["']root["'][^>]*>[\s\S]*?<\/div>/i,
+      `<div id="root"><h1 style="${SR_ONLY_STYLE}">${eHeading}</h1></div>`
+    );
 
     if (jsonLdObj && typeof jsonLdObj === 'object' && Object.keys(jsonLdObj).length > 0) {
       const ldScript = `  <script type="application/ld+json">${JSON.stringify(jsonLdObj).replace(/</g, '\\u003c')}</script>\n`;
