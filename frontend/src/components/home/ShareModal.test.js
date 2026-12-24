@@ -90,5 +90,10 @@ describe('Item 10: Share sheet official brand SVG icons & targets', () => {
     expect(screen.getByTestId('brand-icon-instagram')).toHaveAttribute('viewBox', '0 0 24 24');
     expect(screen.getByTestId('brand-icon-x')).toHaveAttribute('fill', 'currentColor');
     expect(screen.getByTestId('brand-icon-telegram')).toHaveAttribute('fill', '#26A5E4');
+
+    const qr = screen.getByRole('img', { name: 'Profile QR Code' });
+    expect(qr.innerHTML).toContain('#FF073A');
+    expect(qr.innerHTML).toContain('#00F0FF');
+    expect(qr.innerHTML).not.toContain('<text');
   });
 });

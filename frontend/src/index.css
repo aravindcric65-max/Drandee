@@ -4,8 +4,9 @@
 
 :root {
   /* Primary Colors */
-  --primary: #5B52C7;
-  --primary-btn: #5B52C7;
+  --primary: #FF073A;
+  --primary-btn: #CC002B;
+  --primary-contrast: #FFFFFF;
   --primary-light: #7F77DD;
   --primary-dark: #4940B0;
 
@@ -222,7 +223,7 @@ button:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible, [role="butt
 
 .btn-primary {
   background: var(--primary-btn, var(--primary));
-  color: #fff;
+  color: var(--primary-contrast, #fff);
   font-weight: 400;
   font-size: var(--text-body);
   padding: 12px 24px;

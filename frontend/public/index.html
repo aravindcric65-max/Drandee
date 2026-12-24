@@ -3,13 +3,20 @@
   <head>
     <script>
       (function () {
+        var theme = 'dark';
         try {
           var t = localStorage.getItem('drandee-theme');
-          if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
-          else document.documentElement.setAttribute('data-theme', 'dark');
+          if (t === 'light' || t === 'dark') {
+            theme = t;
+          } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            theme = 'light';
+          }
         } catch (e) {
-          document.documentElement.setAttribute('data-theme', 'dark');
+          if (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) {
+            theme = 'light';
+          }
         }
+        document.documentElement.setAttribute('data-theme', theme);
       })();
     </script>
     <meta charset="UTF-8" />
