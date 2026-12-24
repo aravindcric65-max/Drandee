@@ -64,7 +64,7 @@ const styles = {
   },
   logoGroup: { display: "flex", alignItems: "center", gap: "8px", minWidth: 0 },
   accent: {
-    color: "var(--primary)"
+    color: "var(--primary, #FF073A)"
   },
   orb1: {
     position: "fixed", top: "-20%", left: "50%", transform: "translateX(-50%)",
