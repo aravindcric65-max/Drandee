@@ -9,19 +9,18 @@ const KpiCard = ({ title, value, change, Icon, isRatio }) => {
   const isNew = change === null;
 
   let displayValue;
-  if (isRatio) {
-    displayValue =
-      value === null || value === undefined || !Number.isFinite(Number(value))
-        ? '—'
-        : `${Number(value).toFixed(2)}%`;
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) {
+    displayValue = '—';
+  } else if (isRatio) {
+    displayValue = `${Number(value).toFixed(2)}%`;
   } else {
-    displayValue = Number(value || 0).toLocaleString();
+    displayValue = Number(value).toLocaleString();
   }
 
   return (
     <div
       data-testid="studio-kpi-card"
-      className="rounded-2xl border border-[var(--border)] bg-[var(--card,var(--bg-elevated))] p-5 h-full flex flex-col justify-between"
+      className="rounded-2xl border border-[var(--border)] bg-[var(--card,var(--bg-elevated))] p-5 min-h-[144px] h-full flex flex-col justify-between"
     >
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="w-10 h-10 rounded-xl bg-[var(--primary,#FF073A)]/10 text-[var(--primary,#FF073A)] flex items-center justify-center">
@@ -56,51 +55,45 @@ const KpiCard = ({ title, value, change, Icon, isRatio }) => {
       </div>
 
       <div>
-        <h3 className="text-2xl sm:text-3xl font-bold text-[var(--text,var(--text-primary))] tabular-nums mb-1">
+        <h3 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)] tabular-nums mb-1 leading-tight">
           {displayValue}
         </h3>
-        <p className="text-sm font-medium text-[var(--text-secondary,var(--text))]">{title}</p>
-        <p className="text-xs text-[var(--muted,var(--text-muted))] mt-0.5">vs previous 30 days</p>
+        <p className="text-sm font-medium text-[var(--text-secondary)] truncate">{title}</p>
+        <p className="text-xs text-[var(--text-muted)] mt-0.5">vs previous 30 days</p>
       </div>
     </div>
   );
 };
 
 const KpiGrid = ({ summary }) => {
-  if (!summary) {
-    return (
-      <div className="rounded-2xl border border-[var(--border)] bg-[var(--card,var(--bg-elevated))] p-6">
-        <p className="text-sm text-[var(--muted,var(--text-muted))]">Loading KPIs...</p>
-      </div>
-    );
-  }
+  const hasSummary = Boolean(summary);
 
   const kpis = [
     {
       title: 'Total Respects',
-      value: summary.totalRespects || 0,
-      change: summary.monthlyGrowth?.respects,
+      value: hasSummary ? (summary.totalRespects ?? 0) : null,
+      change: hasSummary ? summary.monthlyGrowth?.respects : undefined,
       Icon: Heart,
       isRatio: false,
     },
     {
       title: 'Total Views',
-      value: summary.totalViews || 0,
-      change: summary.monthlyGrowth?.views,
+      value: hasSummary ? (summary.totalViews ?? 0) : null,
+      change: hasSummary ? summary.monthlyGrowth?.views : undefined,
       Icon: Eye,
       isRatio: false,
     },
     {
       title: 'Profile Visits',
-      value: summary.profileVisits || 0,
-      change: summary.monthlyGrowth?.profileVisits,
+      value: hasSummary ? (summary.profileVisits ?? 0) : null,
+      change: hasSummary ? summary.monthlyGrowth?.profileVisits : undefined,
       Icon: Users,
       isRatio: false,
     },
     {
       title: 'Respect-to-View Ratio',
-      value: summary.respectToViewRatio,
-      change: summary.monthlyGrowth?.ratio,
+      value: hasSummary ? summary.respectToViewRatio : null,
+      change: hasSummary ? summary.monthlyGrowth?.ratio : undefined,
       Icon: TrendingUp,
       isRatio: true,
     },

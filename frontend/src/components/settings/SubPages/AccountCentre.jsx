@@ -200,7 +200,7 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
             <SettingsRow icon={<Key size={18}/>} title="Connected sign-in" description="Linked providers" onClick={() => onSelectSection?.('providers')} />
             <SettingsRow icon={<Monitor size={18}/>} title="Active sessions" description="Signed-in devices" onClick={() => onSelectSection?.('sessions')} />
             <SettingsRow icon={<Activity size={18}/>} title="Activity log" description="Respects, saves, sign-in history" onClick={() => onSelectSection?.('activity')} />
-            <SettingsRow icon={<TrendingUp size={18}/>} title="Creator tools" description="Analytics, dashboard" onClick={() => onSelectSection?.('creator')} />
+            <SettingsRow icon={<TrendingUp size={18}/>} title="Drandee Studio" description="Analytics, dashboard and creator tools" onClick={() => onSelectSection?.('creator')} />
           </SettingsSection>
         )}
 
@@ -445,31 +445,34 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
           </>
         )}
 
-        {/* Creator tools */}
+        {/* Drandee Studio */}
         {initialSection === 'creator' && (
-          <SettingsSection label="Creator tools">
-            <div className="p-4 space-y-4">
-              <div className="p-4 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] space-y-2">
-                <p className="text-[16px] font-semibold text-[var(--text-primary)]">Creator Dashboard</p>
-                <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
+          <SettingsSection label="Drandee Studio">
+            <div className="p-4">
+              <div className="p-5 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border)] space-y-4">
+                <div className="flex items-start gap-3">
+                  <span className="w-10 h-10 rounded-xl bg-[var(--primary)]/10 text-[var(--primary)] flex items-center justify-center shrink-0">
+                    <TrendingUp size={20} />
+                  </span>
+                  <div className="min-w-0">
+                    <h3 className="text-[16px] font-semibold text-[var(--text-primary)] leading-snug">
+                      Drandee Studio
+                    </h3>
+                    <p className="text-[13px] text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                      Analytics, dashboard and creator tools
+                    </p>
+                  </div>
+                </div>
+                <p className="text-[13px] text-[var(--text-muted)] leading-relaxed">
                   Track views, Respects, audience growth, and top posts across your content.
                 </p>
-                <div className="pt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    className={btnPrimary}
-                    onClick={() => navigate('/creator/dashboard')}
-                  >
-                    Open Creator Dashboard
-                  </button>
-                  <button
-                    type="button"
-                    className={btnSecondary}
-                    onClick={() => navigate('/creator-guidelines')}
-                  >
-                    Creator Guidelines
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className={`${btnPrimary} w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center`}
+                  onClick={() => navigate('/analytics')}
+                >
+                  Open Drandee Studio
+                </button>
               </div>
             </div>
           </SettingsSection>

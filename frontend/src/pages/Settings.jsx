@@ -32,7 +32,7 @@ const SECTION_TITLES = {
   notifications: 'Notifications',
   feed: 'Feed preferences',
   activity: 'Activity log',
-  creator: 'Creator tools',
+  creator: 'Drandee Studio',
   data: 'Data & activity',
   delete: 'Delete account',
   report: 'Report a problem',

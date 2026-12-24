@@ -16,7 +16,9 @@ export default function BrandLoader({ label = "Loading Drandee", size = 64, full
       className={"brand-loader flex flex-col items-center justify-center gap-4 " + (fullHeight ? "min-h-[100dvh]" : "py-16")}
       style={{ background: "var(--bg-primary)" }}
     >
-      <DrandeeLogo className="brand-loader-mark" style={{ width: size, height: size }} />
+      <span className="logo-chip logo-chip-lg brand-loader-mark">
+        <DrandeeLogo style={{ width: size, height: size }} />
+      </span>
       <span
         aria-hidden="true"
         className="brand-loader-bar"

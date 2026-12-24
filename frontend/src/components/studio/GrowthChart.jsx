@@ -96,21 +96,21 @@ const GrowthChart = ({ growth }) => {
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
             <XAxis
               dataKey="date"
-              tick={{ fontSize: 12, fill: 'var(--muted, #9CA3AF)' }}
+              tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
               interval="preserveStartEnd"
               stroke="var(--border)"
             />
             <YAxis
-              tick={{ fontSize: 12, fill: 'var(--muted, #9CA3AF)' }}
+              tick={{ fontSize: 12, fill: 'var(--text-muted)' }}
               stroke="var(--border)"
               width={44}
             />
             <Tooltip
               contentStyle={{
-                backgroundColor: 'var(--card, #1C1C22)',
-                border: '1px solid var(--border, #2E2E38)',
+                backgroundColor: 'var(--bg-elevated)',
+                border: '1px solid var(--border)',
                 borderRadius: 12,
-                color: 'var(--text, #FFFFFF)',
+                color: 'var(--text-primary)',
               }}
             />
             <Area
