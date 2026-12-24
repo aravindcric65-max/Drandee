@@ -155,7 +155,7 @@
       "dest": "/index.html"
     },
     {
-      "src": "^/(?:login|about|how-it-works|creator-guidelines|faq|feed|reels|profile|search|notifications|settings|upload|spotlight)$",
+      "src": "^/(?:login|about|how-it-works|creator-guidelines|faq|feed|reels|profile|search|notifications|settings|upload|spotlight|analytics)$",
       "dest": "/index.html"
     },
     {
