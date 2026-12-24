@@ -3,9 +3,8 @@
 /**
  * Drandee Studio Daily Rollup Job (Idempotent CLI / Scheduled Worker)
  *
- * Aggregates raw engagement & profile visit tables into:
- *   - daily_post_stats
- *   - daily_creator_stats
+ * Discovers target table columns from information_schema.columns at runtime
+ * so the upsert omits optional columns (such as updated_at) if not present yet.
  *
  * Rank Score Formula (weighted sum per creator per stat_date):
  *   rank_score = (respects * 3) + (views * 1) + (profile_visits * 2)
@@ -25,6 +24,59 @@ const RANK_WEIGHTS = Object.freeze({
 });
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+const TABLE_COLUMNS_SQL = `
+  SELECT column_name
+  FROM information_schema.columns
+  WHERE table_schema = 'public'
+    AND table_name = $1
+`;
+
+async function getTableColumns(pool, tableName) {
+  const res = await pool.query(TABLE_COLUMNS_SQL, [tableName]);
+  const cols = new Set(
+    (res?.rows || []).map((r) => String(r.column_name).toLowerCase()).filter(Boolean)
+  );
+  if (cols.size === 0) {
+    throw new Error(`Table "${tableName}" not found or has no columns in information_schema.columns`);
+  }
+  return cols;
+}
+
+/**
+ * Builds the column list, SELECT list, and ON CONFLICT DO UPDATE SET assignments
+ * strictly from columns discovered in information_schema.columns.
+ */
+function buildUpsertSpec({
+  keyCols,
+  metricCols,
+  availableCols,
+  tableName,
+  conflictMode = 'replace',
+  updateMetricCols = null,
+}) {
+  const presentMetrics = metricCols.filter((c) => availableCols.has(c));
+  const insertCols = [...keyCols, ...presentMetrics];
+  const selectExprs = [...keyCols, ...presentMetrics];
+
+  const metricsToUpdate = updateMetricCols
+    ? updateMetricCols.filter((c) => availableCols.has(c))
+    : presentMetrics;
+
+  const setClauses = metricsToUpdate.map((c) =>
+    conflictMode === 'greatest'
+      ? `${c} = GREATEST(COALESCE(${tableName}.${c}, 0), EXCLUDED.${c})`
+      : `${c} = EXCLUDED.${c}`
+  );
+
+  if (availableCols.has('updated_at')) {
+    insertCols.push('updated_at');
+    selectExprs.push('NOW()');
+    setClauses.push('updated_at = NOW()');
+  }
+
+  return { insertCols, selectExprs, setClauses };
+}
 
 function getYesterdayDateString(now = new Date()) {
   const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
@@ -60,7 +112,16 @@ function parseCliDateArg(argv = process.argv.slice(2)) {
   return null;
 }
 
-const POST_ROLLUP_SQL = `
+function buildPostRollupSql(availableCols) {
+  const { insertCols, selectExprs, setClauses } = buildUpsertSpec({
+    keyCols: ['post_id', 'stat_date'],
+    metricCols: ['views', 'respects', 'shares', 'saves'],
+    availableCols,
+    tableName: 'daily_post_stats',
+    conflictMode: 'replace',
+  });
+
+  return `
   WITH post_views AS (
     SELECT post_id, COUNT(*)::bigint AS views
     FROM watch_sessions
@@ -107,32 +168,25 @@ const POST_ROLLUP_SQL = `
       )
   )
   INSERT INTO daily_post_stats (
-    post_id,
-    stat_date,
-    views,
-    respects,
-    shares,
-    saves,
-    updated_at
+    ${insertCols.join(',\n    ')}
   )
   SELECT
-    post_id,
-    stat_date,
-    views,
-    respects,
-    shares,
-    saves,
-    NOW()
+    ${selectExprs.join(',\n    ')}
   FROM combined
   ON CONFLICT (post_id, stat_date) DO UPDATE SET
-    views = EXCLUDED.views,
-    respects = EXCLUDED.respects,
-    shares = EXCLUDED.shares,
-    saves = EXCLUDED.saves,
-    updated_at = NOW()
+    ${setClauses.join(',\n    ')}
 `;
+}
 
-function buildCreatorRollupSql({ includeProfileVisits = true } = {}) {
+function buildCreatorRollupSql(availableCols, { includeProfileVisits = true } = {}) {
+  const { insertCols, selectExprs, setClauses } = buildUpsertSpec({
+    keyCols: ['creator_id', 'stat_date'],
+    metricCols: ['views', 'respects', 'profile_visits', 'unique_respecters', 'rank_score'],
+    availableCols,
+    tableName: 'daily_creator_stats',
+    conflictMode: 'replace',
+  });
+
   const visitsCte = includeProfileVisits
     ? `
   creator_visits AS (
@@ -194,37 +248,15 @@ function buildCreatorRollupSql({ includeProfileVisits = true } = {}) {
        OR cvi.creator_id IS NOT NULL
   )
   INSERT INTO daily_creator_stats (
-    creator_id,
-    stat_date,
-    views,
-    respects,
-    profile_visits,
-    unique_respecters,
-    rank_score,
-    updated_at
+    ${insertCols.join(',\n    ')}
   )
   SELECT
-    creator_id,
-    stat_date,
-    views,
-    respects,
-    profile_visits,
-    unique_respecters,
-    rank_score,
-    NOW()
+    ${selectExprs.join(',\n    ')}
   FROM combined
   ON CONFLICT (creator_id, stat_date) DO UPDATE SET
-    views = EXCLUDED.views,
-    respects = EXCLUDED.respects,
-    profile_visits = EXCLUDED.profile_visits,
-    unique_respecters = EXCLUDED.unique_respecters,
-    rank_score = EXCLUDED.rank_score,
-    updated_at = NOW()
+    ${setClauses.join(',\n    ')}
 `;
 }
-
-const CREATOR_ROLLUP_SQL = buildCreatorRollupSql({ includeProfileVisits: true });
-const CREATOR_ROLLUP_SQL_NO_VISITS = buildCreatorRollupSql({ includeProfileVisits: false });
 
 async function runStudioRollup({ pool, targetDate = null, logger = console } = {}) {
   if (!pool || typeof pool.query !== 'function') {
@@ -241,7 +273,9 @@ async function runStudioRollup({ pool, targetDate = null, logger = console } = {
   };
 
   try {
-    const postRes = await pool.query(POST_ROLLUP_SQL, [statDate]);
+    const postCols = await getTableColumns(pool, 'daily_post_stats');
+    const postSql = buildPostRollupSql(postCols);
+    const postRes = await pool.query(postSql, [statDate]);
     summary.postStatsRows = Number(postRes?.rowCount) || 0;
   } catch (err) {
     logger.error(`[studioRollup] daily_post_stats failed for ${statDate}:`, err.message);
@@ -249,22 +283,24 @@ async function runStudioRollup({ pool, targetDate = null, logger = console } = {
   }
 
   try {
-    const creatorRes = await pool.query(CREATOR_ROLLUP_SQL, [statDate]);
-    summary.creatorStatsRows = Number(creatorRes?.rowCount) || 0;
-  } catch (err) {
-    if (err?.code === '42P01' && /profile_visits/i.test(err.message || '')) {
-      logger.warn(`[studioRollup] profile_visits table missing; falling back to 0 visits for ${statDate}`);
-      try {
-        const fallbackRes = await pool.query(CREATOR_ROLLUP_SQL_NO_VISITS, [statDate]);
+    const creatorCols = await getTableColumns(pool, 'daily_creator_stats');
+    const creatorSql = buildCreatorRollupSql(creatorCols, { includeProfileVisits: true });
+    try {
+      const creatorRes = await pool.query(creatorSql, [statDate]);
+      summary.creatorStatsRows = Number(creatorRes?.rowCount) || 0;
+    } catch (err) {
+      if (err?.code === '42P01' && /profile_visits/i.test(err.message || '')) {
+        logger.warn(`[studioRollup] profile_visits table missing; falling back to 0 visits for ${statDate}`);
+        const fallbackSql = buildCreatorRollupSql(creatorCols, { includeProfileVisits: false });
+        const fallbackRes = await pool.query(fallbackSql, [statDate]);
         summary.creatorStatsRows = Number(fallbackRes?.rowCount) || 0;
-      } catch (fallbackErr) {
-        logger.error(`[studioRollup] daily_creator_stats fallback failed for ${statDate}:`, fallbackErr.message);
-        summary.errors.push({ step: 'daily_creator_stats', message: fallbackErr.message });
+      } else {
+        throw err;
       }
-    } else {
-      logger.error(`[studioRollup] daily_creator_stats failed for ${statDate}:`, err.message);
-      summary.errors.push({ step: 'daily_creator_stats', message: err.message });
     }
+  } catch (err) {
+    logger.error(`[studioRollup] daily_creator_stats failed for ${statDate}:`, err.message);
+    summary.errors.push({ step: 'daily_creator_stats', message: err.message });
   }
 
   return summary;
@@ -290,9 +326,11 @@ if (require.main === module) {
 
 module.exports = {
   RANK_WEIGHTS,
-  POST_ROLLUP_SQL,
-  CREATOR_ROLLUP_SQL,
-  CREATOR_ROLLUP_SQL_NO_VISITS,
+  TABLE_COLUMNS_SQL,
+  getTableColumns,
+  buildUpsertSpec,
+  buildPostRollupSql,
+  buildCreatorRollupSql,
   getYesterdayDateString,
   resolveTargetDate,
   parseCliDateArg,
