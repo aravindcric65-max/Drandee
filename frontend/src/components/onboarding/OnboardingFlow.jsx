@@ -528,9 +528,7 @@ const OnboardingFlow = ({ onComplete }) => {
             </button>
           ) : (
             <div className="min-w-[44px] flex items-center">
-              <span className="brand-logo-badge">
-                <DrandeeLogo className="w-8 h-8" />
-              </span>
+              <DrandeeLogo className="w-8 h-8" />
             </div>
           )}
 
@@ -541,11 +539,7 @@ const OnboardingFlow = ({ onComplete }) => {
           </div>
 
           <div className="min-w-[44px] flex justify-end">
-            {stepIndex > 0 && (
-              <span className="brand-logo-badge">
-                <DrandeeLogo className="w-7 h-7" />
-              </span>
-            )}
+            {stepIndex > 0 && <DrandeeLogo className="w-7 h-7" />}
           </div>
         </div>
 
@@ -576,9 +570,7 @@ const OnboardingFlow = ({ onComplete }) => {
               exit={{ opacity: 0, y: -16 }}
               className="w-full flex flex-col items-center py-4"
             >
-              <span className="brand-logo-badge brand-logo-badge-lg mb-4">
-                <DrandeeLogo className="w-14 h-14" />
-              </span>
+              <DrandeeLogo className="w-14 h-14 mb-4" />
               <h1 className="text-[length:var(--text-h1)] sm:text-[length:var(--text-display)] font-bold tracking-[-0.02em] mb-2 text-center">
                 Claim your handle
               </h1>
