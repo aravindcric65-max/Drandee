@@ -56,6 +56,9 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 20px;
+
+  /* Top-section brand logo badge (visible in light mode only) */
+  --brand-logo-badge: #121215;
 }
 
 /* ── Brand font variable ── */
@@ -97,6 +100,9 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 4px 20px rgba(0, 0, 0, 0.5);
+
+  /* Dark theme needs no backdrop circle */
+  --brand-logo-badge: transparent;
 }
 
 * {
@@ -298,6 +304,19 @@ button:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible, [role="butt
 }
 
 /* ── BrandLoader ─────────────────────────────────────── */
+.brand-logo-badge {
+  background: var(--brand-logo-badge);
+  color: #FFFFFF;
+  border-radius: 50%;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.brand-logo-badge-lg {
+  padding: 6px;
+}
 .brand-loader { color: var(--text-primary); }
 .brand-loader-mark { animation: brandLoaderPulse 1.6s ease-in-out infinite; }
 @keyframes brandLoaderPulse {
