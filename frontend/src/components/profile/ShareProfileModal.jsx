@@ -27,25 +27,22 @@ const QRCode = ({ value, userId, size = 180 }) => {
         style={{ display: "block", borderRadius: 14 }}
       />
       <div
+        className="logo-chip"
         style={{
           position: "absolute",
           top: "50%",
           left: "50%",
           transform: "translate(-50%, -50%)",
           zIndex: 2,
-          background: "var(--bg-primary)",
           padding: pad,
           borderRadius: radius,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
           pointerEvents: "none",
         }}
       >
         <DrandeeLogo
           glow={false}
           className=""
-          style={{ width: logoSize, height: logoSize, display: "block", color: "var(--text-primary)" }}
+          style={{ width: logoSize, height: logoSize, display: "block" }}
         />
       </div>
     </div>
