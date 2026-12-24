@@ -110,7 +110,9 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
       >
         {/* Left: logo + wordmark */}
         <div className="pl-6 flex items-center gap-2.5 shrink-0">
-          <DrandeeLogo className="w-8 h-8" />
+          <span className="logo-chip">
+            <DrandeeLogo className="w-8 h-8" />
+          </span>
           <DrandeeWordmark className="text-xl" showGradient={false} />
         </div>
 
