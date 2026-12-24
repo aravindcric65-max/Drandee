@@ -6,13 +6,16 @@
  * Verifies:
  *   1. Profile visit logging on GET /api/user/:id and GET /api/user/username/:username
  *      (counts anonymous & non-owner visits, skips owner self-views, never fails on DB errors).
- *   2. Daily rollup (backend/jobs/studioRollup.js):
+ *   2. Runtime information_schema.columns discovery in studioRollup & studioBackfill:
+ *      - omits updated_at when absent from live schema
+ *      - includes updated_at = NOW() when present
+ *   3. Daily rollup (backend/jobs/studioRollup.js):
  *      - respect, share, save, watch_session events are reflected in daily_post_stats and daily_creator_stats
  *      - unique_respecters uses COUNT(DISTINCT user_id) across creator posts
  *      - profile_visits increment daily_creator_stats.profile_visits and weighted rank_score (3*respects + 1*views + 2*profile_visits)
  *      - running rollup twice produces identical rows (idempotent ON CONFLICT DO UPDATE)
  *      - graceful error handling (logs and continues on failures / 42P01 fallback)
- *   3. Historical backfill (backend/jobs/studioBackfill.js):
+ *   4. Historical backfill (backend/jobs/studioBackfill.js):
  *      - seeds daily_post_stats & daily_creator_stats from posts.watch_count / total_respects / share_count / save_count
  *      - running backfill twice produces identical rows (idempotent)
  *
@@ -29,20 +32,28 @@ const BACKEND_ROOT = path.resolve(__dirname, '..');
 
 const {
   RANK_WEIGHTS,
-  POST_ROLLUP_SQL,
-  CREATOR_ROLLUP_SQL,
+  getTableColumns,
+  buildPostRollupSql,
+  buildCreatorRollupSql,
   resolveTargetDate,
   runStudioRollup,
 } = require(path.join(BACKEND_ROOT, 'jobs', 'studioRollup.js'));
 
 const {
-  POST_BACKFILL_SQL,
-  CREATOR_BACKFILL_SQL,
+  buildPostBackfillSql,
+  buildCreatorBackfillSql,
   runStudioBackfill,
 } = require(path.join(BACKEND_ROOT, 'jobs', 'studioBackfill.js'));
 
-function createInMemoryAnalyticsDb() {
+function createInMemoryAnalyticsDb({ hasUpdatedAt = true } = {}) {
+  const basePostCols = ['post_id', 'stat_date', 'views', 'respects', 'shares', 'saves'];
+  const baseCreatorCols = ['creator_id', 'stat_date', 'views', 'respects', 'profile_visits', 'unique_respecters', 'rank_score'];
+
   const state = {
+    tableColumns: {
+      daily_post_stats: hasUpdatedAt ? [...basePostCols, 'updated_at'] : [...basePostCols],
+      daily_creator_stats: hasUpdatedAt ? [...baseCreatorCols, 'updated_at'] : [...baseCreatorCols],
+    },
     users: [
       { id: 10, name: 'Creator One', username: 'creator_one', is_protected: false, account_status: 'ACTIVE', role: 'user' },
       { id: 11, name: 'Viewer Two', username: 'viewer_two', is_protected: false, account_status: 'ACTIVE', role: 'user' },
@@ -94,13 +105,29 @@ function createInMemoryAnalyticsDb() {
   };
 
   let nextVisitId = 1;
-
   const toDateStr = (val) => new Date(val).toISOString().slice(0, 10);
+
+  const assertSchemaRespected = (sql, tableName) => {
+    const allowedCols = new Set(state.tableColumns[tableName] || []);
+    if (!allowedCols.has('updated_at')) {
+      assert(
+        !/\bupdated_at\b/i.test(sql),
+        `SQL for ${tableName} referenced "updated_at" even though information_schema omits it`
+      );
+    }
+  };
 
   const pool = {
     state,
     async query(sql, params = []) {
       const s = String(sql).replace(/\s+/g, ' ').trim();
+
+      // --- Schema column discovery ---
+      if (/FROM information_schema\.columns/i.test(s)) {
+        const tableName = String(params[0] || '');
+        const cols = state.tableColumns[tableName] || [];
+        return { rows: cols.map((column_name) => ({ column_name })) };
+      }
 
       // --- User route queries ---
       if (/FROM user_blocks/i.test(s)) {
@@ -137,6 +164,7 @@ function createInMemoryAnalyticsDb() {
 
       // --- Studio daily_post_stats rollup ---
       if (/INSERT INTO daily_post_stats/i.test(s) && /WITH post_views AS/i.test(s)) {
+        assertSchemaRespected(s, 'daily_post_stats');
         assert(s.includes('ON CONFLICT (post_id, stat_date) DO UPDATE'), 'daily_post_stats rollup must use ON CONFLICT DO UPDATE');
         const targetDate = String(params[0]);
         let affected = 0;
@@ -166,6 +194,7 @@ function createInMemoryAnalyticsDb() {
 
       // --- Studio daily_creator_stats rollup ---
       if (/INSERT INTO daily_creator_stats/i.test(s) && /WITH creator_views AS/i.test(s)) {
+        assertSchemaRespected(s, 'daily_creator_stats');
         assert(s.includes('ON CONFLICT (creator_id, stat_date) DO UPDATE'), 'daily_creator_stats rollup must use ON CONFLICT DO UPDATE');
         const usesProfileVisitsTable = /FROM profile_visits pv/i.test(s);
         if (usesProfileVisitsTable && state.simulateProfileVisitsMissing) {
@@ -228,6 +257,7 @@ function createInMemoryAnalyticsDb() {
 
       // --- Backfill daily_post_stats ---
       if (/INSERT INTO daily_post_stats/i.test(s) && /FROM posts p/i.test(s)) {
+        assertSchemaRespected(s, 'daily_post_stats');
         assert(s.includes('ON CONFLICT (post_id, stat_date) DO UPDATE'), 'daily_post_stats backfill must use ON CONFLICT DO UPDATE');
         let affected = 0;
         for (const p of state.posts) {
@@ -256,6 +286,7 @@ function createInMemoryAnalyticsDb() {
 
       // --- Backfill daily_creator_stats ---
       if (/INSERT INTO daily_creator_stats/i.test(s) && /WITH creator_post_totals AS/i.test(s)) {
+        assertSchemaRespected(s, 'daily_creator_stats');
         assert(s.includes('ON CONFLICT (creator_id, stat_date) DO UPDATE'), 'daily_creator_stats backfill must use ON CONFLICT DO UPDATE');
         const grouped = new Map();
         for (const p of state.posts) {
@@ -379,43 +410,64 @@ async function runTests() {
   console.log('Studio Analytics Rollup & Backfill Tests');
   console.log('======================================\n');
 
-  const { pool, state } = createInMemoryAnalyticsDb();
+  // Test 1: Dynamic schema SQL builder with and without updated_at
+  assert.deepStrictEqual(RANK_WEIGHTS, { respects: 3, views: 1, profile_visits: 2 });
+
+  const postColsNoUpdated = new Set(['post_id', 'stat_date', 'views', 'respects', 'shares', 'saves']);
+  const creatorColsNoUpdated = new Set(['creator_id', 'stat_date', 'views', 'respects', 'profile_visits', 'unique_respecters', 'rank_score']);
+  assert(!/\bupdated_at\b/i.test(buildPostRollupSql(postColsNoUpdated)));
+  assert(!/\bupdated_at\b/i.test(buildCreatorRollupSql(creatorColsNoUpdated)));
+  assert(!/\bupdated_at\b/i.test(buildPostBackfillSql(postColsNoUpdated)));
+  assert(!/\bupdated_at\b/i.test(buildCreatorBackfillSql(creatorColsNoUpdated)));
+
+  const postColsWithUpdated = new Set([...postColsNoUpdated, 'updated_at']);
+  const creatorColsWithUpdated = new Set([...creatorColsNoUpdated, 'updated_at']);
+  assert(/\bupdated_at\b/i.test(buildPostRollupSql(postColsWithUpdated)));
+  assert(/\bupdated_at\b/i.test(buildCreatorRollupSql(creatorColsWithUpdated)));
+  assert(/\bupdated_at\b/i.test(buildPostBackfillSql(postColsWithUpdated)));
+  assert(/\bupdated_at\b/i.test(buildCreatorBackfillSql(creatorColsWithUpdated)));
+
+  assert.strictEqual(resolveTargetDate('2026-12-24'), '2026-12-24');
+  assert.throws(() => resolveTargetDate('not-a-date'));
+  console.log('PASS 1: Runtime schema SQL builder (with/without updated_at), weights, and date validation verified.');
+
+  // Run full end-to-end against schema WITHOUT updated_at first (simulating pre-migration live DB)
+  const noUpdated = createInMemoryAnalyticsDb({ hasUpdatedAt: false });
+  const colsCheck = await getTableColumns(noUpdated.pool, 'daily_post_stats');
+  assert.strictEqual(colsCheck.has('updated_at'), false);
+  noUpdated.state.watch_sessions.push({ user_id: 11, post_id: 101, created_at: '2026-12-24T10:00:00.000Z' });
+  const noUpdBackfill = await runStudioBackfill({ pool: noUpdated.pool });
+  const noUpdRollup = await runStudioRollup({ pool: noUpdated.pool, targetDate: '2026-12-24' });
+  assert.strictEqual(noUpdBackfill.errors.length, 0);
+  assert.strictEqual(noUpdRollup.errors.length, 0);
+  assert.strictEqual(noUpdBackfill.postStatsRows, 2);
+  assert.strictEqual(noUpdRollup.postStatsRows, 1);
+  console.log('PASS 2: Backfill & rollup succeeded on live-like schema without updated_at.');
+
+  // Full suite with updated_at present
+  const { pool, state } = createInMemoryAnalyticsDb({ hasUpdatedAt: true });
   const today = new Date().toISOString().slice(0, 10);
   const targetTs = `${today}T12:00:00.000Z`;
   const otherDayTs = '2026-12-01T12:00:00.000Z';
 
-  // Verify SQL constants document exact weights & conflict keys
-  assert.deepStrictEqual(RANK_WEIGHTS, { respects: 3, views: 1, profile_visits: 2 });
-  assert(POST_ROLLUP_SQL.includes('ON CONFLICT (post_id, stat_date) DO UPDATE'));
-  assert(CREATOR_ROLLUP_SQL.includes('ON CONFLICT (creator_id, stat_date) DO UPDATE'));
-  assert(POST_BACKFILL_SQL.includes('ON CONFLICT (post_id, stat_date) DO UPDATE'));
-  assert(CREATOR_BACKFILL_SQL.includes('ON CONFLICT (creator_id, stat_date) DO UPDATE'));
-  assert.strictEqual(resolveTargetDate('2026-12-24'), '2026-12-24');
-  assert.throws(() => resolveTargetDate('not-a-date'));
-  console.log('PASS 1: Rollup weights, SQL ON CONFLICT clauses, and date validation verified.');
-
-  // Test 2: Profile visits logged via GET /api/user/:id and GET /api/user/username/:username
+  // Test 3: Profile visits logged via GET /api/user/:id and GET /api/user/username/:username
   const app = loadUserRouter(pool);
   const server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
 
   try {
-    // Viewer 11 views creator 10 by ID
     const resById = await httpGet(server, '/api/user/10', { 'x-test-viewer-id': '11' });
     assert.strictEqual(resById.status, 200);
     assert.strictEqual(resById.json.success, true);
 
-    // Anonymous viewer views creator 10 by username
     const resAnonByUsername = await httpGet(server, '/api/user/username/creator_one');
     assert.strictEqual(resAnonByUsername.status, 200);
     assert.strictEqual(resAnonByUsername.json.success, true);
 
-    // Viewer 12 views creator 10 by username
     const resAuthByUsername = await httpGet(server, '/api/user/username/creator_one', { 'x-test-viewer-id': '12' });
     assert.strictEqual(resAuthByUsername.status, 200);
 
-    // Owner self-views MUST NOT be recorded
     const resSelfById = await httpGet(server, '/api/user/10', { 'x-test-viewer-id': '10' });
     const resSelfByUsername = await httpGet(server, '/api/user/username/creator_one', { 'x-test-viewer-id': '10' });
     assert.strictEqual(resSelfById.status, 200);
@@ -426,7 +478,6 @@ async function runTests() {
     assert.strictEqual(state.profile_visits[1].visitor_user_id, null);
     assert.strictEqual(state.profile_visits[2].visitor_user_id, 12);
 
-    // Non-blocking test: if profile_visits table is missing, profile route still returns 200
     state.simulateProfileVisitsMissing = true;
     const silentWarn = [];
     const origWarn = console.warn;
@@ -439,16 +490,12 @@ async function runTests() {
       console.warn = origWarn;
       state.simulateProfileVisitsMissing = false;
     }
-    console.log('PASS 2: Profile visit logging verified (id + username routes, anonymous + authed, owner excluded, non-blocking error recovery).');
+    console.log('PASS 3: Profile visit logging verified (id + username routes, anonymous + authed, owner excluded, non-blocking error recovery).');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
 
-  // Test 3: Seed watch_sessions, respects, shares, saved_posts and verify rollup
-  // Post 101 (creator 10): 2 views, 2 respects (users 11 & 12), 1 share, 1 save on targetTs
-  // Post 102 (creator 10, user_id null, creator_id 10): 1 view, 1 respect (user 11 again — must NOT double count unique_respecters!)
-  // Post 103 (creator 10, deleted): events on deleted post must be ignored
-  // Events on otherDayTs must NOT leak into today's rollup
+  // Test 4: Seed watch_sessions, respects, shares, saved_posts and verify rollup
   state.watch_sessions.push(
     { user_id: 11, post_id: 101, created_at: targetTs },
     { user_id: 12, post_id: 101, created_at: targetTs },
@@ -477,8 +524,7 @@ async function runTests() {
   assert.strictEqual(run1.postStatsRows, 2);
   assert.strictEqual(run1.creatorStatsRows, 1);
 
-  const p101Stats = state.daily_post_stats.get(`101:${today}`);
-  assert.deepStrictEqual(p101Stats, {
+  assert.deepStrictEqual(state.daily_post_stats.get(`101:${today}`), {
     post_id: 101,
     stat_date: today,
     views: 2,
@@ -486,9 +532,7 @@ async function runTests() {
     shares: 1,
     saves: 1,
   });
-
-  const p102Stats = state.daily_post_stats.get(`102:${today}`);
-  assert.deepStrictEqual(p102Stats, {
+  assert.deepStrictEqual(state.daily_post_stats.get(`102:${today}`), {
     post_id: 102,
     stat_date: today,
     views: 1,
@@ -498,9 +542,6 @@ async function runTests() {
   });
   assert.strictEqual(state.daily_post_stats.has(`103:${today}`), false, 'Deleted post must be excluded');
 
-  // Creator 10 totals for today:
-  // views = 2 + 1 = 3, respects = 2 + 1 = 3, profile_visits = 3, unique_respecters = 2 (users 11 & 12)
-  // rank_score = 3*3 + 3*1 + 3*2 = 9 + 3 + 6 = 18.00
   const creatorStatsRun1 = { ...state.daily_creator_stats.get(`10:${today}`) };
   assert.deepStrictEqual(creatorStatsRun1, {
     creator_id: 10,
@@ -511,9 +552,9 @@ async function runTests() {
     unique_respecters: 2,
     rank_score: '18.00',
   });
-  console.log('PASS 3: Respect/share/save/watch, unique_respecters, profile_visits, and weighted rank_score verified.');
+  console.log('PASS 4: Respect/share/save/watch, unique_respecters, profile_visits, and weighted rank_score verified.');
 
-  // Test 4: Idempotency — running rollup a second time produces identical values
+  // Test 5: Idempotency — running rollup twice produces identical values
   const snapshotPost101 = { ...state.daily_post_stats.get(`101:${today}`) };
   const snapshotPost102 = { ...state.daily_post_stats.get(`102:${today}`) };
   const snapshotCreator = { ...state.daily_creator_stats.get(`10:${today}`) };
@@ -523,9 +564,9 @@ async function runTests() {
   assert.deepStrictEqual(state.daily_post_stats.get(`101:${today}`), snapshotPost101);
   assert.deepStrictEqual(state.daily_post_stats.get(`102:${today}`), snapshotPost102);
   assert.deepStrictEqual(state.daily_creator_stats.get(`10:${today}`), snapshotCreator);
-  console.log('PASS 4: Running studioRollup twice yielded identical counts (idempotent).');
+  console.log('PASS 5: Running studioRollup twice yielded identical counts (idempotent).');
 
-  // Test 5: Backfill seeds historical stats from posts.* and is idempotent
+  // Test 6: Backfill seeds historical stats from posts.* and is idempotent
   const bf1 = await runStudioBackfill({ pool });
   assert.strictEqual(bf1.errors.length, 0);
   assert.strictEqual(bf1.postStatsRows, 2);
@@ -549,7 +590,6 @@ async function runTests() {
   });
   assert.strictEqual(state.daily_post_stats.has('103:2026-12-20'), false, 'Deleted post must be excluded from backfill');
 
-  // Creator 10 on 2026-12-20: views=20, respects=5, rank_score = 5*3 + 20*1 = 35.00
   const bfCreatorSnap = { ...state.daily_creator_stats.get('10:2026-12-20') };
   assert.deepStrictEqual(bfCreatorSnap, {
     creator_id: 10,
@@ -564,12 +604,17 @@ async function runTests() {
   const bf2 = await runStudioBackfill({ pool });
   assert.strictEqual(bf2.errors.length, 0);
   assert.deepStrictEqual(state.daily_creator_stats.get('10:2026-12-20'), bfCreatorSnap);
-  console.log('PASS 5: Running studioBackfill twice seeded historical stats idempotently.');
+  console.log('PASS 6: Running studioBackfill twice seeded historical stats idempotently.');
 
-  // Test 6: Rollup fault-tolerance (logs error and continues)
+  // Test 7: Rollup fault-tolerance (logs error and continues)
   const quietLogger = { error: () => {}, warn: () => {} };
   const failingPool = {
-    async query(sql) {
+    async query(sql, params) {
+      if (/FROM information_schema\.columns/i.test(sql)) {
+        const t = String(params[0] || '');
+        const cols = t === 'daily_post_stats' ? [...postColsWithUpdated] : [...creatorColsWithUpdated];
+        return { rows: cols.map((column_name) => ({ column_name })) };
+      }
       if (/INSERT INTO daily_post_stats/i.test(sql)) {
         throw new Error('simulated post rollup failure');
       }
@@ -585,7 +630,7 @@ async function runTests() {
   assert.strictEqual(errSummary.errors.length, 1);
   assert.strictEqual(errSummary.errors[0].step, 'daily_post_stats');
   assert.strictEqual(errSummary.creatorStatsRows, 1, 'Creator rollup fallback must still run when post rollup fails');
-  console.log('PASS 6: Rollup error wrapping & missing-table fallback verified.');
+  console.log('PASS 7: Rollup error wrapping & missing-table fallback verified.');
 
   console.log('\nALL STUDIO ROLLUP TESTS PASSED.');
 }

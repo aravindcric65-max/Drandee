@@ -3,57 +3,71 @@
 /**
  * Drandee Studio Historical Backfill Job (Idempotent CLI / One-Off Seeder)
  *
+ * Discovers target table columns from information_schema.columns at runtime
+ * so the upsert omits optional columns (such as updated_at) if not present yet.
+ *
  * Seeds daily_post_stats and daily_creator_stats from existing aggregate
  * columns on posts (watch_count, total_respects, share_count, save_count)
  * grouped by each post's creation date so the Studio dashboard is populated
  * on first load without double-counting on repeated runs.
- *
- * Uses GREATEST(...) on conflict so re-running never inflates or downgrades
- * existing daily rollup metrics.
  *
  * Usage (CLI only; no public HTTP routes):
  *   node jobs/studioBackfill.js
  *   npm run backfill:studio
  */
 
-const { RANK_WEIGHTS } = require('./studioRollup');
+const { RANK_WEIGHTS, getTableColumns, buildUpsertSpec } = require('./studioRollup');
 
-const POST_BACKFILL_SQL = `
+function buildPostBackfillSql(availableCols) {
+  const { insertCols, selectExprs, setClauses } = buildUpsertSpec({
+    keyCols: ['post_id', 'stat_date'],
+    metricCols: ['views', 'respects', 'shares', 'saves'],
+    availableCols,
+    tableName: 'daily_post_stats',
+    conflictMode: 'greatest',
+  });
+
+  return `
+  WITH combined AS (
+    SELECT
+      p.id AS post_id,
+      COALESCE(p.created_at::date, CURRENT_DATE) AS stat_date,
+      COALESCE(p.watch_count, 0)::bigint AS views,
+      COALESCE(p.total_respects, 0)::bigint AS respects,
+      COALESCE(p.share_count, 0)::bigint AS shares,
+      COALESCE(p.save_count, 0)::bigint AS saves
+    FROM posts p
+    WHERE p.is_deleted = false
+      AND COALESCE(p.creator_id, p.user_id) IS NOT NULL
+      AND (
+        COALESCE(p.watch_count, 0) > 0
+        OR COALESCE(p.total_respects, 0) > 0
+        OR COALESCE(p.share_count, 0) > 0
+        OR COALESCE(p.save_count, 0) > 0
+      )
+  )
   INSERT INTO daily_post_stats (
-    post_id,
-    stat_date,
-    views,
-    respects,
-    shares,
-    saves,
-    updated_at
+    ${insertCols.join(',\n    ')}
   )
   SELECT
-    p.id AS post_id,
-    COALESCE(p.created_at::date, CURRENT_DATE) AS stat_date,
-    COALESCE(p.watch_count, 0)::bigint AS views,
-    COALESCE(p.total_respects, 0)::bigint AS respects,
-    COALESCE(p.share_count, 0)::bigint AS shares,
-    COALESCE(p.save_count, 0)::bigint AS saves,
-    NOW()
-  FROM posts p
-  WHERE p.is_deleted = false
-    AND COALESCE(p.creator_id, p.user_id) IS NOT NULL
-    AND (
-      COALESCE(p.watch_count, 0) > 0
-      OR COALESCE(p.total_respects, 0) > 0
-      OR COALESCE(p.share_count, 0) > 0
-      OR COALESCE(p.save_count, 0) > 0
-    )
+    ${selectExprs.join(',\n    ')}
+  FROM combined
   ON CONFLICT (post_id, stat_date) DO UPDATE SET
-    views = GREATEST(daily_post_stats.views, EXCLUDED.views),
-    respects = GREATEST(daily_post_stats.respects, EXCLUDED.respects),
-    shares = GREATEST(daily_post_stats.shares, EXCLUDED.shares),
-    saves = GREATEST(daily_post_stats.saves, EXCLUDED.saves),
-    updated_at = NOW()
+    ${setClauses.join(',\n    ')}
 `;
+}
 
-const CREATOR_BACKFILL_SQL = `
+function buildCreatorBackfillSql(availableCols) {
+  const { insertCols, selectExprs, setClauses } = buildUpsertSpec({
+    keyCols: ['creator_id', 'stat_date'],
+    metricCols: ['views', 'respects', 'profile_visits', 'unique_respecters', 'rank_score'],
+    updateMetricCols: ['views', 'respects', 'rank_score'],
+    availableCols,
+    tableName: 'daily_creator_stats',
+    conflictMode: 'greatest',
+  });
+
+  return `
   WITH creator_post_totals AS (
     SELECT
       COALESCE(p.creator_id, p.user_id) AS creator_id,
@@ -68,36 +82,31 @@ const CREATOR_BACKFILL_SQL = `
         OR COALESCE(p.total_respects, 0) > 0
       )
     GROUP BY COALESCE(p.creator_id, p.user_id), COALESCE(p.created_at::date, CURRENT_DATE)
+  ),
+  combined AS (
+    SELECT
+      creator_id,
+      stat_date,
+      views,
+      respects,
+      0::bigint AS profile_visits,
+      0::integer AS unique_respecters,
+      (
+        respects * ${RANK_WEIGHTS.respects} +
+        views * ${RANK_WEIGHTS.views}
+      )::numeric(10,2) AS rank_score
+    FROM creator_post_totals
   )
   INSERT INTO daily_creator_stats (
-    creator_id,
-    stat_date,
-    views,
-    respects,
-    profile_visits,
-    unique_respecters,
-    rank_score,
-    updated_at
+    ${insertCols.join(',\n    ')}
   )
   SELECT
-    creator_id,
-    stat_date,
-    views,
-    respects,
-    0::bigint AS profile_visits,
-    0::integer AS unique_respecters,
-    (
-      respects * ${RANK_WEIGHTS.respects} +
-      views * ${RANK_WEIGHTS.views}
-    )::numeric(10,2) AS rank_score,
-    NOW()
-  FROM creator_post_totals
+    ${selectExprs.join(',\n    ')}
+  FROM combined
   ON CONFLICT (creator_id, stat_date) DO UPDATE SET
-    views = GREATEST(daily_creator_stats.views, EXCLUDED.views),
-    respects = GREATEST(daily_creator_stats.respects, EXCLUDED.respects),
-    rank_score = GREATEST(daily_creator_stats.rank_score, EXCLUDED.rank_score),
-    updated_at = NOW()
+    ${setClauses.join(',\n    ')}
 `;
+}
 
 async function runStudioBackfill({ pool, logger = console } = {}) {
   if (!pool || typeof pool.query !== 'function') {
@@ -111,7 +120,9 @@ async function runStudioBackfill({ pool, logger = console } = {}) {
   };
 
   try {
-    const postRes = await pool.query(POST_BACKFILL_SQL);
+    const postCols = await getTableColumns(pool, 'daily_post_stats');
+    const postSql = buildPostBackfillSql(postCols);
+    const postRes = await pool.query(postSql);
     summary.postStatsRows = Number(postRes?.rowCount) || 0;
   } catch (err) {
     logger.error('[studioBackfill] daily_post_stats backfill failed:', err.message);
@@ -119,7 +130,9 @@ async function runStudioBackfill({ pool, logger = console } = {}) {
   }
 
   try {
-    const creatorRes = await pool.query(CREATOR_BACKFILL_SQL);
+    const creatorCols = await getTableColumns(pool, 'daily_creator_stats');
+    const creatorSql = buildCreatorBackfillSql(creatorCols);
+    const creatorRes = await pool.query(creatorSql);
     summary.creatorStatsRows = Number(creatorRes?.rowCount) || 0;
   } catch (err) {
     logger.error('[studioBackfill] daily_creator_stats backfill failed:', err.message);
@@ -147,7 +160,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  POST_BACKFILL_SQL,
-  CREATOR_BACKFILL_SQL,
+  buildPostBackfillSql,
+  buildCreatorBackfillSql,
   runStudioBackfill,
 };

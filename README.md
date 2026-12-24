@@ -98,3 +98,12 @@ function MyComponent() {
 ## License
 
 Proprietary - Drandee
+
+## Studio Analytics Pipeline (Backend CLI)
+
+```powershell
+cd C:\dev\Drandee\backend
+node scripts/migrate.js
+npm.cmd run backfill:studio
+npm.cmd run rollup:studio
+```
