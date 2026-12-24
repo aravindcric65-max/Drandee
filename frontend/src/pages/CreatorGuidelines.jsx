@@ -57,7 +57,7 @@ const S = {
     margin: '0 0 18px 0',
   },
   reportCard: {
-    background: 'rgba(255,255,255,0.03)',
+    background: 'var(--bg-elevated)',
     border: `1px solid ${C.border}`,
     borderRadius: 8,
     padding: '14px 16px',
@@ -65,7 +65,7 @@ const S = {
   reportLabel: {
     fontWeight: 600,
     fontSize: 14,
-    color: 'rgba(255,255,255,0.88)',
+    color: 'var(--text-primary)',
     display: 'block',
     marginBottom: 4,
   },
@@ -139,14 +139,14 @@ export default function CreatorGuidelines() {
           reported:
         </p>
         <ul style={S.ruleList}>
-          <li><strong style={{ color: 'rgba(255,255,255,0.88)' }}>Spam and misleading content.</strong> Repetitive, commercial, or deceptive posts designed to manipulate discovery ranking or mislead viewers.</li>
-          <li><strong style={{ color: 'rgba(255,255,255,0.88)' }}>Harassment and bullying.</strong> Targeted abuse, threats, intimidation, or coordinated hostility aimed at an individual.</li>
-          <li><strong style={{ color: 'rgba(255,255,255,0.88)' }}>Hate speech.</strong> Slurs, dehumanisation, or attacks directed at people based on race, religion, gender, sexual orientation, disability, or other protected characteristics.</li>
-          <li><strong style={{ color: 'rgba(255,255,255,0.88)' }}>Violence and dangerous acts.</strong> Graphic violence, encouragement of self-harm, or depictions of dangerous acts likely to cause real-world injury.</li>
-          <li><strong style={{ color: 'rgba(255,255,255,0.88)' }}>Sexual content.</strong> Nudity, sexually explicit imagery, or adult material unsuitable for a general audience.</li>
-          <li><strong style={{ color: 'rgba(255,255,255,0.88)' }}>False information.</strong> Demonstrably fabricated claims presented as fact, especially where they risk real-world harm.</li>
-          <li><strong style={{ color: 'rgba(255,255,255,0.88)' }}>Copyright infringement.</strong> Re-uploading music, video clips, artwork, or another creator's posts without permission or valid rights.</li>
-          <li><strong style={{ color: 'rgba(255,255,255,0.88)' }}>Illegal content.</strong> Any material that violates applicable local, national, or international law.</li>
+          <li><strong style={{ color: 'var(--text-primary)' }}>Spam and misleading content.</strong> Repetitive, commercial, or deceptive posts designed to manipulate discovery ranking or mislead viewers.</li>
+          <li><strong style={{ color: 'var(--text-primary)' }}>Harassment and bullying.</strong> Targeted abuse, threats, intimidation, or coordinated hostility aimed at an individual.</li>
+          <li><strong style={{ color: 'var(--text-primary)' }}>Hate speech.</strong> Slurs, dehumanisation, or attacks directed at people based on race, religion, gender, sexual orientation, disability, or other protected characteristics.</li>
+          <li><strong style={{ color: 'var(--text-primary)' }}>Violence and dangerous acts.</strong> Graphic violence, encouragement of self-harm, or depictions of dangerous acts likely to cause real-world injury.</li>
+          <li><strong style={{ color: 'var(--text-primary)' }}>Sexual content.</strong> Nudity, sexually explicit imagery, or adult material unsuitable for a general audience.</li>
+          <li><strong style={{ color: 'var(--text-primary)' }}>False information.</strong> Demonstrably fabricated claims presented as fact, especially where they risk real-world harm.</li>
+          <li><strong style={{ color: 'var(--text-primary)' }}>Copyright infringement.</strong> Re-uploading music, video clips, artwork, or another creator's posts without permission or valid rights.</li>
+          <li><strong style={{ color: 'var(--text-primary)' }}>Illegal content.</strong> Any material that violates applicable local, national, or international law.</li>
         </ul>
 
         <hr style={S.sep} aria-hidden="true" />

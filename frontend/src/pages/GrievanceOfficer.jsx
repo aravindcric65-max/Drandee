@@ -43,11 +43,11 @@ export default function GrievanceOfficer() {
 
         <h2 style={S.h2}>Contact Details <span style={S.review}>TO BE CONFIRMED before launch</span></h2>
         <p style={S.p}>
-          <strong style={{ color: '#fff' }}>Name:</strong> [Grievance Officer Name — to be provided]<br />
-          <strong style={{ color: '#fff' }}>Designation:</strong> Grievance Officer, Drandee<br />
-          <strong style={{ color: '#fff' }}>Email:</strong> <a href="mailto:appdrandee@gmail.com" style={{ color: C.primary }}>appdrandee@gmail.com</a><br />
-          <strong style={{ color: '#fff' }}>Registered Address:</strong> [Registered address — to be confirmed by legal counsel]<br />
-          <strong style={{ color: '#fff' }}>Response Time:</strong> We aim to respond within 48 hours for general queries. For formal legal complaints under IT Rules 2021, we target resolution within 15 days as required by law.
+          <strong style={{ color: 'var(--text-primary)' }}>Name:</strong> [Grievance Officer Name — to be provided]<br />
+          <strong style={{ color: 'var(--text-primary)' }}>Designation:</strong> Grievance Officer, Drandee<br />
+          <strong style={{ color: 'var(--text-primary)' }}>Email:</strong> <a href="mailto:appdrandee@gmail.com" style={{ color: C.primary }}>appdrandee@gmail.com</a><br />
+          <strong style={{ color: 'var(--text-primary)' }}>Registered Address:</strong> [Registered address — to be confirmed by legal counsel]<br />
+          <strong style={{ color: 'var(--text-primary)' }}>Response Time:</strong> We aim to respond within 48 hours for general queries. For formal legal complaints under IT Rules 2021, we target resolution within 15 days as required by law.
         </p>
         <p style={S.p}>
           Note: Formal legal notices should be sent by email to appdrandee@gmail.com with the subject line "Grievance Notice — [brief description]".

@@ -39,7 +39,7 @@ const S = {
     fontFamily: C.serif,
     fontSize: 'clamp(1rem,2.2vw,1.2rem)',
     fontWeight: 700,
-    color: '#fff',
+    color: 'var(--text-primary)',
     margin: '0 0 16px 0',
     paddingBottom: 10,
     borderBottom: `1px solid ${C.border}`,
@@ -187,7 +187,7 @@ function AccordionItem({ question, answer, isOpen, onToggle, id }) {
           justifyContent: 'space-between',
           alignItems: 'center',
           gap: 12,
-          color: '#fff',
+          color: 'var(--text-primary)',
           fontSize: 15,
           fontWeight: 500,
           lineHeight: 1.4,
@@ -207,7 +207,7 @@ function AccordionItem({ question, answer, isOpen, onToggle, id }) {
             transform: isOpen ? 'rotate(180deg)' : 'rotate(0deg)',
           }}
         >
-          <path d="M3 6l5 5 5-5" stroke="rgba(255,255,255,0.45)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M3 6l5 5 5-5" stroke="var(--text-muted)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </button>
 

@@ -254,10 +254,10 @@ export const ProfileContentViewer = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-3 -ml-2 rounded-full bg-white/10 hover:bg-white/20 pointer-events-auto transition-colors focus:outline-none min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="p-3 -ml-2 rounded-full bg-[var(--bg-elevated)] hover:opacity-80 border border-[var(--border)] text-[var(--text-primary)] pointer-events-auto transition-colors focus:outline-none min-h-[44px] min-w-[44px] flex items-center justify-center"
             aria-label="Close viewer"
           >
-            <ArrowLeft size={24} color="#fff" />
+            <ArrowLeft size={24} />
           </button>
         </div>
 
@@ -277,7 +277,7 @@ export const ProfileContentViewer = ({
                 style={{ height: '100dvh' }}
               >
                 {isVisible ? (
-                  <div className="w-full bg-[#1a1a1a] rounded-[20px] p-4 sm:p-5 overflow-y-auto max-h-[85vh] hide-scrollbar border border-[#252525]">
+                  <div className="w-full bg-[var(--bg-elevated)] rounded-[20px] p-4 sm:p-5 overflow-y-auto max-h-[85vh] hide-scrollbar border border-[var(--border)]">
                     <FeedItem
                       post={post}
                       isActive={i === currentIndex}

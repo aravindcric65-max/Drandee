@@ -32,7 +32,7 @@ export default function SupportContact() {
       <article>
         <h1 style={S.h1}>Help & Support</h1>
 
-        <p style={S.p}>The fastest way to get help is through the <strong style={{ color: '#fff' }}>in-app feedback form</strong>. Go to Settings → Help & feedback while logged in.</p>
+        <p style={S.p}>The fastest way to get help is through the <strong style={{ color: 'var(--text-primary)' }}>in-app feedback form</strong>. Go to Settings → Help & feedback while logged in.</p>
 
         <h2 style={S.h2}>Response Time</h2>
         <p style={S.p}>We aim to respond within 48 hours. For legal notices and formal complaints, contact the <a href="/grievance" style={{ color: C.primary }}>Grievance Officer</a>.</p>

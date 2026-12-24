@@ -38,7 +38,7 @@ export default function TermsOfService() {
         </div>
 
         <h1 style={S.h1}>Terms of Service</h1>
-        <p style={{ ...S.p, fontSize: 13, color: 'rgba(255,255,255,0.4)' }}>Last updated: December 2026 — DRAFT</p>
+        <p style={{ ...S.p, fontSize: 13, color: 'var(--text-muted)' }}>Last updated: December 2026 — DRAFT</p>
 
         <h2 style={S.h2}>1. Acceptance of Terms</h2>
         <p style={S.p}>By accessing or using Drandee, you agree to these Terms of Service and our Privacy Policy. If you do not agree, do not use the platform.</p>
@@ -47,7 +47,7 @@ export default function TermsOfService() {
         <p style={S.p}>You must be at least [AGE — to be confirmed] years old to use Drandee. Users under 18 require verified parental or guardian consent. The specific age threshold and consent mechanism are pending legal review.</p>
 
         <h2 style={S.h2}>3. Your Content <span style={S.review}>LAWYER REVIEW — IP ownership, licence grant scope</span></h2>
-        <p style={S.p}><strong style={{ color: '#fff' }}>You retain full ownership of all content you upload to Drandee.</strong> By posting content, you grant Drandee a non-exclusive, royalty-free licence to display, distribute and promote your content through the platform. The exact scope of this licence (including sub-licensing, geographic scope, and duration) is pending legal review.</p>
+        <p style={S.p}><strong style={{ color: 'var(--text-primary)' }}>You retain full ownership of all content you upload to Drandee.</strong> By posting content, you grant Drandee a non-exclusive, royalty-free licence to display, distribute and promote your content through the platform. The exact scope of this licence (including sub-licensing, geographic scope, and duration) is pending legal review.</p>
 
         <h2 style={S.h2}>4. Prohibited Conduct <span style={S.review}>LAWYER REVIEW — enforcement provisions, penalties</span></h2>
         <p style={S.p}>You agree not to post content that violates our Community Guidelines, infringes third-party intellectual property rights, or violates applicable law. The full list of prohibited conduct and enforcement mechanisms is pending legal review.</p>
