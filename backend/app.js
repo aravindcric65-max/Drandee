@@ -304,6 +304,7 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/ai-caption', aiCaptionRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/studio', studioRoutes);
+app.use('/api/cron', require('./routes/cron'));
 
 // ============================================
 // Root API Info
