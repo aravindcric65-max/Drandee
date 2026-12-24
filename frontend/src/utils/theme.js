@@ -11,7 +11,15 @@ export function normalizeTheme(value) {
   return value === 'light' ? 'light' : 'dark';
 }
 
-/** Read persisted theme preference from localStorage (falling back to DOM attribute or 'dark'). */
+/** Read system theme preference ('light' or 'dark', defaults to 'dark' when matchMedia is unavailable). */
+export function getSystemTheme() {
+  if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+    return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  }
+  return 'dark';
+}
+
+/** Read persisted theme preference from localStorage (falling back to system preference when unset). */
 export function getTheme() {
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
@@ -21,13 +29,7 @@ export function getTheme() {
   } catch {
     // Ignore storage access errors (e.g. private browsing restrictions)
   }
-  if (typeof document !== 'undefined') {
-    const attr = document.documentElement.getAttribute('data-theme');
-    if (attr === 'light' || attr === 'dark') {
-      return attr;
-    }
-  }
-  return 'dark';
+  return getSystemTheme();
 }
 
 /** Apply data-theme attribute and theme-color meta tag without modifying storage. */

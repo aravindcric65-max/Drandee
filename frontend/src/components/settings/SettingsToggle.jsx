@@ -52,9 +52,9 @@ const SettingsToggle = ({ active, onChange, label, description, disabled = false
       >
         <span
           aria-hidden="true"
-          className={`relative inline-block w-11 h-6 rounded-full transition-colors duration-200 ${active ? 'bg-[var(--primary)]' : 'bg-[var(--text-muted)]/45 border border-[var(--border)]'}`}
+          className={`relative inline-block w-11 h-6 rounded-full border-[1.5px] transition-colors duration-200 ${active ? 'bg-[var(--primary)] border-[var(--primary)]' : 'bg-[var(--text-muted)]/35 border-[var(--text-muted)]'}`}
         >
-          <span className={`absolute top-0.5 left-0 h-5 w-5 rounded-full bg-white shadow-sm transition-transform duration-200 ${active ? 'translate-x-5' : 'translate-x-0.5'}`} />
+          <span className={`absolute top-1/2 -translate-y-1/2 left-0 h-5 w-5 rounded-full bg-white ring-1 ring-black/20 shadow-sm transition-transform duration-200 ${active ? 'translate-x-5' : 'translate-x-0.5'}`} />
         </span>
       </button>
     </div>

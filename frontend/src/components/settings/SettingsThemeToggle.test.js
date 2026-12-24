@@ -81,4 +81,40 @@ describe('Settings Dark/Light Theme Toggle', () => {
     fireEvent.change(searchInput, { target: { value: 'zzzznomatch' } });
     expect(screen.queryByRole('switch', { name: 'Dark mode' })).not.toBeInTheDocument();
   });
+
+  test('first visit follows OS prefers-color-scheme: light without writing localStorage, and explicit choice wins', () => {
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = jest.fn((query) => ({
+      matches: query === '(prefers-color-scheme: light)',
+      media: query,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    }));
+
+    try {
+      const { unmount } = render(
+        <MemoryRouter>
+          <SettingsHome onNavigate={jest.fn()} isDesktop={false} activeSection="" />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('switch', { name: 'Dark mode' })).toHaveAttribute('aria-checked', 'false');
+      expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+      expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBeNull();
+      unmount();
+
+      // Explicit user choice in localStorage must override OS light preference
+      window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+      render(
+        <MemoryRouter>
+          <SettingsHome onNavigate={jest.fn()} isDesktop={false} activeSection="" />
+        </MemoryRouter>
+      );
+
+      expect(screen.getByRole('switch', { name: 'Dark mode' })).toHaveAttribute('aria-checked', 'true');
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
+  });
 });

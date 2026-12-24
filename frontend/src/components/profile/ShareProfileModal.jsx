@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { profileUrl as buildProfileUrl } from "../../config/seo";
 import { WAIcon, IGIcon, XIcon, TGIcon } from "../reels/ReelsIcons";
+import DrandeeLogo from "../brand/DrandeeLogo";
 
 /* ── QR code generator (deterministic, permanent per userId) ── */
 const generateQRCells = (userId) => {
@@ -43,30 +44,47 @@ const generateQRCells = (userId) => {
 const QRCode = ({ userId, size = 180 }) => {
   const cells = useMemo(() => generateQRCells(userId), [userId]);
   const cell  = size / 25;
+  const logoBox = Math.max(24, Math.floor(size * 0.2));
+  const logoSize = Math.max(16, Math.floor(size * 0.14));
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox={`0 0 ${size} ${size}`}
+    <div
       role="img"
       aria-label="Profile QR Code"
+      style={{ position: "relative", width: size, height: size, display: "flex", alignItems: "center", justifyContent: "center" }}
     >
-      <rect width={size} height={size} fill="var(--bg-primary, #121215)" rx={14} />
-      {cells.map(({ r, c }) => (
-        <rect
-          key={`${r}-${c}`}
-          x={c * cell + 0.5}
-          y={r * cell + 0.5}
-          width={cell - 1}
-          height={cell - 1}
-          fill="var(--primary)"
-          rx={1}
-        />
-      ))}
-      {/* Center logo mark */}
-      <rect x={size / 2 - 14} y={size / 2 - 14} width={28} height={28} fill="var(--bg-primary, #121215)" rx={6} />
-      <text x={size / 2} y={size / 2 + 5} textAnchor="middle" fill="var(--primary)" fontSize={12} fontWeight="700" fontFamily="system-ui">D</text>
-    </svg>
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        aria-hidden="true"
+      >
+        <rect width={size} height={size} fill="var(--bg-primary, #121215)" rx={14} />
+        {cells.map(({ r, c }) => (
+          <rect
+            key={`${r}-${c}`}
+            x={c * cell + 0.5}
+            y={r * cell + 0.5}
+            width={cell - 1}
+            height={cell - 1}
+            fill="var(--primary)"
+            rx={1}
+          />
+        ))}
+        {/* Center logo cutout */}
+        <rect x={(size - logoBox) / 2} y={(size - logoBox) / 2} width={logoBox} height={logoBox} fill="var(--bg-primary, #121215)" rx={6} />
+      </svg>
+      <div
+        style={{
+          position: "absolute",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          pointerEvents: "none",
+        }}
+      >
+        <DrandeeLogo glow={false} className="" style={{ width: logoSize, height: logoSize, color: "var(--text-primary)" }} />
+      </div>
+    </div>
   );
 };
 
