@@ -144,7 +144,9 @@ export default function Login() {
         <h1 style={S.srOnly}>{isSignup ? 'Create a Drandee account' : 'Log in to Drandee'}</h1>
         {/* ── Logo ── */}
         <div style={S.logoArea}>
-          <DrandeeLogo className="w-16 h-16 mb-4" />
+          <span className="logo-chip logo-chip-lg mb-4">
+            <DrandeeLogo className="w-16 h-16" />
+          </span>
           <DrandeeWordmark className="text-3xl" showGradient={true} />
           <p style={S.logoSub}>Share your moment</p>
         </div>

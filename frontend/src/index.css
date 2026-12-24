@@ -56,6 +56,10 @@
   --radius-sm: 8px;
   --radius-md: 12px;
   --radius-lg: 20px;
+
+  /* Top-section logo chip (visible in light mode only) */
+  --logo-chip-bg: #121212;
+  --logo-chip-fg: #FFFFFF;
 }
 
 /* ── Brand font variable ── */
@@ -97,6 +101,10 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.3);
   --shadow-md: 0 2px 8px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 4px 20px rgba(0, 0, 0, 0.5);
+
+  /* Dark theme needs no chip backdrop; keep white D */
+  --logo-chip-bg: transparent;
+  --logo-chip-fg: #FFFFFF;
 }
 
 * {
@@ -295,6 +303,22 @@ button:focus-visible, a:focus-visible, [tabindex="0"]:focus-visible, [role="butt
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ── Top-section logo chip ────────────────────────────── */
+.logo-chip {
+  background: var(--logo-chip-bg);
+  color: var(--logo-chip-fg);
+  border-radius: 10px;
+  padding: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.logo-chip-lg {
+  padding: 6px;
+  border-radius: 14px;
 }
 
 /* ── BrandLoader ─────────────────────────────────────── */
