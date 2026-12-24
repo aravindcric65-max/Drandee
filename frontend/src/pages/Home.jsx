@@ -182,9 +182,7 @@ const Home = () => {
           <header className="flex-none border-b border-[var(--border)] bg-[var(--bg-primary)]">
             <div className="mx-auto flex min-h-16 w-full max-w-lg items-center justify-between px-4 pt-[env(safe-area-inset-top)] lg:hidden">
               <div className="flex items-center gap-3">
-                <span className="brand-logo-badge">
-                  <DrandeeLogo className="w-8 h-8" />
-                </span>
+                <DrandeeLogo className="w-8 h-8" />
                 <DrandeeWordmark className="text-xl" showGradient={false} />
               </div>
               <div className="flex items-center gap-2">

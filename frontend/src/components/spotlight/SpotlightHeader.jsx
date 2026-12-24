@@ -35,9 +35,7 @@ export default function SpotlightHeader() {
             <ArrowLeft size={22} />
           </button>
           <div style={styles.logoGroup}>
-            <span className="brand-logo-badge">
-              <DrandeeLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" style={{ color: "var(--text-primary)" }} />
-            </span>
+            <DrandeeLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" style={{color:"var(--text-primary)"}} />
             <DrandeeWordmark className="text-base sm:text-xl" showGradient={false} />
           </div>
         </div>
