@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import api from '../api';
 import BrandLoader from '../components/BrandLoader';
 import RankProgressCard from '../components/studio/RankProgressCard';
 import KpiGrid from '../components/studio/KpiGrid';
@@ -33,19 +32,30 @@ const AnalyticsDashboard = () => {
 
       try {
         const [summaryRes, growthRes, topPostsRes] = await Promise.all([
-          api.get('/api/studio/summary'),
-          api.get('/api/studio/growth'),
-          api.get('/api/studio/top-posts'),
+          fetch('/api/studio/summary'),
+          fetch('/api/studio/growth'),
+          fetch('/api/studio/top-posts'),
         ]);
 
         if (cancelled) return;
-        setSummary(summaryRes.data || null);
-        setGrowth(Array.isArray(growthRes.data?.growth) ? growthRes.data.growth : []);
-        setTopPosts(Array.isArray(topPostsRes.data?.posts) ? topPostsRes.data.posts : []);
+
+        if (!summaryRes.ok || !growthRes.ok || !topPostsRes.ok) {
+          throw new Error('Failed to fetch analytics data');
+        }
+
+        const [summaryData, growthData, topPostsData] = await Promise.all([
+          summaryRes.json(),
+          growthRes.json(),
+          topPostsRes.json(),
+        ]);
+
+        setSummary(summaryData || null);
+        setGrowth(Array.isArray(growthData?.growth) ? growthData.growth : []);
+        setTopPosts(Array.isArray(topPostsData?.posts) ? topPostsData.posts : []);
       } catch (err) {
         if (cancelled) return;
         console.error('Failed to fetch analytics data:', err);
-        setError(err.response?.data?.message || err.message || 'Failed to load analytics data');
+        setError(err.message || 'Failed to load analytics data');
       } finally {
         if (!cancelled) setLoading(false);
       }
