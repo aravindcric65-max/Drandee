@@ -141,6 +141,7 @@ export default function Login() {
       <div style={S.orb2} aria-hidden="true"/>
 
       <main style={S.card}>
+        <h1 style={S.srOnly}>{isSignup ? 'Create a Drandee account' : 'Log in to Drandee'}</h1>
         {/* ── Logo ── */}
         <div style={S.logoArea}>
           <DrandeeLogo className="w-16 h-16 mb-4" />
@@ -303,6 +304,17 @@ const S = {
     boxShadow: '0 8px 40px rgba(0,0,0,0.45), 0 0 0 1px color-mix(in srgb, var(--primary) 10%, transparent)',
   },
   logoArea: { textAlign: 'center', marginBottom: 32, display: 'flex', flexDirection: 'column', alignItems: 'center' },
+  srOnly: {
+    position: 'absolute',
+    width: 1,
+    height: 1,
+    margin: -1,
+    padding: 0,
+    overflow: 'hidden',
+    clip: 'rect(0, 0, 0, 0)',
+    whiteSpace: 'nowrap',
+    border: 0,
+  },
   logoSub: { fontSize: 13, color: 'var(--text-muted)', margin: '8px 0 0' },
   errorBox: {
     display: 'flex', alignItems: 'flex-start', gap: 8,

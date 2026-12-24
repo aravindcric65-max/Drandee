@@ -727,6 +727,7 @@ const Profile = () => {
   if (!isOwn && resolveLoading) {
     return (
       <div className="lg:pl-[240px] lg:pt-16" style={{ minHeight: '100dvh', background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column', alignItems: 'center', paddingTop: 'calc(64px + env(safe-area-inset-top, 0px))' }}>
+        <h1 style={S.srOnly}>Creator profile</h1>
         <div aria-busy="true" role="status" aria-label="Loading profile" style={{ width: '100%', maxWidth: 420, padding: '0 24px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, marginTop: 8 }}>
             <div style={{ width: 84, height: 84, borderRadius: '50%', background: 'var(--bg-elevated, var(--bg-secondary))', flexShrink: 0 }} />
@@ -748,6 +749,7 @@ const Profile = () => {
     const isNotFound = resolveError === 'not_found';
     return (
       <div className="lg:pl-[240px] lg:pt-16" style={{ minHeight: '100dvh', background: 'var(--bg-primary)', color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', fontFamily: '-apple-system,system-ui,sans-serif' }}>
+        <h1 style={S.srOnly}>{isNotFound ? 'Profile not found' : 'Profile unavailable'}</h1>
         <div style={{ display: 'flex', alignItems: 'center', padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px', borderBottom: '1px solid var(--border)' }}>
           <IBtn onClick={() => navigate(-1)}><BackIco color='var(--text-primary)' /></IBtn>
           <span style={{ flex: 1, textAlign: 'center', fontWeight: 600, fontSize: 15 }}>Profile</span>
@@ -816,9 +818,9 @@ const Profile = () => {
 
           {/* name + username */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{...S.dispName, color: 'var(--text-primary)'}}>
+            <h1 style={{...S.dispName, color: 'var(--text-primary)'}}>
               {isOwn ? (user?.nickname || user?.name || "—") : (profileData?.name || crName)}
-            </span>
+            </h1>
             {isVerified && (
               <CheckCircle2
                 size={16}
@@ -1751,7 +1753,8 @@ const S = {
   rankRing: { position:"absolute", inset:-5, borderRadius:"50%", border:"2.5px solid", pointerEvents:"none", zIndex:0 },
   picWrap:  { position:"relative", zIndex:1, cursor:"pointer", background: 'var(--bg-elevated, var(--bg-secondary))', borderRadius: '50%' },
   camDot:   { position:"absolute", bottom:0, right:-2, width:24, height:24, borderRadius:"50%", background:"var(--bg-elevated, var(--bg-secondary))", border:"1px solid var(--border)", display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer", zIndex:2 },
-  dispName: { fontSize:18, fontWeight:"600", color:"var(--text-primary)", marginTop:10 },
+  dispName: { fontSize:18, fontWeight:"600", color:"var(--text-primary)", margin:0, marginTop:10, lineHeight:"inherit" },
+  srOnly:   { position:"absolute", width:1, height:1, margin:-1, padding:0, overflow:"hidden", clip:"rect(0, 0, 0, 0)", whiteSpace:"nowrap", border:0 },
   dispUser: { fontSize:13, color:"var(--text-muted)", marginTop:2 },
   rankPill: { display:"flex", alignItems:"center", gap:5, borderRadius:20, border:"1px solid", padding:"4px 11px", marginTop:9, fontSize:12, fontWeight:"500" },
   bio:      { fontSize:13, color:"var(--text-secondary)", textAlign:"center", marginTop:9, lineHeight:"1.55", maxWidth:280 },

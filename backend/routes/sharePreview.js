@@ -34,6 +34,26 @@ function escapeHtml(str) {
     .replace(/[\r\n\t]/g, ' '); // strip newlines/control chars
 }
 
+const SR_ONLY_STYLE =
+  'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0';
+
+// ── Plain-text heading helper (<= maxLen chars, no emojis) ─────────
+function buildPlainHeading(text, maxLen = 150) {
+  if (!text) return '';
+  const stripped = String(text)
+    .replace(/\p{Extended_Pictographic}|\uFE0F|\u200D/gu, '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!stripped) return '';
+  if (stripped.length <= maxLen) return stripped;
+  const limit = Math.max(1, maxLen - 1);
+  const slice = stripped.substring(0, limit);
+  const lastSpace = slice.lastIndexOf(' ');
+  if (lastSpace > limit * 0.6) return slice.substring(0, lastSpace) + '…';
+  return slice + '…';
+}
+
 // ── Truncate on word boundary at ~150 chars ─────────────────────────
 function truncateCaption(text, maxLen = 150) {
   if (!text) return '';
@@ -66,8 +86,9 @@ function pickThumbnail(row) {
 }
 
 // ── Build the full HTML document ────────────────────────────────────
-function buildPreviewHTML({ title, description, imageUrl, ogUrl, ogType, twitterCard, twitterCreator, videoUrl, jsonLd, robots, noscriptContent }) {
+function buildPreviewHTML({ title, description, heading, imageUrl, ogUrl, ogType, twitterCard, twitterCreator, videoUrl, jsonLd, robots, noscriptContent }) {
   const eTitle = escapeHtml(title);
+  const eHeading = escapeHtml(buildPlainHeading(heading || title, 150) || 'Drandee');
   const eDesc = escapeHtml(description);
   const eImage = escapeHtml(imageUrl || '');
   const eUrl = escapeHtml(ogUrl);
@@ -105,6 +126,7 @@ function buildPreviewHTML({ title, description, imageUrl, ogUrl, ogType, twitter
   ${jsonLdStr ? `<script type="application/ld+json">${jsonLdStr}</script>` : ''}
 </head>
 <body style="background:#0f0f13;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box">
+  <h1 style="${SR_ONLY_STYLE}">${eHeading}</h1>
   <a href="/" style="text-decoration:none;margin-bottom:24px">
     <span style="font-size:24px;font-weight:900;color:#fff;letter-spacing:-0.5px">Drandee</span>
   </a>
@@ -139,6 +161,7 @@ function genericPreview(statusCode) {
   const url = `${baseUrl}/`;
   const html = buildPreviewHTML({
     title,
+    heading: 'Drandee — Discover Talent. Not Just Followers.',
     description: desc,
     imageUrl: image,
     ogUrl: url,
@@ -238,6 +261,10 @@ module.exports = (pool, redisClient) => {
 
       // Post is publicly previewable — build rich metadata
       const displayName = row.creator_name || row.creator_username || 'Creator';
+      const plainSnippet = row.caption ? buildPlainHeading(row.caption, 60) : '';
+      const heading = plainSnippet
+        ? `${displayName} on Drandee: ${plainSnippet}`
+        : `${displayName} on Drandee`;
       const shortSnippet = row.caption ? truncateCaption(row.caption, 60) : '';
       const title = shortSnippet ? `${displayName} on Drandee — "${shortSnippet}"` : `${displayName} on Drandee`;
       const caption = row.caption ? truncateCaption(row.caption) : contentTypeDescription(row);
@@ -314,6 +341,7 @@ module.exports = (pool, redisClient) => {
 
       const html = buildPreviewHTML({
         title,
+        heading,
         description: caption,
         imageUrl,
         ogUrl: canonicalUrl,
@@ -351,3 +379,6 @@ module.exports = (pool, redisClient) => {
 };
 
 module.exports.escapeHtml = escapeHtml;
+module.exports.buildPlainHeading = buildPlainHeading;
+module.exports.SR_ONLY_STYLE = SR_ONLY_STYLE;
+module.exports.buildPreviewHTML = buildPreviewHTML;
