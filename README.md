@@ -107,3 +107,14 @@ node scripts/migrate.js
 npm.cmd run backfill:studio
 npm.cmd run rollup:studio
 ```
+
+### Daily studio rollup via cron-job.org
+
+- **URL:** `https://drandee.onrender.com/api/cron/daily-task` (`GET` or `POST`, once daily at e.g. `00:15 UTC`)
+- **Header:** `x-cron-secret: <CRON_SECRET>` (must match `CRON_SECRET` in Render environment variables)
+- **Example:**
+
+```bash
+curl -fsS -X POST "https://drandee.onrender.com/api/cron/daily-task" \
+  -H "x-cron-secret: YOUR_CRON_SECRET"
+```
