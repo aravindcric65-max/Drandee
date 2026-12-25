@@ -957,7 +957,7 @@ const Reels = () => {
                     ? `translateY(calc(${(i - cur) * 100}% + ${dragOffsetPx}px))`
                     : `translateY(${(i - cur) * 100}%)`,
                   transition: isDragging ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
-                  background: "var(--bg-primary)",
+                  background: "#080808",
                 }}
               >
                 {/* Video — only mount adjacent for performance */}
@@ -1038,6 +1038,8 @@ const Reels = () => {
                     }
                     respected={respected}
                     saved={saved}
+                    commentActive={openCmt === p.id}
+                    shareActive={openShare === p.id}
                     liveRespects={liveRespects}
                     commentCount={liveCommentCounts[p.id] !== undefined ? liveCommentCounts[p.id] : (p.comments ?? p.stats?.comments ?? 0)}
                     shareCount={shareCounts[p.id] !== undefined ? shareCounts[p.id] : (p.shares ?? p.stats?.shares ?? 0)}

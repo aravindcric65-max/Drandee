@@ -21,34 +21,50 @@ export const SearchIcon = () => (
   </svg>
 );
 
-export const CommentIcon = ({ size = 24, testId }) => (
-  <svg width={size} height={size} data-testid={testId} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
-
-export const ShareIcon = ({ size = 24, testId }) => (
-  <svg width={size} height={size} data-testid={testId} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="18" cy="5" r="3" stroke="currentColor" strokeWidth="1.75" />
-    <circle cx="6" cy="12" r="3" stroke="currentColor" strokeWidth="1.75" />
-    <circle cx="18" cy="19" r="3" stroke="currentColor" strokeWidth="1.75" />
-    <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-    <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
-  </svg>
-);
-
-export const BookmarkIcon = ({ active, size = 24, testId }) => (
-  <svg width={size} height={size} data-testid={testId} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+export const CommentIcon = ({ size = 24, filled = false, tailEmphasis = false, testId }) => (
+  <svg
+    width={size}
+    height={size}
+    data-testid={testId}
+    viewBox="0 0 24 24"
+    fill={filled ? 'currentColor' : 'none'}
+    style={tailEmphasis ? { transform: 'scaleY(1.05)' } : undefined}
+    aria-hidden="true"
+  >
     <path
-      d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"
-      stroke="currentColor"
-      fill={active ? 'currentColor' : 'none'}
-      strokeWidth="1.75"
+      d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+      stroke={filled ? 'none' : 'currentColor'}
+      strokeWidth={filled ? '0' : '1.75'}
       strokeLinecap="round"
       strokeLinejoin="round"
     />
   </svg>
 );
+
+export const ShareIcon = ({ size = 24, strokeWidth = 1.75, testId }) => (
+  <svg width={size} height={size} data-testid={testId} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <circle cx="18" cy="5" r="3" stroke="currentColor" strokeWidth={strokeWidth} />
+    <circle cx="6" cy="12" r="3" stroke="currentColor" strokeWidth={strokeWidth} />
+    <circle cx="18" cy="19" r="3" stroke="currentColor" strokeWidth={strokeWidth} />
+    <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" />
+    <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" />
+  </svg>
+);
+
+export const BookmarkIcon = ({ active, filled = false, size = 24, testId }) => {
+  const isFilled = Boolean(filled || active);
+  return (
+    <svg width={size} height={size} data-testid={testId} viewBox="0 0 24 24" fill={active ? '#FF073A' : (isFilled ? 'currentColor' : 'none')} aria-hidden="true">
+      <path
+        d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"
+        stroke={isFilled ? 'none' : 'currentColor'}
+        strokeWidth={isFilled ? '0' : '1.75'}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+};
 
 export const BookmarkSolidIcon = () => (
   <svg width="22" height="22" viewBox="0 0 24 24" fill="var(--primary)">
@@ -62,11 +78,11 @@ export const BookmarkSmIcon = () => (
   </svg>
 );
 
-export const DotsIcon = ({ size = 24, testId }) => (
+export const DotsIcon = ({ size = 24, rimHighlight = false, testId }) => (
   <svg width={size} height={size} data-testid={testId} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-    <circle cx="12" cy="5" r="1.6" fill="currentColor" />
-    <circle cx="12" cy="12" r="1.6" fill="currentColor" />
-    <circle cx="12" cy="19" r="1.6" fill="currentColor" />
+    <circle cx="12" cy="5" r="1.8" fill="currentColor" stroke={rimHighlight ? 'rgba(255,255,255,0.5)' : 'none'} strokeWidth={rimHighlight ? '0.9' : '0'} />
+    <circle cx="12" cy="12" r="1.8" fill="currentColor" stroke={rimHighlight ? 'rgba(255,255,255,0.5)' : 'none'} strokeWidth={rimHighlight ? '0.9' : '0'} />
+    <circle cx="12" cy="19" r="1.8" fill="currentColor" stroke={rimHighlight ? 'rgba(255,255,255,0.5)' : 'none'} strokeWidth={rimHighlight ? '0.9' : '0'} />
   </svg>
 );
 
@@ -96,9 +112,9 @@ export const EmojiIcon = ({ active }) => (
 export const RespectIcon = ({ active, filled = false, size = 24, testId }) => {
   const isFilled = Boolean(filled || active);
   return (
-    <svg width={size} height={size} data-testid={testId} viewBox="0 0 24 24" fill={isFilled ? 'currentColor' : 'none'} aria-hidden="true">
+    <svg width={size} height={size} data-testid={testId} viewBox="0 0 24 24" fill={active ? '#FF073A' : (isFilled ? 'currentColor' : 'none')} aria-hidden="true">
       <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"
-        stroke={isFilled ? 'none' : 'currentColor'} strokeWidth={isFilled ? '0' : '1.75'} strokeLinecap="round" strokeLinejoin="round" />
+        stroke="none" strokeWidth="0" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 };

@@ -13,26 +13,35 @@ const fmt = (n) => {
 const DISC_GRADIENT =
   'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.35) 100%)';
 
-const ActionBtn = ({ icon, count, active, onPress, isRespect, ariaLabel }) => {
+const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress, ariaLabel }) => {
   const [pop, setPop] = useState(false);
   const [pressed, setPressed] = useState(false);
+  const [justFired, setJustFired] = useState(false);
 
   const handle = () => {
     setPop(true);
-    setTimeout(() => setPop(false), 120);
+    setTimeout(() => setPop(false), 140);
+    if (flashOnPress) {
+      setJustFired(true);
+      setTimeout(() => setJustFired(false), 260);
+    }
     onPress();
   };
 
-  const isRespected = Boolean(isRespect && active);
+  const isEngaged = Boolean(active || justFired);
+  const discColor = isEngaged ? '#FF073A' : '#FFFFFF';
+  const discFilter = isEngaged
+    ? 'drop-shadow(0 0 6px rgba(255, 7, 58, 0.55))'
+    : 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))';
   const discShadow = pressed
-    ? 'inset 0 0 0 1px rgba(255,255,255,0.16), 0 1px 4px rgba(0,0,0,0.5)'
-    : isRespected
-      ? 'inset 0 0 0 1.5px rgba(255,255,255,0.35), 0 2px 8px rgba(0,0,0,0.45)'
-      : 'inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)';
+    ? 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.16), 0 1px 4px rgba(0,0,0,0.5)'
+    : isEngaged
+      ? 'inset 0 0 0 1.5px rgba(255, 7, 58, 0.45), 0 2px 8px rgba(0, 0, 0, 0.45)'
+      : 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)';
   const transformStyle = pressed
     ? 'scale(0.92)'
     : pop
-      ? 'scale(1.04)'
+      ? 'scale(1.06)'
       : 'scale(1)';
 
   return (
@@ -66,7 +75,7 @@ const ActionBtn = ({ icon, count, active, onPress, isRespect, ariaLabel }) => {
         data-testid="reel-action-circle"
         className="reels-glass-disc"
         data-pressed={String(pressed)}
-        data-respected={String(isRespected)}
+        data-engaged={String(isEngaged)}
         style={{
           width: 46,
           height: 46,
@@ -78,10 +87,10 @@ const ActionBtn = ({ icon, count, active, onPress, isRespect, ariaLabel }) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: '#FFFFFF',
-          filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))',
+          color: discColor,
+          filter: discFilter,
           transform: transformStyle,
-          transition: 'transform 120ms cubic-bezier(.2,.8,.2,1), box-shadow 120ms ease',
+          transition: 'transform 140ms cubic-bezier(.2,.8,.2,1), box-shadow 120ms ease',
         }}
       >
         {icon}
@@ -104,7 +113,8 @@ const ActionBtn = ({ icon, count, active, onPress, isRespect, ariaLabel }) => {
 };
 
 export const RightActionBar = ({
-  post, respected, saved, liveRespects, commentCount, shareCount, paused,
+  post, respected, saved, commentActive = false, shareActive = false,
+  liveRespects, commentCount, shareCount, paused,
   onRespect, onComment, onShare, onSave, onMore, onAudioClick,
 }) => {
   if (!post) return null;
@@ -127,30 +137,32 @@ export const RightActionBar = ({
         icon={<RespectIcon active={respected} filled={true} size={26} testId="reel-action-svg" />}
         count={fmt(liveRespects)}
         active={respected}
-        isRespect
         onPress={onRespect}
         ariaLabel={respected ? 'Remove respect' : 'Give respect'}
       />
 
       {/* Comment */}
       <ActionBtn
-        icon={<CommentIcon size={26} testId="reel-action-svg" />}
+        icon={<CommentIcon size={26} filled={true} tailEmphasis={true} testId="reel-action-svg" />}
         count={fmt(commentCount)}
+        active={commentActive}
         onPress={onComment}
         ariaLabel="Comment"
       />
 
       {/* Share */}
       <ActionBtn
-        icon={<ShareIcon size={26} testId="reel-action-svg" />}
+        icon={<ShareIcon size={26} strokeWidth={2.2} testId="reel-action-svg" />}
         count={fmt(shareCount)}
+        active={shareActive}
+        flashOnPress={true}
         onPress={onShare}
         ariaLabel="Share"
       />
 
       {/* Save */}
       <ActionBtn
-        icon={<BookmarkIcon active={saved} size={26} testId="reel-action-svg" />}
+        icon={<BookmarkIcon active={saved} filled={true} size={26} testId="reel-action-svg" />}
         count={fmt(post.stats?.saves ?? post.saves ?? 0)}
         active={saved}
         onPress={onSave}
@@ -159,7 +171,7 @@ export const RightActionBar = ({
 
       {/* More / Options */}
       <ActionBtn
-        icon={<DotsIcon size={26} testId="reel-action-svg" />}
+        icon={<DotsIcon size={26} rimHighlight={true} testId="reel-action-svg" />}
         onPress={onMore}
         ariaLabel="More options"
       />
@@ -207,12 +219,13 @@ export const RightActionBar = ({
             <div
               className="reels-glass-disc"
               style={{
+                position: 'relative',
                 width: 46,
                 height: 46,
                 borderRadius: 9999,
                 overflow: 'hidden',
                 backgroundImage: DISC_GRADIENT,
-                boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)',
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)',
                 backdropFilter: 'blur(6px)',
                 WebkitBackdropFilter: 'blur(6px)',
                 display: 'flex',
@@ -234,6 +247,17 @@ export const RightActionBar = ({
               ) : (
                 <MusicNoteIcon />
               )}
+              <span
+                data-testid="reel-audio-sheen"
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  borderRadius: 9999,
+                  backgroundImage: 'conic-gradient(from 0deg, rgba(255,255,255,0.08), transparent 45%, rgba(255,255,255,0.08) 70%, transparent 100%)',
+                  pointerEvents: 'none',
+                }}
+              />
             </div>
           );
         })()}
