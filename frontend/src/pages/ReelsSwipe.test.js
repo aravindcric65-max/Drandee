@@ -55,15 +55,25 @@ describe('Reels one-gesture-one-reel swipe, press-hold pause, keyboard & wheel',
     global.fetch = origFetch;
   });
 
-  function renderReels() {
+  function renderReels(extraContext = {}) {
     return render(
       <MemoryRouter>
-        <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [] }, posts: [] }}>
+        <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [] }, posts: [], ...extraContext }}>
           <Reels />
         </UserContext.Provider>
       </MemoryRouter>
     );
   }
+
+  test('does not render velocity indicator badge on reels even when velocity data exists in context', async () => {
+    renderReels({
+      velocity: { intensity: 'low', score: 1.5, watchVelocity: 1.1, interactionVelocity: 0.4, skipRate: 0.1 },
+    });
+
+    await screen.findByTestId('reel-slide-101');
+    expect(screen.queryByText(/^low$/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Velocity Stats/i)).not.toBeInTheDocument();
+  });
 
   test('keyboard ArrowDown/ArrowUp moves strictly one reel with cooldown, press-and-hold pauses & release resumes', async () => {
     renderReels();

@@ -8,12 +8,12 @@ const COLORS = {
   low: '#2ED573'
 };
 
-export const VelocityIndicator = () => {
-  const { velocity } = useUser();
+export const VelocityIndicator = ({ showVelocity = true } = {}) => {
+  const { velocity } = useUser() || {};
   const [showTooltip, setShowTooltip] = useState(false);
   const [dismissed, setDismissed] = useState(false);
 
-  if (!velocity || dismissed) return null;
+  if (!showVelocity || !velocity || dismissed) return null;
 
   const color = COLORS[velocity.intensity] || COLORS.low;
 
