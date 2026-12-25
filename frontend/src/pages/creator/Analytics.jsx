@@ -1,7 +1,12 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, TrendingUp } from 'lucide-react';
-import { EngagementChart } from '../../components/creator/EngagementChart';
+import { lazyNamedWithRetry } from '../../utils/lazyWithRetry';
+
+const EngagementChart = lazyNamedWithRetry(
+  () => import('../../components/creator/EngagementChart'),
+  'EngagementChart'
+);
 
 export default function Analytics() {
   const navigate = useNavigate();
@@ -134,7 +139,11 @@ export default function Analytics() {
           </div>
         )}
 
-        {!error && <EngagementChart data={analytics} isLoading={isLoading} />}
+        {!error && (
+          <Suspense fallback={null}>
+            <EngagementChart data={analytics} isLoading={isLoading} />
+          </Suspense>
+        )}
 
         {/* Empty State */}
         {!isLoading && !error && analytics.length === 0 && (

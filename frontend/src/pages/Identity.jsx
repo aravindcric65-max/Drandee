@@ -56,6 +56,9 @@ const Identity = () => {
           <video
             key={post.id}
             src={post.videoUrl}
+            muted
+            playsInline
+            preload="metadata"
             className="identity-video"
           />
         ))}

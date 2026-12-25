@@ -1,23 +1,24 @@
-import React, { useState, useContext, useCallback } from 'react';
+import React, { useState, useContext, useCallback, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMediaQuery } from '../hooks/useMediaQuery';
 import { UserContext } from '../context/UserContext';
 import Navbar from '../components/Navbar';
 import BackButton from '../components/settings/BackButton';
 import SettingsHome from '../components/settings/SettingsHome';
-import LogoutConfirm from '../components/settings/SubPages/LogoutConfirm';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 
-import ActivityLog from '../components/settings/SubPages/ActivityLog';
-import AccountCentre from '../components/settings/SubPages/AccountCentre';
-import PrivacyControls from '../components/settings/SubPages/PrivacyControls';
-import FollowRequests from '../components/settings/SubPages/FollowRequests';
-import NotificationPrefs from '../components/settings/SubPages/NotificationPrefs';
-import FeedPreferences from '../components/settings/SubPages/FeedPreferences';
-import BlocksList from '../components/settings/SubPages/BlocksList';
-import MutesList from '../components/settings/SubPages/MutesList';
-import DataActivity from '../components/settings/SubPages/DataActivity';
-import FeedbackForm from '../components/settings/SubPages/FeedbackForm';
-import ReportProblemForm from '../components/settings/SubPages/ReportProblemForm';
+const LogoutConfirm = lazyWithRetry(() => import('../components/settings/SubPages/LogoutConfirm'));
+const ActivityLog = lazyWithRetry(() => import('../components/settings/SubPages/ActivityLog'));
+const AccountCentre = lazyWithRetry(() => import('../components/settings/SubPages/AccountCentre'));
+const PrivacyControls = lazyWithRetry(() => import('../components/settings/SubPages/PrivacyControls'));
+const FollowRequests = lazyWithRetry(() => import('../components/settings/SubPages/FollowRequests'));
+const NotificationPrefs = lazyWithRetry(() => import('../components/settings/SubPages/NotificationPrefs'));
+const FeedPreferences = lazyWithRetry(() => import('../components/settings/SubPages/FeedPreferences'));
+const BlocksList = lazyWithRetry(() => import('../components/settings/SubPages/BlocksList'));
+const MutesList = lazyWithRetry(() => import('../components/settings/SubPages/MutesList'));
+const DataActivity = lazyWithRetry(() => import('../components/settings/SubPages/DataActivity'));
+const FeedbackForm = lazyWithRetry(() => import('../components/settings/SubPages/FeedbackForm'));
+const ReportProblemForm = lazyWithRetry(() => import('../components/settings/SubPages/ReportProblemForm'));
 
 const SECTION_TITLES = {
   account: 'Account Centre',
@@ -90,7 +91,11 @@ export default function Settings() {
       return (
         <div className="h-[100dvh] overflow-hidden bg-[var(--bg-primary)]">
           <SettingsHome onNavigate={handleNavigate} />
-          {showLogout && <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />}
+          {showLogout && (
+            <Suspense fallback={null}>
+              <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />
+            </Suspense>
+          )}
           <Navbar />
         </div>
       );
@@ -102,9 +107,15 @@ export default function Settings() {
           <h1 className="text-[20px] font-semibold text-[var(--text-primary)]">{SECTION_TITLES[activeSection] || 'Settings'}</h1>
         </header>
         <div className="flex-1 overflow-y-auto pb-[calc(80px+env(safe-area-inset-bottom))]">
-          {renderDetail()}
+          <Suspense fallback={null}>
+            {renderDetail()}
+          </Suspense>
         </div>
-        {showLogout && <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />}
+        {showLogout && (
+          <Suspense fallback={null}>
+            <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />
+          </Suspense>
+        )}
       </div>
     );
   }
@@ -130,9 +141,15 @@ export default function Settings() {
             </h2>
           </div>
         )}
-        {renderDetail()}
+        <Suspense fallback={null}>
+          {renderDetail()}
+        </Suspense>
       </main>
-      {showLogout && <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />}
+      {showLogout && (
+        <Suspense fallback={null}>
+          <LogoutConfirm onConfirm={logoutAndRedirect} onCancel={() => setShowLogout(false)} />
+        </Suspense>
+      )}
       <Navbar />
     </div>
   );

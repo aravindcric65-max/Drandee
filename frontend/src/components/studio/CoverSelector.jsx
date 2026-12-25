@@ -67,7 +67,7 @@ const CoverSelector = ({ videoFile, selectedFrame, onChange }) => {
             whileTap={{ scale: 0.95 }}
           >
             {thumb.url ? (
-              <img src={thumb.url} alt={`Frame ${index + 1}`} className="w-full h-full object-cover" />
+              <img src={thumb.url} alt={`Frame ${index + 1}`} loading="lazy" decoding="async" className="w-full h-full object-cover" />
             ) : (
               <div className="w-full h-full bg-bgCard flex items-center justify-center">
                 <span className="text-textSecondary text-xs">Frame {index + 1}</span>

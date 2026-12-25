@@ -85,6 +85,7 @@ const MediaPreview = ({ mediaItems, onCancel, onNext }) => {
               className="w-full h-full object-contain"
               loop
               playsInline
+              preload="metadata"
               onEnded={() => setIsPlaying(false)}
             />
             <button 
@@ -122,9 +123,9 @@ const MediaPreview = ({ mediaItems, onCancel, onNext }) => {
                 }`}
               >
                 {item.file.type.startsWith('video/') ? (
-                  <video src={item.url} className="w-full h-full object-cover" />
+                  <video src={item.url} muted playsInline preload="metadata" className="w-full h-full object-cover" />
                 ) : (
-                  <img src={item.url} alt="thumbnail" className="w-full h-full object-cover" />
+                  <img src={item.url} alt="thumbnail" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 )}
               </button>
             ))}

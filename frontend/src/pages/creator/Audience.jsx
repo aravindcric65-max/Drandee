@@ -1,8 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowLeft, Users } from 'lucide-react';
-import { AudienceStats } from '../../components/creator/AudienceStats';
 import { GrowthIndicator } from '../../components/creator/GrowthIndicator';
+import { lazyNamedWithRetry } from '../../utils/lazyWithRetry';
+
+const AudienceStats = lazyNamedWithRetry(
+  () => import('../../components/creator/AudienceStats'),
+  'AudienceStats'
+);
 
 export default function Audience() {
   const navigate = useNavigate();
@@ -162,7 +167,9 @@ export default function Audience() {
             </div>
 
             {/* Demographics */}
-            <AudienceStats audience={audience} isLoading={isLoading} />
+            <Suspense fallback={null}>
+              <AudienceStats audience={audience} isLoading={isLoading} />
+            </Suspense>
           </>
         )}
 

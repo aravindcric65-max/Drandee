@@ -31,6 +31,7 @@ export default function PortfolioCard({ data, onShare}) {
                     src={data.thumbnail}
                     alt="video"
                     loading="lazy"
+                    decoding="async"
                     className="rounded-xl w-full h-40 object-cover"
                 />
             </div>
