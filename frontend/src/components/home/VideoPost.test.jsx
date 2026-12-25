@@ -2,6 +2,9 @@ import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { VideoPost, resolveVideoAspectRatio } from './VideoPost';
+import { PhotoPost } from './PhotoPost';
+import { CarouselPost } from './CarouselPost';
+import { feedMediaRatio } from '../../utils/feedMediaRatio';
 import { UserContext } from '../../context/UserContext';
 import { SettingsContext } from '../../context/SettingsContext';
 
@@ -42,28 +45,80 @@ describe('VideoPost aspect-ratio rendering and controls', () => {
     );
   }
 
-  test('resolveVideoAspectRatio computes 9:16, 16:9, 1:1 and natural video dimensions accurately', () => {
-    expect(resolveVideoAspectRatio({ aspectRatio: '9:16' })).toEqual({ ratio: 0.5625, isPortrait: true });
+  test('feedMediaRatio and resolveVideoAspectRatio clamp 0.5625 -> 0.8, 1.0 -> 1, 1.7778 -> 1.7778, 2.4 -> 1.91', () => {
+    expect(feedMediaRatio(0.5625)).toBe(0.8);
+    expect(feedMediaRatio(1.0)).toBe(1);
+    expect(feedMediaRatio(1.7778)).toBe(1.7778);
+    expect(feedMediaRatio(2.4)).toBe(1.91);
+
+    expect(resolveVideoAspectRatio({ aspectRatio: '9:16' })).toEqual({ ratio: 0.8, isPortrait: true });
     expect(resolveVideoAspectRatio({ aspectRatio: '16:9' })).toEqual({ ratio: 1.7778, isPortrait: false });
     expect(resolveVideoAspectRatio({ aspectRatio: '1:1' })).toEqual({ ratio: 1, isPortrait: false });
+    expect(resolveVideoAspectRatio({ aspectRatio: 2.4 })).toEqual({ ratio: 1.91, isPortrait: false });
     expect(resolveVideoAspectRatio({}, { width: 1920, height: 1080 })).toEqual({ ratio: 1.7778, isPortrait: false });
     expect(resolveVideoAspectRatio({}, null)).toEqual({ ratio: 0.8, isPortrait: true });
   });
 
   test.each([
-    ['9:16', '0.5625'],
+    ['9:16', '0.8'],
     ['16:9', '1.7778'],
     ['1:1', '1'],
-  ])('applies metadata aspectRatio %s cleanly without distortion', (aspectRatio, expectedStyleRatio) => {
+    ['2.4', '1.91'],
+  ])('applies full-width clamped aspectRatio %s cleanly with object-cover', (aspectRatio, expectedStyleRatio) => {
     renderVideo({ id: 950, aspectRatio });
     const container = screen.getByTestId('video-container-950');
+    expect(container).toHaveClass('w-full');
     expect(container.style.aspectRatio).toBe(expectedStyleRatio);
-    expect(container.style.maxWidth).toContain('calc(');
+    expect(container.style.maxWidth).toBe('');
 
     const video = screen.getByLabelText('Creative test clip');
-    expect(video).toHaveClass('object-contain');
+    expect(video).toHaveClass('object-cover', 'object-center');
     expect(screen.getByRole('button', { name: /Play video/i })).toHaveClass('w-11', 'h-11');
     expect(screen.getByRole('button', { name: /Unmute video/i })).toHaveClass('w-11', 'h-11');
+  });
+
+  test('PhotoPost and CarouselPost apply full-width clamped aspectRatio with object-cover and center position', () => {
+    render(
+      <MemoryRouter>
+        <UserContext.Provider value={{ user: { id: 1, following: [] } }}>
+          <PhotoPost
+            post={{
+              ...basePost,
+              id: 960,
+              aspectRatio: '9:16',
+              content: { imageUrl: 'https://cdn.example.com/photo.jpg', caption: 'Photo cover' },
+            }}
+            index={0}
+            interactionProps={{}}
+          />
+          <CarouselPost
+            post={{
+              ...basePost,
+              id: 961,
+              aspectRatio: '2.4',
+              content: {
+                images: ['https://cdn.example.com/s1.jpg', 'https://cdn.example.com/s2.jpg'],
+                caption: 'Carousel cover',
+              },
+            }}
+            index={1}
+            interactionProps={{}}
+          />
+        </UserContext.Provider>
+      </MemoryRouter>
+    );
+
+    const photoWrap = screen.getByTestId('photo-container-960');
+    expect(photoWrap).toHaveClass('w-full');
+    expect(photoWrap.style.aspectRatio).toBe('0.8');
+    expect(photoWrap.style.maxWidth).toBe('');
+    expect(screen.getByAltText('Photo cover')).toHaveClass('object-cover', 'object-center');
+
+    const carouselWrap = screen.getByTestId('carousel-container-961');
+    expect(carouselWrap).toHaveClass('w-full');
+    expect(carouselWrap.style.aspectRatio).toBe('1.91');
+    expect(carouselWrap.style.maxWidth).toBe('');
+    expect(screen.getByAltText('Post image 1')).toHaveClass('object-cover', 'object-center');
   });
 
   test('updates container aspect ratio from loadedmetadata videoWidth/videoHeight', () => {

@@ -2,6 +2,8 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { RightActionBar } from './RightActionBar';
 import { BottomSection } from './BottomSection';
+import { VideoPlayer } from './VideoPlayer';
+import { SettingsContext } from '../../context/SettingsContext';
 
 const samplePost = {
   id: 301,
@@ -76,5 +78,27 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const followBtn = screen.getByRole('button', { name: 'Follow creator' });
     expect(followBtn).toHaveAttribute('aria-pressed', 'false');
     expect(screen.getByText('@sara_sounds')).toBeInTheDocument();
+  });
+
+  test('VideoPlayer renders full-screen cover video sizing classes and center positioning', () => {
+    render(
+      <SettingsContext.Provider value={{ preferences: { autoplayVideos: false, dataSaverMode: false } }}>
+        <VideoPlayer
+          post={{
+            ...samplePost,
+            videoUrl: 'https://cdn.example.com/reel.mp4',
+          }}
+          isActive={false}
+          paused={true}
+        />
+      </SettingsContext.Provider>
+    );
+
+    const video = screen.getByLabelText(/Evening busking on the beach/i);
+    expect(video).toHaveClass('reels-video', 'w-full', 'h-full', 'object-cover', 'object-center');
+    expect(video.style.width).toBe('100%');
+    expect(video.style.height).toBe('100%');
+    expect(video.style.objectFit).toBe('cover');
+    expect(video.style.objectPosition).toBe('center');
   });
 });

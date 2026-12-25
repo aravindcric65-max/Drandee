@@ -5,10 +5,17 @@ import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SafeImage } from '../common/SafeImage';
+import { resolveFeedMediaAspectRatio } from '../../utils/feedMediaRatio';
 
 export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [naturalSize, setNaturalSize] = useState(null);
+
+  const { ratio: resolvedAspectRatio } = useMemo(
+    () => resolveFeedMediaAspectRatio(post, naturalSize),
+    [post, naturalSize]
+  );
 
   const images = useMemo(() => {
     return post.content?.images || post.images || [];
@@ -73,7 +80,9 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
 
       {/* Carousel Content */}
       <div 
-        className="relative w-full h-[60vh] max-h-[750px] min-h-[350px] bg-black rounded-[20px] overflow-hidden group cursor-pointer"
+        data-testid={`carousel-container-${post.id}`}
+        className="relative w-full bg-[var(--bg-secondary)] border-y sm:border border-[var(--border)] rounded-none sm:rounded-[20px] overflow-hidden group cursor-pointer"
+        style={{ aspectRatio: String(resolvedAspectRatio) }}
         onClick={() => { if (!isDragging) interactionProps?.onViewPost?.(post.id, post); }}
         onKeyDown={handleKeyDown}
         tabIndex={0}
@@ -116,15 +125,24 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
                   transformWidth={640}
                   loading={index < 2 && idx === 0 ? "eager" : "lazy"}
                   decoding="async"
-                  className="w-full h-full object-contain select-none"
+                  className="w-full h-full object-cover object-center select-none"
                   fallbackText="Media not available"
                   draggable={false}
+                  onLoad={idx === 0 ? (e) => {
+                    const img = e?.currentTarget;
+                    if (img?.naturalWidth > 0 && img?.naturalHeight > 0) {
+                      setNaturalSize({ width: img.naturalWidth, height: img.naturalHeight });
+                    }
+                  } : undefined}
                 />
               </div>
             ))}
           </motion.div>
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-[var(--text-muted)] bg-[var(--bg-secondary)]">
+          <div
+            data-testid="media-unavailable-tile"
+            className="absolute inset-0 flex items-center justify-center text-[var(--text-muted)] bg-[var(--bg-secondary)]"
+          >
             <div className="text-center">
               <p className="text-sm font-medium">Media not available</p>
             </div>
@@ -211,12 +229,12 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
       </div>
 
       {/* Caption directly below content */}
-      <div className="mt-4 mb-1 px-1">
+      <div className="mt-2.5 px-3 sm:px-1">
         <PostInfo post={post} onTagClick={interactionProps?.onTagClick} />
       </div>
 
       {/* Action Bar */}
-      <div className="mt-2 px-1">
+      <div className="mt-1.5 px-3 sm:px-1">
         <PostActions post={post} onViews={interactionProps?.onViewsClick} {...interactionProps} />
       </div>
     </div>
