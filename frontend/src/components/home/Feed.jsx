@@ -618,7 +618,7 @@ export const Feed = ({
                   aria-label="Post hidden"
                 >
                   <span className="text-white/50 text-[12px] sm:text-[13px] font-medium px-5 py-2.5 bg-white/5 rounded-full">
-                    We'll show you less like this
+                    We'll show fewer similar posts
                   </span>
                 </div>
               )}

@@ -300,9 +300,9 @@ export const PrivacyMenu = ({
                 )
               )}
               {notIntDone ? (
-                <div style={{ padding: '12px 0', color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center' }}>Got it — we'll show fewer like this</div>
+                <div style={{ padding: '12px 0', color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center' }}>Got it — we'll show fewer similar posts</div>
               ) : (
-                <Row icon={<SlashIcon />} label="Not interested" sub="Show less content like this" onClick={handleNotInterested} />
+                <Row icon={<SlashIcon />} label="Not interested" sub="Show less similar content" onClick={handleNotInterested} />
               )}
               <Row icon={<SlashIcon />} label="Hide this type of content" sub="Manage the categories you see" onClick={() => setView('content')} />
             </div>

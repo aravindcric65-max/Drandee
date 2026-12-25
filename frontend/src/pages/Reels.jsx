@@ -979,7 +979,7 @@ const Reels = () => {
                     <span className="reels-fb-title">
                       {feedbackMsg[p.id] === "reported" ? "Report submitted" : "Thanks for your feedback"}
                     </span>
-                    <span className="reels-fb-sub">We'll show fewer posts like this</span>
+                    <span className="reels-fb-sub">We'll show fewer similar posts</span>
                   </div>
                 )}
 

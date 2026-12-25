@@ -116,7 +116,7 @@ const FAQ_GROUPS = [
       },
       {
         q: 'Are my profile pages visible to people without an account?',
-        a: 'Public profile pages at drandee.in/u/username and shared public post links are visible to anyone, including visitors who are not signed in, as long as your account is not set to private. Interactive actions like giving a respect or following prompt visitors to sign in.',
+        a: 'Public profile pages at drandee.in/u/username and shared public post links are visible to anyone, including visitors who are not signed in, as long as your account is not set to private. Interactive actions such as giving a respect or following prompt visitors to sign in.',
       },
       {
         q: 'How do I delete my account?',
