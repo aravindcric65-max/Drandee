@@ -237,7 +237,7 @@ const Home = () => {
                   data-testid="home-location-tag"
                   onClick={() => navigate('/settings')}
                   aria-label={`Location set to ${userCityLabel}. Change in Settings`}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[12px] font-medium text-[var(--text-primary)] hover:border-[var(--primary)] transition-colors min-h-[32px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[12px] font-medium text-[var(--text-primary)] hover:border-[var(--primary)] transition-colors min-h-[44px]"
                 >
                   <MapPin size={13} className="text-[var(--primary)]" aria-hidden="true" />
                   <span>{userCityLabel}</span>
@@ -247,7 +247,7 @@ const Home = () => {
                   type="button"
                   data-testid="home-set-location-btn"
                   onClick={handleOpenLocationPrompt}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--primary-btn,var(--primary))] text-white text-[12px] font-semibold hover:bg-[var(--primary-dark)] transition-colors min-h-[36px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--primary-btn,var(--primary))] text-white text-[12px] font-semibold hover:bg-[var(--primary-dark)] transition-colors min-h-[44px]"
                 >
                   <MapPin size={13} aria-hidden="true" />
                   <span>Set location</span>

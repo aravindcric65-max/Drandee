@@ -684,7 +684,7 @@
 
 .reels-nav-dot {
   position: absolute;
-  bottom: 5px;
+  bottom: calc(5px + env(safe-area-inset-bottom, 0px));
   width: 16px;
   height: 3px;
   border-radius: 2px;
