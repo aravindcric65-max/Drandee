@@ -957,7 +957,7 @@ const Reels = () => {
                     ? `translateY(calc(${(i - cur) * 100}% + ${dragOffsetPx}px))`
                     : `translateY(${(i - cur) * 100}%)`,
                   transition: isDragging ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
-                  background: "var(--bg-primary)",
+                  background: "#080808",
                 }}
               >
                 {/* Video — only mount adjacent for performance */}

@@ -192,7 +192,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(followingPill.style.color).toBe('rgb(156, 163, 175)');
   });
 
-  test('VideoPlayer renders true-ratio object-fit contain sizing, seamless var(--bg-primary) backing, and 9/16 placeholder only before metadata', () => {
+  test('VideoPlayer renders true-ratio object-fit contain sizing, dark #080808 letterbox independent of theme, and 9/16 placeholder only before metadata', () => {
     render(
       <SettingsContext.Provider value={{ preferences: { autoplayVideos: false, dataSaverMode: false } }}>
         <VideoPlayer
@@ -207,7 +207,8 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     );
 
     const container = screen.getByTestId('reel-video-container');
-    expect(container).toHaveClass('reels-video-container', 'bg-[var(--bg-primary)]');
+    expect(container).toHaveClass('reels-video-container');
+    expect(container.style.backgroundColor).toBe('rgb(8, 8, 8)');
 
     const placeholder = screen.getByTestId('reel-aspect-placeholder');
     expect(placeholder.style.width).toBe('100%');
@@ -218,6 +219,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(video).toHaveClass('reels-video', 'w-full', 'h-full', 'object-contain', 'object-center');
     expect(video.style.width).toBe('100%');
     expect(video.style.height).toBe('100%');
+    expect(video.style.backgroundColor).toBe('rgb(8, 8, 8)');
     expect(video.style.aspectRatio).toBe('9 / 16');
     expect(video.style.objectFit).toBe('contain');
     expect(video.style.objectPosition).toBe('center');
