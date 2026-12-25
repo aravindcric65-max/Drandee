@@ -121,6 +121,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
             {/* Follow Button next to username */}
             {!isOwnPost && (
               <motion.button 
+                type="button"
                 whileTap={{ scale: 0.95 }}
                 onClick={handleToggleFollow}
                 disabled={isFollowingPending}
@@ -129,10 +130,10 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
                 aria-label={isFollowing ? `Unfollow ${creatorName}` : `Follow ${creatorName}`}
               >
                 <span
-                  className={`px-3 py-1 min-h-[28px] inline-flex items-center justify-center rounded-full text-[11px] font-bold transition-all duration-[150ms] group-focus-visible/follow:ring-2 group-focus-visible/follow:ring-[var(--primary)] ${
+                  className={`px-3 py-1 min-h-[28px] inline-flex items-center justify-center rounded-full text-[11px] font-bold transition-colors duration-[150ms] group-focus-visible/follow:ring-2 group-focus-visible/follow:ring-[#FF073A]/40 ${
                     isFollowing 
-                      ? 'bg-transparent text-[var(--text-secondary)] border border-[var(--border)] hover:bg-[var(--border-light)]' 
-                      : 'bg-[var(--primary-btn,var(--primary))] text-white hover:bg-[var(--primary-dark)]'
+                      ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] group-hover/follow:bg-[#121215] group-active/follow:bg-[#121215]' 
+                      : 'bg-[#FF073A] text-white border border-transparent group-hover/follow:bg-[#991B1B] group-active/follow:bg-[#991B1B]'
                   } ${isFollowingPending ? 'opacity-70' : ''}`}
                 >
                   {isFollowingPending ? '...' : isFollowing ? 'Following' : 'Follow'}

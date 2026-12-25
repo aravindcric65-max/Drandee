@@ -97,13 +97,14 @@ export const LocalCreatorDiscovery = ({ creator: initialCreator, onClose }) => {
         
         {/* Follow Button */}
         <button 
+          type="button"
           onClick={handleFollow}
           onKeyDown={handleKeyDown}
           disabled={isPending}
-          className={`px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-[13px] sm:text-[14px] font-bold transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 flex items-center gap-2 min-h-[44px] ${
+          className={`px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-[13px] sm:text-[14px] font-bold transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/40 flex items-center gap-2 min-h-[44px] ${
             isFollowing 
-              ? 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border)] hover:bg-[var(--border-light)]' 
-              : 'bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] shadow-[var(--glow-subtle)]'
+              ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] hover:bg-[#121215] active:bg-[#121215]' 
+              : 'bg-[#FF073A] text-white border border-transparent hover:bg-[#991B1B] active:bg-[#991B1B]'
           } ${isPending ? 'opacity-70 cursor-not-allowed' : ''}`}
           aria-pressed={isFollowing}
           aria-label={isFollowing ? `Following ${creatorName}` : `Follow ${creatorName}`}

@@ -91,12 +91,13 @@ export const RecommendedCreators = ({ mode = 'global' }) => {
                 
                 {/* Follow Button */}
                 <button 
+                  type="button"
                   onClick={() => handleFollow(creator.name)}
                   onKeyDown={(e) => handleKeyDown(e, creator.name)}
-                  className={`flex items-center gap-1.5 px-4 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-[12px] font-bold transition-all active:scale-95 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50 w-full justify-center min-h-[36px] ${
+                  className={`flex items-center gap-1.5 px-4 py-1.5 sm:py-2 rounded-full text-[11px] sm:text-[12px] font-bold transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/40 w-full justify-center min-h-[36px] ${
                     creatorFollowing 
-                      ? 'bg-[var(--bg-primary)] text-[var(--text-secondary)] border border-[var(--border)] hover:bg-[var(--border-light)]' 
-                      : 'bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)]'
+                      ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] hover:bg-[#121215] active:bg-[#121215]' 
+                      : 'bg-[#FF073A] text-white border border-transparent hover:bg-[#991B1B] active:bg-[#991B1B]'
                   }`}
                   aria-pressed={creatorFollowing}
                   aria-label={creatorFollowing ? `Following ${creator.name}` : `Follow ${creator.name}`}

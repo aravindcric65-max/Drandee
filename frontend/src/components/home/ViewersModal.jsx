@@ -192,11 +192,12 @@ export const ViewersModal = ({ isOpen, onClose, postId, dark = false, isOwner = 
 
                         {!isSelf && (
                           <button
+                            type="button"
                             onClick={(e) => handleFollowToggle(e, viewer.id, viewer.isFollowing)}
-                            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors ${
+                            className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/40 ${
                               viewer.isFollowing 
-                                ? 'bg-transparent text-[var(--text-secondary)] border border-[var(--border)] hover:bg-[var(--border-light)]' 
-                                : 'bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)]'
+                                ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] hover:bg-[#121215] active:bg-[#121215]' 
+                                : 'bg-[#FF073A] text-white border border-transparent hover:bg-[#991B1B] active:bg-[#991B1B]'
                             }`}
                           >
                             {viewer.isFollowing ? 'Following' : 'Follow'}
