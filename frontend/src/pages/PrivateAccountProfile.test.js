@@ -510,4 +510,35 @@ describe('Stage 2 Private Account Profile UI & GA4 Guard', () => {
       expect(screen.queryByText('@follower_bob')).not.toBeInTheDocument();
     });
   });
+
+  test('own profile with 0 posts renders "Create your first post" action pointing to /upload', async () => {
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, posts: [], users: [] }),
+    }));
+
+    render(
+      <UserContext.Provider
+        value={{
+          user: { id: 2, name: 'Owner', username: 'stranger', followersCount: 0, followingCount: 0, following: [] },
+          posts: [],
+          followUser: jest.fn(),
+          unfollowUser: jest.fn(),
+        }}
+      >
+        <MemoryRouter initialEntries={['/profile']}>
+          <Routes>
+            <Route path="/profile" element={<Profile />} />
+            <Route path="/upload" element={<div data-testid="upload-route">Upload Page</div>} />
+          </Routes>
+        </MemoryRouter>
+      </UserContext.Provider>
+    );
+
+    const createBtn = await screen.findByRole('button', { name: 'Create your first post' });
+    expect(createBtn).toBeInTheDocument();
+    fireEvent.click(createBtn);
+    expect(await screen.findByTestId('upload-route')).toBeInTheDocument();
+  });
 });
