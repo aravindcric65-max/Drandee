@@ -78,4 +78,39 @@ describe('VideoPost aspect-ratio rendering and controls', () => {
 
     expect(container.style.aspectRatio).toBe('1.7778');
   });
+
+  test('renders loading placeholder and sized error tile inside stable aspect-ratio container', () => {
+    renderVideo({
+      id: 952,
+      content: { videoUrl: 'https://cdn.example.com/no-thumb.mp4' },
+      imageUrl: null,
+      thumbnailUrl: null,
+      thumbnail: null,
+    });
+    const container = screen.getByTestId('video-container-952');
+    expect(container.style.aspectRatio).toBe('0.8');
+    expect(screen.getByLabelText('Loading video')).toHaveClass('absolute', 'inset-0');
+
+    const video = screen.getByLabelText('Creative test clip');
+    expect(video).toHaveAttribute('preload', 'metadata');
+    fireEvent.error(video);
+
+    const tile = screen.getByTestId('media-unavailable-tile');
+    expect(tile).toHaveClass('absolute', 'inset-0');
+    expect(screen.getByText('Media not available')).toBeInTheDocument();
+  });
+
+  test('renders sized media-unavailable tile when videoUrl is missing', () => {
+    renderVideo({
+      id: 953,
+      aspectRatio: '16:9',
+      content: { thumbnailUrl: 'https://cdn.example.com/thumb.jpg' },
+      videoUrl: null,
+    });
+    const container = screen.getByTestId('video-container-953');
+    expect(container.style.aspectRatio).toBe('1.7778');
+    const tile = screen.getByTestId('media-unavailable-tile');
+    expect(tile).toHaveClass('absolute', 'inset-0');
+    expect(screen.getByText('Media not available')).toBeInTheDocument();
+  });
 });
