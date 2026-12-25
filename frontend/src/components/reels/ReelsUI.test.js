@@ -94,6 +94,9 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       </SettingsContext.Provider>
     );
 
+    const container = screen.getByTestId('reel-video-container');
+    expect(container).toHaveClass('reels-video-container', 'bg-[var(--bg-primary)]');
+
     const placeholder = screen.getByTestId('reel-aspect-placeholder');
     expect(placeholder.style.width).toBe('100%');
     expect(placeholder.style.height).toBe('100%');

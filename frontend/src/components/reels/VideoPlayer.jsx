@@ -91,7 +91,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   }, [onLoadedData]);
 
   return (
-    <div style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', background: 'var(--bg-primary, #121215)' }}>
+    <div data-testid="reel-video-container" className="reels-video-container bg-[var(--bg-primary)]" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', backgroundColor: 'var(--bg-primary)' }}>
       {canonicalVideoUrl?.trim() ? (
         !videoError ? (
           <>
@@ -103,7 +103,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
                   width: '100%',
                   height: '100%',
                   aspectRatio: '9 / 16',
-                  background: canonicalThumbnail ? 'transparent' : 'var(--bg-primary, #121215)',
+                  background: canonicalThumbnail ? 'transparent' : 'var(--bg-primary)',
                 }}
                 aria-label="Loading reel"
               />
@@ -136,7 +136,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
         ) : (
           <div
             data-testid="media-unavailable-tile"
-            style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-secondary)', color: 'var(--text-muted)', gap: 8 }}
+            style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-primary)', color: 'var(--text-muted)', gap: 8 }}
           >
             {canonicalThumbnail && !isMediaFailed(canonicalThumbnail) ? (
               <SafeImage
@@ -156,8 +156,8 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
           </div>
         )
       ) : post?.contentType === 'text' || post?.type === 'text' ? (
-        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 20px', background: 'linear-gradient(to bottom right, #2a2a3a, #1a1a24)' }}>
-           <p style={{ color: '#fff', fontSize: '1.2rem', textAlign: 'center', fontWeight: '500', lineHeight: '1.5', textShadow: '0 2px 4px rgba(0,0,0,0.5)' }}>{post.caption || post.content?.text || post.content?.caption || ''}</p>
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 20px', background: 'var(--bg-primary)' }}>
+           <p style={{ color: 'var(--text-primary)', fontSize: '1.2rem', textAlign: 'center', fontWeight: '500', lineHeight: '1.5' }}>{post.caption || post.content?.text || post.content?.caption || ''}</p>
         </div>
       ) : canonicalThumbnail ? (
         <SafeImage
@@ -172,7 +172,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
       ) : (
         <div
           data-testid="media-unavailable-tile"
-          style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-secondary)', color: 'var(--text-muted)', gap: 8 }}
+          style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-primary)', color: 'var(--text-muted)', gap: 8 }}
         >
           <VideoOff size={28} strokeWidth={1.6} style={{ opacity: 0.6 }} aria-hidden="true" />
           <span style={{ color: 'var(--text-secondary)', fontSize: 13, fontWeight: 500 }}>Media not available</span>
