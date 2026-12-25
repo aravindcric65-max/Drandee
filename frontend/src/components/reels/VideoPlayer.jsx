@@ -121,14 +121,14 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
               onLoadedData={handleVideoLoadedData}
               onError={handleVideoError}
               aria-label={post?.caption || 'Reel video'}
-              className="reels-video w-full h-full object-cover object-center"
+              className="reels-video w-full h-full object-contain object-center"
               style={{
                 position: 'absolute',
                 inset: 0,
                 width: '100%',
                 height: '100%',
                 aspectRatio: hasMetadata ? undefined : '9 / 16',
-                objectFit: 'cover',
+                objectFit: 'contain',
                 objectPosition: 'center',
               }}
             />
@@ -146,7 +146,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
                 showSkeleton={false}
                 fallback="none"
                 containerClassName="absolute inset-0"
-                style={{ width: '100%', height: '100%', objectFit: 'cover', opacity: 0.35 }}
+                style={{ width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center', opacity: 0.35 }}
               />
             ) : null}
             <VideoOff size={28} strokeWidth={1.6} style={{ position: 'relative', zIndex: 1, opacity: 0.6 }} aria-hidden="true" />
@@ -165,8 +165,8 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
           alt="Reel content"
           transformWidth={640}
           containerClassName="absolute inset-0"
-          className="w-full h-full object-cover object-center"
-          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
+          className="w-full h-full object-contain object-center"
+          style={{ width: '100%', height: '100%', objectFit: 'contain', objectPosition: 'center' }}
           fallbackText="Media not available"
         />
       ) : (
@@ -178,11 +178,6 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
           <span style={{ color: 'var(--text-secondary)', fontSize: 13, fontWeight: 500 }}>Media not available</span>
         </div>
       )}
-      {/* Subtle bottom gradient scrim for clean contrast without caption boxes */}
-      <div style={{
-        position: 'absolute', inset: 0, pointerEvents: 'none',
-        background: 'linear-gradient(to top, rgba(0,0,0,0.78) 0%, rgba(0,0,0,0.28) 32%, transparent 58%)',
-      }} />
     </div>
   );
 });

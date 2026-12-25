@@ -20,7 +20,9 @@ const samplePost = {
 };
 
 describe('Item 4: Clean full-screen Reels UI', () => {
-  test('RightActionBar renders 28px glyphs inside 48x48 targets, 44px circular backdrop, 20px spacing, and #FF073A active Respect color', () => {
+  test('RightActionBar renders TikTok-style 46px glass discs, 48x48 tap targets, 26px icons, filled white Respect heart, pressed scale(0.92), and zero colour accents', () => {
+    const fs = require('fs');
+    const path = require('path');
     const { rerender } = render(
       <RightActionBar
         post={samplePost}
@@ -45,32 +47,56 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const actionButtons = screen.getAllByTestId('reel-action-btn');
     expect(actionButtons).toHaveLength(5);
     actionButtons.forEach((btn) => {
-      expect(parseInt(btn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
-      expect(parseInt(btn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
-      expect(btn.style.borderWidth).toBe('');
-      expect(btn.style.background).toBe('transparent');
+      expect(parseInt(btn.style.minWidth, 10)).toBeGreaterThanOrEqual(48);
+      expect(parseInt(btn.style.minHeight, 10)).toBeGreaterThanOrEqual(48);
+      expect(btn.style.gap).toBe('2px');
+      expect(btn.style.color).toBe('rgb(255, 255, 255)');
       const svg = within(btn).getByTestId('reel-action-svg');
-      expect(svg).toHaveAttribute('width', '28');
-      expect(svg).toHaveAttribute('height', '28');
+      expect(svg).toHaveAttribute('width', '26');
+      expect(svg).toHaveAttribute('height', '26');
     });
+
+    // Respect heart always renders solid filled white even before being respected
+    const giveRespectBtn = screen.getByRole('button', { name: 'Give respect' });
+    const giveRespectSvg = within(giveRespectBtn).getByTestId('reel-action-svg');
+    expect(giveRespectSvg).toHaveAttribute('fill', 'currentColor');
 
     const circles = screen.getAllByTestId('reel-action-circle');
     expect(circles).toHaveLength(5);
     circles.forEach((circle) => {
-      expect(circle.style.width).toBe('44px');
-      expect(circle.style.height).toBe('44px');
+      expect(circle).toHaveClass('reels-glass-disc');
+      expect(circle.style.width).toBe('46px');
+      expect(circle.style.height).toBe('46px');
       expect(circle.style.borderRadius).toBe('9999px');
-      expect(circle.style.background).toBe('rgba(8, 8, 8, 0.35)');
+      expect(circle.style.color).toBe('rgb(255, 255, 255)');
+      expect(circle.style.boxShadow).toContain('inset 0 0 0 1px rgba(255,255,255,0.10)');
     });
 
-    // Audio button is a >= 44x44 control with no '+' extra badge
+    // Reels.css declares radial-gradient and inset 1px rim shadow for .reels-glass-disc
+    const reelsCss = fs.readFileSync(path.resolve(__dirname, '../../pages/Reels.css'), 'utf8');
+    expect(reelsCss).toContain('radial-gradient(');
+    expect(reelsCss).toContain('inset 0 0 0 1px rgba(255, 255, 255, 0.10)');
+
+    // No accent colors (#FF073A or violet/purple/cyan) in RightActionBar
+    const railSource = fs.readFileSync(path.resolve(__dirname, './RightActionBar.jsx'), 'utf8');
+    expect(railSource).not.toMatch(/#FF073A|#7F77DD|#9370DB|#7B68EE|#4ECDC4|#4940B0|#AFA9EC/i);
+
+    // Pressed scale(0.92) on pointerDown and restore on pointerUp
+    const firstCircle = circles[0];
+    fireEvent.pointerDown(giveRespectBtn);
+    expect(firstCircle.style.transform).toBe('scale(0.92)');
+    expect(firstCircle.style.boxShadow).toContain('rgba(255,255,255,0.16)');
+    fireEvent.pointerUp(giveRespectBtn);
+    expect(firstCircle.style.transform).toBe('scale(1)');
+
+    // Audio button is a >= 48x48 control with no '+' extra badge
     const audioBtn = screen.getByRole('button', { name: 'Audio details' });
     expect(audioBtn).toBeInTheDocument();
-    expect(parseInt(audioBtn.style.width, 10)).toBeGreaterThanOrEqual(44);
-    expect(parseInt(audioBtn.style.height, 10)).toBeGreaterThanOrEqual(44);
+    expect(parseInt(audioBtn.style.width, 10)).toBeGreaterThanOrEqual(48);
+    expect(parseInt(audioBtn.style.height, 10)).toBeGreaterThanOrEqual(48);
     expect(bar.textContent).not.toContain('+');
 
-    // Active Respect state turns icon container #FF073A while count label stays #FFFFFF
+    // Respected state stays #FFFFFF filled with crisp 1.5px inner rim and NO red colour
     rerender(
       <RightActionBar
         post={samplePost}
@@ -89,9 +115,12 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       />
     );
     const respectBtn = screen.getByRole('button', { name: 'Remove respect' });
-    expect(respectBtn.style.color).toBe('rgb(255, 7, 58)');
+    expect(respectBtn.style.color).toBe('rgb(255, 255, 255)');
+    const respectSvg = within(respectBtn).getByTestId('reel-action-svg');
+    expect(respectSvg).toHaveAttribute('fill', 'currentColor');
     const respectCircle = within(respectBtn).getByTestId('reel-action-circle');
-    expect(respectCircle.style.color).toBe('rgb(255, 7, 58)');
+    expect(respectCircle.style.color).toBe('rgb(255, 255, 255)');
+    expect(respectCircle.style.boxShadow).toContain('inset 0 0 0 1.5px rgba(255,255,255,0.35)');
     const respectCount = screen.getByText('13');
     expect(respectCount.style.color).toBe('rgb(255, 255, 255)');
   });
@@ -163,7 +192,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(followingPill.style.color).toBe('rgb(156, 163, 175)');
   });
 
-  test('VideoPlayer renders full-screen cover video sizing classes, center positioning, and 9/16 placeholder before metadata', () => {
+  test('VideoPlayer renders true-ratio object-fit contain sizing, seamless var(--bg-primary) backing, and 9/16 placeholder only before metadata', () => {
     render(
       <SettingsContext.Provider value={{ preferences: { autoplayVideos: false, dataSaverMode: false } }}>
         <VideoPlayer
@@ -186,14 +215,15 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(placeholder.style.aspectRatio).toBe('9 / 16');
 
     const video = screen.getByLabelText(/Evening busking on the beach/i);
-    expect(video).toHaveClass('reels-video', 'w-full', 'h-full', 'object-cover', 'object-center');
+    expect(video).toHaveClass('reels-video', 'w-full', 'h-full', 'object-contain', 'object-center');
     expect(video.style.width).toBe('100%');
     expect(video.style.height).toBe('100%');
     expect(video.style.aspectRatio).toBe('9 / 16');
-    expect(video.style.objectFit).toBe('cover');
+    expect(video.style.objectFit).toBe('contain');
     expect(video.style.objectPosition).toBe('center');
 
     fireEvent.loadedMetadata(video);
     expect(screen.queryByTestId('reel-aspect-placeholder')).not.toBeInTheDocument();
+    expect(video.style.aspectRatio).toBe('');
   });
 });

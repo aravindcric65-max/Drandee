@@ -10,26 +10,39 @@ const fmt = (n) => {
   return String(n);
 };
 
-const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaLabel }) => {
+const DISC_GRADIENT =
+  'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.35) 100%)';
+
+const ActionBtn = ({ icon, count, active, onPress, isRespect, ariaLabel }) => {
   const [pop, setPop] = useState(false);
+  const [pressed, setPressed] = useState(false);
+
   const handle = () => {
     setPop(true);
-    setTimeout(() => setPop(false), isRespect ? 380 : 220);
+    setTimeout(() => setPop(false), 120);
     onPress();
   };
 
-  const iconColor = active && activeColor ? activeColor : '#FFFFFF';
-  const iconShadow = isRespect && active
-    ? 'drop-shadow(0 0 6px rgba(255, 7, 58, 0.55))'
-    : 'drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6))';
-  const transformStyle = pop
-    ? (isRespect ? 'scale(1.28) rotate(-6deg)' : 'scale(1.18)')
-    : 'scale(1)';
+  const isRespected = Boolean(isRespect && active);
+  const discShadow = pressed
+    ? 'inset 0 0 0 1px rgba(255,255,255,0.16), 0 1px 4px rgba(0,0,0,0.5)'
+    : isRespected
+      ? 'inset 0 0 0 1.5px rgba(255,255,255,0.35), 0 2px 8px rgba(0,0,0,0.45)'
+      : 'inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)';
+  const transformStyle = pressed
+    ? 'scale(0.92)'
+    : pop
+      ? 'scale(1.04)'
+      : 'scale(1)';
 
   return (
     <button
       type="button"
       onClick={handle}
+      onPointerDown={() => setPressed(true)}
+      onPointerUp={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
       aria-label={ariaLabel}
       aria-pressed={active}
       data-testid="reel-action-btn"
@@ -38,7 +51,7 @@ const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaL
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 4,
+        gap: 2,
         minWidth: 48,
         minHeight: 48,
         padding: 0,
@@ -46,27 +59,29 @@ const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaL
         border: 'none',
         cursor: 'pointer',
         userSelect: 'none',
-        color: iconColor,
+        color: '#FFFFFF',
       }}
     >
       <div
         data-testid="reel-action-circle"
+        className="reels-glass-disc"
+        data-pressed={String(pressed)}
+        data-respected={String(isRespected)}
         style={{
-          width: 44,
-          height: 44,
+          width: 46,
+          height: 46,
           borderRadius: 9999,
-          background: 'rgba(8, 8, 8, 0.35)',
-          backdropFilter: 'blur(4px)',
-          WebkitBackdropFilter: 'blur(4px)',
+          backgroundImage: DISC_GRADIENT,
+          boxShadow: discShadow,
+          backdropFilter: 'blur(6px)',
+          WebkitBackdropFilter: 'blur(6px)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: iconColor,
-          filter: iconShadow,
+          color: '#FFFFFF',
+          filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))',
           transform: transformStyle,
-          transition: pop
-            ? 'transform 0.14s cubic-bezier(0.34,1.56,0.64,1)'
-            : 'transform 0.3s cubic-bezier(0.34,1.56,0.64,1)',
+          transition: 'transform 120ms cubic-bezier(.2,.8,.2,1), box-shadow 120ms ease',
         }}
       >
         {icon}
@@ -78,7 +93,7 @@ const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaL
             fontWeight: 600,
             fontSize: '12px',
             lineHeight: 1.1,
-            textShadow: '0 1px 3px rgba(0, 0, 0, 0.6)',
+            textShadow: '0 1px 2px rgba(0, 0, 0, 0.75)',
           }}
         >
           {count}
@@ -102,17 +117,16 @@ export const RightActionBar = ({
         flexDirection: 'column',
         alignItems: 'center',
         gap: 20,
-        padding: '0 max(12px, env(safe-area-inset-right, 12px)) 0 8px',
+        padding: '0 max(14px, env(safe-area-inset-right, 14px)) env(safe-area-inset-bottom, 0px) 8px',
         flexShrink: 0,
       }}
       onClick={(e) => e.stopPropagation()}
     >
       {/* Respect */}
       <ActionBtn
-        icon={<RespectIcon active={respected} size={28} testId="reel-action-svg" />}
+        icon={<RespectIcon active={respected} filled={true} size={26} testId="reel-action-svg" />}
         count={fmt(liveRespects)}
         active={respected}
-        activeColor="#FF073A"
         isRespect
         onPress={onRespect}
         ariaLabel={respected ? 'Remove respect' : 'Give respect'}
@@ -120,7 +134,7 @@ export const RightActionBar = ({
 
       {/* Comment */}
       <ActionBtn
-        icon={<CommentIcon size={28} testId="reel-action-svg" />}
+        icon={<CommentIcon size={26} testId="reel-action-svg" />}
         count={fmt(commentCount)}
         onPress={onComment}
         ariaLabel="Comment"
@@ -128,7 +142,7 @@ export const RightActionBar = ({
 
       {/* Share */}
       <ActionBtn
-        icon={<ShareIcon size={28} testId="reel-action-svg" />}
+        icon={<ShareIcon size={26} testId="reel-action-svg" />}
         count={fmt(shareCount)}
         onPress={onShare}
         ariaLabel="Share"
@@ -136,22 +150,21 @@ export const RightActionBar = ({
 
       {/* Save */}
       <ActionBtn
-        icon={<BookmarkIcon active={saved} size={28} testId="reel-action-svg" />}
+        icon={<BookmarkIcon active={saved} size={26} testId="reel-action-svg" />}
         count={fmt(post.stats?.saves ?? post.saves ?? 0)}
         active={saved}
-        activeColor="#FFFFFF"
         onPress={onSave}
         ariaLabel={saved ? 'Remove from saved' : 'Save'}
       />
 
       {/* More / Options */}
       <ActionBtn
-        icon={<DotsIcon size={28} testId="reel-action-svg" />}
+        icon={<DotsIcon size={26} testId="reel-action-svg" />}
         onPress={onMore}
         ariaLabel="More options"
       />
 
-      {/* Clean rotating audio disc (48x48 target, no extra overlay badge) */}
+      {/* Clean rotating audio disc (46px disc inside 48x48 target) */}
       <button
         type="button"
         aria-label="Audio details"
@@ -168,7 +181,7 @@ export const RightActionBar = ({
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
-          filter: 'drop-shadow(0 2px 6px rgba(0,0,0,0.65))',
+          filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))',
         }}
       >
         {(() => {
@@ -191,13 +204,23 @@ export const RightActionBar = ({
             : (creatorAvatar || null);
 
           return (
-            <div style={{
-              width: 38, height: 38, borderRadius: '50%', overflow: 'hidden',
-              background: 'rgba(255, 255, 255, 0.12)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              border: '2px solid rgba(255, 255, 255, 0.35)',
-              animation: paused ? 'none' : 'spinDisc 3s linear infinite',
-            }}>
+            <div
+              className="reels-glass-disc"
+              style={{
+                width: 46,
+                height: 46,
+                borderRadius: 9999,
+                overflow: 'hidden',
+                backgroundImage: DISC_GRADIENT,
+                boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)',
+                backdropFilter: 'blur(6px)',
+                WebkitBackdropFilter: 'blur(6px)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                animation: paused ? 'none' : 'spinDisc 3s linear infinite',
+              }}
+            >
               {discImageSrc ? (
                 <SafeImage
                   src={discImageSrc}
