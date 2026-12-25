@@ -18,7 +18,10 @@ const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaL
     onPress();
   };
 
-  const buttonColor = active && activeColor ? activeColor : '#FFFFFF';
+  const iconColor = active && activeColor ? activeColor : '#FFFFFF';
+  const iconShadow = isRespect && active
+    ? 'drop-shadow(0 0 6px rgba(255, 7, 58, 0.55))'
+    : 'drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6))';
   const transformStyle = pop
     ? (isRespect ? 'scale(1.28) rotate(-6deg)' : 'scale(1.18)')
     : 'scale(1)';
@@ -35,25 +38,31 @@ const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaL
         flexDirection: 'column',
         alignItems: 'center',
         justifyContent: 'center',
-        gap: 3,
-        minWidth: 44,
-        minHeight: 44,
-        padding: '4px 2px',
+        gap: 4,
+        minWidth: 48,
+        minHeight: 48,
+        padding: 0,
         background: 'transparent',
         border: 'none',
         cursor: 'pointer',
         userSelect: 'none',
-        color: buttonColor,
-        filter: 'drop-shadow(0 2px 6px rgba(0, 0, 0, 0.7))',
+        color: iconColor,
       }}
     >
       <div
+        data-testid="reel-action-circle"
         style={{
           width: 44,
           height: 44,
+          borderRadius: 9999,
+          background: 'rgba(8, 8, 8, 0.35)',
+          backdropFilter: 'blur(4px)',
+          WebkitBackdropFilter: 'blur(4px)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
+          color: iconColor,
+          filter: iconShadow,
           transform: transformStyle,
           transition: pop
             ? 'transform 0.14s cubic-bezier(0.34,1.56,0.64,1)'
@@ -65,11 +74,11 @@ const ActionBtn = ({ icon, count, active, activeColor, onPress, isRespect, ariaL
       {count !== undefined && count !== null && count !== '' && (
         <span
           style={{
-            color: buttonColor,
+            color: '#FFFFFF',
             fontWeight: 600,
             fontSize: '12px',
             lineHeight: 1.1,
-            textShadow: '0 1px 4px rgba(0, 0, 0, 0.85)',
+            textShadow: '0 1px 3px rgba(0, 0, 0, 0.6)',
           }}
         >
           {count}
@@ -92,7 +101,7 @@ export const RightActionBar = ({
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
-        gap: 10,
+        gap: 20,
         padding: '0 max(12px, env(safe-area-inset-right, 12px)) 0 8px',
         flexShrink: 0,
       }}
@@ -100,10 +109,10 @@ export const RightActionBar = ({
     >
       {/* Respect */}
       <ActionBtn
-        icon={<RespectIcon active={respected} />}
+        icon={<RespectIcon active={respected} size={28} testId="reel-action-svg" />}
         count={fmt(liveRespects)}
         active={respected}
-        activeColor="var(--primary)"
+        activeColor="#FF073A"
         isRespect
         onPress={onRespect}
         ariaLabel={respected ? 'Remove respect' : 'Give respect'}
@@ -111,7 +120,7 @@ export const RightActionBar = ({
 
       {/* Comment */}
       <ActionBtn
-        icon={<CommentIcon />}
+        icon={<CommentIcon size={28} testId="reel-action-svg" />}
         count={fmt(commentCount)}
         onPress={onComment}
         ariaLabel="Comment"
@@ -119,7 +128,7 @@ export const RightActionBar = ({
 
       {/* Share */}
       <ActionBtn
-        icon={<ShareIcon />}
+        icon={<ShareIcon size={28} testId="reel-action-svg" />}
         count={fmt(shareCount)}
         onPress={onShare}
         ariaLabel="Share"
@@ -127,29 +136,31 @@ export const RightActionBar = ({
 
       {/* Save */}
       <ActionBtn
-        icon={<BookmarkIcon active={saved} />}
+        icon={<BookmarkIcon active={saved} size={28} testId="reel-action-svg" />}
         count={fmt(post.stats?.saves ?? post.saves ?? 0)}
         active={saved}
-        activeColor="#ffffff"
+        activeColor="#FFFFFF"
         onPress={onSave}
         ariaLabel={saved ? 'Remove from saved' : 'Save'}
       />
 
       {/* More / Options */}
       <ActionBtn
-        icon={<DotsIcon />}
+        icon={<DotsIcon size={28} testId="reel-action-svg" />}
         onPress={onMore}
         ariaLabel="More options"
       />
 
-      {/* Clean rotating audio disc (44x44 target, no extra overlay badge) */}
+      {/* Clean rotating audio disc (48x48 target, no extra overlay badge) */}
       <button
         type="button"
         aria-label="Audio details"
         onClick={onAudioClick}
         style={{
-          width: 44,
-          height: 44,
+          width: 48,
+          height: 48,
+          minWidth: 48,
+          minHeight: 48,
           background: 'transparent',
           border: 'none',
           padding: 0,

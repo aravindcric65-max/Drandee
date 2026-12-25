@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { RightActionBar } from './RightActionBar';
 import { BottomSection } from './BottomSection';
 import { VideoPlayer } from './VideoPlayer';
@@ -20,8 +20,8 @@ const samplePost = {
 };
 
 describe('Item 4: Clean full-screen Reels UI', () => {
-  test('RightActionBar renders only the built action buttons with 44px targets and zero audio-plus-icon overlay', () => {
-    render(
+  test('RightActionBar renders 28px glyphs inside 48x48 targets, 44px circular backdrop, 20px spacing, and #FF073A active Respect color', () => {
+    const { rerender } = render(
       <RightActionBar
         post={samplePost}
         respected={false}
@@ -40,19 +40,60 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     );
 
     const bar = screen.getByTestId('reels-right-action-bar');
+    expect(bar.style.gap).toBe('20px');
+
     const actionButtons = screen.getAllByTestId('reel-action-btn');
     expect(actionButtons).toHaveLength(5);
     actionButtons.forEach((btn) => {
-      expect(btn.style.minWidth).toBe('44px');
-      expect(btn.style.minHeight).toBe('44px');
+      expect(parseInt(btn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
+      expect(parseInt(btn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
       expect(btn.style.borderWidth).toBe('');
       expect(btn.style.background).toBe('transparent');
+      const svg = within(btn).getByTestId('reel-action-svg');
+      expect(svg).toHaveAttribute('width', '28');
+      expect(svg).toHaveAttribute('height', '28');
     });
 
-    // Audio button is a clean 44x44 control with no '+' extra badge
+    const circles = screen.getAllByTestId('reel-action-circle');
+    expect(circles).toHaveLength(5);
+    circles.forEach((circle) => {
+      expect(circle.style.width).toBe('44px');
+      expect(circle.style.height).toBe('44px');
+      expect(circle.style.borderRadius).toBe('9999px');
+      expect(circle.style.background).toBe('rgba(8, 8, 8, 0.35)');
+    });
+
+    // Audio button is a >= 44x44 control with no '+' extra badge
     const audioBtn = screen.getByRole('button', { name: 'Audio details' });
     expect(audioBtn).toBeInTheDocument();
+    expect(parseInt(audioBtn.style.width, 10)).toBeGreaterThanOrEqual(44);
+    expect(parseInt(audioBtn.style.height, 10)).toBeGreaterThanOrEqual(44);
     expect(bar.textContent).not.toContain('+');
+
+    // Active Respect state turns icon container #FF073A while count label stays #FFFFFF
+    rerender(
+      <RightActionBar
+        post={samplePost}
+        respected={true}
+        saved={false}
+        liveRespects={13}
+        commentCount={3}
+        shareCount={1}
+        paused={false}
+        onRespect={jest.fn()}
+        onComment={jest.fn()}
+        onShare={jest.fn()}
+        onSave={jest.fn()}
+        onMore={jest.fn()}
+        onAudioClick={jest.fn()}
+      />
+    );
+    const respectBtn = screen.getByRole('button', { name: 'Remove respect' });
+    expect(respectBtn.style.color).toBe('rgb(255, 7, 58)');
+    const respectCircle = within(respectBtn).getByTestId('reel-action-circle');
+    expect(respectCircle.style.color).toBe('rgb(255, 7, 58)');
+    const respectCount = screen.getByText('13');
+    expect(respectCount.style.color).toBe('rgb(255, 255, 255)');
   });
 
   test('BottomSection renders compact username + accent bar, scrim, and >=44px Follow toggle states', () => {
