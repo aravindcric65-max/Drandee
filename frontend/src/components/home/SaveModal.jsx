@@ -12,9 +12,15 @@ const modalVariants = {
 export const SaveModal = ({ isOpen, onClose, postId }) => {
   const { savePost } = useContext(UserContext) || {};
   const [collectionName, setCollectionName] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (isOpen) setCollectionName('');
+    if (isOpen) {
+      setCollectionName('');
+      setSaveError('');
+      setIsSaving(false);
+    }
   }, [isOpen]);
 
   useEffect(() => {
@@ -26,11 +32,23 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
     return () => document.removeEventListener('keydown', handleEscape);
   }, [isOpen, onClose]);
 
-  const handleConfirmSave = (quickName) => {
-    if (!postId) return;
+  const handleConfirmSave = async (quickName) => {
+    if (!postId || isSaving) return;
+    setSaveError('');
+    setIsSaving(true);
     const colName = (quickName || collectionName.trim() || 'Saved').slice(0, 100);
-    savePost && savePost(postId, colName, false);
-    onClose();
+    try {
+      const result = savePost ? await savePost(postId, colName, false) : { success: true };
+      if (result && result.success === false) {
+        setSaveError(result.error || 'Could not save post. Please try again.');
+        return;
+      }
+      onClose();
+    } catch (err) {
+      setSaveError(err?.message || 'Could not save post. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -53,9 +71,18 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
             </div>
             
             <div className="flex-1 overflow-y-auto px-5 py-6 flex flex-col gap-5">
+              {saveError && (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-[#FF073A]/40 bg-[#FF073A]/10 px-3 py-2.5 text-[13px] font-medium text-[var(--text-primary)]"
+                >
+                  {saveError}
+                </div>
+              )}
               <button 
                 type="button" 
-                className="w-full flex items-center justify-between bg-[var(--bg-primary)] hover:bg-[var(--border-light)] border border-[var(--border)] p-4 rounded-[16px] transition-colors"
+                disabled={isSaving}
+                className="w-full min-h-[44px] flex items-center justify-between bg-[var(--bg-primary)] hover:bg-[var(--border-light)] border border-[var(--border)] p-4 rounded-[16px] transition-colors disabled:opacity-50"
                 onClick={() => handleConfirmSave("Saved")}
               >
                 <div className="flex items-center gap-4">

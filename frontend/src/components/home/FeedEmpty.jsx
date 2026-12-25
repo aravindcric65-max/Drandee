@@ -9,15 +9,15 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore, onR
     for_you: {
       icon: <Compass className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
       title: "Your feed is quiet.",
-      text: "Explore something new or follow creators to fill your feed.",
-      btn: "Explore",
+      text: "Discover creators or share your first post to build your rank.",
+      btn: "Discover Creators",
       bgGradient: "from-[var(--primary)]/20 to-[var(--primary)]/5"
     },
     following: {
       icon: <Users className="w-10 h-10 sm:w-12 sm:h-12 text-[var(--primary)]" strokeWidth={1.5} />,
       title: "You're not following anyone yet.",
       text: "Discover creators and follow the people you want to see here.",
-      btn: "Find Creators",
+      btn: "Discover Creators",
       bgGradient: "from-[var(--primary)]/20 to-[var(--primary)]/5"
     },
     local: isNoLocation ? {
@@ -87,6 +87,7 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore, onR
       
       {/* Primary CTA */}
       <button 
+        type="button"
         onClick={handleExplore}
         onKeyDown={handleKeyDown}
         className="group px-6 sm:px-8 py-3 sm:py-3.5 rounded-full bg-[var(--primary-btn,var(--primary))] text-white font-bold text-[13px] sm:text-[14px] hover:bg-[var(--primary-dark)] active:bg-[var(--primary-dark)] transition-all active:scale-95 shadow-[var(--glow-subtle)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]/50 min-h-[44px] min-w-[120px]"
@@ -101,6 +102,16 @@ export const FeedEmpty = ({ mode = 'for_you', emptyReason = null, onExplore, onR
           />
         </span>
       </button>
+
+      {mode === 'for_you' && (
+        <button
+          type="button"
+          onClick={() => navigate('/upload')}
+          className="mt-2 px-4 py-2 min-h-[44px] text-[13px] font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4 transition-colors"
+        >
+          Create your first post
+        </button>
+      )}
       
       {/* Secondary hint */}
       <p className="text-[var(--text-muted)] text-[11px] sm:text-[12px] mt-6 sm:mt-8 font-medium">

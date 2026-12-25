@@ -8,6 +8,49 @@ import { resolveImage, resolveMediaUrl, isMediaFailed, markMediaFailed } from '.
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
 
+export function resolveVideoAspectRatio(post, naturalSize = null) {
+  const nw = naturalSize?.width;
+  const nh = naturalSize?.height;
+  if (typeof nw === 'number' && typeof nh === 'number' && nw > 0 && nh > 0) {
+    return {
+      ratio: Number(Math.min(Math.max(nw / nh, 0.45), 2.4).toFixed(4)),
+      isPortrait: nh > nw,
+    };
+  }
+
+  const raw = post?.aspectRatio ?? post?.aspect_ratio ?? post?.content?.aspectRatio;
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    const ratio = Number(Math.min(Math.max(raw, 0.45), 2.4).toFixed(4));
+    return { ratio, isPortrait: ratio < 0.95 };
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    const parts = trimmed.match(/^(\d+(?:\.\d+)?)\s*[:/x]\s*(\d+(?:\.\d+)?)$/i);
+    if (parts) {
+      const w = parseFloat(parts[1]);
+      const h = parseFloat(parts[2]);
+      if (w > 0 && h > 0) {
+        const ratio = Number(Math.min(Math.max(w / h, 0.45), 2.4).toFixed(4));
+        return { ratio, isPortrait: ratio < 0.95 };
+      }
+    }
+    const num = parseFloat(trimmed);
+    if (Number.isFinite(num) && num > 0) {
+      const ratio = Number(Math.min(Math.max(num, 0.45), 2.4).toFixed(4));
+      return { ratio, isPortrait: ratio < 0.95 };
+    }
+  }
+
+  const mw = Number(post?.width ?? post?.content?.width);
+  const mh = Number(post?.height ?? post?.content?.height);
+  if (Number.isFinite(mw) && Number.isFinite(mh) && mw > 0 && mh > 0) {
+    const ratio = Number(Math.min(Math.max(mw / mh, 0.45), 2.4).toFixed(4));
+    return { ratio, isPortrait: ratio < 0.95 };
+  }
+
+  return { ratio: 0.8, isPortrait: true };
+}
+
 export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const { preferences } = useSettings() || {};
   const autoplayEnabled = preferences?.autoplayVideos !== false;
@@ -43,6 +86,12 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoError, setVideoError] = useState(() => !videoUrl || isMediaFailed(videoUrl));
   const [videoReady, setVideoReady] = useState(false);
+  const [naturalSize, setNaturalSize] = useState(null);
+
+  const { ratio: resolvedAspectRatio, isPortrait } = useMemo(
+    () => resolveVideoAspectRatio(post, naturalSize),
+    [post, naturalSize]
+  );
 
   // Autoplay when active and enabled in Feed Preferences (never loop on broken media)
   useEffect(() => {
@@ -201,6 +250,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     const broken = !videoUrl || isMediaFailed(videoUrl);
     setVideoError(broken);
     setVideoReady(broken);
+    setNaturalSize(null);
     if (broken) {
       setIsPlaying(false);
       setIsBuffering(false);
@@ -210,6 +260,10 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const handleLoadedMetadata = useCallback(() => {
     if (videoRef.current) {
       setVideoDuration(videoRef.current.duration);
+      const { videoWidth, videoHeight } = videoRef.current;
+      if (videoWidth > 0 && videoHeight > 0) {
+        setNaturalSize({ width: videoWidth, height: videoHeight });
+      }
     }
     setVideoReady(true);
   }, []);
@@ -236,8 +290,13 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
 
       {/* Video Content */}
       <div className="lg:flex lg:flex-row lg:gap-3 lg:items-center">
-      <div 
-        className="relative w-full aspect-[4/5] max-h-[75vh] lg:flex-1 lg:aspect-auto lg:h-[calc(100dvh-220px)] lg:max-h-[720px] bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer mt-3 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+      <div
+        data-testid={`video-container-${post.id}`}
+        className="relative w-full lg:flex-1 bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer mt-3 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+        style={{
+          aspectRatio: String(resolvedAspectRatio),
+          maxHeight: isPortrait ? 'min(75dvh, 680px)' : 'min(75dvh, 720px)',
+        }}
         onDoubleClick={handleDoubleClick}
         onClick={() => {
           if (clickTimerRef.current) {
@@ -361,7 +420,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         {/* Play/Pause Toggle */}
         <button 
           onClick={togglePlay}
-          className="absolute bottom-3 left-3 w-10 h-10 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white z-20 hover:bg-black/80 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30 before:absolute before:-inset-1 before:content-['']"
+          className="absolute bottom-3 left-3 w-11 h-11 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white z-20 hover:bg-black/80 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30"
           aria-label={isPlaying ? 'Pause video' : 'Play video'}
         >
           {isPlaying ? <Pause size={16} /> : <Play size={16} fill="white" />}
@@ -370,7 +429,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         {/* Mute Toggle */}
         <button 
           onClick={toggleMute}
-          className="absolute bottom-3 left-14 sm:left-16 w-10 h-10 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white z-20 hover:bg-black/80 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30 before:absolute before:-inset-1 before:content-['']"
+          className="absolute bottom-3 left-16 w-11 h-11 rounded-full bg-black/60 backdrop-blur-md flex items-center justify-center text-white z-20 hover:bg-black/80 transition-colors focus:outline-none focus:ring-2 focus:ring-white/30"
           aria-label={isMuted ? 'Unmute video' : 'Mute video'}
         >
           {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}

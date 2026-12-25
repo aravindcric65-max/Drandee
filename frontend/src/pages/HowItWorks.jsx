@@ -122,8 +122,8 @@ export default function HowItWorks() {
           towards the creator's total a year from now.
         </p>
         <p style={S.p}>
-          Respects are not equivalent to likes on other platforms in one important
-          respect: the total a creator has earned is the primary input into their
+          Respects are not equivalent to appreciation counts on other platforms in one
+          important way: the total a creator has earned is the primary input into their
           rank. This means respects carry weight beyond the individual post.
         </p>
 

@@ -50,19 +50,32 @@ export const PostActions = ({
     setSaves(post.saves ?? stats.saves ?? 0);
   }, [post.saves, post.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [bursts, setBursts] = useState([]);
+  const [actionError, setActionError] = useState('');
+  const errorTimerRef = React.useRef(null);
   
   const isSubmittingRespect = React.useRef(false);
   const isSubmittingSave = React.useRef(false);
+
+  const showErrorFeedback = useCallback((msg) => {
+    setActionError(msg);
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    errorTimerRef.current = setTimeout(() => setActionError(''), 3000);
+  }, []);
+
+  React.useEffect(() => () => {
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+  }, []);
 
   const handleRespect = useCallback(async (e) => {
     if (e) e.stopPropagation();
     if (isSubmittingRespect.current) return;
     isSubmittingRespect.current = true;
+    setActionError('');
     
     const newVal = !hasRespected;
     setHasRespected(newVal);
 
-    // Add burst animation if liking
+    // Add burst animation when giving respect
     if (newVal) {
       const newBurst = { id: Date.now(), x: 20, y: 20 };
       setBursts(prev => [...prev, newBurst]);
@@ -73,31 +86,40 @@ export const PostActions = ({
 
     try {
       if (onRespect) {
-        await onRespect(post.id);
+        const result = await onRespect(post.id);
+        if (result && result.success === false) {
+          throw new Error(result.error || 'Could not update respect.');
+        }
       }
     } catch (error) {
       console.error('Respect error:', error);
       setHasRespected(!newVal);
+      showErrorFeedback('Could not update respect. Please try again.');
     } finally {
       isSubmittingRespect.current = false;
     }
-  }, [hasRespected, onRespect, post.id]);
+  }, [hasRespected, onRespect, post.id, showErrorFeedback]);
 
   const handleSave = useCallback(async (e) => {
     if (e) e.stopPropagation();
     if (isSubmittingSave.current) return;
     isSubmittingSave.current = true;
+    setActionError('');
 
     try {
       if (onSave) {
-        await onSave(post.id, hasSaved);
+        const result = await onSave(post.id, hasSaved);
+        if (result && result.success === false) {
+          throw new Error(result.error || 'Could not update saved state.');
+        }
       }
     } catch (error) {
       console.error('Save error:', error);
+      showErrorFeedback(error?.message || 'Could not update saved post.');
     } finally {
       isSubmittingSave.current = false;
     }
-  }, [hasSaved, onSave, post.id]);
+  }, [hasSaved, onSave, post.id, showErrorFeedback]);
 
   const handleKeyDown = useCallback((e, action) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -109,8 +131,8 @@ export const PostActions = ({
 
   const actionStyle = useMemo(() =>
     vertical
-      ? "flex flex-col items-center gap-1 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 px-0 py-2 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-inset"
-      : "flex items-center gap-1.5 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 py-2 px-2.5 min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-inset"
+      ? "flex flex-col items-center justify-center gap-1 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 px-1 py-2 min-w-[44px] min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-inset"
+      : "flex items-center justify-center gap-1.5 transition-colors duration-[150ms] group rounded-xl hover:bg-[var(--primary)]/10 py-2 px-2.5 min-w-[44px] min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] focus-visible:ring-inset"
   , [vertical]);
 
   const formatCount = useMemo(() => (count) => {
@@ -154,6 +176,7 @@ export const PostActions = ({
           onKeyDown={(e) => handleKeyDown(e, () => onViews && onViews(post.id))}
           className={actionStyle}
           aria-label="Viewers list"
+          title="Viewers"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <EyeIcon w={18} />
@@ -170,6 +193,7 @@ export const PostActions = ({
           onKeyDown={(e) => handleKeyDown(e, handleRespect)}
           className={actionStyle}
           aria-label={hasRespected ? 'Remove respect' : 'Give respect'}
+          title={hasRespected ? 'Remove respect' : 'Respect'}
           aria-pressed={hasRespected}
           style={{ color: hasRespected ? 'var(--primary)' : 'currentColor' }}
         >
@@ -192,6 +216,7 @@ export const PostActions = ({
           onKeyDown={(e) => handleKeyDown(e, () => onComment && onComment(post.id))}
           className={actionStyle}
           aria-label="Comment on post"
+          title="Comment"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <CommentIcon />
@@ -208,6 +233,7 @@ export const PostActions = ({
           onKeyDown={(e) => handleKeyDown(e, () => onShare && onShare(post.id))}
           className={actionStyle}
           aria-label="Share post"
+          title="Share"
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <ShareIcon />
@@ -226,6 +252,7 @@ export const PostActions = ({
           onKeyDown={(e) => handleKeyDown(e, handleSave)}
           className={actionStyle}
           aria-label={hasSaved ? 'Remove from saved' : 'Save post'}
+          title={hasSaved ? 'Remove from saved' : 'Save'}
           aria-pressed={hasSaved}
         >
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
@@ -238,6 +265,15 @@ export const PostActions = ({
           </span>
         </motion.button>
       </div>
+
+      {actionError && (
+        <div
+          role="alert"
+          className="text-[11px] font-medium text-[#FF073A] px-2 py-1 rounded bg-[#FF073A]/10"
+        >
+          {actionError}
+        </div>
+      )}
 
       {/* Unique Respect Animation Bursts */}
       <AnimatePresence>

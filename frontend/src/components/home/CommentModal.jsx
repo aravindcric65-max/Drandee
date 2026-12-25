@@ -10,6 +10,7 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   const [cmtText, setCmtText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
+  const [commentError, setCommentError] = useState('');
   const navigate = useNavigate();
   
   const commentsListRef = useRef(null);
@@ -17,7 +18,10 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   const comments = postId ? (postComments?.[postId] || []) : [];
 
   useEffect(() => {
-    if (isOpen && inputRef.current) setTimeout(() => inputRef.current?.focus(), 100);
+    if (isOpen) {
+      setCommentError('');
+      if (inputRef.current) setTimeout(() => inputRef.current?.focus(), 100);
+    }
   }, [isOpen]);
 
   useEffect(() => {
@@ -45,14 +49,20 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   const handleSend = useCallback(async () => {
     if (!cmtText.trim() || !postId) return;
     setIsSending(true);
+    setCommentError('');
     try {
       if (addComment) {
-        await addComment(postId, cmtText.trim(), user?.id, user?.username || user?.name || 'User', replyTo?.id);
+        const result = await addComment(postId, cmtText.trim(), user?.id, user?.username || user?.name || 'User', replyTo?.id);
+        if (result && result.success === false) {
+          setCommentError(result.error || 'Could not post comment. Please try again.');
+          return;
+        }
       }
       setCmtText('');
       setReplyTo(null);
     } catch (error) {
       console.error('Failed to add comment:', error);
+      setCommentError('Could not post comment. Please try again.');
     } finally {
       setIsSending(false);
     }
@@ -157,12 +167,20 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
                   <button onClick={() => setReplyTo(null)} className="text-xs text-[var(--text-primary)]">Cancel</button>
                 </div>
               )}
+              {commentError && (
+                <div
+                  role="alert"
+                  className="mx-3 mt-2 rounded-lg border border-[#FF073A]/40 bg-[#FF073A]/10 px-3 py-1.5 text-xs font-medium text-[var(--text-primary)]"
+                >
+                  {commentError}
+                </div>
+              )}
               <div className="p-3 flex items-center gap-2">
                 <input 
                   ref={inputRef} type="text" placeholder="Add a comment..." value={cmtText} onChange={(e) => setCmtText(e.target.value)} onKeyDown={handleKeyDown} disabled={isSending}
                   className="flex-1 bg-[var(--bg-primary)] border-[var(--border)] text-[var(--text-primary)] placeholder-[var(--text-muted)] border rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[var(--primary)]"
                 />
-                <button onClick={handleSend} disabled={!cmtText.trim() || isSending} className="w-10 h-10 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-50 transition-all hover:bg-[var(--primary-light)] shrink-0">
+                <button type="button" onClick={handleSend} disabled={!cmtText.trim() || isSending} aria-label="Send comment" title="Send comment" className="w-11 h-11 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-50 transition-all hover:bg-[var(--primary-light)] shrink-0">
                   <SendIcon />
                 </button>
               </div>

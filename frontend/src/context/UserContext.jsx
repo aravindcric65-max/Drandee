@@ -273,41 +273,48 @@ export const UserProvider = ({ children }) => {
           },
         body: JSON.stringify({ text: text.trim(), parent_comment_id: safeParentId })
       });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.comment) {
-          // Replace optimistic comment id with server-assigned id
-          setPostComments((prev) => {
-            const currentPostComments = prev[postId] || [];
-            return {
-              ...prev,
-              [postId]: currentPostComments.map((c) => 
-                c.id === newCmt.id ? { ...c, id: data.comment.id } : c
-              ),
-            };
-          });
-          // Use server canonical count as the single source of truth.
-          // Do NOT also call incrementComment() — that would double-fire
-          // engagement_updated and cause the displayed count to jump twice.
-          if (typeof data.commentCount === 'number') {
-            setPosts((prev) =>
-              prev.map((p) =>
-                String(p.id) === String(postId)
-                  ? {
-                      ...p,
-                      comments: data.commentCount,
-                      stats: { ...(p.stats || {}), comments: data.commentCount },
-                    }
-                  : p
-              )
-            );
-            dispatchEngagementUpdated(postId, { commentCount: data.commentCount });
-          } else {
-            // Fallback: server didn't return canonical count — increment once
-            incrementComment(postId);
-          }
+      if (!res.ok) {
+        let errData = null;
+        try { errData = await res.json(); } catch (_) {}
+        throw new Error(errData?.error || errData?.message || 'Could not post comment.');
+      }
+      const data = await res.json();
+      if (data.success === false) {
+        throw new Error(data.error || 'Could not post comment.');
+      }
+      if (data.success && data.comment) {
+        // Replace optimistic comment id with server-assigned id
+        setPostComments((prev) => {
+          const currentPostComments = prev[postId] || [];
+          return {
+            ...prev,
+            [postId]: currentPostComments.map((c) =>
+              c.id === newCmt.id ? { ...c, id: data.comment.id } : c
+            ),
+          };
+        });
+        // Use server canonical count as the single source of truth.
+        // Do NOT also call incrementComment() — that would double-fire
+        // engagement_updated and cause the displayed count to jump twice.
+        if (typeof data.commentCount === 'number') {
+          setPosts((prev) =>
+            prev.map((p) =>
+              String(p.id) === String(postId)
+                ? {
+                    ...p,
+                    comments: data.commentCount,
+                    stats: { ...(p.stats || {}), comments: data.commentCount },
+                  }
+                : p
+            )
+          );
+          dispatchEngagementUpdated(postId, { commentCount: data.commentCount });
+        } else {
+          // Fallback: server didn't return canonical count — increment once
+          incrementComment(postId);
         }
       }
+      return { success: true };
     } catch (e) {
       // Rollback optimistic comment on failure
       setPostComments((prev) => ({
@@ -315,6 +322,7 @@ export const UserProvider = ({ children }) => {
         [postId]: (prev[postId] || []).filter((c) => c.id !== newCmt.id),
       }));
       console.error("Comment API failed", e);
+      return { success: false, error: e?.message || 'Could not post comment.' };
     }
   };
 
@@ -495,6 +503,7 @@ export const UserProvider = ({ children }) => {
           hasRespected: data.respected,
         });
       }
+      return { success: true, respected: data.respected, totalRespects: serverTotal };
     } catch (err) {
       console.error("Respect API failed:", err);
       // Rollback Optimistic UI
@@ -526,6 +535,7 @@ export const UserProvider = ({ children }) => {
       
       // Rollback engagement event via delta
       dispatchEngagementUpdated(videoId, null, 'respect', wasRespected ? 1 : -1);
+      return { success: false, error: err?.message || 'Could not update respect.' };
     } finally {
       pendingRespects.current.delete(videoId);
     }

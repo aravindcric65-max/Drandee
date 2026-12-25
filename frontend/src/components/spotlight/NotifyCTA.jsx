@@ -4,6 +4,7 @@ export default function NotifyCTA({ onNotifyClick, status, sectionRef }) {
   const isLoading = status === "loading";
   const isSuccess = status === "success";
   const isAlready = status === "already";
+  const isError = status === "error";
 
   return (
     <section className="spotlight-section" aria-label="Keep me posted">
@@ -27,18 +28,26 @@ export default function NotifyCTA({ onNotifyClick, status, sectionRef }) {
             <span style={styles.alreadyText}>You're already on the list!</span>
           </div>
         ) : (
-          <button 
-            style={{
-              ...styles.notifyBtn,
-              opacity: isLoading ? 0.7 : 1,
-              cursor: isLoading ? "wait" : "pointer"
-            }}
-            onClick={onNotifyClick}
-            disabled={isLoading}
-            aria-label="Notify me when Spotlight launches"
-          >
-            {isLoading ? "Joining..." : "Notify Me"}
-          </button>
+          <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: "12px" }}>
+            {isError && (
+              <div style={styles.errorState} role="alert">
+                <span style={styles.errorText}>Something went wrong. Please try again.</span>
+              </div>
+            )}
+            <button
+              type="button"
+              style={{
+                ...styles.notifyBtn,
+                opacity: isLoading ? 0.7 : 1,
+                cursor: isLoading ? "wait" : "pointer"
+              }}
+              onClick={onNotifyClick}
+              disabled={isLoading}
+              aria-label="Notify me when Spotlight launches"
+            >
+              {isLoading ? "Joining..." : "Notify Me"}
+            </button>
+          </div>
         )}
       </div>
     </section>
@@ -129,5 +138,20 @@ const styles = {
     color: "var(--text-primary)",
     fontWeight: "600",
     fontSize: "15px",
+  },
+  errorState: {
+    width: "100%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    background: "rgba(255, 7, 58, 0.12)",
+    border: "1px solid rgba(255, 7, 58, 0.35)",
+    padding: "12px 14px",
+    borderRadius: "12px",
+  },
+  errorText: {
+    color: "#FFFFFF",
+    fontWeight: "600",
+    fontSize: "14px",
   },
 };

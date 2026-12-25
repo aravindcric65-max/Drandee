@@ -92,8 +92,8 @@ const styles = {
     margin: '0',
   },
   section: {
-    paddingTop: 56,
-    paddingBottom: 56,
+    paddingTop: 44,
+    paddingBottom: 44,
   },
   h2: {
     fontFamily: "Georgia, 'Times New Roman', Times, serif",
@@ -155,7 +155,7 @@ const styles = {
     display: 'flex',
     alignItems: 'center',
     gap: 12,
-    paddingBottom: 12,
+    paddingBottom: 10,
     position: 'relative',
   },
   rankDot: {
@@ -208,7 +208,9 @@ const styles = {
 };
 
 // Rank dot colors — map level index (0 = Legend at top) to level color
-const RANK_COLORS = [...LEVELS].reverse().map((l) => l.color);
+const RANK_COLORS = [...LEVELS].reverse().map((l, idx) =>
+  idx === 0 ? '#F59E0B' : idx <= 2 ? '#FFFFFF' : idx <= 5 ? '#9CA3AF' : '#52525B'
+);
 
 const Landing = () => {
   const navigate = useNavigate();
@@ -283,7 +285,7 @@ const Landing = () => {
 
           {/* Rank ladder — right column on wide screens via CSS */}
           <aside aria-label="Creator rank ladder" className="landing-rank-aside">
-            <p style={{ ...styles.bodyText, marginBottom: 20, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
+            <p style={{ ...styles.bodyText, marginBottom: 16, fontSize: 13, textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>
               Creator ranks
             </p>
             <div style={styles.rankLadder} role="list">
@@ -298,6 +300,9 @@ const Landing = () => {
                 </div>
               ))}
             </div>
+            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '8px 0 0 0', lineHeight: 1.5 }}>
+              10 lifetime ranks · New creators start at Newcomer.
+            </p>
           </aside>
         </section>
 
@@ -316,7 +321,7 @@ const Landing = () => {
               {
                 n: '2',
                 title: 'Earn respects.',
-                body: 'Other creators and viewers give respects to posts they value. Respects are the signal the feed ranking uses — not likes, shares, or ad spend.',
+                body: 'Other creators and viewers give respects to posts they value. Respects measure genuine creative appreciation and guide feed discovery without ads.',
               },
               {
                 n: '3',
@@ -355,13 +360,13 @@ const Landing = () => {
         <hr style={styles.separator} aria-hidden="true" />
 
         {/* ── CLOSING CTA ───────────────────────────────────── */}
-        <section style={{ ...styles.section, paddingBottom: 80 }} aria-labelledby="cta-heading">
+        <section style={{ ...styles.section, paddingBottom: 48 }} aria-labelledby="cta-heading">
           <h2 id="cta-heading" style={{ ...styles.h2, maxWidth: 480 }}>
             Start building your rank.
           </h2>
-          <p style={{ ...styles.bodyText, maxWidth: 480, marginBottom: 32 }}>
-            Create a free account and post your first piece of work today.
-            Your rank starts at Newcomer and grows with every respect you earn.
+          <p style={{ ...styles.bodyText, maxWidth: 480, marginBottom: 28 }}>
+            Join with your creator handle and post your first piece of work today.
+            Your rank starts at Newcomer and grows with every respect your work earns.
           </p>
           <a
             href="/login"
@@ -369,58 +374,53 @@ const Landing = () => {
             onClick={goToLogin}
             onMouseEnter={(e) => handleBtnHover(e, true)}
             onMouseLeave={(e) => handleBtnHover(e, false)}
-            aria-label="Create a free account on Drandee"
+            aria-label="Join Drandee as a creator"
           >
-            Create a free account
+            Join as a Creator
           </a>
         </section>
 
-        {/* TODO: Add creator showcase once platform has active creators — do not feature low-activity accounts */}
-
-        {/* Founder section — TODO: Add real founder details */}
-        <section style={{ padding: '48px 0 32px', borderTop: '1px solid var(--border)', marginTop: 48 }}>
-          <div style={{ maxWidth: 1120, margin: '0 auto', padding: '0 24px' }}>
+        {/* Founder section */}
+        <section style={{ padding: '36px 0 28px', borderTop: '1px solid var(--border)' }}>
+          <div style={{ maxWidth: 1120, margin: '0 auto' }}>
             <h2 style={{ fontFamily: "Georgia,'Times New Roman',Times,serif", fontSize: 'clamp(1.1rem,2.5vw,1.4rem)', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 12px 0' }}>
               Built by a creator, for creators.
             </h2>
-            <p style={{ fontSize: 15, lineHeight: 1.72, color: 'var(--text-secondary)', margin: '0 0 16px 0', maxWidth: 540 }}>
+            <p style={{ fontSize: 15, lineHeight: 1.72, color: 'var(--text-secondary)', margin: 0, maxWidth: 540 }}>
               Drandee was built on a simple belief: talent should be discoverable. Not just followers.
-            </p>
-            {/* TODO: founder to provide LinkedIn URL — replace href="#" */}
-            {/* TODO: founder to provide X (Twitter) URL — replace href="#" */}
-            {/* TODO: founder to provide Instagram handle — replace @drandeeapp */}
-            <p style={{ fontSize: 13, color: 'var(--text-muted)' }}>
-              {/* Uncomment and fill in real links when ready: */}
-              {/* <a href="https://linkedin.com/in/TODO" style={{ color: 'var(--text-link)', marginRight: 16 }}>LinkedIn</a> */}
-              {/* <a href="https://x.com/TODO" style={{ color: 'var(--text-link)', marginRight: 16 }}>X / Twitter</a> */}
-              {/* <a href="https://instagram.com/drandeeapp" style={{ color: 'var(--text-link)' }}>Instagram @drandeeapp</a> */}
             </p>
           </div>
         </section>
       </main>
 
       {/* ── FOOTER ────────────────────────────────────────── */}
-      <footer style={{ borderTop: '1px solid var(--border)', padding: '24px', textAlign: 'center' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 20px', justifyContent: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
-          <a href="/about" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>About</a>
-          <a href="/how-it-works" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>How It Works</a>
-          <a href="/faq" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>FAQ</a>
-          <a href="/terms" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Terms</a>
-          <a href="/privacy" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Privacy</a>
-          <a href="/grievance" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Grievance</a>
-          <a href="/support" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Support</a>
-          <a href="/creator-guidelines" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Guidelines</a>
+      <footer style={{ borderTop: '1px solid var(--border)', padding: '20px 24px calc(24px + env(safe-area-inset-bottom))', textAlign: 'center' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', justifyContent: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+          <a href="/about" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>About</a>
+          <a href="/how-it-works" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>How It Works</a>
+          <a href="/faq" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>FAQ</a>
+          <a href="/terms" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Terms</a>
+          <a href="/privacy" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Privacy</a>
+          <a href="/grievance" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Grievance</a>
+          <a href="/support" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Support</a>
+          <a href="/creator-guidelines" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Guidelines</a>
         </div>
-        <p style={{ marginTop: 10, fontSize: 12, color: 'var(--text-muted)' }}>
+        <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
           Trust &amp; Community Safety: Every creator rank is earned through verified community respect ·{' '}
-          <a href="/creator-guidelines" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Creator Guidelines</a> ·{' '}
-          <a href="/privacy" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Privacy Policy</a>
+          <a href="/creator-guidelines" className="landing-footer-link" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Creator Guidelines</a> ·{' '}
+          <a href="/privacy" className="landing-footer-link" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Privacy Policy</a>
         </p>
-        <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>© {new Date().getFullYear()} Drandee. All rights reserved.</p>
+        <p style={{ marginTop: 4, fontSize: 12, color: 'var(--text-muted)' }}>© {new Date().getFullYear()} Drandee. All rights reserved.</p>
       </footer>
 
       {/* ── RESPONSIVE GRID: two-column at ≥900px ─────────── */}
       <style>{`
+        .landing-footer-link {
+          display: inline-flex;
+          align-items: center;
+          min-height: 44px;
+          padding: 0 6px;
+        }
         @media (min-width: 900px) {
           .landing-hero-grid {
             grid-template-columns: 1fr 220px !important;
@@ -431,10 +431,15 @@ const Landing = () => {
           }
         }
         @media (max-width: 899px) {
+          .landing-hero-grid {
+            padding-top: 40px !important;
+            padding-bottom: 36px !important;
+            gap: 28px !important;
+          }
           .landing-rank-aside {
             border-top: 1px solid var(--border);
-            padding-top: 32px;
-            margin-top: 8px;
+            padding-top: 28px;
+            margin-top: 4px;
           }
         }
         a:focus-visible, button:focus-visible {

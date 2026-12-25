@@ -18,22 +18,7 @@ const Upload = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="flex items-center justify-between h-16">
             <h1 className="text-xl font-bold text-[var(--text-primary)]">Create</h1>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setStudioMode('text')}
-                className="px-4 py-2 min-h-[44px] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] font-semibold rounded-full hover:bg-[var(--border-light)] transition-all active:scale-98"
-              >
-                Create Text
-              </button>
-              <button
-                type="button"
-                onClick={() => setStudioMode('video')}
-                className="px-4 py-2 min-h-[44px] bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-full hover:opacity-90 transition-all active:scale-98"
-              >
-                Create Video
-              </button>
-            </div>
+            <span className="text-xs font-medium text-[var(--text-muted)]">Video · Photo · Text</span>
           </div>
         </div>
       </header>
@@ -46,7 +31,7 @@ const Upload = () => {
           className="text-center"
         >
           {/* Icon */}
-          <div className="w-16 h-16 sm:w-24 sm:h-24 mx-auto mb-4 sm:mb-6 rounded-full bg-gradient-to-br from-primary/20 to-secondary/20 flex items-center justify-center">
+          <div className="w-16 h-16 sm:w-24 sm:h-24 mx-auto mb-4 sm:mb-6 rounded-full bg-[var(--primary)]/15 flex items-center justify-center">
             <svg
               className="w-8 h-8 sm:w-12 sm:h-12 text-primary"
               fill="none"
@@ -69,7 +54,7 @@ const Upload = () => {
 
           {/* Subtitle */}
           <p className="text-[var(--text-muted)] text-base sm:text-lg mb-6 sm:mb-8 max-w-2xl mx-auto">
-            Share videos, photos, or write a text post with hashtags for your followers.
+            Post a video, photo, or text with #hashtags so viewers can discover your work and give respect.
           </p>
 
           {/* CTA Buttons */}
@@ -77,7 +62,7 @@ const Upload = () => {
             <button
               type="button"
               onClick={() => setStudioMode('choice')}
-              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 sm:px-8 sm:py-4 min-h-[44px] w-full sm:w-auto bg-gradient-to-r from-primary to-secondary text-white font-semibold rounded-xl hover:opacity-90 transition-all active:scale-98 shadow-lg shadow-primary/25"
+              className="inline-flex items-center justify-center gap-2 px-7 py-3.5 sm:px-8 sm:py-4 min-h-[44px] w-full sm:w-auto bg-[var(--primary-btn,var(--primary))] hover:bg-[var(--primary-dark)] text-white font-semibold rounded-xl transition-all active:scale-98"
             >
               <svg
                 className="w-5 h-5"
