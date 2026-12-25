@@ -215,6 +215,12 @@
   }
 }
 
+.reels-bottom-scrim {
+  background: linear-gradient(0deg, rgba(8, 8, 8, 0.72), transparent);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
 /* ── Left Column — Creator + Caption ── */
 
 .reels-left {

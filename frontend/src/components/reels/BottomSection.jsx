@@ -135,59 +135,142 @@ export const BottomSection = ({
       : "") ||
     (resolvedCreatorId != null ? `user_${resolvedCreatorId}` : "creator");
 
+  const hasDistinctName =
+    resolvedCreatorName !== "Creator" &&
+    resolvedCreatorName.trim().toLowerCase() !== displayHandle.toLowerCase();
+
   return (
-    <div style={{ flex: 1, padding: '0 12px 0 max(16px, env(safe-area-inset-left, 16px))', minWidth: 0 }}>
-      {/* Creator row */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
-        <div
-          style={{ flexShrink: 0, cursor: 'pointer' }}
-          onClick={(e) => { e.stopPropagation(); onCreatorClick(resolvedCreatorId, resolvedCreatorUsername); }}
-        >
-          <DefaultAvatar
-            size={38}
-            src={resolvedCreatorAvatar}
-            creatorId={resolvedCreatorId}
-            creatorName={resolvedCreatorName !== "Creator" ? resolvedCreatorName : resolvedCreatorUsername}
-            style={{ border: '1.5px solid rgba(255,255,255,0.45)', boxShadow: '0 1px 4px rgba(0,0,0,0.5)' }}
-          />
+    <div style={{ flex: 1, padding: '0 12px 0 max(16px, env(safe-area-inset-left, 16px))', minWidth: 0, position: 'relative' }}>
+      <div
+        data-testid="reels-bottom-scrim"
+        className="reels-bottom-scrim"
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: '-20px -12px calc(-16px - env(safe-area-inset-bottom, 0px)) -16px',
+          backgroundImage: 'linear-gradient(0deg, rgba(8,8,8,0.72), transparent)',
+          backdropFilter: 'blur(6px)',
+          WebkitBackdropFilter: 'blur(6px)',
+          maskImage: 'linear-gradient(to top, rgba(0,0,0,1) 60%, transparent 100%)',
+          WebkitMaskImage: 'linear-gradient(to top, rgba(0,0,0,1) 60%, transparent 100%)',
+          pointerEvents: 'none',
+          zIndex: 0,
+        }}
+      />
+
+      <div style={{ position: 'relative', zIndex: 1 }}>
+        {/* Creator row */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
+          <div
+            style={{ flexShrink: 0, cursor: 'pointer' }}
+            onClick={(e) => { e.stopPropagation(); onCreatorClick(resolvedCreatorId, resolvedCreatorUsername); }}
+          >
+            <DefaultAvatar
+              size={38}
+              src={resolvedCreatorAvatar}
+              creatorId={resolvedCreatorId}
+              creatorName={resolvedCreatorName !== "Creator" ? resolvedCreatorName : resolvedCreatorUsername}
+              style={{ border: '1.5px solid rgba(255,255,255,0.45)', boxShadow: '0 1px 4px rgba(0,0,0,0.5)' }}
+            />
+          </div>
+
+          <div
+            style={{ position: 'relative', paddingLeft: 10, cursor: 'pointer', minWidth: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}
+            onClick={(e) => { e.stopPropagation(); onCreatorClick(resolvedCreatorId, resolvedCreatorUsername); }}
+          >
+            <span
+              data-testid="reels-username-accent"
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                left: 0,
+                top: '20%',
+                height: '60%',
+                width: 2,
+                background: '#FF073A',
+                borderRadius: 2,
+              }}
+            />
+            <span
+              data-testid="reels-username-primary"
+              style={{
+                fontSize: '15px',
+                fontWeight: 600,
+                color: '#FFFFFF',
+                textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+                lineHeight: 1.25,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {hasDistinctName ? resolvedCreatorName : `@${displayHandle}`}
+            </span>
+            {hasDistinctName && (
+              <span
+                data-testid="reels-username-handle"
+                style={{
+                  fontSize: '13px',
+                  fontWeight: 400,
+                  color: '#9CA3AF',
+                  textShadow: '0 1px 4px rgba(0,0,0,0.65)',
+                  lineHeight: 1.2,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                @{displayHandle}
+              </span>
+            )}
+          </div>
+
+          {/* Follow button */}
+          {!isSelf && (
+            <button
+              type="button"
+              style={{
+                minHeight: 44,
+                padding: '7px 0',
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                outline: 'none',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}
+              aria-label={following ? `Unfollow creator` : `Follow creator`}
+              aria-pressed={following}
+              onClick={(e) => { e.stopPropagation(); onFollow(resolvedCreatorId); }}
+            >
+              <span
+                data-testid="reels-follow-pill"
+                style={{
+                  height: 30,
+                  padding: '0 12px',
+                  borderRadius: 9999,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  lineHeight: 1,
+                  transition: 'all var(--transition-fast)',
+                  background: following ? 'rgba(28,28,34,0.85)' : '#FF073A',
+                  color: following ? '#9CA3AF' : '#FFFFFF',
+                  border: following ? '1px solid rgba(255,255,255,0.14)' : '1px solid transparent',
+                }}
+              >
+                {following ? 'Following' : 'Follow'}
+              </span>
+            </button>
+          )}
         </div>
 
-        <span
-          style={{ fontSize: 'var(--text-body)', fontWeight: 700, color: '#ffffff', textShadow: '0 1px 6px rgba(0,0,0,0.9)', lineHeight: '1.3', cursor: 'pointer' }}
-          onClick={(e) => { e.stopPropagation(); onCreatorClick(resolvedCreatorId, resolvedCreatorUsername); }}
-        >
-          @{displayHandle}
-        </span>
-
-        {/* Follow button */}
-        {!isSelf && (
-          <button
-            type="button"
-            style={{
-              fontSize: '13px',
-              fontWeight: 600,
-              border: `1px solid ${following ? 'rgba(255,255,255,0.35)' : 'var(--primary-btn, #CC002B)'}`,
-              borderRadius: 999,
-              padding: '0 14px',
-              minHeight: 36,
-              cursor: 'pointer',
-              outline: 'none',
-              transition: `all var(--transition-fast)`,
-              background: following ? 'rgba(255,255,255,0.14)' : 'var(--primary-btn, #CC002B)',
-              color: '#FFFFFF',
-              textShadow: '0 1px 3px rgba(0,0,0,0.4)',
-            }}
-            aria-label={following ? `Unfollow creator` : `Follow creator`}
-            aria-pressed={following}
-            onClick={(e) => { e.stopPropagation(); onFollow(resolvedCreatorId); }}
-          >
-            {following ? 'Following' : 'Follow'}
-          </button>
-        )}
-      </div>
-
-      {/* Caption */}
-      {renderCaption(captionText, postTags)}
+        {/* Caption */}
+        {renderCaption(captionText, postTags)}
 
       {/* Audio row */}
       {(() => {
@@ -235,7 +318,7 @@ export const BottomSection = ({
           </div>
         );
       })()}
-
+      </div>
     </div>
   );
 };
