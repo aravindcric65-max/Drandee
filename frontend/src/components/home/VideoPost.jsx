@@ -276,6 +276,8 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     setIsBuffering(false);
   }, [videoUrl]);
 
+  const maxHeightExpr = isPortrait ? 'min(75dvh, 680px)' : 'min(75dvh, 720px)';
+
   return (
     <div 
       className="w-full bg-transparent flex flex-col"
@@ -289,13 +291,15 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
       />
 
       {/* Video Content */}
-      <div className="lg:flex lg:flex-row lg:gap-3 lg:items-center">
+      <div className="mt-1.5 lg:flex lg:flex-row lg:gap-3 lg:items-center">
+      <div className="w-full lg:flex-1 flex justify-center">
       <div
         data-testid={`video-container-${post.id}`}
-        className="relative w-full lg:flex-1 bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer mt-3 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+        className="relative w-full bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
         style={{
           aspectRatio: String(resolvedAspectRatio),
-          maxHeight: isPortrait ? 'min(75dvh, 680px)' : 'min(75dvh, 720px)',
+          maxHeight: maxHeightExpr,
+          maxWidth: `min(100%, calc(${maxHeightExpr} * ${resolvedAspectRatio}))`,
         }}
         onDoubleClick={handleDoubleClick}
         onClick={() => {
@@ -474,13 +478,14 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
       </div>
 
       {/* Desktop vertical action rail (right of media) */}
+      </div>
       <div className="hidden lg:block shrink-0">
         <PostActions post={post} onViews={interactionProps?.onViewsClick} {...interactionProps} vertical />
       </div>
       </div>
 
       {/* Caption directly below content */}
-      <div className="mt-4 mb-1 px-1">
+      <div className="mt-2.5 px-1">
         <PostInfo post={post} onTagClick={interactionProps?.onTagClick} />
         
         {/* Original Audio Indicator */}
@@ -489,7 +494,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             e.stopPropagation();
             interactionProps?.onAudioClick && interactionProps.onAudioClick(post);
           }}
-          className="inline-flex items-center gap-2 mt-2 px-3 py-1.5 min-h-[36px] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] rounded-lg max-w-[260px] cursor-pointer group hover:bg-[var(--border-light)] transition-colors"
+          className="inline-flex items-center gap-2 mt-1.5 px-3 py-1.5 min-h-[36px] bg-[var(--bg-secondary)] border border-[var(--border)] text-[var(--text-primary)] rounded-lg max-w-[260px] cursor-pointer group hover:bg-[var(--border-light)] transition-colors"
         >
           <div className={`shrink-0 text-[var(--text-primary)] ${isPlaying ? 'animate-[spin_3s_linear_infinite]' : ''}`}>
             <Music size={15} />
@@ -512,7 +517,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
       </div>
 
       {/* Action Bar (mobile only — desktop uses the vertical rail beside the media) */}
-      <div className="mt-2 px-1 lg:hidden">
+      <div className="mt-1.5 px-1 lg:hidden">
         <PostActions post={post} onViews={interactionProps?.onViewsClick} {...interactionProps} />
       </div>
     </div>

@@ -123,7 +123,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
 
   return (
     <div 
-      className="w-full py-2.5 sm:py-3 flex items-start justify-between gap-2 z-10 relative px-1"
+      className="w-full py-2 flex items-start justify-between gap-2 z-10 relative px-1"
       role="banner"
       aria-label={`Post by ${creatorName}`}
     >

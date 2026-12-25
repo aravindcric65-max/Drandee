@@ -4,13 +4,21 @@ import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { SafeImage } from '../common/SafeImage';
+import { resolveVideoAspectRatio } from './VideoPost';
 
 export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
   const [bursts, setBursts] = useState([]);
+  const [naturalSize, setNaturalSize] = useState(null);
   const lastTapRef = useRef(0);
   const containerRef = useRef(null);
   const clickTimerRef = useRef(null);
   const burstTimersRef = useRef([]);
+
+  const { ratio: resolvedAspectRatio, isPortrait } = useMemo(
+    () => resolveVideoAspectRatio(post, naturalSize),
+    [post, naturalSize]
+  );
+  const maxHeightExpr = isPortrait ? 'min(75dvh, 680px)' : 'min(75dvh, 720px)';
 
   const rawImageUrl = useMemo(() => {
     return post.content?.imageUrl || post.imageUrl || null;
@@ -91,10 +99,16 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
       />
 
       {/* Photo Content */}
-      <div className="lg:flex lg:flex-row lg:gap-3 lg:items-center">
+      <div className="mt-1.5 lg:flex lg:flex-row lg:gap-3 lg:items-center">
+      <div className="w-full lg:flex-1 flex justify-center">
       <div 
         ref={containerRef}
-        className="relative w-full aspect-[4/5] max-h-[75vh] lg:flex-1 lg:aspect-auto lg:h-[calc(100dvh-220px)] lg:max-h-[720px] bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+        className="relative w-full bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+        style={{
+          aspectRatio: String(resolvedAspectRatio),
+          maxHeight: maxHeightExpr,
+          maxWidth: `min(100%, calc(${maxHeightExpr} * ${resolvedAspectRatio}))`,
+        }}
         onDoubleClick={handleDoubleClick}
         onClick={() => {
           if (clickTimerRef.current) {
@@ -124,6 +138,12 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
           className="w-full h-full object-contain"
           fallbackText="Media not available"
           draggable={false}
+          onLoad={(e) => {
+            const img = e?.currentTarget;
+            if (img?.naturalWidth > 0 && img?.naturalHeight > 0) {
+              setNaturalSize({ width: img.naturalWidth, height: img.naturalHeight });
+            }
+          }}
         />
 
         {/* Unique Drandee Respect Animation Bursts */}
@@ -158,18 +178,19 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
       </div>
 
       {/* Desktop vertical action rail (right of media) */}
+      </div>
       <div className="hidden lg:block shrink-0">
         <PostActions post={post} onViews={interactionProps?.onViewsClick} {...interactionProps} vertical />
       </div>
       </div>
 
       {/* Caption directly below content */}
-      <div className="mt-4 mb-1 px-1">
+      <div className="mt-2.5 px-1">
         <PostInfo post={post} onTagClick={interactionProps?.onTagClick} />
       </div>
 
       {/* Action Bar (mobile only — desktop uses the vertical rail beside the media) */}
-      <div className="mt-2 px-1 lg:hidden">
+      <div className="mt-1.5 px-1 lg:hidden">
         <PostActions post={post} onViews={interactionProps?.onViewsClick} {...interactionProps} />
       </div>
     </div>

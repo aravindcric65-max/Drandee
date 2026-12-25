@@ -592,7 +592,7 @@ export const Feed = ({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
               ref={(el) => setRef(el, index)} 
-              className="w-full mb-4 sm:mb-5 last:mb-24 sm:last:mb-32 rounded-[20px] bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] shadow-[var(--shadow-sm)] px-3.5 sm:px-4 pt-1.5 pb-3.5 overflow-hidden"
+              className="w-full mb-3.5 sm:mb-4 last:mb-24 sm:last:mb-32 rounded-[20px] bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] shadow-[var(--shadow-sm)] px-3 sm:px-4 pt-1 pb-2.5 overflow-hidden"
               role="article"
               aria-label={`Post ${index + 1} of ${posts.length}`}
             >
