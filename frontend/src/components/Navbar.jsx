@@ -22,7 +22,16 @@ const CreateChoice = lazyWithRetry(() => import("./studio/CreateChoice"));
 const VideoUploadStudio = lazyWithRetry(() => import("./studio/VideoUploadStudio"));
 const TextPostStudio = lazyWithRetry(() => import("./studio/TextPostStudio"));
 
-const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
+const Navbar = ({
+  onHomeTap,
+  onHomeDoubleTap,
+  onReelsDoubleTap,
+  variant = 'default',
+  transparent = false,
+} = {}) => {
+  const isOverlay = Boolean(transparent) || variant === 'overlay';
+  const overlayDropShadow = 'drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6))';
+  const overlayTextShadow = '0 1px 3px rgba(0, 0, 0, 0.6)';
   const navigate = useNavigate();
   const location = useLocation();
   const { user, unreadCount } = useContext(UserContext) || {};
@@ -105,15 +114,29 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
     <>
       {/* Top header */}
       <header
-        className="fixed top-0 left-0 right-0 h-16 z-50 flex items-center border-b"
-        style={{ background: 'var(--bg-primary)', borderColor: 'var(--border)' }}
+        data-testid="desktop-navbar-header"
+        data-variant={isOverlay ? 'overlay' : 'default'}
+        className={`fixed top-0 left-0 right-0 h-16 z-50 flex items-center${isOverlay ? '' : ' border-b navbar-surface-bg'}`}
+        style={
+          isOverlay
+            ? {
+                background: 'transparent',
+                border: 'none',
+                boxShadow: 'none',
+                color: '#FFFFFF',
+              }
+            : { borderColor: 'var(--border)' }
+        }
       >
         {/* Left: logo + wordmark */}
-        <div className="pl-6 flex items-center gap-2.5 shrink-0">
+        <div
+          className="pl-6 flex items-center gap-2.5 shrink-0"
+          style={isOverlay ? { filter: overlayDropShadow, textShadow: overlayTextShadow } : undefined}
+        >
           <span className="logo-chip">
             <DrandeeLogo className="w-8 h-8" />
           </span>
-          <DrandeeWordmark className="text-xl" showGradient={false} />
+          <DrandeeWordmark className={`text-xl${isOverlay ? ' !text-white' : ''}`} showGradient={false} />
         </div>
 
         {/* Center: search trigger */}
@@ -121,7 +144,16 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
           <button
             onClick={() => navigate('/search')}
             className="w-full h-10 rounded-full flex items-center gap-2.5 px-4 text-left transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-            style={{ background: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }}
+            style={
+              isOverlay
+                ? {
+                    background: 'rgba(8, 8, 8, 0.35)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    color: '#FFFFFF',
+                    textShadow: overlayTextShadow,
+                  }
+                : { background: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }
+            }
             aria-label="Search Drandee"
           >
             <Search size={18} strokeWidth={2} />
@@ -152,8 +184,14 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
 
       {/* Left sidebar */}
       <nav
-        className="fixed left-0 top-16 bottom-0 w-[240px] z-40 hidden lg:flex flex-col py-4 gap-1 px-3 overflow-y-auto"
-        style={{ background: 'var(--bg-primary)', borderRight: '1px solid var(--border)' }}
+        data-testid="desktop-navbar-sidebar"
+        data-variant={isOverlay ? 'overlay' : 'default'}
+        className={`fixed left-0 top-16 bottom-0 w-[240px] z-40 hidden lg:flex flex-col py-4 gap-1 px-3 overflow-y-auto${isOverlay ? '' : ' navbar-surface-bg'}`}
+        style={
+          isOverlay
+            ? { background: 'transparent', border: 'none', boxShadow: 'none' }
+            : { borderRight: '1px solid var(--border)' }
+        }
         aria-label="Main navigation"
         onClick={(e) => e.stopPropagation()}
       >
@@ -167,14 +205,32 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
                 if (item.path === '/feed' || item.path === '/reels') fireDoubleTapRefresh(item.path);
               }}
               className="flex items-center gap-3 px-3 py-2.5 min-h-[48px] rounded-xl text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-              style={{
-                color: activeState ? 'var(--primary)' : 'var(--text-secondary)',
-                background: activeState
-                  ? 'color-mix(in srgb, var(--primary) 12%, transparent)'
-                  : 'transparent',
-                fontWeight: activeState ? 600 : 500,
+              style={
+                isOverlay
+                  ? {
+                      color: activeState ? 'var(--primary)' : '#FFFFFF',
+                      background: activeState
+                        ? 'color-mix(in srgb, var(--primary) 16%, transparent)'
+                        : 'transparent',
+                      fontWeight: activeState ? 600 : 500,
+                      textShadow: overlayTextShadow,
+                      filter: overlayDropShadow,
+                    }
+                  : {
+                      color: activeState ? 'var(--primary)' : 'var(--text-secondary)',
+                      background: activeState
+                        ? 'color-mix(in srgb, var(--primary) 12%, transparent)'
+                        : 'transparent',
+                      fontWeight: activeState ? 600 : 500,
+                    }
+              }
+              onMouseEnter={(e) => {
+                if (!activeState) {
+                  e.currentTarget.style.background = isOverlay
+                    ? 'rgba(255, 255, 255, 0.1)'
+                    : 'var(--bg-secondary)';
+                }
               }}
-              onMouseEnter={(e) => { if (!activeState) e.currentTarget.style.background = 'var(--bg-secondary)'; }}
               onMouseLeave={(e) => { if (!activeState) e.currentTarget.style.background = 'transparent'; }}
               aria-current={activeState ? 'page' : undefined}
               aria-label={item.label}
@@ -204,7 +260,17 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
      MOBILE BOTTOM BAR (unchanged)
      ───────────────────────────────────────────── */
   const renderMobileNav = () => (
-    <nav className="reels-nav" onClick={(e) => e.stopPropagation()} style={{ zIndex: 40 }}>
+    <nav
+      data-testid="mobile-navbar"
+      data-variant={isOverlay ? 'overlay' : 'default'}
+      className={isOverlay ? 'reels-nav reels-nav--overlay' : 'reels-nav'}
+      onClick={(e) => e.stopPropagation()}
+      style={
+        isOverlay
+          ? { zIndex: 40, background: 'transparent', border: 'none', boxShadow: 'none' }
+          : { zIndex: 40 }
+      }
+    >
       {navItems.map((item) => {
         const activeState = isActive(item.path);
 
@@ -238,10 +304,27 @@ const Navbar = ({ onHomeTap, onHomeDoubleTap, onReelsDoubleTap } = {}) => {
             aria-label={item.label}
             aria-current={activeState ? 'page' : undefined}
           >
-            <div className="reels-nav-icon" style={{ opacity: activeState ? 1 : 0.85, color: activeState ? 'var(--text-primary)' : 'var(--text-muted)' }}>
-              {React.cloneElement(item.icon, { active: activeState, inactiveStroke: 'var(--text-muted)' })}
+            <div
+              className="reels-nav-icon"
+              style={
+                isOverlay
+                  ? { opacity: activeState ? 1 : 0.85, color: '#FFFFFF', filter: overlayDropShadow }
+                  : { opacity: activeState ? 1 : 0.85, color: activeState ? 'var(--text-primary)' : 'var(--text-muted)' }
+              }
+            >
+              {React.cloneElement(item.icon, {
+                active: activeState,
+                inactiveStroke: isOverlay ? '#FFFFFF' : 'var(--text-muted)',
+              })}
             </div>
-            <span className="reels-nav-label" style={{ color: activeState ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: activeState ? 600 : 500 }}>
+            <span
+              className="reels-nav-label"
+              style={
+                isOverlay
+                  ? { color: '#FFFFFF', fontWeight: activeState ? 600 : 500, textShadow: overlayTextShadow }
+                  : { color: activeState ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: activeState ? 600 : 500 }
+              }
+            >
               {item.label}
             </span>
             {activeState && <div className="reels-nav-dot" />}

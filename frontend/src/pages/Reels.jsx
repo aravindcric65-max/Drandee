@@ -19,7 +19,6 @@ import { BottomSection } from "../components/reels/BottomSection";
 import { RightActionBar } from "../components/reels/RightActionBar";
 import { AudioPage } from "../components/reels/AudioPage";
 import { PrivacyMenu } from "../components/reels/PrivacyMenu";
-import { VelocityIndicator } from "../components/reels/VelocityIndicator";
 import { ReportModal } from "../components/home/ReportModal";
 import { CommentModal } from "../components/home/CommentModal";
 import { ViewersModal } from "../components/home/ViewersModal";
@@ -831,7 +830,6 @@ const Reels = () => {
       <ProgressBar current={cur} total={feed.length} onSeek={(i) => goTo(i)} />
 
       {/* Top dynamic section */}
-      <VelocityIndicator />
       <TopSection
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -959,7 +957,7 @@ const Reels = () => {
                     ? `translateY(calc(${(i - cur) * 100}% + ${dragOffsetPx}px))`
                     : `translateY(${(i - cur) * 100}%)`,
                   transition: isDragging ? 'none' : 'transform 0.32s cubic-bezier(0.22, 1, 0.36, 1)',
-                  background: "#0b0b0e",
+                  background: "var(--bg-primary)",
                 }}
               >
                 {/* Video — only mount adjacent for performance */}
@@ -1060,7 +1058,7 @@ const Reels = () => {
       </div>
 
       {/* ── Bottom navigation ── */}
-      <Navbar onReelsDoubleTap={refreshReels} />
+      <Navbar variant="overlay" transparent={true} onReelsDoubleTap={refreshReels} />
 
       {/* ================================================================
           AUDIO PAGE
