@@ -139,12 +139,51 @@ export const UserProvider = ({ children }) => {
     const handleUserUpdate = () => {
       try {
         const savedUser = localStorage.getItem("user");
-        if (savedUser) setUser(JSON.parse(savedUser));
+        if (savedUser) {
+          const parsed = JSON.parse(savedUser);
+          setUser((prev) => ({
+            ...prev,
+            ...parsed,
+            following: Array.isArray(parsed?.following)
+              ? parsed.following
+              : (Array.isArray(prev?.following) ? prev.following : []),
+          }));
+        }
       } catch (err) {}
     };
     window.addEventListener('user_updated', handleUserUpdate);
 
     const controller = new AbortController();
+    const fetchFollowing = async () => {
+      if (!user?.id || typeof fetch !== 'function') return;
+      try {
+        const res = await fetch(`/api/user/${encodeURIComponent(user.id)}/following`, {
+          signal: controller.signal,
+        });
+        if (!res || !res.ok) return;
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        if (data?.success && Array.isArray(data?.following)) {
+          const normalizedIds = Array.from(
+            new Set(
+              data.following
+                .map((entry) => (entry && typeof entry === 'object' ? entry.id : entry))
+                .filter((id) => id !== undefined && id !== null && id !== '')
+                .map(String)
+            )
+          );
+          setUser((prev) => {
+            const updated = { ...prev, following: normalizedIds };
+            if (updated.id || updated.email) {
+              try {
+                localStorage.setItem('user', JSON.stringify(updated));
+              } catch (_) {}
+            }
+            return updated;
+          });
+        }
+      } catch (err) {}
+    };
     const fetchVelocity = async () => {
       // Use token from state (Firebase auth via apiInterceptor)
       if (!auth.currentUser) return; // Skip if not authenticated
@@ -208,6 +247,7 @@ export const UserProvider = ({ children }) => {
     let vInterval = null;
     let nInterval = null;
     if (user?.id) {
+      fetchFollowing();
       fetchVelocity();
       fetchNotifications();
       vInterval = setInterval(fetchVelocity, 30000);
@@ -542,12 +582,22 @@ export const UserProvider = ({ children }) => {
   };
 
   const followUser = async (targetUserId) => {
-    if (!user) return;
-    if ((user?.following || []).includes(targetUserId)) return;
-    setUser((prev) => ({
-      ...prev,
-      following: [...(prev.following || []), targetUserId],
-    }));
+    if (!user || targetUserId === undefined || targetUserId === null || targetUserId === '') {
+      return { success: false, error: 'Authentication required' };
+    }
+    const targetKey = String(targetUserId);
+    if ((user?.following || []).some((id) => String(id) === targetKey)) {
+      return { success: true, following: true, alreadyFollowing: true };
+    }
+    setUser((prev) => {
+      const prevList = Array.isArray(prev?.following) ? prev.following : [];
+      if (prevList.some((id) => String(id) === targetKey)) return prev;
+      const next = { ...prev, following: [...prevList, targetUserId] };
+      if (next.id || next.email) {
+        try { localStorage.setItem('user', JSON.stringify(next)); } catch (_) {}
+      }
+      return next;
+    });
     try {
       const res = await fetch(`/api/user/follow/${targetUserId}`, { method: 'POST' });
       let data = {};
@@ -564,37 +614,73 @@ export const UserProvider = ({ children }) => {
         window.dispatchEvent(new Event('profile_updated'));
         // GA4: follow_creator fires ONLY when following === true (never for requestPending)
         trackEvent('follow_creator', { surface: 'profile' });
+        return { ...data, success: true, following: true };
       } else {
-        setUser((prev) => ({
-          ...prev,
-          following: (prev.following || []).filter(id => id !== targetUserId),
-        }));
+        setUser((prev) => {
+          const prevList = Array.isArray(prev?.following) ? prev.following : [];
+          const next = { ...prev, following: prevList.filter((id) => String(id) !== targetKey) };
+          if (next.id || next.email) {
+            try { localStorage.setItem('user', JSON.stringify(next)); } catch (_) {}
+          }
+          return next;
+        });
       }
-      return data;
+      return { ...data, success: data.success !== false };
     } catch (e) {
       // Rollback on failure — no event fired
-      setUser((prev) => ({
-        ...prev,
-        following: (prev.following || []).filter(id => id !== targetUserId),
-      }));
+      setUser((prev) => {
+        const prevList = Array.isArray(prev?.following) ? prev.following : [];
+        const next = { ...prev, following: prevList.filter((id) => String(id) !== targetKey) };
+        if (next.id || next.email) {
+          try { localStorage.setItem('user', JSON.stringify(next)); } catch (_) {}
+        }
+        return next;
+      });
       return { success: false, status: e?.status, code: e?.code, error: e?.message || 'Follow API failed' };
     }
   };
 
   const unfollowUser = async (targetUserId) => {
-    if (!user) return;
-    setUser((prev) => ({
-      ...prev,
-      following: (prev.following || []).filter((id) => id !== targetUserId),
-    }));
+    if (!user || targetUserId === undefined || targetUserId === null || targetUserId === '') {
+      return { success: false, error: 'Authentication required' };
+    }
+    const targetKey = String(targetUserId);
+    let removedEntry = targetUserId;
+    setUser((prev) => {
+      const prevList = Array.isArray(prev?.following) ? prev.following : [];
+      const existing = prevList.find((id) => String(id) === targetKey);
+      if (existing !== undefined) removedEntry = existing;
+      const next = { ...prev, following: prevList.filter((id) => String(id) !== targetKey) };
+      if (next.id || next.email) {
+        try { localStorage.setItem('user', JSON.stringify(next)); } catch (_) {}
+      }
+      return next;
+    });
     try {
-      await fetch(`/api/user/follow/${targetUserId}`, { method: 'DELETE' });
+      const res = await fetch(`/api/user/follow/${targetUserId}`, { method: 'DELETE' });
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
+      if (!res.ok || data.success === false) {
+        const err = new Error(data.error || 'Unfollow API failed');
+        err.status = res.status;
+        err.code = data.code;
+        throw err;
+      }
       window.dispatchEvent(new Event('profile_updated'));
+      return { ...data, success: true, following: false };
     } catch (e) {
-      setUser((prev) => ({
-        ...prev,
-        following: [...(prev.following || []), targetUserId],
-      }));
+      setUser((prev) => {
+        const prevList = Array.isArray(prev?.following) ? prev.following : [];
+        const rolledBack = prevList.some((id) => String(id) === targetKey) ? prevList : [...prevList, removedEntry];
+        const next = { ...prev, following: rolledBack };
+        if (next.id || next.email) {
+          try { localStorage.setItem('user', JSON.stringify(next)); } catch (_) {}
+        }
+        return next;
+      });
+      return { success: false, status: e?.status, code: e?.code, error: e?.message || 'Unfollow API failed' };
     }
   };
 
