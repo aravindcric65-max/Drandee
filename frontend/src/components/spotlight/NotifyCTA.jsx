@@ -34,7 +34,7 @@ export default function NotifyCTA({ onNotifyClick, status, sectionRef }) {
                 <span style={styles.errorText}>Something went wrong. Please try again.</span>
               </div>
             )}
-            <button 
+            <button
               type="button"
               style={{
                 ...styles.notifyBtn,

@@ -288,7 +288,7 @@ export const UserProvider = ({ children }) => {
           const currentPostComments = prev[postId] || [];
           return {
             ...prev,
-            [postId]: currentPostComments.map((c) => 
+            [postId]: currentPostComments.map((c) =>
               c.id === newCmt.id ? { ...c, id: data.comment.id } : c
             ),
           };
