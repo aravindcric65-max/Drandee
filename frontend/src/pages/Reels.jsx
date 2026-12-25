@@ -1038,6 +1038,8 @@ const Reels = () => {
                     }
                     respected={respected}
                     saved={saved}
+                    commentActive={openCmt === p.id}
+                    shareActive={openShare === p.id}
                     liveRespects={liveRespects}
                     commentCount={liveCommentCounts[p.id] !== undefined ? liveCommentCounts[p.id] : (p.comments ?? p.stats?.comments ?? 0)}
                     shareCount={shareCounts[p.id] !== undefined ? shareCounts[p.id] : (p.shares ?? p.stats?.shares ?? 0)}
