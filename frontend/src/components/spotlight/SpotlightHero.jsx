@@ -6,7 +6,7 @@ export default function SpotlightHero({ onDiscoverClick, onNotifyClick }) {
     <section className="spotlight-section animate-slide-in" aria-labelledby="hero-heading" style={{ justifyContent: 'center', padding: 'calc(64px + env(safe-area-inset-top)) 20px calc(64px + env(safe-area-inset-bottom))', textAlign: 'center' }}>
       <div style={styles.badge}>
         <span style={styles.badgeDot} aria-hidden="true" />
-        <span style={styles.badgeText}>Something is coming</span>
+        <span style={styles.badgeText}>Coming Soon</span>
       </div>
       
       <h1 id="hero-heading" style={styles.heroTitle}>
@@ -18,6 +18,7 @@ export default function SpotlightHero({ onDiscoverClick, onNotifyClick }) {
       
       <div style={styles.heroCtas}>
         <button 
+          type="button"
           style={styles.btnPrimary} 
           onClick={onDiscoverClick} 
           aria-label="Discover what's coming"
@@ -25,6 +26,7 @@ export default function SpotlightHero({ onDiscoverClick, onNotifyClick }) {
           Discover What's Coming <span aria-hidden="true">↓</span>
         </button>
         <button 
+          type="button"
           style={styles.btnSecondary} 
           onClick={onNotifyClick} 
           aria-label="Keep me posted"

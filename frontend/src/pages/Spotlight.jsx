@@ -127,19 +127,34 @@ export default function Spotlight() {
         headers: { "Content-Type": "application/json"}
       });
       
-      const data = await res.json();
+      let data = {};
+      try {
+        data = await res.json();
+      } catch (_) {}
       if (res.status === 429 || res.status === 409) {
         setNotifyState("already");
       } else if (res.ok && data.success) {
         setNotifyState("success");
         trackEvent("spotlight_notify_success");
       } else {
-        setNotifyState("idle");
+        setNotifyState("error");
       }
     } catch (_) {
-      setNotifyState("idle");
+      setNotifyState("error");
     }
   }, [notifyState, navigate]);
+
+  const scrollToSection = useCallback((sectionIndex) => {
+    const sectionEls = containerRef.current?.querySelectorAll('.spotlight-section');
+    const target = sectionEls?.[sectionIndex];
+    if (target && typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, []);
+
+  const handleDiscoverClick = useCallback(() => scrollToSection(1), [scrollToSection]);
+  const handleFindOutClick = useCallback(() => scrollToSection(2), [scrollToSection]);
+  const handleScrollToNotify = useCallback(() => scrollToSection(4), [scrollToSection]);
 
   return (
     <div className="spotlight-container lg:pl-[240px] lg:pt-16" ref={containerRef}>
@@ -159,8 +174,8 @@ export default function Spotlight() {
         ))}
       </div>
 
-      <SpotlightHero />
-      <MysteryCreator />
+      <SpotlightHero onDiscoverClick={handleDiscoverClick} onNotifyClick={handleScrollToNotify} />
+      <MysteryCreator onFindOutClick={handleFindOutClick} />
       
       <CategorySelector 
         selectedCategories={selectedCategories} 
