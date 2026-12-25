@@ -538,7 +538,7 @@ export const Feed = ({
       onScroll={(e) => {
         getCacheEntry(userId, mode).scrollTop = e.target.scrollTop;
       }}
-      className="relative w-full h-full overflow-y-auto overflow-x-hidden bg-transparent px-3 sm:px-4 md:px-5 pb-[calc(96px+env(safe-area-inset-bottom,0px))] sm:pb-[calc(128px+env(safe-area-inset-bottom,0px))] pt-2 sm:pt-3 [scrollbar-color:rgba(185,180,255,0.25)_transparent] [scrollbar-width:thin]"
+      className="relative w-full h-full overflow-y-auto overflow-x-hidden bg-transparent px-0 sm:px-4 md:px-5 pb-[calc(96px+env(safe-area-inset-bottom,0px))] sm:pb-[calc(128px+env(safe-area-inset-bottom,0px))] pt-2 sm:pt-3 [scrollbar-color:rgba(185,180,255,0.25)_transparent] [scrollbar-width:thin]"
     >
       {/* Pull-to-refresh indicator */}
       <div
@@ -592,7 +592,7 @@ export const Feed = ({
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2, ease: "easeOut" }}
               ref={(el) => setRef(el, index)} 
-              className="w-full mb-3.5 sm:mb-4 last:mb-24 sm:last:mb-32 rounded-[20px] bg-[var(--bg-elevated,var(--bg-secondary))] border border-[var(--border)] shadow-[var(--shadow-sm)] px-3 sm:px-4 pt-1 pb-2.5 overflow-hidden"
+              className="w-full mb-3.5 sm:mb-4 last:mb-24 sm:last:mb-32 rounded-none sm:rounded-[20px] bg-[var(--bg-elevated,var(--bg-secondary))] border-y sm:border border-[var(--border)] shadow-[var(--shadow-sm)] px-0 sm:px-4 pt-1 pb-2.5 overflow-hidden"
               role="article"
               aria-label={`Post ${index + 1} of ${posts.length}`}
             >

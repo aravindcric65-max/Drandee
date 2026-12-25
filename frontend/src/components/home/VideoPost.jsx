@@ -7,48 +7,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { resolveImage, resolveMediaUrl, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
+import { feedMediaRatio, resolveFeedMediaAspectRatio } from '../../utils/feedMediaRatio';
+
+export { feedMediaRatio };
 
 export function resolveVideoAspectRatio(post, naturalSize = null) {
-  const nw = naturalSize?.width;
-  const nh = naturalSize?.height;
-  if (typeof nw === 'number' && typeof nh === 'number' && nw > 0 && nh > 0) {
-    return {
-      ratio: Number(Math.min(Math.max(nw / nh, 0.45), 2.4).toFixed(4)),
-      isPortrait: nh > nw,
-    };
-  }
-
-  const raw = post?.aspectRatio ?? post?.aspect_ratio ?? post?.content?.aspectRatio;
-  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
-    const ratio = Number(Math.min(Math.max(raw, 0.45), 2.4).toFixed(4));
-    return { ratio, isPortrait: ratio < 0.95 };
-  }
-  if (typeof raw === 'string') {
-    const trimmed = raw.trim();
-    const parts = trimmed.match(/^(\d+(?:\.\d+)?)\s*[:/x]\s*(\d+(?:\.\d+)?)$/i);
-    if (parts) {
-      const w = parseFloat(parts[1]);
-      const h = parseFloat(parts[2]);
-      if (w > 0 && h > 0) {
-        const ratio = Number(Math.min(Math.max(w / h, 0.45), 2.4).toFixed(4));
-        return { ratio, isPortrait: ratio < 0.95 };
-      }
-    }
-    const num = parseFloat(trimmed);
-    if (Number.isFinite(num) && num > 0) {
-      const ratio = Number(Math.min(Math.max(num, 0.45), 2.4).toFixed(4));
-      return { ratio, isPortrait: ratio < 0.95 };
-    }
-  }
-
-  const mw = Number(post?.width ?? post?.content?.width);
-  const mh = Number(post?.height ?? post?.content?.height);
-  if (Number.isFinite(mw) && Number.isFinite(mh) && mw > 0 && mh > 0) {
-    const ratio = Number(Math.min(Math.max(mw / mh, 0.45), 2.4).toFixed(4));
-    return { ratio, isPortrait: ratio < 0.95 };
-  }
-
-  return { ratio: 0.8, isPortrait: true };
+  return resolveFeedMediaAspectRatio(post, naturalSize);
 }
 
 export const VideoPost = ({ post, isActive, index, interactionProps }) => {
@@ -88,7 +52,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const [videoReady, setVideoReady] = useState(false);
   const [naturalSize, setNaturalSize] = useState(null);
 
-  const { ratio: resolvedAspectRatio, isPortrait } = useMemo(
+  const { ratio: resolvedAspectRatio } = useMemo(
     () => resolveVideoAspectRatio(post, naturalSize),
     [post, naturalSize]
   );
@@ -276,8 +240,6 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     setIsBuffering(false);
   }, [videoUrl]);
 
-  const maxHeightExpr = isPortrait ? 'min(75dvh, 680px)' : 'min(75dvh, 720px)';
-
   return (
     <div 
       className="w-full bg-transparent flex flex-col"
@@ -292,14 +254,11 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
 
       {/* Video Content */}
       <div className="mt-1.5 lg:flex lg:flex-row lg:gap-3 lg:items-center">
-      <div className="w-full lg:flex-1 flex justify-center">
       <div
         data-testid={`video-container-${post.id}`}
-        className="relative w-full bg-[var(--bg-secondary)] border border-[var(--border)] rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
+        className="relative w-full lg:flex-1 bg-[var(--bg-secondary)] border-y sm:border border-[var(--border)] rounded-none sm:rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
         style={{
           aspectRatio: String(resolvedAspectRatio),
-          maxHeight: maxHeightExpr,
-          maxWidth: `min(100%, calc(${maxHeightExpr} * ${resolvedAspectRatio}))`,
         }}
         onDoubleClick={handleDoubleClick}
         onClick={() => {
@@ -335,7 +294,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
               playsInline
               width={400}
               height={500}
-              className="w-full h-full object-contain"
+              className="w-full h-full object-cover object-center"
               loop
               muted={isMuted}
               onTimeUpdate={handleTimeUpdate}
@@ -478,14 +437,13 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
       </div>
 
       {/* Desktop vertical action rail (right of media) */}
-      </div>
       <div className="hidden lg:block shrink-0">
         <PostActions post={post} onViews={interactionProps?.onViewsClick} {...interactionProps} vertical />
       </div>
       </div>
 
       {/* Caption directly below content */}
-      <div className="mt-2.5 px-1">
+      <div className="mt-2.5 px-3 sm:px-1">
         <PostInfo post={post} onTagClick={interactionProps?.onTagClick} />
         
         {/* Original Audio Indicator */}
@@ -517,7 +475,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
       </div>
 
       {/* Action Bar (mobile only — desktop uses the vertical rail beside the media) */}
-      <div className="mt-1.5 px-1 lg:hidden">
+      <div className="mt-1.5 px-3 sm:px-1 lg:hidden">
         <PostActions post={post} onViews={interactionProps?.onViewsClick} {...interactionProps} />
       </div>
     </div>
