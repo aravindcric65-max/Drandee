@@ -61,6 +61,14 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const giveRespectSvg = within(giveRespectBtn).getByTestId('reel-action-svg');
     expect(giveRespectSvg).toHaveAttribute('fill', 'currentColor');
 
+    // Crafted idle glyphs: filled Comment (scaleY 1.05), bolder Share (2.2), filled Bookmark, rotating audio sheen
+    const commentSvg = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-svg');
+    expect(commentSvg).toHaveAttribute('fill', 'currentColor');
+    expect(commentSvg.style.transform).toBe('scaleY(1.05)');
+    const saveSvg = within(screen.getByRole('button', { name: 'Save' })).getByTestId('reel-action-svg');
+    expect(saveSvg).toHaveAttribute('fill', 'currentColor');
+    expect(screen.getByTestId('reel-audio-sheen')).toBeInTheDocument();
+
     const circles = screen.getAllByTestId('reel-action-circle');
     expect(circles).toHaveLength(5);
     circles.forEach((circle) => {

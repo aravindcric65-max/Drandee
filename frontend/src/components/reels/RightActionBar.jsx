@@ -25,10 +25,10 @@ const ActionBtn = ({ icon, count, active, onPress, isRespect, ariaLabel }) => {
 
   const isRespected = Boolean(isRespect && active);
   const discShadow = pressed
-    ? 'inset 0 0 0 1px rgba(255,255,255,0.16), 0 1px 4px rgba(0,0,0,0.5)'
+    ? 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.16), 0 1px 4px rgba(0,0,0,0.5)'
     : isRespected
-      ? 'inset 0 0 0 1.5px rgba(255,255,255,0.35), 0 2px 8px rgba(0,0,0,0.45)'
-      : 'inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)';
+      ? 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1.5px rgba(255,255,255,0.35), 0 2px 8px rgba(0,0,0,0.45)'
+      : 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)';
   const transformStyle = pressed
     ? 'scale(0.92)'
     : pop
@@ -134,7 +134,7 @@ export const RightActionBar = ({
 
       {/* Comment */}
       <ActionBtn
-        icon={<CommentIcon size={26} testId="reel-action-svg" />}
+        icon={<CommentIcon size={26} filled={true} tailEmphasis={true} testId="reel-action-svg" />}
         count={fmt(commentCount)}
         onPress={onComment}
         ariaLabel="Comment"
@@ -142,7 +142,7 @@ export const RightActionBar = ({
 
       {/* Share */}
       <ActionBtn
-        icon={<ShareIcon size={26} testId="reel-action-svg" />}
+        icon={<ShareIcon size={26} strokeWidth={2.2} testId="reel-action-svg" />}
         count={fmt(shareCount)}
         onPress={onShare}
         ariaLabel="Share"
@@ -150,7 +150,7 @@ export const RightActionBar = ({
 
       {/* Save */}
       <ActionBtn
-        icon={<BookmarkIcon active={saved} size={26} testId="reel-action-svg" />}
+        icon={<BookmarkIcon active={saved} filled={true} size={26} testId="reel-action-svg" />}
         count={fmt(post.stats?.saves ?? post.saves ?? 0)}
         active={saved}
         onPress={onSave}
@@ -159,7 +159,7 @@ export const RightActionBar = ({
 
       {/* More / Options */}
       <ActionBtn
-        icon={<DotsIcon size={26} testId="reel-action-svg" />}
+        icon={<DotsIcon size={26} rimHighlight={true} testId="reel-action-svg" />}
         onPress={onMore}
         ariaLabel="More options"
       />
@@ -207,12 +207,13 @@ export const RightActionBar = ({
             <div
               className="reels-glass-disc"
               style={{
+                position: 'relative',
                 width: 46,
                 height: 46,
                 borderRadius: 9999,
                 overflow: 'hidden',
                 backgroundImage: DISC_GRADIENT,
-                boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)',
+                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)',
                 backdropFilter: 'blur(6px)',
                 WebkitBackdropFilter: 'blur(6px)',
                 display: 'flex',
@@ -234,6 +235,17 @@ export const RightActionBar = ({
               ) : (
                 <MusicNoteIcon />
               )}
+              <span
+                data-testid="reel-audio-sheen"
+                aria-hidden="true"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  borderRadius: 9999,
+                  backgroundImage: 'conic-gradient(from 0deg, rgba(255,255,255,0.08), transparent 45%, rgba(255,255,255,0.08) 70%, transparent 100%)',
+                  pointerEvents: 'none',
+                }}
+              />
             </div>
           );
         })()}
