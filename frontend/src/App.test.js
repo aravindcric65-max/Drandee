@@ -1,4 +1,5 @@
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
+import { onAuthStateChanged } from 'firebase/auth';
 import App from './App';
 
 // Mock Firebase to prevent real network calls and act() warnings
@@ -18,9 +19,13 @@ jest.mock('firebase/auth', () => ({
 
 describe('Drandee App Root', () => {
   test('renders without crashing when user is unauthenticated', () => {
-    // When unauthenticated, ProtectedRoute redirects to /login.
-    // The login page renders a form with "Login" or similar text.
-    // We verify the app mounts without throwing and renders something meaningful.
     expect(() => render(<App />)).not.toThrow();
+  });
+
+  test('renders Landing hero immediately without waiting for async Firebase init when logged out', () => {
+    window.localStorage.clear();
+    onAuthStateChanged.mockImplementationOnce(() => () => {});
+    render(<App />);
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Discover Talent.');
   });
 });
