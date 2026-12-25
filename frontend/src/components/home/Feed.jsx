@@ -402,7 +402,9 @@ export const Feed = ({
       });
     };
 
-    observerRef.current = new IntersectionObserver(handleIntersection, options);
+    observerRef.current = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver(handleIntersection, options)
+      : null;
 
     // Listen for new posts
     const handleNewPost = (e) => {

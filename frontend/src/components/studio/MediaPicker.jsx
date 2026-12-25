@@ -100,9 +100,9 @@ const MediaPicker = ({ onMediaSelect, onCancel }) => {
             {selectedFiles.map((item, index) => (
               <div key={item.id} className="relative aspect-[9/16] bg-black rounded-lg overflow-hidden group">
                 {item.file.type.startsWith('video/') ? (
-                  <video src={item.url} className="w-full h-full object-cover" />
+                  <video src={item.url} muted playsInline preload="metadata" className="w-full h-full object-cover" />
                 ) : (
-                  <img src={item.url} alt="media" className="w-full h-full object-cover" />
+                  <img src={item.url} alt="media" loading="lazy" decoding="async" className="w-full h-full object-cover" />
                 )}
                 
                 <div className="absolute top-2 left-2 w-6 h-6 bg-primary text-white rounded-full flex items-center justify-center text-xs font-bold border border-white/20 shadow-md">

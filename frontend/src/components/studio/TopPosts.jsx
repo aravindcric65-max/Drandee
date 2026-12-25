@@ -75,6 +75,8 @@ const TopPosts = ({ posts }) => {
                 <SafeImage
                   src={thumbUrl}
                   alt={truncateTitle(title, 32)}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover"
                   showSkeleton={false}
                   fallbackText="Post"

@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { BarChart3 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import BrandLoader from '../components/BrandLoader';
 import RankProgressCard from '../components/studio/RankProgressCard';
 import KpiGrid from '../components/studio/KpiGrid';
-import GrowthChart from '../components/studio/GrowthChart';
 import TopPosts from '../components/studio/TopPosts';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+const GrowthChart = lazyWithRetry(() => import('../components/studio/GrowthChart'));
 
 const AnalyticsDashboard = () => {
   const { user } = useAuth() || {};
@@ -151,7 +153,9 @@ const AnalyticsDashboard = () => {
 
             {/* Growth Chart */}
             <div className="w-full">
-              <GrowthChart growth={growth} />
+              <Suspense fallback={null}>
+                <GrowthChart growth={growth} />
+              </Suspense>
             </div>
 
             {/* Top Posts */}

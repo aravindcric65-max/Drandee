@@ -8,17 +8,18 @@ import { lazyWithRetry } from '../utils/lazyWithRetry';
 import BrandLoader from '../components/BrandLoader';
 import { trackPageView } from '../utils/analytics';
 
+import Landing from '../pages/Landing';
+import Login from '../pages/Login';
+import Home from '../pages/Home';
+
 const Navbar = lazyWithRetry(() => import('../components/Navbar'));
 
-// Pages & Components Import (Lazy with 1 chunk retry)
-const Landing = lazyWithRetry(() => import('../pages/Landing'));
+// Heavy non-landing routes (Lazy with 1 chunk retry)
 const About = lazyWithRetry(() => import('../pages/About'));
 const HowItWorks = lazyWithRetry(() => import('../pages/HowItWorks'));
 const CreatorGuidelines = lazyWithRetry(() => import('../pages/CreatorGuidelines'));
 const Faq = lazyWithRetry(() => import('../pages/Faq'));
-const Login = lazyWithRetry(() => import('../pages/Login'));
 const Reels = lazyWithRetry(() => import('../pages/Reels'));
-const Home = lazyWithRetry(() => import('../pages/Home'));
 const Profile = lazyWithRetry(() => import('../pages/Profile'));
 const Upload = lazyWithRetry(() => import('../pages/Upload'));
 const Spotlight = lazyWithRetry(() => import('../pages/Spotlight'));

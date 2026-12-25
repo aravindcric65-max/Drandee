@@ -40,12 +40,14 @@ const VideoPreview = ({ videoUrl, thumbnailUrl, title, onCaptionGenerated }) => 
             className="video-element"
             loop
             playsInline
+            preload="metadata"
           />
         ) : (
           <img
             src={thumbnailUrl || `${videoUrl}?tr=ik-thumbnail.jpg`}
             alt={title}
             loading="lazy"
+            decoding="async"
             className="thumbnail-element"
           />
         )}

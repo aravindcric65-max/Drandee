@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import VideoUploadStudio from '../components/studio/VideoUploadStudio';
-import TextPostStudio from '../components/studio/TextPostStudio';
-import CreateChoice from '../components/studio/CreateChoice';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
+
+const VideoUploadStudio = lazyWithRetry(() => import('../components/studio/VideoUploadStudio'));
+const TextPostStudio = lazyWithRetry(() => import('../components/studio/TextPostStudio'));
+const CreateChoice = lazyWithRetry(() => import('../components/studio/CreateChoice'));
 
 const Upload = () => {
   const navigate = useNavigate();
@@ -140,27 +142,31 @@ const Upload = () => {
       </main>
       </>}
 
-      <CreateChoice
-        isOpen={studioMode === 'choice'}
-        onClose={() => setStudioMode(null)}
-        onSelectType={(type) => {
-          if (type === 'text') setStudioMode('text');
-          else setStudioMode('video');
-        }}
-      />
+      <Suspense fallback={null}>
+        <CreateChoice
+          isOpen={studioMode === 'choice'}
+          onClose={() => setStudioMode(null)}
+          onSelectType={(type) => {
+            if (type === 'text') setStudioMode('text');
+            else setStudioMode('video');
+          }}
+        />
+      </Suspense>
 
       {/* Upload Studio Modals */}
-      <AnimatePresence>
-        {studioMode === 'video' && (
-          <VideoUploadStudio onClose={() => setStudioMode(null)} />
-        )}
-        {studioMode === 'text' && (
-          <TextPostStudio
-            onClose={() => setStudioMode(null)}
-            onPublished={() => navigate('/feed')}
-          />
-        )}
-      </AnimatePresence>
+      <Suspense fallback={null}>
+        <AnimatePresence>
+          {studioMode === 'video' && (
+            <VideoUploadStudio onClose={() => setStudioMode(null)} />
+          )}
+          {studioMode === 'text' && (
+            <TextPostStudio
+              onClose={() => setStudioMode(null)}
+              onPublished={() => navigate('/feed')}
+            />
+          )}
+        </AnimatePresence>
+      </Suspense>
     </div>
   );
 };
