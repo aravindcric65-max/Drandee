@@ -66,7 +66,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
 
   useEffect(() => {
     const v = videoRef.current;
-    if (!v) return;
+    if (!v || typeof IntersectionObserver !== 'function') return undefined;
     const observer = new IntersectionObserver(
       ([entry]) => { if (!entry.isIntersecting && !v.paused) v.pause(); },
       { threshold: 0.5 }
@@ -108,7 +108,9 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
               controls={false}
               onLoadedData={handleVideoLoadedData}
               onError={handleVideoError}
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
+              aria-label={post?.caption || 'Reel video'}
+              className="reels-video w-full h-full object-cover object-center"
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
             />
           </>
         ) : (
@@ -143,7 +145,8 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
           alt="Reel content"
           transformWidth={640}
           containerClassName="absolute inset-0"
-          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          className="w-full h-full object-cover object-center"
+          style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
           fallbackText="Media not available"
         />
       ) : (

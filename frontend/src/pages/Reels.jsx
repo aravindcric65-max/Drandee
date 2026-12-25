@@ -953,6 +953,7 @@ const Reels = () => {
               <div
                 key={p.id}
                 className="reels-card"
+                data-testid={`reel-slide-${p.id}`}
                 style={{
                   transform: isDragging && Math.abs(i - cur) <= 1
                     ? `translateY(calc(${(i - cur) * 100}% + ${dragOffsetPx}px))`
@@ -1056,10 +1057,10 @@ const Reels = () => {
           })}
           </>
         )}
-
-        {/* ── Bottom navigation ── */}
-        <Navbar onReelsDoubleTap={refreshReels} />
       </div>
+
+      {/* ── Bottom navigation ── */}
+      <Navbar onReelsDoubleTap={refreshReels} />
 
       {/* ================================================================
           AUDIO PAGE
