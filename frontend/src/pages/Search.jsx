@@ -528,7 +528,7 @@ const Search = () => {
     </div>
   );
 
-  const EmptyState = ({ icon: Icon, title, sub }) => (
+  const EmptyState = ({ icon: Icon, title, sub, actionLabel, onAction }) => (
     <div className="flex flex-col items-center justify-center text-center px-8" style={{ paddingTop: 64, paddingBottom: 64 }}>
       <span
         className="flex items-center justify-center rounded-full mb-4"
@@ -538,9 +538,26 @@ const Search = () => {
         <Icon size={26} />
       </span>
       <p className="text-[15px] font-semibold mb-1" style={{ color: "var(--text-primary)" }}>{title}</p>
-      {sub && <p className="text-[13px]" style={{ color: "var(--text-secondary)" }}>{sub}</p>}
+      {sub && <p className="text-[13px] mb-5" style={{ color: "var(--text-secondary)" }}>{sub}</p>}
+      {actionLabel && typeof onAction === "function" && (
+        <button
+          type="button"
+          onClick={onAction}
+          className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[#FF073A] hover:bg-[#991B1B] text-white text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60"
+        >
+          {actionLabel}
+        </button>
+      )}
     </div>
   );
+
+  const resetSearch = useCallback(() => {
+    setInputValue("");
+    setQuery("");
+    setActiveTab("top");
+    setSearchError(null);
+    inputRef.current?.focus();
+  }, []);
 
   const ErrorState = ({ message, onRetry }) => (
     <div className="flex flex-col items-center justify-center text-center px-8" style={{ paddingTop: 48, paddingBottom: 48 }}>
@@ -733,7 +750,15 @@ const Search = () => {
     if (activeTab === "top") {
       const total = results.users.length + results.posts.length + results.hashtags.length;
       if (total === 0) {
-        return <EmptyState icon={SearchIcon} title="No results found" sub={`Nothing matches "${query}". Try a different term.`} />;
+        return (
+          <EmptyState
+            icon={SearchIcon}
+            title="No results found"
+            sub={`Nothing matches "${query}". Try a different term.`}
+            actionLabel="Reset search"
+            onAction={resetSearch}
+          />
+        );
       }
       return (
         <>
@@ -770,7 +795,15 @@ const Search = () => {
 
     if (activeTab === "people") {
       if (results.users.length === 0) {
-        return <EmptyState icon={UserIcon} title="No people found" sub={`No one matches "${query}".`} />;
+        return (
+          <EmptyState
+            icon={UserIcon}
+            title="No people found"
+            sub={`No one matches "${query}".`}
+            actionLabel="Reset search"
+            onAction={resetSearch}
+          />
+        );
       }
       return (
         <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
@@ -783,14 +816,30 @@ const Search = () => {
 
     if (activeTab === "posts") {
       if (results.posts.length === 0) {
-        return <EmptyState icon={FileText} title="No posts found" sub={`No posts match "${query}".`} />;
+        return (
+          <EmptyState
+            icon={FileText}
+            title="No posts found"
+            sub={`No posts match "${query}".`}
+            actionLabel="Reset search"
+            onAction={resetSearch}
+          />
+        );
       }
       return <PostList posts={results.posts} showMore={hasMorePosts} />;
     }
 
     // hashtags
     if (results.hashtags.length === 0) {
-      return <EmptyState icon={Hash} title="No hashtags found" sub={`No hashtags match "${query}".`} />;
+      return (
+        <EmptyState
+          icon={Hash}
+          title="No hashtags found"
+          sub={`No hashtags match "${query}".`}
+          actionLabel="Reset search"
+          onAction={resetSearch}
+        />
+      );
     }
     return (
       <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
@@ -865,7 +914,7 @@ const Search = () => {
                   inputRef.current?.focus();
                 }}
                 className="shrink-0 flex items-center justify-center rounded-full"
-                style={{ width: 32, height: 32, color: "var(--text-muted)" }}
+                style={{ width: 44, height: 44, color: "var(--text-muted)" }}
               >
                 <X size={15} />
               </button>

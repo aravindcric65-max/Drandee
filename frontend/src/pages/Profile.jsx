@@ -1191,6 +1191,26 @@ const Profile = () => {
                    : gridTab === "text" ? "No text posts yet"
                    : "No featured posts yet"}
                 </span>
+                {isOwn && gridTab !== "top" && (
+                  <button
+                    type="button"
+                    onClick={() => navigate('/upload')}
+                    style={{
+                      marginTop: 14,
+                      minHeight: 44,
+                      padding: '0 20px',
+                      borderRadius: 9999,
+                      border: 'none',
+                      background: 'var(--primary-btn, #FF073A)',
+                      color: '#FFFFFF',
+                      fontSize: 14,
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Create your first post
+                  </button>
+                )}
               </div>
             ) : (
               gridData.map((post, i) => {
@@ -1801,7 +1821,7 @@ const S = {
   cellRank:   { fontSize:11, color:"var(--accent-gold, #F59E0B)", fontWeight:"700", marginBottom:2 },
   cellStats:  { display:"flex", alignItems:"center", gap:4 },
   cStat:      { fontSize:10, color:"#fff", fontWeight:700, lineHeight:1 },
-  noContent:  { gridColumn:"1/-1", padding:"40px 0", display:"flex", justifyContent:"center" },
+  noContent:  { gridColumn:"1/-1", padding:"40px 16px", display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center", textAlign:"center" },
   noTxt:      { fontSize:14, color:"var(--text-muted)", fontWeight: "500" },
 
   ov:     { position:"fixed", inset:0, background:"rgba(0,0,0,0.55)", zIndex:200, display:"flex", alignItems:"flex-end" },

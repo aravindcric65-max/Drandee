@@ -2,6 +2,7 @@ import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion';
 import { WAIcon, IGIcon, XIcon, TGIcon, LinkIcon, CheckCircleIcon } from '../reels/ReelsIcons';
 import { postUrl } from '../../config/seo';
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 
 export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = false }) => {
   const [copied, setCopied] = useState(false);
@@ -9,32 +10,15 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
   const modalRef = useRef(null);
   const firstButtonRef = useRef(null);
 
-  // Close on Escape key
+  useModalFocusTrap(isOpen, modalRef, { onEscape: onClose, initialFocusRef: firstButtonRef });
+
   useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden';
-    }
-
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = '';
+      document.body.style.overflow = prevOverflow;
     };
-  }, [isOpen, onClose]);
-
-  // Focus management
-  useEffect(() => {
-    if (isOpen && firstButtonRef.current) {
-      setTimeout(() => {
-        firstButtonRef.current?.focus();
-      }, 100);
-    }
   }, [isOpen]);
 
   const deepLink = useMemo(() => {

@@ -34,7 +34,9 @@ describe('FeedCreatorHeader Follow tap target, colours, hydration & state', () =
     );
 
     const btn = screen.getByRole('button', { name: /Follow Ananya Rao/i });
-    expect(btn).toHaveClass('min-h-[44px]', 'min-w-[44px]', '-my-2', 'py-2');
+    expect(btn).toHaveClass('min-h-[44px]', 'min-w-[44px]', '-my-2', 'py-2', 'flex-shrink-0');
+    const profileTrigger = screen.getByRole('button', { name: /View profile of Ananya Rao/i });
+    expect(profileTrigger).toHaveClass('min-w-0', 'focus-visible:ring-2', 'focus-visible:ring-[#FF073A]/60');
     const pill = screen.getByText('Follow');
     expect(pill).toHaveClass('min-h-[28px]', 'px-3', 'py-1', 'bg-[#FF073A]', 'text-white', 'group-hover/follow:bg-[#991B1B]');
     expect(pill.className).not.toMatch(/7F77DD|AFA9EC|9370DB|7B68EE|4940B0|primary-dark|primary-light|--secondary/i);

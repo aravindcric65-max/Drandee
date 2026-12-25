@@ -171,4 +171,12 @@ describe('Notifications follow_request, follow, and follow_request_accepted UX',
     fireEvent.click(acceptedRow);
     expect(mockNavigate).toHaveBeenCalledWith('/profile/88');
   });
+
+  test('renders clear empty guidance when there are no notifications', () => {
+    renderNotifications({ notifications: [] });
+    expect(screen.getByText('No notifications yet')).toBeInTheDocument();
+    expect(
+      screen.getByText(/When someone respects, follows, or comments, you'll see it here\./i)
+    ).toBeInTheDocument();
+  });
 });

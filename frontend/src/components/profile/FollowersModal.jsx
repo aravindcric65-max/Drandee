@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from "react-router-dom";
 import DefaultAvatar from "../DefaultAvatar";
 import { ArrowLeft, Search, UserCheck, UserPlus } from "lucide-react";
+import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 
 /**
  * FollowersModal — full-screen sheet
@@ -36,6 +37,8 @@ const FollowersModal = ({
   const [removeConfirmTarget, setRemoveConfirmTarget] = useState(null);
   const [removeFollowerLoading, setRemoveFollowerLoading] = useState(false);
   const [removeFollowerError, setRemoveFollowerError] = useState(null);
+  const sheetRef = useRef(null);
+  useModalFocusTrap(true, sheetRef, { onEscape: onClose });
   const followingSet = useMemo(
     () => new Set(Array.isArray(followingIds) ? followingIds.map(String) : []),
     [followingIds]
@@ -76,13 +79,6 @@ const FollowersModal = ({
 
   useEffect(() => { load(0, false); }, [load]);
 
-  // Close on Escape
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim();
     if (!q) return list;
@@ -115,6 +111,7 @@ const FollowersModal = ({
 
   return (
     <div
+      ref={sheetRef}
       style={{
         position: 'fixed', inset: 0, zIndex: 10100,
         background: 'var(--bg-primary)', display: 'flex', flexDirection: 'column',

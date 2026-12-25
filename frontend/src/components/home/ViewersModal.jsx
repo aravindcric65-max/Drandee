@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useContext } from 'react';
+import React, { useEffect, useState, useContext, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { UserContext } from '../../context/UserContext';
 import { X, Eye } from 'lucide-react';
@@ -6,21 +6,16 @@ import { useNavigate } from 'react-router-dom';
 import { getRank } from '../../utils/rankSystem';
 import { getBadge } from '../../utils/badgeSystem';
 import DefaultAvatar from '../DefaultAvatar';
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 
 export const ViewersModal = ({ isOpen, onClose, postId, dark = false, isOwner = false, viewCount = 0 }) => {
   const [viewers, setViewers] = useState([]);
   const [loading, setLoading] = useState(false);
   const { followUser, unfollowUser, user: currentUser } = useContext(UserContext) || {};
   const navigate = useNavigate();
+  const modalRef = useRef(null);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onClose]);
+  useModalFocusTrap(isOpen, modalRef, { onEscape: onClose });
 
   useEffect(() => {
     // Only call the viewers list API when the current user owns the post.
@@ -95,6 +90,7 @@ export const ViewersModal = ({ isOpen, onClose, postId, dark = false, isOwner = 
 
           {/* Half-screen Sheet */}
           <motion.div
+            ref={modalRef}
             role="dialog"
             aria-modal="true"
             aria-label="Viewers"
@@ -121,7 +117,7 @@ export const ViewersModal = ({ isOpen, onClose, postId, dark = false, isOwner = 
                 type="button"
                 aria-label="Close viewers"
                 onClick={onClose}
-                className="p-2 rounded-full bg-[var(--bg-primary)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] transition-colors"
+                className="w-11 h-11 flex items-center justify-center rounded-full bg-[var(--bg-primary)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60"
               >
                 <X size={18} />
               </button>

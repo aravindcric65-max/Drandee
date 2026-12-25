@@ -327,7 +327,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
               ref={videoRef}
               src={videoUrl}
               poster={thumbnailUrl && !isMediaFailed(thumbnailUrl) ? thumbnailUrl : undefined}
-              preload={dataSaverMode ? "none" : (isActive ? "auto" : "metadata")}
+              preload={dataSaverMode ? "none" : "metadata"}
               playsInline
               width={400}
               height={500}
@@ -345,23 +345,25 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
           </>
         ) : (
           <div
-            className="relative w-full h-full flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-muted)] gap-2 p-6 text-center"
+            className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-muted)] gap-2 p-6 text-center"
             data-testid="media-unavailable-tile"
           >
             {thumbnailUrl && !isMediaFailed(thumbnailUrl) ? (
-              <SafeImage
-                src={thumbnailUrl}
-                alt="Thumbnail"
-                width={400}
-                height={500}
-                transformWidth={640}
-                loading="lazy"
-                decoding="async"
-                showSkeleton={false}
-                fallback="none"
-                containerClassName="absolute inset-0"
-                className="w-full h-full object-cover opacity-35"
-              />
+              <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                <SafeImage
+                  src={thumbnailUrl}
+                  alt="Thumbnail"
+                  width={400}
+                  height={500}
+                  transformWidth={640}
+                  loading="lazy"
+                  decoding="async"
+                  showSkeleton={false}
+                  fallback="none"
+                  containerClassName="w-full h-full"
+                  className="w-full h-full object-cover opacity-35"
+                />
+              </div>
             ) : null}
             <VideoOff size={28} strokeWidth={1.6} className="relative z-10 opacity-60" aria-hidden="true" />
             <div className="relative z-10 text-[var(--text-secondary)] text-sm font-medium">
