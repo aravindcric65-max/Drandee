@@ -1,7 +1,8 @@
-import React, { useState, useContext, useEffect } from 'react';
+import React, { useState, useContext, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { UserContext } from '../../context/UserContext';
 import { BookmarkSolidIcon, BookmarkSmIcon, ChevSmIcon } from '../reels/ReelsIcons';
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 
 const modalVariants = {
   hidden: { y: '100%', opacity: 0 },
@@ -14,6 +15,8 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
   const [collectionName, setCollectionName] = useState('');
   const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const modalRef = useRef(null);
+  const inputRef = useRef(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -23,14 +26,7 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const handleEscape = (e) => {
-      if (e.key === 'Escape') onClose?.();
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => document.removeEventListener('keydown', handleEscape);
-  }, [isOpen, onClose]);
+  useModalFocusTrap(isOpen, modalRef, { onEscape: onClose, initialFocusRef: inputRef });
 
   const handleConfirmSave = async (quickName) => {
     if (!postId || isSaving) return;
@@ -62,6 +58,7 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
           onClick={onClose}
         >
           <motion.div 
+            ref={modalRef}
             variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
             className="w-full sm:max-w-[420px] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative"
           >
@@ -105,13 +102,14 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
 
               <div className="flex flex-col gap-2">
                 <input 
+                  ref={inputRef}
                   type="text" 
+                  aria-label="Collection name"
                   placeholder="e.g. Travel inspo, Cooking ideas..." 
                   value={collectionName} 
                   onChange={(e) => setCollectionName(e.target.value)} 
                   onKeyDown={(e) => e.key === "Enter" && collectionName.trim() && handleConfirmSave()}
                   className="w-full bg-[var(--bg-primary)] border border-[var(--border)] rounded-[12px] p-4 text-[15px] font-medium text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--primary)] transition-colors"
-                  autoFocus
                 />
                 {collectionName.trim() && (
                   <div className="flex items-center gap-1.5 px-1 mt-1 text-[12px] text-[var(--text-muted)] font-medium">

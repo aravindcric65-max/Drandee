@@ -1,6 +1,7 @@
 import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Slash, Flag, X, Trash2, Share2, Bookmark, BellOff } from 'lucide-react';
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 
 export const MoreMenu = ({ 
   isOpen, onClose, postId, creatorId, isOwner, 
@@ -12,33 +13,16 @@ export const MoreMenu = ({
   const [isDeleting, setIsDeleting] = useState(false);
   const [error, setError] = useState('');
 
-  // Close on Escape key
+  // Focus trap + Escape + restore focus
+  useModalFocusTrap(isOpen, menuRef, { onEscape: onClose });
+
   useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden';
-    }
-
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = '';
+      document.body.style.overflow = prevOverflow;
     };
-  }, [isOpen, onClose]);
-
-  // Focus management
-  useEffect(() => {
-    if (isOpen && menuRef.current) {
-      const firstButton = menuRef.current.querySelector('button');
-      if (firstButton) {
-        firstButton.focus();
-      }
-    }
   }, [isOpen]);
 
   const handleNotInterested = useCallback(() => {
@@ -154,8 +138,9 @@ export const MoreMenu = ({
                 More options
               </h3>
               <button
+                type="button"
                 onClick={onClose}
-                className="w-8 h-8 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--border-light)] transition-all focus:outline-none focus:ring-2 focus:ring-[var(--border)]"
+                className="w-11 h-11 rounded-full flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--border-light)] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60"
                 aria-label="Close menu"
               >
                 <X size={18} strokeWidth={2} />
@@ -194,7 +179,7 @@ export const MoreMenu = ({
                       <button 
                         onClick={handleDeleteClick}
                         onKeyDown={(e) => handleKeyDown(e, handleDeleteClick)}
-                        className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-red-500/10 active:bg-red-500/20 transition-colors group focus:outline-none"
+                        className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-red-500/10 active:bg-red-500/20 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 focus-visible:ring-inset"
                         role="menuitem"
                         aria-label="Delete post"
                       >
@@ -209,7 +194,7 @@ export const MoreMenu = ({
                       <button 
                         onClick={handleNotInterested}
                         onKeyDown={(e) => handleKeyDown(e, handleNotInterested)}
-                        className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus:outline-none"
+                        className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 focus-visible:ring-inset"
                         role="menuitem"
                       >
                         <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
@@ -221,7 +206,7 @@ export const MoreMenu = ({
                       <button 
                         onClick={handleReport}
                         onKeyDown={(e) => handleKeyDown(e, handleReport)}
-                        className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus:outline-none"
+                        className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 focus-visible:ring-inset"
                         role="menuitem"
                       >
                         <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
@@ -234,7 +219,7 @@ export const MoreMenu = ({
                         <button 
                           onClick={handleMute}
                           onKeyDown={(e) => handleKeyDown(e, handleMute)}
-                          className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus:outline-none"
+                          className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 focus-visible:ring-inset"
                           role="menuitem"
                         >
                           <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
@@ -249,7 +234,7 @@ export const MoreMenu = ({
 
                   {/* Common Actions */}
                   {onShare && (
-                    <button onClick={() => { onShare(postId); onClose(); }} className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group" role="menuitem">
+                    <button onClick={() => { onShare(postId); onClose(); }} className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 focus-visible:ring-inset" role="menuitem">
                       <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
                         <Share2 size={20} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" strokeWidth={2} />
                       </div>
@@ -257,7 +242,7 @@ export const MoreMenu = ({
                     </button>
                   )}
                   {onSave && (
-                    <button onClick={() => { onSave(postId); onClose(); }} className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group" role="menuitem">
+                    <button onClick={() => { onSave(postId); onClose(); }} className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 focus-visible:ring-inset" role="menuitem">
                       <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
                         <Bookmark size={20} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" strokeWidth={2} />
                       </div>
@@ -274,7 +259,7 @@ export const MoreMenu = ({
                 <button
                   onClick={onClose}
                   onKeyDown={(e) => handleKeyDown(e, onClose)}
-                  className="w-full py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] font-semibold text-[14px] transition-all focus:outline-none"
+                  className="w-full min-h-[44px] py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-muted)] hover:bg-[var(--border-light)] hover:text-[var(--text-primary)] font-semibold text-[14px] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60"
                   aria-label="Cancel"
                 >
                   Cancel

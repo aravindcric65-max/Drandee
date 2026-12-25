@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldAlert, X } from 'lucide-react';
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 
 export const ReportModal = ({ isOpen, onClose, postId, dark = false }) => {
   const [selectedReason, setSelectedReason] = useState(null);
@@ -23,32 +24,15 @@ export const ReportModal = ({ isOpen, onClose, postId, dark = false }) => {
     onClose();
   }, [onClose]);
 
-  // Close on Escape key
+  useModalFocusTrap(isOpen, modalRef, { onEscape: handleCancel, initialFocusRef: firstButtonRef });
+
   useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        handleCancel();
-      }
-    };
-
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden';
-    }
-
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = '';
+      document.body.style.overflow = prevOverflow;
     };
-  }, [isOpen, handleCancel]);
-
-  // Focus management
-  useEffect(() => {
-    if (isOpen && firstButtonRef.current) {
-      setTimeout(() => {
-        firstButtonRef.current?.focus();
-      }, 100);
-    }
   }, [isOpen]);
 
   const handleSubmit = useCallback(async () => {
@@ -155,9 +139,9 @@ export const ReportModal = ({ isOpen, onClose, postId, dark = false }) => {
                 </h2>
               </div>
               <button 
-                ref={firstButtonRef}
+                type="button"
                 onClick={handleCancel}
-                className="w-8 h-8 flex items-center justify-center rounded-full bg-[var(--bg-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--border-light)] transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--border)]"
+                className="w-11 h-11 flex items-center justify-center rounded-full bg-[var(--bg-primary)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--border-light)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60"
                 aria-label="Close modal"
               >
                 <X size={18} strokeWidth={2} />
@@ -222,17 +206,19 @@ export const ReportModal = ({ isOpen, onClose, postId, dark = false }) => {
             {/* Footer Actions */}
             <div className="px-5 sm:px-6 py-4 sm:py-5 border-t border-[var(--border)] bg-[var(--bg-secondary)] flex gap-3 sm:justify-end">
               <button 
+                type="button"
                 onClick={handleCancel}
                 onKeyDown={(e) => handleKeyDown(e, handleCancel)}
-                className="flex-1 sm:flex-none px-5 sm:px-6 py-2.5 sm:py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--border-light)] text-sm font-bold transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--border)] min-h-[40px]"
+                className="flex-1 sm:flex-none px-5 sm:px-6 py-2.5 sm:py-3 rounded-full bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-primary)] hover:bg-[var(--border-light)] text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 min-h-[44px]"
               >
                 Cancel
               </button>
               <button 
+                type="button"
                 onClick={handleSubmit}
                 onKeyDown={(e) => handleKeyDown(e, handleSubmit)}
                 disabled={!selectedReason || isSubmitting}
-                className={`flex-1 sm:flex-none px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-sm font-bold transition-all focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/30 min-h-[40px] ${
+                className={`flex-1 sm:flex-none px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-sm font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 min-h-[44px] ${
                   selectedReason && !isSubmitting
                     ? 'bg-[var(--primary)] text-white hover:bg-[var(--primary-dark)] active:scale-95 shadow-[var(--glow-subtle)]' 
                     : 'bg-[var(--bg-primary)] border border-[var(--border)] text-[var(--text-muted)] cursor-not-allowed'

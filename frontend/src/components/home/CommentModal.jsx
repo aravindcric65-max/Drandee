@@ -4,6 +4,7 @@ import { UserContext } from '../../context/UserContext';
 import { SendIcon } from '../reels/ReelsIcons';
 import { useNavigate } from 'react-router-dom';
 import { Pin } from 'lucide-react';
+import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 
 export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = false }) => {
   const { user, postComments, addComment} = useContext(UserContext) || {};
@@ -13,14 +14,21 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   const [commentError, setCommentError] = useState('');
   const navigate = useNavigate();
   
+  const modalRef = useRef(null);
   const commentsListRef = useRef(null);
   const inputRef = useRef(null);
   const comments = postId ? (postComments?.[postId] || []) : [];
 
+  const handleEscapeClose = useCallback(() => {
+    if (replyTo) setReplyTo(null);
+    else onClose?.();
+  }, [replyTo, onClose]);
+
+  useModalFocusTrap(isOpen, modalRef, { onEscape: handleEscapeClose, initialFocusRef: inputRef });
+
   useEffect(() => {
     if (isOpen) {
       setCommentError('');
-      if (inputRef.current) setTimeout(() => inputRef.current?.focus(), 100);
     }
   }, [isOpen]);
 
@@ -31,20 +39,13 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   }, [comments.length, replyTo]);
 
   useEffect(() => {
-    const handleEscape = (e) => {
-      if (e.key === 'Escape' && isOpen) {
-        if (replyTo) setReplyTo(null); else onClose();
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('keydown', handleEscape);
-      document.body.style.overflow = 'hidden';
-    }
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', handleEscape);
-      document.body.style.overflow = '';
+      document.body.style.overflow = prevOverflow;
     };
-  }, [isOpen, onClose, replyTo]);
+  }, [isOpen]);
 
   const handleSend = useCallback(async () => {
     if (!cmtText.trim() || !postId) return;
@@ -103,8 +104,15 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20" onClick={onClose}>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Comments"
+          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20"
+          onClick={onClose}
+        >
           <motion.div 
+            ref={modalRef}
             variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
             className={`w-full sm:max-w-[420px] h-[60vh] sm:h-[60vh] ${dark ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative`}
           >
@@ -177,10 +185,10 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
               )}
               <div className="p-3 flex items-center gap-2">
                 <input 
-                  ref={inputRef} type="text" placeholder="Add a comment..." value={cmtText} onChange={(e) => setCmtText(e.target.value)} onKeyDown={handleKeyDown} disabled={isSending}
+                  ref={inputRef} type="text" aria-label="Add a comment" placeholder="Add a comment..." value={cmtText} onChange={(e) => setCmtText(e.target.value)} onKeyDown={handleKeyDown} disabled={isSending}
                   className="flex-1 bg-[var(--bg-primary)] border-[var(--border)] text-[var(--text-primary)] placeholder-[var(--text-muted)] border rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[var(--primary)]"
                 />
-                <button type="button" onClick={handleSend} disabled={!cmtText.trim() || isSending} aria-label="Send comment" title="Send comment" className="w-11 h-11 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-50 transition-all hover:bg-[var(--primary-light)] shrink-0">
+                <button type="button" onClick={handleSend} disabled={!cmtText.trim() || isSending} aria-label="Send comment" title="Send comment" className="w-11 h-11 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-50 transition-all hover:bg-[var(--primary-light)] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60">
                   <SendIcon />
                 </button>
               </div>
