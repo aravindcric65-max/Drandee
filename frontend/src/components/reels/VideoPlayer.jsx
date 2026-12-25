@@ -24,7 +24,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
       : null;
 
   const [videoError, setVideoError] = useState(() => Boolean(canonicalVideoUrl && isMediaFailed(canonicalVideoUrl)));
-  const [videoReady, setVideoReady] = useState(false);
+  const [hasMetadata, setHasMetadata] = useState(false);
 
   useImperativeHandle(ref, () => videoRef.current);
 
@@ -49,7 +49,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   useEffect(() => {
     const broken = Boolean(canonicalVideoUrl && isMediaFailed(canonicalVideoUrl));
     setVideoError(broken);
-    setVideoReady(broken);
+    setHasMetadata(broken);
   }, [post?.id, canonicalVideoUrl]);
 
   useEffect(() => {
@@ -78,11 +78,15 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   const handleVideoError = useCallback(() => {
     if (canonicalVideoUrl) markMediaFailed(canonicalVideoUrl);
     setVideoError(true);
-    setVideoReady(true);
+    setHasMetadata(true);
   }, [canonicalVideoUrl]);
 
+  const handleVideoLoadedMetadata = useCallback(() => {
+    setHasMetadata(true);
+  }, []);
+
   const handleVideoLoadedData = useCallback((e) => {
-    setVideoReady(true);
+    setHasMetadata(true);
     onLoadedData?.(e);
   }, [onLoadedData]);
 
@@ -91,9 +95,16 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
       {canonicalVideoUrl?.trim() ? (
         !videoError ? (
           <>
-            {!videoReady && !dataSaverMode && !canonicalThumbnail && (
+            {!hasMetadata && (
               <div
-                className="absolute inset-0 bg-[var(--bg-secondary)] animate-pulse pointer-events-none"
+                data-testid="reel-aspect-placeholder"
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  aspectRatio: '9 / 16',
+                  background: canonicalThumbnail ? 'transparent' : 'var(--bg-primary, #121215)',
+                }}
                 aria-label="Loading reel"
               />
             )}
@@ -106,11 +117,20 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
               playsInline
               preload={dataSaverMode ? "none" : "metadata"}
               controls={false}
+              onLoadedMetadata={handleVideoLoadedMetadata}
               onLoadedData={handleVideoLoadedData}
               onError={handleVideoError}
               aria-label={post?.caption || 'Reel video'}
               className="reels-video w-full h-full object-cover object-center"
-              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center' }}
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                aspectRatio: hasMetadata ? undefined : '9 / 16',
+                objectFit: 'cover',
+                objectPosition: 'center',
+              }}
             />
           </>
         ) : (

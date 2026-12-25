@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { RightActionBar } from './RightActionBar';
 import { BottomSection } from './BottomSection';
 import { VideoPlayer } from './VideoPlayer';
@@ -80,7 +80,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(screen.getByText('@sara_sounds')).toBeInTheDocument();
   });
 
-  test('VideoPlayer renders full-screen cover video sizing classes and center positioning', () => {
+  test('VideoPlayer renders full-screen cover video sizing classes, center positioning, and 9/16 placeholder before metadata', () => {
     render(
       <SettingsContext.Provider value={{ preferences: { autoplayVideos: false, dataSaverMode: false } }}>
         <VideoPlayer
@@ -94,11 +94,20 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       </SettingsContext.Provider>
     );
 
+    const placeholder = screen.getByTestId('reel-aspect-placeholder');
+    expect(placeholder.style.width).toBe('100%');
+    expect(placeholder.style.height).toBe('100%');
+    expect(placeholder.style.aspectRatio).toBe('9 / 16');
+
     const video = screen.getByLabelText(/Evening busking on the beach/i);
     expect(video).toHaveClass('reels-video', 'w-full', 'h-full', 'object-cover', 'object-center');
     expect(video.style.width).toBe('100%');
     expect(video.style.height).toBe('100%');
+    expect(video.style.aspectRatio).toBe('9 / 16');
     expect(video.style.objectFit).toBe('cover');
     expect(video.style.objectPosition).toBe('center');
+
+    fireEvent.loadedMetadata(video);
+    expect(screen.queryByTestId('reel-aspect-placeholder')).not.toBeInTheDocument();
   });
 });
