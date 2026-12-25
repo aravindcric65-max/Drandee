@@ -10,8 +10,8 @@ import { trackPageView } from '../utils/analytics';
 
 import Landing from '../pages/Landing';
 import Login from '../pages/Login';
-import Home from '../pages/Home';
 
+const Home = lazyWithRetry(() => import('../pages/Home'));
 const Navbar = lazyWithRetry(() => import('../components/Navbar'));
 
 // Heavy non-landing routes (Lazy with 1 chunk retry)
@@ -140,10 +140,19 @@ const NotFound = () => {
   );
 };
 
-// 4. AuthGate — waits cleanly while Firebase initializes, then logged-in → /feed, logged-out → Landing
+// 4. AuthGate — avoids blocking first paint for logged-out visitors while Firebase initializes;
+// returning signed-in sessions keep showing RouteSkeleton until /feed redirect resolves.
+const hasStoredSessionHint = () => {
+  try {
+    return Boolean(window.localStorage.getItem('token') || window.localStorage.getItem('user'));
+  } catch {
+    return false;
+  }
+};
+
 const AuthGate = ({ children }) => {
   const { user, loading } = useAuth();
-  if (loading) return <RouteSkeleton />;
+  if (loading && hasStoredSessionHint()) return <RouteSkeleton />;
   if (user) return <Navigate to="/feed" replace />;
   return children;
 };

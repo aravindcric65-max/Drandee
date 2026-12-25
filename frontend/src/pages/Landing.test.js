@@ -43,4 +43,24 @@ describe('Landing page UX & brand checks', () => {
       expect(badgeSrc).not.toMatch(re);
     });
   });
+
+  it('renders amber, red, and grey rank ladder indicators on Landing', () => {
+    render(
+      <MemoryRouter>
+        <Landing />
+      </MemoryRouter>
+    );
+
+    const rankAside = screen.getByRole('complementary', { name: 'Creator rank ladder' });
+    expect(rankAside).toHaveTextContent(/Legend/);
+    expect(rankAside).toHaveTextContent(/Advanced/);
+    expect(rankAside).toHaveTextContent(/Intermediate/);
+    expect(rankAside).toHaveTextContent(/Novice/);
+
+    const landingSrc = fs.readFileSync(path.join(__dirname, 'Landing.jsx'), 'utf8');
+    expect(landingSrc).toContain("Advanced: '#FF073A'");
+    expect(landingSrc).toContain("Intermediate: '#F59E0B'");
+    expect(landingSrc).toContain("Legend: '#F59E0B'");
+    expect(landingSrc).toContain("Novice: '#9CA3AF'");
+  });
 });

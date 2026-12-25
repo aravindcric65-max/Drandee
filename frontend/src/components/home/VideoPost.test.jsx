@@ -58,6 +58,7 @@ describe('VideoPost aspect-ratio rendering and controls', () => {
     renderVideo({ id: 950, aspectRatio });
     const container = screen.getByTestId('video-container-950');
     expect(container.style.aspectRatio).toBe(expectedStyleRatio);
+    expect(container.style.maxWidth).toContain('calc(');
 
     const video = screen.getByLabelText('Creative test clip');
     expect(video).toHaveClass('object-contain');

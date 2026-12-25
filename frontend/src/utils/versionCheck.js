@@ -4,11 +4,6 @@ const RELOAD_GUARD_KEY = 'drandee_version_reloaded_to';
 
 let reloadTriggered = false;
 
-/** Reset module guard (for unit tests). */
-export function _resetVersionCheckGuard() {
-  reloadTriggered = false;
-}
-
 /** Extract `/static/js/main.<hash>.js` filename (returns `main.<hash>.js` or null). */
 export function extractMainBundleFilename(source) {
   if (!source) return null;
@@ -16,12 +11,42 @@ export function extractMainBundleFilename(source) {
   return match ? match[1] : null;
 }
 
-/** Return the currently executing main bundle filename from the DOM script tag. */
+const INITIAL_SCRIPT_BUNDLE =
+  typeof document !== 'undefined' && document.currentScript
+    ? extractMainBundleFilename(document.currentScript.src)
+    : null;
+
+/** Reset module guard (for unit tests). */
+export function _resetVersionCheckGuard() {
+  reloadTriggered = false;
+}
+
+/** Return the currently executing main bundle filename from Performance API or DOM script tags. */
 export function getRunningBundleFilename() {
-  if (typeof document === 'undefined') return null;
-  const script = document.querySelector('script[src*="/static/js/main."]');
-  if (!script) return null;
-  return extractMainBundleFilename(script.getAttribute('src') || script.src);
+  try {
+    if (typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function') {
+      const resources = performance.getEntriesByType('resource') || [];
+      for (let i = 0; i < resources.length; i += 1) {
+        const found = extractMainBundleFilename(resources[i]?.name);
+        if (found) return found;
+      }
+    }
+    if (INITIAL_SCRIPT_BUNDLE) return INITIAL_SCRIPT_BUNDLE;
+    if (typeof document === 'undefined') return null;
+    const direct = document.querySelector('script[src*="/static/js/main."]');
+    if (direct) {
+      const parsed = extractMainBundleFilename(direct.getAttribute('src') || direct.src);
+      if (parsed) return parsed;
+    }
+    const scripts = document.scripts || [];
+    for (let i = 0; i < scripts.length; i += 1) {
+      const parsed = extractMainBundleFilename(scripts[i]?.getAttribute?.('src') || scripts[i]?.src);
+      if (parsed) return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /** Reload once when tab is visible and this target version has not already triggered a reload. */
@@ -84,11 +109,23 @@ export function startVersionCheck({ intervalMs = CHECK_INTERVAL_MS, onReload } =
     checkForUpdatedBundle({ onReload });
   };
 
+  const onVisibilityChange = () => {
+    if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      runCheck();
+    }
+  };
+
   const timerId = window.setInterval(runCheck, intervalMs);
   window.addEventListener('focus', runCheck);
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
 
   return () => {
     window.clearInterval(timerId);
     window.removeEventListener('focus', runCheck);
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
   };
 }

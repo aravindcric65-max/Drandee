@@ -207,10 +207,20 @@ const styles = {
   },
 };
 
-// Rank dot colors — map level index (0 = Legend at top) to level color
-const RANK_COLORS = [...LEVELS].reverse().map((l, idx) =>
-  idx === 0 ? '#F59E0B' : idx <= 2 ? '#FFFFFF' : idx <= 5 ? '#9CA3AF' : '#52525B'
-);
+// Rank dot colors — amber/red/white/grey approved brand hierarchy matching badgeSystem
+const LANDING_RANK_COLOR_MAP = {
+  Legend: '#F59E0B',
+  Icon: '#FFFFFF',
+  Master: '#FFFFFF',
+  Expert: '#9CA3AF',
+  Pro: '#9CA3AF',
+  Advanced: '#FF073A',
+  Intermediate: '#F59E0B',
+  Beginner: '#9CA3AF',
+  Novice: '#9CA3AF',
+  Newcomer: '#52525B',
+};
+const RANK_COLORS = [...LEVELS].reverse().map((l) => LANDING_RANK_COLOR_MAP[l.title] || '#9CA3AF');
 
 const Landing = () => {
   const navigate = useNavigate();
@@ -251,10 +261,10 @@ const Landing = () => {
           aria-labelledby="hero-heading"
         >
           <div style={styles.heroLeft}>
-            <h1 id="hero-heading" style={styles.h1}>
+            <h1 id="hero-heading" style={styles.h1} className="landing-hero-h1">
               Discover Talent.<br />Not Just Followers.
             </h1>
-            <p style={styles.lead}>
+            <p style={styles.lead} className="landing-hero-lead">
               Drandee is a creator discovery platform built around skill and consistency.
               Your rank is determined by the respect your work earns — not by how early
               you signed up or how large your following already is.
@@ -432,14 +442,21 @@ const Landing = () => {
         }
         @media (max-width: 899px) {
           .landing-hero-grid {
-            padding-top: 40px !important;
-            padding-bottom: 36px !important;
-            gap: 28px !important;
+            padding-top: 24px !important;
+            padding-bottom: 24px !important;
+            gap: 20px !important;
+          }
+          .landing-hero-h1 {
+            margin-bottom: 12px !important;
+          }
+          .landing-hero-lead {
+            margin-bottom: 20px !important;
+            line-height: 1.55 !important;
           }
           .landing-rank-aside {
             border-top: 1px solid var(--border);
-            padding-top: 28px;
-            margin-top: 4px;
+            padding-top: 20px;
+            margin-top: 0;
           }
         }
         a:focus-visible, button:focus-visible {

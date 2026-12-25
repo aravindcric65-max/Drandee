@@ -50,7 +50,7 @@ describe('versionCheck silent auto-update', () => {
     expect(reloadSpy).not.toHaveBeenCalled();
   });
 
-  test('reloads once when remote bundle differs and document is visible, then blocks repeat reloads', async () => {
+  test('reloads once when remote bundle differs and document is visible, then blocks repeat reloads even across guard reset', async () => {
     const reloadSpy = jest.fn();
     window.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -60,9 +60,35 @@ describe('versionCheck silent auto-update', () => {
     const first = await checkForUpdatedBundle({ onReload: reloadSpy });
     const second = await checkForUpdatedBundle({ onReload: reloadSpy });
 
+    // Even if module state were recreated after reload with the same target hash persisted in sessionStorage
+    _resetVersionCheckGuard();
+    const third = await checkForUpdatedBundle({ onReload: reloadSpy });
+
     expect(first).toBe(true);
     expect(second).toBe(false);
+    expect(third).toBe(false);
     expect(reloadSpy).toHaveBeenCalledTimes(1);
+  });
+
+  test('detects running bundle from Performance resource entries when DOM script tag is absent', async () => {
+    scriptEl.remove();
+    const origGetEntriesByType = performance.getEntriesByType;
+    performance.getEntriesByType = jest.fn(() => [
+      { name: 'https://drandee.in/static/js/main.perf1234.js' },
+    ]);
+    const reloadSpy = jest.fn();
+    window.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      text: async () => '<script src="/static/js/main.next5678.js"></script>',
+    });
+
+    try {
+      const reloaded = await checkForUpdatedBundle({ onReload: reloadSpy });
+      expect(reloaded).toBe(true);
+      expect(reloadSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      performance.getEntriesByType = origGetEntriesByType;
+    }
   });
 
   test('skips reload when tab is hidden', async () => {

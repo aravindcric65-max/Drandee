@@ -17,16 +17,22 @@ import { startVersionCheck } from './utils/versionCheck';
 import './index.css';
 
 function App() {
-  // Remove the pre-React brand splash once React has mounted.
+  // Remove the pre-React brand splash immediately once React paints
   useEffect(() => {
     const splash = document.getElementById('brand-splash');
     if (!splash) return undefined;
     splash.dataset.reactMounted = '1';
-    const t = setTimeout(() => {
+    let removeTid = null;
+    const rafId = window.requestAnimationFrame(() => {
       splash.classList.add('brand-splash-hide');
-      setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 300);
-    }, 150);
-    return () => clearTimeout(t);
+      removeTid = window.setTimeout(() => {
+        if (splash.parentNode) splash.parentNode.removeChild(splash);
+      }, 300);
+    });
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (removeTid) window.clearTimeout(removeTid);
+    };
   }, []);
 
   // Initialize stored analytics preference after mount (respects GPC/DNT and defaults to disabled).
