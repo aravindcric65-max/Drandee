@@ -1058,7 +1058,7 @@ const Reels = () => {
       </div>
 
       {/* ── Bottom navigation ── */}
-      <Navbar onReelsDoubleTap={refreshReels} />
+      <Navbar variant="overlay" transparent={true} onReelsDoubleTap={refreshReels} />
 
       {/* ================================================================
           AUDIO PAGE

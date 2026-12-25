@@ -15,7 +15,13 @@ jest.mock('react-router-dom', () => {
   };
 });
 
-jest.mock('../components/Navbar', () => () => <nav data-testid="navbar" />);
+jest.mock('../components/Navbar', () => (props) => (
+  <nav
+    data-testid="navbar"
+    data-variant={props?.variant || 'default'}
+    data-transparent={String(Boolean(props?.transparent))}
+  />
+));
 
 jest.mock('../components/reels/VideoPlayer', () => ({
   VideoPlayer: ({ post, isActive, paused }) => (
@@ -71,6 +77,9 @@ describe('Reels one-gesture-one-reel swipe, press-hold pause, keyboard & wheel',
     });
 
     await screen.findByTestId('reel-slide-101');
+    const nav = screen.getByTestId('navbar');
+    expect(nav).toHaveAttribute('data-variant', 'overlay');
+    expect(nav).toHaveAttribute('data-transparent', 'true');
     expect(screen.queryByText(/^low$/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Velocity Stats/i)).not.toBeInTheDocument();
   });

@@ -685,6 +685,16 @@
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+.navbar-surface-bg {
+  background: var(--bg-primary);
+}
+
+.reels-nav--overlay {
+  background: transparent;
+  border-top: none;
+  box-shadow: none;
+}
+
 .reels-nav-item {
   display: flex;
   flex-direction: column;
