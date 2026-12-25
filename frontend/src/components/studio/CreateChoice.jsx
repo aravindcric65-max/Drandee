@@ -30,10 +30,11 @@ const CreateChoice = ({ isOpen, onClose, onSelectType }) => {
               <div className="flex gap-3">
                 {/* Video Button */}
                 <button
+                  type="button"
                   onClick={() => onSelectType('video')}
-                  className="flex-1 flex flex-col items-center justify-center p-4 bg-[var(--bg-secondary)] hover:bg-[var(--border-light)] rounded-2xl transition-all border border-[var(--border)] hover:border-[var(--primary)]/50 group"
+                  className="flex-1 flex flex-col items-center justify-center p-4 min-h-[44px] bg-[var(--bg-secondary)] hover:bg-[var(--border-light)] rounded-2xl transition-all border border-[var(--border)] hover:border-[var(--primary)]/50 group"
                 >
-                  <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-primary to-secondary flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                  <div className="w-14 h-14 rounded-full bg-[var(--primary-btn,var(--primary))] flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                       <polygon points="23 7 16 12 23 17 23 7"></polygon>
                       <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
@@ -44,6 +45,7 @@ const CreateChoice = ({ isOpen, onClose, onSelectType }) => {
 
                 {/* Image Button */}
                 <button
+                  type="button"
                   onClick={() => onSelectType('image')}
                   className="flex-1 flex flex-col items-center justify-center p-4 bg-[var(--bg-secondary)] hover:bg-[var(--border-light)] rounded-2xl transition-all border border-[var(--border)] hover:border-[var(--primary)]/50 group"
                 >
@@ -59,6 +61,7 @@ const CreateChoice = ({ isOpen, onClose, onSelectType }) => {
 
                 {/* Text Button */}
                 <button
+                  type="button"
                   onClick={() => onSelectType('text')}
                   className="flex-1 flex flex-col items-center justify-center p-4 bg-[var(--bg-secondary)] hover:bg-[var(--border-light)] rounded-2xl transition-all border border-[var(--border)] hover:border-[var(--primary)]/50 group"
                 >
@@ -74,8 +77,9 @@ const CreateChoice = ({ isOpen, onClose, onSelectType }) => {
               </div>
               
               <button 
+                type="button"
                 onClick={onClose}
-                className="w-full mt-6 py-4 text-[var(--text-muted)] font-semibold hover:text-[var(--text-primary)] transition-colors"
+                className="w-full mt-6 py-4 min-h-[44px] text-[var(--text-muted)] font-semibold hover:text-[var(--text-primary)] transition-colors"
               >
                 Cancel
               </button>
