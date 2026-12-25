@@ -103,7 +103,7 @@ export const LocalCreatorDiscovery = ({ creator: initialCreator, onClose }) => {
           disabled={isPending}
           className={`px-6 sm:px-8 py-2.5 sm:py-3 rounded-full text-[13px] sm:text-[14px] font-bold transition-all active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/40 flex items-center gap-2 min-h-[44px] ${
             isFollowing 
-              ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] hover:bg-[#121215] active:bg-[#121215]' 
+              ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] hover:bg-[#121215] active:bg-[#121215]'
               : 'bg-[#FF073A] text-white border border-transparent hover:bg-[#991B1B] active:bg-[#991B1B]'
           } ${isPending ? 'opacity-70 cursor-not-allowed' : ''}`}
           aria-pressed={isFollowing}

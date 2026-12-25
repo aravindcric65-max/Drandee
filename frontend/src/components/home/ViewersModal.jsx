@@ -196,7 +196,7 @@ export const ViewersModal = ({ isOpen, onClose, postId, dark = false, isOwner = 
                             onClick={(e) => handleFollowToggle(e, viewer.id, viewer.isFollowing)}
                             className={`px-4 py-1.5 rounded-full text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/40 ${
                               viewer.isFollowing 
-                                ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] hover:bg-[#121215] active:bg-[#121215]' 
+                                ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] hover:bg-[#121215] active:bg-[#121215]'
                                 : 'bg-[#FF073A] text-white border border-transparent hover:bg-[#991B1B] active:bg-[#991B1B]'
                             }`}
                           >

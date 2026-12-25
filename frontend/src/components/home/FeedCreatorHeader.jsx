@@ -1,4 +1,4 @@
-import React, { useState, useContext, useCallback, useMemo } from 'react';
+import React, { useState, useContext, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useRelativeTime } from '../../hooks/useRelativeTime';
 import { MoreHorizontal } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -13,42 +13,82 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
   
   const { followUser, unfollowUser, user } = useContext(UserContext) || {};
   
-  // Derive follow state from global UserContext
-  const isFollowing = useMemo(() => {
-    return (user?.following || []).includes(creator?.id);
-  }, [user?.following, creator?.id]);
-  
-  const [isFollowingPending, setIsFollowingPending] = useState(false);
-  const [error, setError] = useState(false);
+  const propIsFollowing =
+    typeof post?.is_following === 'boolean'
+      ? post.is_following
+      : typeof post?.isFollowing === 'boolean'
+        ? post.isFollowing
+        : typeof creator?.isFollowing === 'boolean'
+          ? creator.isFollowing
+          : null;
 
-  const isOwnPost = user?.id === creator?.id;
+  const contextIsFollowing = useMemo(() => {
+    if (creator?.id == null) return false;
+    const targetKey = String(creator.id);
+    return (user?.following || []).some((id) => String(id) === targetKey);
+  }, [user?.following, creator?.id]);
+
+  const [localFollowing, setLocalFollowing] = useState(null);
+  const [isFollowingPending, setIsFollowingPending] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const errorTimerRef = useRef(null);
+
+  useEffect(() => {
+    setLocalFollowing(null);
+  }, [post?.id, creator?.id, propIsFollowing]);
+
+  useEffect(() => () => {
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+  }, []);
+
+  const isFollowing = localFollowing !== null
+    ? localFollowing
+    : (propIsFollowing !== null ? propIsFollowing : contextIsFollowing);
+
+  const isOwnPost = user?.id != null && creator?.id != null && String(user.id) === String(creator.id);
+
+  const showError = useCallback((msg) => {
+    setErrorMessage(msg);
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    errorTimerRef.current = setTimeout(() => setErrorMessage(''), 3000);
+  }, []);
 
   const handleToggleFollow = useCallback(async (e) => {
     e?.stopPropagation();
-    
-    if (isFollowingPending || !creator?.id) return;
-    
+
+    if (isFollowingPending || creator?.id == null) return;
+
+    const prevFollowing = isFollowing;
     setIsFollowingPending(true);
-    setError(false);
-    
+    setErrorMessage('');
+    setLocalFollowing(!prevFollowing);
+
     try {
-      // Simulate network request if no backend exists, matching Profile.jsx behavior
-      await new Promise(r => setTimeout(r, 600));
-      
-      if (isFollowing) {
-        unfollowUser && unfollowUser(creator.id);
-      } else {
-        followUser && followUser(creator.id);
-        if (onFollow) onFollow(creator.id);
+      const result = prevFollowing
+        ? (unfollowUser ? await unfollowUser(creator.id) : { success: true })
+        : (followUser ? await followUser(creator.id) : { success: true });
+
+      if (result && (result.success === false || result.requestPending === true)) {
+        setLocalFollowing(prevFollowing);
+        showError(
+          result.requestPending
+            ? 'Follow request pending'
+            : (result.error || 'Could not update follow')
+        );
+        return;
+      }
+
+      if (!prevFollowing && onFollow) {
+        onFollow(creator.id);
       }
     } catch (err) {
       console.error('Follow error:', err);
-      setError(true);
-      setTimeout(() => setError(false), 3000);
+      setLocalFollowing(prevFollowing);
+      showError('Could not update follow');
     } finally {
       setIsFollowingPending(false);
     }
-  }, [isFollowing, isFollowingPending, creator?.id, onFollow, followUser, unfollowUser]);
+  }, [isFollowing, isFollowingPending, creator?.id, onFollow, followUser, unfollowUser, showError]);
 
   const handleNavigateToProfile = useCallback(() => {
     if (creator?.username) {
@@ -132,7 +172,7 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
                 <span
                   className={`px-3 py-1 min-h-[28px] inline-flex items-center justify-center rounded-full text-[11px] font-bold transition-colors duration-[150ms] group-focus-visible/follow:ring-2 group-focus-visible/follow:ring-[#FF073A]/40 ${
                     isFollowing 
-                      ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] group-hover/follow:bg-[#121215] group-active/follow:bg-[#121215]' 
+                      ? 'bg-[#1C1C22] text-[#9CA3AF] border border-[#2E2E38] group-hover/follow:bg-[#121215] group-active/follow:bg-[#121215]'
                       : 'bg-[#FF073A] text-white border border-transparent group-hover/follow:bg-[#991B1B] group-active/follow:bg-[#991B1B]'
                   } ${isFollowingPending ? 'opacity-70' : ''}`}
                 >
@@ -169,9 +209,9 @@ export const FeedCreatorHeader = ({ post, onFollow, onMore }) => {
         )}
         
         {/* Error Message */}
-        {error && (
-          <span className="text-red-500 text-[10px] sm:text-[11px] font-medium mr-1" role="alert">
-            Failed
+        {errorMessage && (
+          <span className="text-[#FF073A] text-[10px] sm:text-[11px] font-medium mr-1" role="alert">
+            {errorMessage}
           </span>
         )}
         
