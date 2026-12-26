@@ -10,13 +10,12 @@ import {
   ChevronRight,
   Hash,
   Music,
-  Film,
   Heart,
   Loader2,
   User as UserIcon,
 } from "lucide-react";
 import { UserContext } from "../context/UserContext";
-import DefaultAvatar from "../components/DefaultAvatar";
+import { MediaThumb } from "../components/common/MediaThumb";
 import Navbar from "../components/Navbar";
 import { resolveMediaUrl } from "../utils/mediaUrl";
 import { HighlightText } from "../utils/highlightText";
@@ -74,10 +73,10 @@ const isDesktopFinePointer = () =>
   window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
 const VideoTile = ({ item, index = 0, onTap }) => {
-  const thumb = resolveMediaUrl(item.thumbnail);
-  const videoUrl = resolveMediaUrl(item.videoUrl);
+  const thumbSrc = item.thumbnail_url || item.thumbnailUrl || item.thumbnail;
+  const fallbackImg = item.image_url || item.imageUrl || item.media_url || item.mediaUrl;
+  const videoUrl = resolveMediaUrl(item.video_url || item.videoUrl || item.media_url || item.mediaUrl);
   const durationLabel = formatDurationMs(item.durationMs ?? item.duration_ms);
-  const [thumbErr, setThumbErr] = useState(false);
   const [hoverPlaying, setHoverPlaying] = useState(false);
   const hoverTimerRef = useRef(null);
   const previewVideoRef = useRef(null);
@@ -136,24 +135,17 @@ const VideoTile = ({ item, index = 0, onTap }) => {
           className="w-full h-full object-cover block"
           style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
         />
-      ) : thumb && !thumbErr ? (
-        <img
-          src={thumb}
+      ) : (
+        <MediaThumb
+          kind="video"
+          src={thumbSrc}
+          fallbackSrc={fallbackImg}
+          videoSrc={videoUrl}
           alt={item.caption || "Video thumbnail"}
           loading="lazy"
-          decoding="async"
-          onError={() => setThumbErr(true)}
-          className="w-full h-full object-cover block"
-          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          testId={`search-video-thumb-${item.id}`}
+          className="w-full h-full"
         />
-      ) : (
-        <span
-          className="w-full h-full flex items-center justify-center"
-          style={{ background: "#121215", color: "var(--text-muted)" }}
-          aria-hidden="true"
-        >
-          <Film size={24} />
-        </span>
       )}
 
       <div className="search-video-tile-scrim" aria-hidden="true" />
@@ -568,11 +560,14 @@ const Search = () => {
           borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
         }}
       >
-        <DefaultAvatar
-          size={44}
-          src={resolveMediaUrl(item.avatarUrl)}
-          creatorId={item.id}
-          creatorName={item.name || item.username}
+        <MediaThumb
+          kind="avatar"
+          src={item.profile_pic || item.profilePic || item.avatarUrl}
+          username={item.username || item.name || ""}
+          alt={item.username ? `@${item.username}` : item.name || "User avatar"}
+          loading="lazy"
+          testId={`search-person-avatar-${item.id}`}
+          style={{ width: 44, height: 44, flexShrink: 0 }}
         />
         <span className="flex-1 min-w-0">
           <span
@@ -652,7 +647,7 @@ const Search = () => {
   );
 
   const renderAudioRow = (item) => {
-    const cover = resolveMediaUrl(item.coverUrl);
+    const cover = item.thumbnail_url || item.thumbnailUrl || item.coverUrl;
     return (
       <button
         key={`audio-${item.id}`}
@@ -673,11 +668,14 @@ const Search = () => {
           }}
           aria-hidden="true"
         >
-          {cover ? (
-            <img src={cover} alt="" loading="lazy" className="w-full h-full object-cover" />
-          ) : (
-            <Music size={18} style={{ color: "var(--text-primary)" }} />
-          )}
+          <MediaThumb
+            kind="audio"
+            src={cover}
+            alt=""
+            loading="lazy"
+            audioIcon={<Music size={18} style={{ color: "var(--text-primary)" }} aria-hidden="true" />}
+            className="w-full h-full"
+          />
         </span>
         <span className="flex-1 min-w-0">
           <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>

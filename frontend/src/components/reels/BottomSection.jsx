@@ -1,5 +1,5 @@
 import React from 'react';
-import DefaultAvatar from '../DefaultAvatar';
+import { MediaThumb } from '../common/MediaThumb';
 import { MusicNoteIcon } from './ReelsIcons';
 
 export const BottomSection = ({
@@ -166,15 +166,16 @@ export const BottomSection = ({
         {/* Creator row */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, flexWrap: 'wrap' }}>
           <div
-            style={{ flexShrink: 0, cursor: 'pointer' }}
+            style={{ flexShrink: 0, cursor: 'pointer', width: 38, height: 38 }}
             onClick={(e) => { e.stopPropagation(); onCreatorClick(resolvedCreatorId, resolvedCreatorUsername); }}
           >
-            <DefaultAvatar
-              size={38}
+            <MediaThumb
+              kind="avatar"
               src={resolvedCreatorAvatar}
-              creatorId={resolvedCreatorId}
-              creatorName={resolvedCreatorName !== "Creator" ? resolvedCreatorName : resolvedCreatorUsername}
-              style={{ border: '1.5px solid rgba(255,255,255,0.45)', boxShadow: '0 1px 4px rgba(0,0,0,0.5)' }}
+              username={resolvedCreatorUsername || resolvedCreatorName}
+              alt={`${resolvedCreatorName !== "Creator" ? resolvedCreatorName : resolvedCreatorUsername} avatar`}
+              loading="lazy"
+              style={{ width: 38, height: 38, border: '1.5px solid rgba(255,255,255,0.45)', boxShadow: '0 1px 4px rgba(0,0,0,0.5)' }}
             />
           </div>
 

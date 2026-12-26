@@ -27,11 +27,13 @@ describe('Search unified page behavior', () => {
     mockNavigate.mockReset();
     window.history.replaceState(null, '', '/search');
     localStorage.clear();
+    sessionStorage.clear();
   });
 
   afterEach(() => {
     jest.useRealTimers();
     window.history.replaceState(null, '', '/');
+    sessionStorage.clear();
     global.fetch = origFetch;
   });
 
@@ -406,5 +408,85 @@ describe('Search unified page behavior', () => {
     );
 
     expect(await screen.findByTestId('reel-slide-777')).toBeInTheDocument();
+  });
+
+  test('Search person rows and video tiles use MediaThumb fallbacks and modal viewport tap while pill visible unmutes without pausing', async () => {
+    const origPlay = HTMLMediaElement.prototype.play;
+    const origPause = HTMLMediaElement.prototype.pause;
+    let blockUnmuted = true;
+    HTMLMediaElement.prototype.pause = jest.fn();
+    HTMLMediaElement.prototype.play = jest.fn(function mockModalPlay() {
+      if (!this.muted && blockUnmuted) {
+        const err = new Error('Autoplay blocked');
+        err.name = 'NotAllowedError';
+        return Promise.reject(err);
+      }
+      return Promise.resolve();
+    });
+
+    global.fetch = jest.fn(async (url) => {
+      const strUrl = String(url);
+      if (strUrl.startsWith('/api/search/trending')) return { ok: true, status: 200, json: async () => [] };
+      if (strUrl.startsWith('/api/search/suggest')) return { ok: true, status: 200, json: async () => [] };
+      if (strUrl.startsWith('/api/search?')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            results: [
+              { id: 12, type: 'person', username: 'noavatar_user', name: 'No Avatar', avatarUrl: null, score: 0.9 },
+              { id: 301, type: 'video', thumbnail: null, videoUrl: 'https://cdn.example.invalid/v301.mp4', caption: 'Missing thumb vid', respects: 7, creator: { id: 12, username: 'noavatar_user' }, score: 0.8 },
+            ],
+            page: 1,
+            hasMore: false,
+            total: 2,
+            queryId: 901,
+            suggestion: null,
+            emptyScopes: [],
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+
+    try {
+      render(
+        <MemoryRouter>
+          <SettingsContext.Provider value={{ preferences: { autoplayVideos: true, dataSaverMode: false } }}>
+            <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [], respectedVideos: [] }, followUser: jest.fn(), unfollowUser: jest.fn(), giveRespect: jest.fn(), savePost: jest.fn() }}>
+              <Search />
+            </UserContext.Provider>
+          </SettingsContext.Provider>
+        </MemoryRouter>
+      );
+
+      const input = screen.getByPlaceholderText('Search creators, posts, tags');
+      fireEvent.change(input, { target: { value: 'noavatar' } });
+      fireEvent.submit(screen.getByRole('search'));
+
+      // Person row initials fallback
+      const personAvatar = await screen.findByTestId('search-person-avatar-12');
+      expect(within(personAvatar).getByTestId('media-thumb-avatar-fallback')).toHaveTextContent('N');
+
+      // Video tile without thumbnail uses video frame fallback (preload="metadata", muted, playsInline)
+      const videoThumb = screen.getByTestId('search-video-thumb-301');
+      expect(within(videoThumb).getByTestId('media-thumb-video-frame')).toHaveAttribute('preload', 'metadata');
+
+      // Opening modal triggers blocked sound fallback pill; tapping viewport unmutes WITHOUT pausing
+      fireEvent.click(screen.getByTestId('search-video-tile-301'));
+      const pill = await screen.findByTestId('reels-sound-pill');
+      expect(pill).toHaveTextContent('Tap for sound');
+      expect(screen.getByTestId('search-modal-poster-301')).toBeInTheDocument();
+
+      blockUnmuted = false;
+      HTMLMediaElement.prototype.pause.mockClear();
+      fireEvent.click(screen.getByTestId('search-reels-viewport'));
+      expect(screen.queryByTestId('reels-sound-pill')).not.toBeInTheDocument();
+      expect(screen.getByTestId('reel-top-mute-btn')).toHaveAttribute('aria-label', 'Mute');
+      expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+    } finally {
+      HTMLMediaElement.prototype.play = origPlay;
+      HTMLMediaElement.prototype.pause = origPause;
+    }
   });
 });

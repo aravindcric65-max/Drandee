@@ -2,11 +2,15 @@ import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } 
 import { useNavigate } from "react-router-dom";
 import { ArrowDown } from "lucide-react";
 import { UserContext } from "../../context/UserContext";
+import { useSettings } from "../../context/SettingsContext";
+import { useReelsSound } from "../../hooks/useReelsSound";
 import { VideoPlayer } from "../reels/VideoPlayer";
 import { TopSection } from "../reels/TopSection";
+import { SoundPill } from "../reels/SoundPill";
 import { RightActionBar } from "../reels/RightActionBar";
 import { BottomSection } from "../reels/BottomSection";
 import { ProgressBar } from "../reels/ProgressBar";
+import { MediaThumb } from "../common/MediaThumb";
 import { AudioPage } from "../reels/AudioPage";
 import { PrivacyMenu } from "../reels/PrivacyMenu";
 import { CommentModal } from "../home/CommentModal";
@@ -37,14 +41,21 @@ const normalizeSearchVideo = (item) => {
   if (!item) return null;
   const creatorId = item.creator?.id ?? item.creatorId ?? item.user_id ?? null;
   const creatorUsername = item.creator?.username || item.creatorUsername || item.creator_username || "";
-  const creatorAvatar = item.creator?.avatarUrl || item.creator?.avatar || item.creatorAvatarUrl || null;
+  const creatorAvatar =
+    item.creator?.profile_pic ||
+    item.creator?.profilePic ||
+    item.creator?.avatarUrl ||
+    item.creator?.avatar ||
+    item.creatorAvatarUrl ||
+    null;
 
   return {
     ...item,
     type: "video",
     content_type: "video",
-    videoUrl: item.videoUrl || item.video_url || null,
-    thumbnailUrl: item.thumbnail || item.thumbnailUrl || item.thumbnail_url || null,
+    videoUrl: item.video_url || item.videoUrl || item.media_url || item.mediaUrl || null,
+    thumbnailUrl: item.thumbnail_url || item.thumbnailUrl || item.thumbnail || null,
+    imageUrl: item.image_url || item.imageUrl || item.media_url || item.mediaUrl || null,
     creatorId,
     creatorUsername,
     creatorName: item.creator?.name || item.creator?.displayName || creatorUsername || "Creator",
@@ -84,6 +95,11 @@ export const SearchReelsModal = ({
     userFeedback = {},
   } = useContext(UserContext) || {};
 
+  const { preferences } = useSettings() || {};
+  const dataSaverMode = Boolean(
+    preferences?.dataSaverMode || user?.data_saver_mode || user?.dataSaverMode
+  );
+
   const items = useMemo(
     () => (Array.isArray(videos) ? videos.map(normalizeSearchVideo).filter(Boolean) : []),
     [videos]
@@ -96,7 +112,7 @@ export const SearchReelsModal = ({
 
   const [cur, setCur] = useState(initialIdx);
   const [paused, setPaused] = useState(false);
-  const [isMuted, setIsMuted] = useState(true);
+  const [readyVideoMap, setReadyVideoMap] = useState({});
   const [speed, setSpeed] = useState(1.0);
   const [expandedCaption, setExpandedCaption] = useState({});
   const [respectedTracker, setRespectedTracker] = useState({});
@@ -121,6 +137,20 @@ export const SearchReelsModal = ({
   const closeButtonRef = useRef(null);
 
   const anySheetOpen = Boolean(openCmt || openShare || openSave || openPrivacy || openAudio);
+  const currentActiveId = items[cur]?.id ?? null;
+
+  const {
+    isMuted,
+    showSoundPill,
+    handleToggleMute: handleMuteToggle,
+    handleSoundPillTap,
+    onAutoplayBlockedMute,
+  } = useReelsSound({
+    activePostId: currentActiveId,
+    activeVideoRef,
+    paused,
+    dataSaverMode,
+  });
 
   useEffect(() => {
     setCur(initialIdx);
@@ -185,34 +215,9 @@ export const SearchReelsModal = ({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [anySheetOpen, cur, goTo, onClose, openAudio, openCmt, openPrivacy, openSave, openShare]);
 
-  const handleMuteToggle = useCallback(() => {
-    const nextMuted = !isMuted;
-    const v = activeVideoRef.current;
-    if (v) {
-      try {
-        v.muted = nextMuted;
-      } catch {
-        setIsMuted(true);
-        return;
-      }
-      if (!nextMuted && !paused && typeof v.play === "function") {
-        try {
-          const p = v.play();
-          if (p && typeof p.catch === "function") {
-            p.catch(() => {
-              try { v.muted = true; } catch (_) {}
-              setIsMuted(true);
-            });
-          }
-        } catch {
-          try { v.muted = true; } catch (_) {}
-          setIsMuted(true);
-          return;
-        }
-      }
-    }
-    setIsMuted(nextMuted);
-  }, [isMuted, paused]);
+  const handleSlideLoadedData = useCallback((postId) => {
+    setReadyVideoMap((prev) => (prev[postId] ? prev : { ...prev, [postId]: true }));
+  }, []);
 
   const handlePointerDown = (e) => {
     if (anySheetOpen) return;
@@ -379,9 +384,14 @@ export const SearchReelsModal = ({
         onWheel={handleWheel}
         onClick={() => {
           if (touchMovedRef.current || anySheetOpen) return;
+          if (showSoundPill) {
+            handleSoundPillTap();
+            return;
+          }
           setPaused((p) => !p);
         }}
       >
+        <SoundPill visible={showSoundPill} onTap={handleSoundPillTap} />
         {items.map((p, i) => {
           const isActive = i === cur;
           const respected =
@@ -409,15 +419,38 @@ export const SearchReelsModal = ({
               }}
             >
               {Math.abs(i - cur) <= 1 && (
-                <VideoPlayer
-                  ref={isActive ? activeVideoRef : null}
-                  post={p}
-                  isActive={isActive}
-                  paused={paused}
-                  speed={speed}
-                  globalMuted={isMuted}
-                  onAutoplayBlockedMute={() => setIsMuted(true)}
-                />
+                <>
+                  {!readyVideoMap[p.id] && (
+                    <MediaThumb
+                      src={p.thumbnailUrl || p.thumbnail_url || p.thumbnail}
+                      fallbackSrc={p.imageUrl || p.image_url || p.media_url || p.mediaUrl}
+                      videoSrc={p.videoUrl || p.video_url || p.media_url || p.mediaUrl}
+                      kind="post"
+                      alt={p.caption || "Reel poster"}
+                      loading={isActive ? "eager" : "lazy"}
+                      testId={`search-modal-poster-${p.id}`}
+                      style={{
+                        position: "absolute",
+                        inset: 0,
+                        width: "100%",
+                        height: "100%",
+                        aspectRatio: "auto",
+                        zIndex: 2,
+                        pointerEvents: "none",
+                      }}
+                    />
+                  )}
+                  <VideoPlayer
+                    ref={isActive ? activeVideoRef : null}
+                    post={p}
+                    isActive={isActive}
+                    paused={paused}
+                    speed={speed}
+                    globalMuted={isMuted}
+                    onAutoplayBlockedMute={onAutoplayBlockedMute}
+                    onLoadedData={() => handleSlideLoadedData(p.id)}
+                  />
+                </>
               )}
 
               <div className="reels-card-body">

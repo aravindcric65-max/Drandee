@@ -1,5 +1,7 @@
 import { useContext, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { UserContext } from "../context/UserContext";
+import { useSettings } from "../context/SettingsContext";
+import { useReelsSound } from "../hooks/useReelsSound";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import {
@@ -15,6 +17,7 @@ import "./Reels.css";
 import { VideoPlayer } from "../components/reels/VideoPlayer";
 import { ProgressBar } from "../components/reels/ProgressBar";
 import { TopSection } from "../components/reels/TopSection";
+import { SoundPill } from "../components/reels/SoundPill";
 import { BottomSection } from "../components/reels/BottomSection";
 import { RightActionBar } from "../components/reels/RightActionBar";
 import { AudioPage } from "../components/reels/AudioPage";
@@ -141,35 +144,24 @@ const Reels = () => {
   const pauseTimer = useRef(null);
   const activeVideoRef = useRef(null);
 
-  const [isMuted, setIsMuted] = useState(true);
-  const handleMuteToggle = useCallback(() => {
-    const nextMuted = !isMuted;
-    const v = activeVideoRef.current;
-    if (v) {
-      try {
-        v.muted = nextMuted;
-      } catch {
-        setIsMuted(true);
-        return;
-      }
-      if (!nextMuted && !paused && typeof v.play === 'function') {
-        try {
-          const playPromise = v.play();
-          if (playPromise && typeof playPromise.catch === 'function') {
-            playPromise.catch(() => {
-              try { v.muted = true; } catch (_) {}
-              setIsMuted(true);
-            });
-          }
-        } catch {
-          try { v.muted = true; } catch (_) {}
-          setIsMuted(true);
-          return;
-        }
-      }
-    }
-    setIsMuted(nextMuted);
-  }, [isMuted, paused]);
+  const { preferences } = useSettings() || {};
+  const dataSaverMode = Boolean(
+    preferences?.dataSaverMode || user?.data_saver_mode || user?.dataSaverMode
+  );
+  const activeFeedPostId = feed[cur]?.id ?? null;
+
+  const {
+    isMuted,
+    showSoundPill,
+    handleToggleMute: handleMuteToggle,
+    handleSoundPillTap,
+    onAutoplayBlockedMute,
+  } = useReelsSound({
+    activePostId: activeFeedPostId,
+    activeVideoRef,
+    paused,
+    dataSaverMode,
+  });
 
   /* ── Floating hearts ── */
   const [floatingIcons, setFloatingIcons] = useState([]);
@@ -668,6 +660,15 @@ const Reels = () => {
       return;
     }
     if (anySheetOpen) return;
+    if (showSoundPill) {
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      lastTapRef.current = 0;
+      handleSoundPillTap();
+      return;
+    }
     const now = Date.now();
     const tapX = e.clientX;
     const tapY = e.clientY;
@@ -711,7 +712,7 @@ const Reels = () => {
       }, 240);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anySheetOpen, feed, cur, respectedTracker, user?.respectedVideos]);
+  }, [anySheetOpen, feed, cur, respectedTracker, user?.respectedVideos, showSoundPill, handleSoundPillTap]);
 
   /* ================================================================
      2. RESPECT — Optimistic + server sync
@@ -946,6 +947,7 @@ const Reels = () => {
         onWheel={handleViewportWheel}
         onClick={handleViewportClick}
       >
+        <SoundPill visible={showSoundPill} onTap={handleSoundPillTap} />
         {/* Pull-to-refresh indicator on Reels */}
         <div
           ref={ptrReelsIndicatorRef}
@@ -1068,7 +1070,7 @@ const Reels = () => {
                     paused={paused}
                     speed={speed}
                     globalMuted={isMuted}
-                    onAutoplayBlockedMute={() => setIsMuted(true)}
+                    onAutoplayBlockedMute={onAutoplayBlockedMute}
                   />
                 )}
 

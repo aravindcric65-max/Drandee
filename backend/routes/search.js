@@ -296,6 +296,7 @@ module.exports = (pool) => {
         type: 'person',
         username: row.username || '',
         name: row.name || '',
+        profilePic: normalizeMediaUrl(row.profile_pic),
         avatarUrl: normalizeMediaUrl(row.profile_pic),
         isFollowing: Boolean(row.is_following),
         isProtected: Boolean(row.is_protected),
@@ -443,6 +444,8 @@ module.exports = (pool) => {
       .map((row) => ({
         id: row.id,
         type: 'video',
+        thumbnailUrl: normalizeMediaUrl(row.thumbnail_url),
+        imageUrl: normalizeMediaUrl(row.image_url),
         thumbnail: normalizeMediaUrl(row.thumbnail_url || row.image_url),
         videoUrl: normalizeMediaUrl(row.video_url),
         caption: row.caption || '',
