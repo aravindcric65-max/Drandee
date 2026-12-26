@@ -10,9 +10,6 @@ const fmt = (n) => {
   return String(n);
 };
 
-const DISC_GRADIENT =
-  'radial-gradient(circle at 30% 25%, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.02) 45%, rgba(0,0,0,0.35) 100%)';
-
 const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress, ariaLabel }) => {
   const [pop, setPop] = useState(false);
   const [pressed, setPressed] = useState(false);
@@ -29,17 +26,12 @@ const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress,
   };
 
   const isEngaged = Boolean(active || justFired);
-  const discColor = isEngaged ? '#FF073A' : '#FFFFFF';
-  const discFilter = isEngaged
+  const iconColor = isEngaged ? '#FF073A' : '#FFFFFF';
+  const iconFilter = isEngaged
     ? 'drop-shadow(0 0 6px rgba(255, 7, 58, 0.55))'
-    : 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))';
-  const discShadow = pressed
-    ? 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.16), 0 1px 4px rgba(0,0,0,0.5)'
-    : isEngaged
-      ? 'inset 0 0 0 1.5px rgba(255, 7, 58, 0.45), 0 2px 8px rgba(0, 0, 0, 0.45)'
-      : 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)';
+    : 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))';
   const transformStyle = pressed
-    ? 'scale(0.92)'
+    ? 'scale(0.94)'
     : pop
       ? 'scale(1.06)'
       : 'scale(1)';
@@ -73,24 +65,21 @@ const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress,
     >
       <div
         data-testid="reel-action-circle"
-        className="reels-glass-disc"
+        className="reels-flat-circle"
         data-pressed={String(pressed)}
         data-engaged={String(isEngaged)}
         style={{
           width: 46,
           height: 46,
           borderRadius: 9999,
-          backgroundImage: DISC_GRADIENT,
-          boxShadow: discShadow,
-          backdropFilter: 'blur(6px)',
-          WebkitBackdropFilter: 'blur(6px)',
+          backgroundColor: isEngaged ? 'rgba(255, 7, 58, 0.18)' : 'rgba(0, 0, 0, 0.28)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: discColor,
-          filter: discFilter,
+          color: iconColor,
+          filter: iconFilter,
           transform: transformStyle,
-          transition: 'transform 140ms cubic-bezier(.2,.8,.2,1), box-shadow 120ms ease',
+          transition: 'transform 120ms cubic-bezier(.2,.8,.2,1), background-color 120ms ease',
         }}
       >
         {icon}
@@ -102,7 +91,7 @@ const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress,
             fontWeight: 600,
             fontSize: '12px',
             lineHeight: 1.1,
-            textShadow: '0 1px 2px rgba(0, 0, 0, 0.75)',
+            textShadow: '0 1px 2px rgba(0, 0, 0, 0.7)',
           }}
         >
           {count}
@@ -134,7 +123,7 @@ export const RightActionBar = ({
     >
       {/* Respect */}
       <ActionBtn
-        icon={<RespectIcon active={respected} filled={true} size={26} testId="reel-action-svg" />}
+        icon={<RespectIcon active={respected} filled={true} size={28} testId="reel-action-svg" />}
         count={fmt(liveRespects)}
         active={respected}
         onPress={onRespect}
@@ -143,7 +132,7 @@ export const RightActionBar = ({
 
       {/* Comment */}
       <ActionBtn
-        icon={<CommentIcon size={26} filled={true} tailEmphasis={true} testId="reel-action-svg" />}
+        icon={<CommentIcon size={28} filled={true} active={commentActive} testId="reel-action-svg" />}
         count={fmt(commentCount)}
         active={commentActive}
         onPress={onComment}
@@ -152,7 +141,7 @@ export const RightActionBar = ({
 
       {/* Share */}
       <ActionBtn
-        icon={<ShareIcon size={26} strokeWidth={2.2} testId="reel-action-svg" />}
+        icon={<ShareIcon size={28} filled={true} active={shareActive} testId="reel-action-svg" />}
         count={fmt(shareCount)}
         active={shareActive}
         flashOnPress={true}
@@ -162,7 +151,7 @@ export const RightActionBar = ({
 
       {/* Save */}
       <ActionBtn
-        icon={<BookmarkIcon active={saved} filled={true} size={26} testId="reel-action-svg" />}
+        icon={<BookmarkIcon active={saved} filled={true} size={28} testId="reel-action-svg" />}
         count={fmt(post.stats?.saves ?? post.saves ?? 0)}
         active={saved}
         onPress={onSave}
@@ -171,7 +160,7 @@ export const RightActionBar = ({
 
       {/* More / Options */}
       <ActionBtn
-        icon={<DotsIcon size={26} rimHighlight={true} testId="reel-action-svg" />}
+        icon={<DotsIcon size={28} testId="reel-action-svg" />}
         onPress={onMore}
         ariaLabel="More options"
       />
@@ -193,7 +182,7 @@ export const RightActionBar = ({
           alignItems: 'center',
           justifyContent: 'center',
           cursor: 'pointer',
-          filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.75))',
+          filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))',
         }}
       >
         {(() => {
@@ -217,17 +206,15 @@ export const RightActionBar = ({
 
           return (
             <div
-              className="reels-glass-disc"
+              className="reels-flat-circle"
               style={{
                 position: 'relative',
                 width: 46,
                 height: 46,
                 borderRadius: 9999,
                 overflow: 'hidden',
-                backgroundImage: DISC_GRADIENT,
-                boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.22), inset 0 0 0 1px rgba(255,255,255,0.10), 0 2px 8px rgba(0,0,0,0.45)',
-                backdropFilter: 'blur(6px)',
-                WebkitBackdropFilter: 'blur(6px)',
+                backgroundColor: 'rgba(0, 0, 0, 0.28)',
+                color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -241,23 +228,12 @@ export const RightActionBar = ({
                   transformWidth={80}
                   loading="lazy"
                   showSkeleton={false}
-                  fallback={<MusicNoteIcon />}
+                  fallback={<MusicNoteIcon size={22} filled={true} color="currentColor" testId="reel-audio-svg" />}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               ) : (
-                <MusicNoteIcon />
+                <MusicNoteIcon size={22} filled={true} color="currentColor" testId="reel-audio-svg" />
               )}
-              <span
-                data-testid="reel-audio-sheen"
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  borderRadius: 9999,
-                  backgroundImage: 'conic-gradient(from 0deg, rgba(255,255,255,0.08), transparent 45%, rgba(255,255,255,0.08) 70%, transparent 100%)',
-                  pointerEvents: 'none',
-                }}
-              />
             </div>
           );
         })()}

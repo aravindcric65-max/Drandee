@@ -20,7 +20,7 @@ const samplePost = {
 };
 
 describe('Item 4: Clean full-screen Reels UI', () => {
-  test('RightActionBar renders idle #FFFFFF crafted glass discs and turns engaged states #FF073A with red rim + glow while keeping counts #FFFFFF', () => {
+  test('RightActionBar renders flat 2D white filled icons and turns engaged states #FF073A with glow while keeping counts #FFFFFF', () => {
     const fs = require('fs');
     const path = require('path');
     const { rerender } = render(
@@ -54,48 +54,52 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(btn.style.gap).toBe('2px');
       expect(btn.style.color).toBe('rgb(255, 255, 255)');
       const svg = within(btn).getByTestId('reel-action-svg');
-      expect(svg).toHaveAttribute('width', '26');
-      expect(svg).toHaveAttribute('height', '26');
+      expect(svg).toHaveAttribute('width', '28');
+      expect(svg).toHaveAttribute('height', '28');
     });
 
-    // Respect heart renders solid filled white when idle
-    const giveRespectBtn = screen.getByRole('button', { name: 'Give respect' });
-    const giveRespectSvg = within(giveRespectBtn).getByTestId('reel-action-svg');
-    expect(giveRespectSvg).toHaveAttribute('fill', 'currentColor');
-
-    // Crafted idle glyphs: filled Comment (scaleY 1.05), filled Bookmark, rotating audio sheen
-    const commentSvg = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-svg');
-    expect(commentSvg).toHaveAttribute('fill', 'currentColor');
-    expect(commentSvg.style.transform).toBe('scaleY(1.05)');
-    const saveSvg = within(screen.getByRole('button', { name: 'Save' })).getByTestId('reel-action-svg');
-    expect(saveSvg).toHaveAttribute('fill', 'currentColor');
-    expect(screen.getByTestId('reel-audio-sheen')).toBeInTheDocument();
+    // Every idle icon is solid filled white (#FFFFFF via currentColor), no outline-only shapes, and no audio sheen
+    actionButtons.forEach((btn) => {
+      const svg = within(btn).getByTestId('reel-action-svg');
+      expect(svg).toHaveAttribute('fill', 'currentColor');
+    });
+    const audioSvg = screen.getByTestId('reel-audio-svg');
+    expect(audioSvg).toHaveAttribute('fill', 'currentColor');
+    expect(screen.queryByTestId('reel-audio-sheen')).not.toBeInTheDocument();
 
     const circles = screen.getAllByTestId('reel-action-circle');
     expect(circles).toHaveLength(5);
     circles.forEach((circle) => {
-      expect(circle).toHaveClass('reels-glass-disc');
+      expect(circle).toHaveClass('reels-flat-circle');
+      expect(circle).not.toHaveClass('reels-glass-disc');
       expect(circle.style.width).toBe('46px');
       expect(circle.style.height).toBe('46px');
       expect(circle.style.borderRadius).toBe('9999px');
       expect(circle.style.color).toBe('rgb(255, 255, 255)');
-      expect(circle.style.boxShadow).toContain('inset 0 0 0 1px rgba(255,255,255,0.10)');
+      expect(circle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
+      expect(circle.style.backgroundImage).toBe('');
+      expect(circle.style.boxShadow).toBe('');
+      expect(circle.style.backdropFilter || '').toBe('');
+      expect(circle.style.filter).toBe('drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))');
     });
 
-    // Reels.css declares radial-gradient, top highlight + inset 1px rim shadow for .reels-glass-disc
+    // Reels.css & RightActionBar.jsx declare NO radial-gradient, NO inset shadow, NO backdrop-filter blur on rail discs
     const reelsCss = fs.readFileSync(path.resolve(__dirname, '../../pages/Reels.css'), 'utf8');
-    expect(reelsCss).toContain('radial-gradient(');
-    expect(reelsCss).toContain('inset 0 0 0 1px rgba(255, 255, 255, 0.10)');
+    expect(reelsCss).toContain('.reels-flat-circle');
+    expect(reelsCss).not.toContain('.reels-glass-disc');
+    expect(reelsCss).not.toContain('radial-gradient(');
 
     // No forbidden violet/purple/cyan tokens on rail components
     const railSource = fs.readFileSync(path.resolve(__dirname, './RightActionBar.jsx'), 'utf8');
+    expect(railSource).not.toMatch(/radial-gradient|inset\s+0|backdropFilter|reels-glass-disc/i);
     expect(railSource).not.toMatch(/#7F77DD|#9370DB|#7B68EE|#4ECDC4|#4940B0|#AFA9EC/i);
 
-    // Pressed scale(0.92) on pointerDown and restore on pointerUp
+    // Pressed scale(0.94) on pointerDown without shadow change, restore on pointerUp
+    const giveRespectBtn = screen.getByRole('button', { name: 'Give respect' });
     const firstCircle = circles[0];
     fireEvent.pointerDown(giveRespectBtn);
-    expect(firstCircle.style.transform).toBe('scale(0.92)');
-    expect(firstCircle.style.boxShadow).toContain('rgba(255,255,255,0.16)');
+    expect(firstCircle.style.transform).toBe('scale(0.94)');
+    expect(firstCircle.style.boxShadow).toBe('');
     fireEvent.pointerUp(giveRespectBtn);
     expect(firstCircle.style.transform).toBe('scale(1)');
 
@@ -106,7 +110,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(parseInt(audioBtn.style.height, 10)).toBeGreaterThanOrEqual(48);
     expect(bar.textContent).not.toContain('+');
 
-    // Engaged Respect + Save + Comment states turn ONLY their engaged discs/icons #FF073A with red rim + glow, count stays #FFFFFF
+    // Engaged Respect + Save + Comment states turn ONLY their engaged discs/icons #FF073A with glow, count stays #FFFFFF
     rerender(
       <RightActionBar
         post={samplePost}
@@ -131,29 +135,33 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(respectSvg).toHaveAttribute('fill', '#FF073A');
     const respectCircle = within(respectBtn).getByTestId('reel-action-circle');
     expect(respectCircle.style.color).toBe('rgb(255, 7, 58)');
+    expect(respectCircle.style.backgroundColor).toBe('rgba(255, 7, 58, 0.18)');
     expect(respectCircle.style.filter).toContain('rgba(255, 7, 58, 0.55)');
-    expect(respectCircle.style.boxShadow).toContain('inset 0 0 0 1.5px rgba(255, 7, 58, 0.45)');
+    expect(respectCircle.style.boxShadow).toBe('');
     expect(screen.getByText('13').style.color).toBe('rgb(255, 255, 255)');
 
     const savedBtn = screen.getByRole('button', { name: 'Remove from saved' });
     expect(within(savedBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
-    expect(within(savedBtn).getByTestId('reel-action-circle').style.boxShadow).toContain('rgba(255, 7, 58, 0.45)');
+    expect(within(savedBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
+    expect(within(savedBtn).getByTestId('reel-action-circle').style.backgroundColor).toBe('rgba(255, 7, 58, 0.18)');
 
     const commentBtn = screen.getByRole('button', { name: 'Comment' });
+    expect(within(commentBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
     expect(within(commentBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
 
     // Share remains white idle when inactive
     const shareCircle = within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle');
     expect(shareCircle.style.color).toBe('rgb(255, 255, 255)');
+    expect(shareCircle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
 
-    // Closing comment panel reverts Comment back to #FFFFFF
+    // Closing comment panel reverts Comment back to #FFFFFF and opens Share in #FF073A
     rerender(
       <RightActionBar
         post={samplePost}
         respected={true}
         saved={true}
         commentActive={false}
-        shareActive={false}
+        shareActive={true}
         liveRespects={13}
         commentCount={3}
         shareCount={1}
@@ -166,7 +174,11 @@ describe('Item 4: Clean full-screen Reels UI', () => {
         onAudioClick={jest.fn()}
       />
     );
-    expect(within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
+    const closedCommentCircle = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle');
+    expect(closedCommentCircle.style.color).toBe('rgb(255, 255, 255)');
+    expect(closedCommentCircle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
   });
 
   test('BottomSection renders compact username + accent bar, scrim, and >=44px Follow toggle states', () => {
