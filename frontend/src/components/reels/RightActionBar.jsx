@@ -10,29 +10,20 @@ const fmt = (n) => {
   return String(n);
 };
 
-const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress, ariaLabel }) => {
+const ActionBtn = ({ icon, count, active = false, open = false, onPress, ariaLabel }) => {
   const [pressed, setPressed] = useState(false);
-  const [justFired, setJustFired] = useState(false);
 
-  const handle = () => {
-    if (flashOnPress) {
-      setJustFired(true);
-      setTimeout(() => setJustFired(false), 260);
-    }
-    onPress();
-  };
-
-  const isEngaged = Boolean(active || justFired);
+  const isEngaged = Boolean(active);
   const iconColor = isEngaged ? '#FF073A' : '#FFFFFF';
   const iconFilter = isEngaged
     ? 'drop-shadow(0 0 6px rgba(255, 7, 58, 0.55))'
     : 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))';
-  const transformStyle = pressed ? 'scale(0.94)' : 'scale(1)';
+  const transformStyle = pressed ? 'scale(0.94)' : open ? 'scale(1.04)' : 'scale(1)';
 
   return (
     <button
       type="button"
-      onClick={handle}
+      onClick={onPress}
       onPointerDown={() => setPressed(true)}
       onPointerUp={() => setPressed(false)}
       onPointerCancel={() => setPressed(false)}
@@ -129,21 +120,20 @@ export const RightActionBar = ({
         ariaLabel={respected ? 'Remove respect' : 'Give respect'}
       />
 
-      {/* Comment */}
+      {/* Comment — stays white in every state; openness indicated cleanly without red */}
       <ActionBtn
-        icon={<CommentIcon size={28} filled={true} active={commentActive} testId="reel-action-svg" />}
+        icon={<CommentIcon size={28} filled={true} testId="reel-action-svg" />}
         count={fmt(commentCount)}
-        active={commentActive}
+        open={commentActive}
         onPress={onComment}
         ariaLabel="Comment"
       />
 
-      {/* Share */}
+      {/* Share — stays white in every state; openness indicated cleanly without red */}
       <ActionBtn
-        icon={<ShareIcon size={28} filled={true} active={shareActive} testId="reel-action-svg" />}
+        icon={<ShareIcon size={28} filled={true} testId="reel-action-svg" />}
         count={fmt(shareCount)}
-        active={shareActive}
-        flashOnPress={true}
+        open={shareActive}
         onPress={onShare}
         ariaLabel="Share"
       />

@@ -21,45 +21,41 @@ export const SearchIcon = () => (
   </svg>
 );
 
-export const CommentIcon = ({ size = 24, filled = false, active = false, testId }) => {
-  const isFilled = Boolean(filled || active);
-  return (
-    <svg
-      width={size}
-      height={size}
-      data-testid={testId}
-      viewBox="0 0 24 24"
-      fill={active ? '#FF073A' : (isFilled ? 'currentColor' : 'none')}
-      aria-hidden="true"
-    >
-      {isFilled ? (
-        <path
-          d="M12 3C6.48 3 2 6.92 2 11.75c0 2.04.86 3.92 2.31 5.38-.23 1.38-.82 2.71-1.74 3.74a.5.5 0 0 0 .37.83c2.2 0 4.2-.75 5.76-1.88 1.03.32 2.14.48 3.3.48 5.52 0 10-3.82 10-8.55S17.52 3 12 3z"
-          stroke="none"
-        />
-      ) : (
-        <path
-          d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
-          stroke="currentColor"
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      )}
-    </svg>
-  );
-};
+export const CommentIcon = ({ size = 24, filled = false, testId }) => (
+  <svg
+    width={size}
+    height={size}
+    data-testid={testId}
+    viewBox="0 0 24 24"
+    fill={filled ? 'currentColor' : 'none'}
+    aria-hidden="true"
+  >
+    {filled ? (
+      <path
+        d="M12 3C6.48 3 2 6.92 2 11.75c0 2.04.86 3.92 2.31 5.38-.23 1.38-.82 2.71-1.74 3.74a.5.5 0 0 0 .37.83c2.2 0 4.2-.75 5.76-1.88 1.03.32 2.14.48 3.3.48 5.52 0 10-3.82 10-8.55S17.52 3 12 3z"
+        stroke="none"
+      />
+    ) : (
+      <path
+        d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    )}
+  </svg>
+);
 
-export const ShareIcon = ({ size = 24, filled = false, active = false, strokeWidth = 1.75, testId }) => {
-  const isFilled = Boolean(filled || active);
-  if (isFilled) {
+export const ShareIcon = ({ size = 24, filled = false, strokeWidth = 1.75, testId }) => {
+  if (filled) {
     return (
       <svg
         width={size}
         height={size}
         data-testid={testId}
         viewBox="0 0 24 24"
-        fill={active ? '#FF073A' : 'currentColor'}
+        fill="currentColor"
         aria-hidden="true"
       >
         <path

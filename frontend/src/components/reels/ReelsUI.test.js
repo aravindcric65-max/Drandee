@@ -149,16 +149,16 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(within(savedBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
     expect(within(savedBtn).getByTestId('reel-action-circle').style.background).toBe('transparent');
 
+    // Comment and Share stay #FFFFFF even when panels are open; More and Audio stay #FFFFFF
     const commentBtn = screen.getByRole('button', { name: 'Comment' });
-    expect(within(commentBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
-    expect(within(commentBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
+    expect(within(commentBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
+    expect(within(commentBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
 
-    // Share remains white idle when inactive
     const shareCircle = within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle');
     expect(shareCircle.style.color).toBe('rgb(255, 255, 255)');
     expect(shareCircle.style.backgroundColor).toBe('transparent');
 
-    // Closing comment panel reverts Comment back to #FFFFFF and opens Share in #FF073A
+    // Opening Share sheet and closing Comment keeps Comment, Share, More white (never #FF073A)
     rerender(
       <RightActionBar
         post={samplePost}
@@ -181,8 +181,9 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const closedCommentCircle = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle');
     expect(closedCommentCircle.style.color).toBe('rgb(255, 255, 255)');
     expect(closedCommentCircle.style.backgroundColor).toBe('transparent');
-    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
-    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
+    expect(within(screen.getByRole('button', { name: 'More options' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
   });
 
   test('BottomSection renders compact username + accent bar, scrim, and >=44px Follow toggle states', () => {
