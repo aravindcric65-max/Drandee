@@ -11,14 +11,17 @@ import {
   Hash,
   Music,
   Film,
+  Heart,
   Loader2,
   User as UserIcon,
 } from "lucide-react";
 import { UserContext } from "../context/UserContext";
 import DefaultAvatar from "../components/DefaultAvatar";
-import { SafeImage } from "../components/common/SafeImage";
 import Navbar from "../components/Navbar";
 import { resolveMediaUrl } from "../utils/mediaUrl";
+import { HighlightText } from "../utils/highlightText";
+import { SearchReelsModal } from "../components/search/SearchReelsModal";
+import "./Search.css";
 
 const TABS = [
   { id: "all", label: "All" },
@@ -57,44 +60,122 @@ const saveHistory = (terms) => {
   }
 };
 
-const decodeBasicEntities = (str) =>
-  String(str ?? "")
-    .replace(/&#39;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&gt;/g, ">")
-    .replace(/&lt;/g, "<")
-    .replace(/&amp;/g, "&");
+const formatDurationMs = (ms) => {
+  const totalSec = Math.floor(Number(ms) / 1000);
+  if (!Number.isFinite(totalSec) || totalSec <= 0) return null;
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+};
 
-/**
- * Safely renders backend-escaped <mark>...</mark> snippets as React JSX nodes.
- */
-const HighlightText = ({ highlight, fallback = "" }) => {
-  const raw = typeof highlight === "string" && highlight.length > 0 ? highlight : fallback;
-  if (!raw) return null;
+const isDesktopFinePointer = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
-  const parts = String(raw).split(/(<mark>[\s\S]*?<\/mark>)/gi);
+const VideoTile = ({ item, index = 0, onTap }) => {
+  const thumb = resolveMediaUrl(item.thumbnail);
+  const videoUrl = resolveMediaUrl(item.videoUrl);
+  const durationLabel = formatDurationMs(item.durationMs ?? item.duration_ms);
+  const [thumbErr, setThumbErr] = useState(false);
+  const [hoverPlaying, setHoverPlaying] = useState(false);
+  const hoverTimerRef = useRef(null);
+  const previewVideoRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
+
+  const handleMouseEnter = () => {
+    if (!videoUrl || !isDesktopFinePointer()) return;
+    if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => {
+      setHoverPlaying(true);
+    }, 400);
+  };
+
+  const handleMouseLeave = () => {
+    if (hoverTimerRef.current) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    if (previewVideoRef.current) {
+      try {
+        previewVideoRef.current.pause();
+        previewVideoRef.current.currentTime = 0;
+      } catch {
+        /* ignore video reset errors */
+      }
+    }
+    setHoverPlaying(false);
+  };
+
   return (
-    <>
-      {parts.map((part, idx) => {
-        if (/^<mark>[\s\S]*<\/mark>$/i.test(part)) {
-          const inner = part.slice(6, -7);
-          return (
-            <mark
-              key={idx}
-              style={{
-                backgroundColor: "rgba(255, 7, 58, 0.2)",
-                color: "inherit",
-                borderRadius: 2,
-                padding: "0 2px",
-              }}
-            >
-              {decodeBasicEntities(inner)}
-            </mark>
-          );
-        }
-        return <span key={idx}>{decodeBasicEntities(part)}</span>;
-      })}
-    </>
+    <button
+      type="button"
+      data-testid={`search-video-tile-${item.id}`}
+      data-post-id={String(item.id)}
+      aria-label={item.caption ? `Watch reel: ${item.caption}` : "Watch reel"}
+      onClick={() => onTap?.(item)}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className="search-video-tile"
+      style={{ animationDelay: `${(index % 15) * 30}ms` }}
+    >
+      {hoverPlaying && videoUrl ? (
+        <video
+          ref={previewVideoRef}
+          data-testid="search-video-hover-preview"
+          src={videoUrl}
+          muted
+          playsInline
+          loop
+          autoPlay
+          className="w-full h-full object-cover block"
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : thumb && !thumbErr ? (
+        <img
+          src={thumb}
+          alt={item.caption || "Video thumbnail"}
+          loading="lazy"
+          decoding="async"
+          onError={() => setThumbErr(true)}
+          className="w-full h-full object-cover block"
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        <span
+          className="w-full h-full flex items-center justify-center"
+          style={{ background: "#121215", color: "var(--text-muted)" }}
+          aria-hidden="true"
+        >
+          <Film size={24} />
+        </span>
+      )}
+
+      <div className="search-video-tile-scrim" aria-hidden="true" />
+
+      <span
+        className="absolute bottom-1.5 left-1.5 z-10 inline-flex items-center gap-1 text-white font-semibold"
+        style={{ fontSize: 11, lineHeight: 1 }}
+      >
+        <Heart size={11} fill="#FFFFFF" color="#FFFFFF" aria-hidden="true" />
+        <span>{fmtCount(item.respects)}</span>
+      </span>
+
+      {durationLabel && (
+        <span
+          data-testid="search-video-duration"
+          className="absolute bottom-1.5 right-1.5 z-10 px-1 py-0.5 rounded bg-black/65 text-white font-semibold"
+          style={{ fontSize: 10, lineHeight: 1 }}
+        >
+          {durationLabel}
+        </span>
+      )}
+    </button>
   );
 };
 
@@ -122,6 +203,8 @@ const Search = () => {
   const [searchError, setSearchError] = useState(null);
   const [retryToken, setRetryToken] = useState(0);
   const [followOverrides, setFollowOverrides] = useState({});
+  const [modalPostId, setModalPostId] = useState(null);
+  const [modalVideos, setModalVideos] = useState([]);
 
   const inputRef = useRef(null);
   const debounceRef = useRef(null);
@@ -129,6 +212,7 @@ const Search = () => {
   const suggestAbortRef = useRef(null);
   const loadMoreSentinelRef = useRef(null);
   const skipNextDebounceRef = useRef(false);
+  const savedScrollYRef = useRef(0);
 
   useEffect(() => {
     document.title = "Search — Drandee";
@@ -393,13 +477,58 @@ const Search = () => {
     }
   }, []);
 
+  const openVideoInModal = useCallback(
+    (item, listOverride) => {
+      trackResultClick(queryId, item.id);
+      savedScrollYRef.current = typeof window !== "undefined" ? window.scrollY : 0;
+      const vidList =
+        Array.isArray(listOverride) && listOverride.length > 0
+          ? listOverride
+          : results.filter((r) => r.type === "video");
+      setModalVideos(vidList.length > 0 ? vidList : [item]);
+      setModalPostId(item.id);
+      try {
+        window.history.replaceState(null, "", `/reels?post=${encodeURIComponent(item.id)}`);
+      } catch {
+        /* ignore history error in restricted environments */
+      }
+    },
+    [queryId, results, trackResultClick]
+  );
+
+  const handleCloseVideoModal = useCallback(() => {
+    setModalPostId(null);
+    setModalVideos([]);
+    try {
+      window.history.replaceState(null, "", "/search");
+    } catch {
+      /* ignore history error */
+    }
+    const y = savedScrollYRef.current || 0;
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+  }, []);
+
+  const handleModalPostChange = useCallback((nextPost) => {
+    if (!nextPost) return;
+    setModalPostId(nextPost.id);
+    try {
+      window.history.replaceState(null, "", `/reels?post=${encodeURIComponent(nextPost.id)}`);
+    } catch {
+      /* ignore history error */
+    }
+  }, []);
+
   const navigateToResult = (item) => {
+    if (item.type === "video") {
+      openVideoInModal(item);
+      return;
+    }
     trackResultClick(queryId, item.id);
     if (item.type === "person") {
       if (item.username) navigate(`/u/${encodeURIComponent(item.username)}`);
       else navigate(`/profile/${item.id}`);
-    } else if (item.type === "video") {
-      navigate(`/reels?postId=${encodeURIComponent(item.id)}`);
     } else if (item.type === "tag") {
       navigate(`/tag/${encodeURIComponent(item.name)}`);
     } else if (item.type === "audio") {
@@ -488,69 +617,6 @@ const Search = () => {
     );
   };
 
-  const renderVideoRow = (item) => {
-    const thumb = resolveMediaUrl(item.thumbnail);
-    const videoUrl = resolveMediaUrl(item.videoUrl);
-    return (
-      <button
-        key={`video-${item.id}`}
-        type="button"
-        data-testid={`search-result-video-${item.id}`}
-        onClick={() => navigateToResult(item)}
-        className="w-full flex items-center gap-3 px-3.5 py-3 text-left hover:bg-[var(--bg-secondary)] transition-colors"
-        style={{
-          minHeight: 80,
-          borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
-        }}
-      >
-        <div
-          className="shrink-0 w-16 h-16 rounded-[10px] overflow-hidden flex items-center justify-center"
-          style={{
-            background: "var(--bg-secondary)",
-            border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
-          }}
-        >
-          {thumb ? (
-            <SafeImage
-              src={thumb}
-              alt={item.caption || "Video thumbnail"}
-              transformWidth={160}
-              loading="lazy"
-              showSkeleton={false}
-              className="w-full h-full object-cover"
-              fallback={<Film size={22} style={{ color: "var(--text-muted)" }} aria-hidden="true" />}
-            />
-          ) : videoUrl ? (
-            <video
-              src={videoUrl}
-              muted
-              playsInline
-              preload="metadata"
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <Film size={22} style={{ color: "var(--text-muted)" }} aria-hidden="true" />
-          )}
-        </div>
-        <span className="flex-1 min-w-0">
-          <span
-            className="block text-[14px] font-medium line-clamp-2 leading-snug"
-            style={{ color: "var(--text-primary)" }}
-          >
-            <HighlightText highlight={item.highlight} fallback={item.caption || "Untitled post"} />
-          </span>
-          <span
-            className="block text-[12px] mt-1 truncate"
-            style={{ color: "var(--text-muted)" }}
-          >
-            @{item.creator?.username || "creator"} · {fmtCount(item.respects)} respects · {fmtCount(item.comments)} comments
-          </span>
-        </span>
-        <ChevronRight size={18} style={{ color: "var(--text-muted)" }} className="shrink-0" aria-hidden="true" />
-      </button>
-    );
-  };
-
   const renderTagRow = (item) => (
     <button
       key={`tag-${item.name}`}
@@ -629,11 +695,26 @@ const Search = () => {
 
   const renderResultItem = (item) => {
     if (item.type === "person") return renderPersonRow(item);
-    if (item.type === "video") return renderVideoRow(item);
     if (item.type === "tag") return renderTagRow(item);
     if (item.type === "audio") return renderAudioRow(item);
     return null;
   };
+
+  const renderVideoGridSkeletons = (count = 10) => (
+    <div data-testid="search-video-grid-skeleton" className="search-video-grid">
+      {Array.from({ length: count }, (_, idx) => (
+        <div
+          key={idx}
+          className="animate-pulse rounded-[8px]"
+          style={{
+            aspectRatio: "9 / 16",
+            background: "var(--bg-elevated)",
+            border: "1px solid rgba(255,255,255,0.06)",
+          }}
+        />
+      ))}
+    </div>
+  );
 
   const renderSkeletons = (count = 6) => (
     <div
@@ -797,7 +878,7 @@ const Search = () => {
     }
 
     if (loadingSearch) {
-      return renderSkeletons(6);
+      return scope === "videos" ? renderVideoGridSkeletons(10) : renderSkeletons(6);
     }
 
     if (results.length === 0) {
@@ -850,6 +931,9 @@ const Search = () => {
       );
     }
 
+    const videoItems = results.filter((r) => r.type === "video");
+    const nonVideoItems = results.filter((r) => r.type !== "video");
+
     return (
       <>
         {hasEmptyCategoryInAll && (
@@ -862,16 +946,63 @@ const Search = () => {
           </p>
         )}
 
-        <div
-          data-testid="search-results-list"
-          className="rounded-[12px] overflow-hidden"
-          style={{
-            background: "var(--bg-elevated)",
-            border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
-          }}
-        >
-          {results.map((item) => renderResultItem(item))}
-        </div>
+        {scope === "videos" ? (
+          <div data-testid="search-video-grid" className="search-video-grid">
+            {videoItems.map((item, idx) => (
+              <VideoTile
+                key={`video-${item.id}`}
+                item={item}
+                index={idx}
+                onTap={(tapped) => openVideoInModal(tapped, videoItems)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {nonVideoItems.length > 0 && (
+              <div
+                data-testid="search-results-list"
+                className="rounded-[12px] overflow-hidden"
+                style={{
+                  background: "var(--bg-elevated)",
+                  border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+                }}
+              >
+                {nonVideoItems.map((item) => renderResultItem(item))}
+              </div>
+            )}
+
+            {videoItems.length > 0 && (
+              <section aria-label="Videos">
+                <div data-testid="search-video-mini-grid" className="search-video-mini-grid">
+                  {videoItems.slice(0, 6).map((item, idx) => (
+                    <VideoTile
+                      key={`mini-video-${item.id}`}
+                      item={item}
+                      index={idx}
+                      onTap={(tapped) => openVideoInModal(tapped, videoItems)}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  data-testid="search-see-all-videos"
+                  onClick={() => handleScopeChange("videos")}
+                  className="mt-2 w-full flex items-center justify-between px-3.5 rounded-[12px] text-[13px] font-semibold hover:bg-[var(--bg-secondary)] transition-colors"
+                  style={{
+                    minHeight: 44,
+                    background: "var(--bg-elevated)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+                  }}
+                >
+                  <span>See all videos</span>
+                  <ChevronRight size={16} style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+                </button>
+              </section>
+            )}
+          </div>
+        )}
 
         {hasMore && scope !== "all" && (
           <div ref={loadMoreSentinelRef} className="py-4 text-center">
@@ -1073,6 +1204,15 @@ const Search = () => {
       </main>
 
       <Navbar />
+
+      {modalPostId !== null && (
+        <SearchReelsModal
+          videos={modalVideos}
+          initialPostId={modalPostId}
+          onClose={handleCloseVideoModal}
+          onActivePostChange={handleModalPostChange}
+        />
+      )}
     </div>
   );
 };

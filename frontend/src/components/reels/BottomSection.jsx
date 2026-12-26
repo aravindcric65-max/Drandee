@@ -4,7 +4,7 @@ import { MusicNoteIcon } from './ReelsIcons';
 
 export const BottomSection = ({
   post, following, user, paused,
-  expandedCaption, onToggleCaption, onFollow, onTagClick, onAudioClick, onCreatorClick,
+  expandedCaption, highlightedCaption = null, onToggleCaption, onFollow, onTagClick, onAudioClick, onCreatorClick,
 }) => {
   if (!post) return null;
 
@@ -49,21 +49,25 @@ export const BottomSection = ({
             marginBottom: 4,
           }}
         >
-          {displayCaption.split(/(#\w+)/g).map((part, index) => 
-            part.startsWith('#') ? (
-              <span 
-                key={index} 
-                className="hashtag" 
-                style={{ fontWeight: 600, cursor: 'pointer' }}
-                onClick={(e) => { 
-                  e.stopPropagation(); 
-                  onTagClick(part.slice(1)); 
-                }}
-              >
-                {part}
-              </span>
-            ) : (
-              part
+          {highlightedCaption ? (
+            highlightedCaption
+          ) : (
+            displayCaption.split(/(#\w+)/g).map((part, index) => 
+              part.startsWith('#') ? (
+                <span 
+                  key={index} 
+                  className="hashtag" 
+                  style={{ fontWeight: 600, cursor: 'pointer' }}
+                  onClick={(e) => { 
+                    e.stopPropagation(); 
+                    onTagClick(part.slice(1)); 
+                  }}
+                >
+                  {part}
+                </span>
+              ) : (
+                part
+              )
             )
           )}
         </p>

@@ -2,7 +2,9 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Search from './Search';
+import Reels from './Reels';
 import { UserContext } from '../context/UserContext';
+import { SettingsContext } from '../context/SettingsContext';
 
 const mockNavigate = jest.fn();
 
@@ -23,11 +25,13 @@ describe('Search unified page behavior', () => {
   beforeEach(() => {
     origFetch = global.fetch;
     mockNavigate.mockReset();
+    window.history.replaceState(null, '', '/search');
     localStorage.clear();
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    window.history.replaceState(null, '', '/');
     global.fetch = origFetch;
   });
 
@@ -103,11 +107,14 @@ describe('Search unified page behavior', () => {
     });
 
     const list = await screen.findByTestId('search-results-list');
-    // Server order is preserved (person id 12 rendered before higher-score video id 28)
+    // Server order is preserved for list items + mini video grid shows videos + See all videos
     const renderedIds = within(list)
       .getAllByTestId(/^search-result-/)
       .map((el) => el.getAttribute('data-testid'));
-    expect(renderedIds).toEqual(['search-result-person-12', 'search-result-video-28']);
+    expect(renderedIds).toEqual(['search-result-person-12']);
+    expect(screen.getByTestId('search-video-mini-grid')).toBeInTheDocument();
+    expect(screen.getByTestId('search-video-tile-28')).toBeInTheDocument();
+    expect(screen.getByTestId('search-see-all-videos')).toHaveTextContent('See all videos');
     expect(screen.getByTestId('search-other-categories')).toHaveTextContent('Showing results in other categories');
   });
 
@@ -224,5 +231,180 @@ describe('Search unified page behavior', () => {
     fireEvent.click(personRow);
     expect(clickBodies).toEqual([{ queryId: 78, clickedId: 12 }]);
     expect(mockNavigate).toHaveBeenCalledWith('/u/drandeeuser');
+  });
+
+  test('video grid tap opens Reels modal with matching id & URL, supports swipe/share/swipe-hint, and Escape closes back to /search', async () => {
+    const clickBodies = [];
+    const writeText = jest.fn(async () => {});
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+
+    const videoFixtures = [
+      {
+        id: 201,
+        type: 'video',
+        thumbnail: 'https://cdn.example.invalid/t1.jpg',
+        videoUrl: 'https://cdn.example.invalid/v1.mp4',
+        caption: 'First drandee video',
+        highlight: 'First <mark>drandee</mark> video',
+        respects: 42,
+        comments: 3,
+        durationMs: 65000,
+        creator: { id: 10, username: 'alice' },
+      },
+      {
+        id: 202,
+        type: 'video',
+        thumbnail: 'https://cdn.example.invalid/t2.jpg',
+        videoUrl: 'https://cdn.example.invalid/v2.mp4',
+        caption: 'Second drandee clip',
+        highlight: 'Second <mark>drandee</mark> clip',
+        respects: 15,
+        comments: 1,
+        durationMs: 12000,
+        creator: { id: 11, username: 'bob' },
+      },
+    ];
+
+    global.fetch = jest.fn(async (url, opts) => {
+      const strUrl = String(url);
+      if (strUrl.startsWith('/api/search/trending')) return { ok: true, status: 200, json: async () => [] };
+      if (strUrl.startsWith('/api/search/suggest')) return { ok: true, status: 200, json: async () => [] };
+      if (strUrl === '/api/search/click') {
+        clickBodies.push(JSON.parse(opts.body));
+        return { ok: true, status: 200, json: async () => ({ ok: true }) };
+      }
+      if (strUrl.startsWith('/api/search?')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            results: videoFixtures,
+            page: 1,
+            hasMore: false,
+            total: 2,
+            queryId: 600,
+            suggestion: null,
+            emptyScopes: [],
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({}) };
+    });
+
+    render(
+      <MemoryRouter>
+        <SettingsContext.Provider value={{ preferences: { autoplayVideos: true, dataSaverMode: false } }}>
+          <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [], respectedVideos: [] }, followUser: jest.fn(), unfollowUser: jest.fn(), giveRespect: jest.fn(), savePost: jest.fn() }}>
+            <Search />
+          </UserContext.Provider>
+        </SettingsContext.Provider>
+      </MemoryRouter>
+    );
+
+    const input = screen.getByPlaceholderText('Search creators, posts, tags');
+    fireEvent.change(input, { target: { value: 'drandee' } });
+    fireEvent.submit(screen.getByRole('search'));
+
+    const seeAll = await screen.findByTestId('search-see-all-videos');
+    fireEvent.click(seeAll);
+
+    const tile = await screen.findByTestId('search-video-tile-201');
+    expect(tile).toHaveTextContent('42');
+    expect(within(tile).getByTestId('search-video-duration')).toHaveTextContent('01:05');
+
+    fireEvent.click(tile);
+    const modal = await screen.findByTestId('search-reels-modal');
+    expect(modal).toHaveAttribute('data-current-post-id', '201');
+    expect(window.location.pathname).toBe('/reels');
+    expect(window.location.search).toBe('?post=201');
+    expect(clickBodies).toEqual([{ queryId: 600, clickedId: 201 }]);
+    expect(screen.getByTestId('reel-top-mute-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('reels-swipe-hint')).toBeInTheDocument();
+    expect(localStorage.getItem('drandee_reels_swipe_hint_seen')).toBe('1');
+
+    // Vertical swipe / ArrowDown advances to 202 and updates ?post=202
+    fireEvent.keyDown(window, { key: 'ArrowDown' });
+    expect(screen.getByTestId('search-reels-modal')).toHaveAttribute('data-current-post-id', '202');
+    expect(window.location.search).toBe('?post=202');
+
+    // Share copies ${origin}/reels?post=202
+    fireEvent.click(within(screen.getByTestId('search-modal-slide-202')).getByRole('button', { name: 'Share' }));
+    fireEvent.click(screen.getByTestId('search-reels-copy-link'));
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/reels?post=202`);
+    });
+
+    // Escape closes Share sheet first, then Escape closes modal and restores /search with query intact
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('reels-share-sheet')).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByTestId('search-reels-modal')).not.toBeInTheDocument();
+    });
+    expect(window.location.pathname).toBe('/search');
+    expect(screen.getByPlaceholderText('Search creators, posts, tags')).toHaveValue('drandee');
+  });
+
+  test('/reels?post=999999 shows clean unavailable state without crashing', async () => {
+    global.fetch = jest.fn(async (url) => {
+      const strUrl = String(url);
+      if (strUrl.includes('/api/posts/999999')) {
+        return { ok: false, status: 404, json: async () => ({ success: false, error: 'Post not found' }) };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true, posts: [], pagination: { hasMore: false } }) };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/reels?post=999999']}>
+        <SettingsContext.Provider value={{ preferences: { autoplayVideos: true, dataSaverMode: false } }}>
+          <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [] }, posts: [] }}>
+            <Reels />
+          </UserContext.Provider>
+        </SettingsContext.Provider>
+      </MemoryRouter>
+    );
+
+    const unavailable = await screen.findByTestId('reel-unavailable-state');
+    expect(unavailable).toHaveTextContent('This reel is unavailable');
+  });
+
+  test('/reels?post=<valid> fetches single post directly when absent from initial feed', async () => {
+    global.fetch = jest.fn(async (url) => {
+      const strUrl = String(url);
+      if (strUrl.includes('/api/posts/777')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            post: {
+              id: 777,
+              content_type: 'video',
+              video_url: 'https://cdn.example.invalid/777.mp4',
+              caption: 'Direct deep-linked reel',
+              creator_id: 12,
+              creator_username: 'deep_creator',
+              total_respects: 9,
+            },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true, posts: [], pagination: { hasMore: false } }) };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/reels?post=777']}>
+        <SettingsContext.Provider value={{ preferences: { autoplayVideos: true, dataSaverMode: false } }}>
+          <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [] }, posts: [] }}>
+            <Reels />
+          </UserContext.Provider>
+        </SettingsContext.Provider>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByTestId('reel-slide-777')).toBeInTheDocument();
   });
 });
