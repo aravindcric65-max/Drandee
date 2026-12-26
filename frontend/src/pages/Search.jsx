@@ -1,11 +1,6 @@
-import { trackEvent } from '../utils/analytics';
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { UserContext } from "../context/UserContext";
-import DefaultAvatar from "../components/DefaultAvatar";
-import { resolveMediaUrl, isMediaFailed, markMediaFailed } from "../utils/mediaUrl";
-import { SafeImage } from "../components/common/SafeImage";
-import Navbar from "../components/Navbar";
+import { trackEvent } from "../utils/analytics";
 import {
   Search as SearchIcon,
   X,
@@ -14,31 +9,36 @@ import {
   ArrowLeft,
   ChevronRight,
   Hash,
+  Music,
+  Heart,
+  Loader2,
   User as UserIcon,
-  FileText,
-  Sparkles,
-  Users,
-  Flame,
 } from "lucide-react";
+import { UserContext } from "../context/UserContext";
+import { MediaThumb } from "../components/common/MediaThumb";
+import Navbar from "../components/Navbar";
+import { resolveMediaUrl } from "../utils/mediaUrl";
+import { HighlightText } from "../utils/highlightText";
+import { SearchReelsModal } from "../components/search/SearchReelsModal";
+import "./Search.css";
 
 const TABS = [
-  { id: "top", label: "Top", icon: Sparkles },
-  { id: "people", label: "People", icon: Users },
-  { id: "posts", label: "Posts", icon: FileText },
-  { id: "hashtags", label: "Hashtags", icon: Hash },
-  { id: "trending", label: "Trending", icon: Flame },
-  { id: "creators", label: "Creators", icon: Sparkles },
+  { id: "all", label: "All" },
+  { id: "people", label: "People" },
+  { id: "videos", label: "Videos" },
+  { id: "tags", label: "Tags" },
+  { id: "audio", label: "Audio" },
 ];
 
 const HISTORY_KEY = "drandee_search_history";
 const HISTORY_MAX = 8;
-const POSTS_PAGE = 20;
-const DEBOUNCE_MS = 300;
+const PAGE_LIMIT = 20;
+const DEBOUNCE_MS = 250;
 
 const fmtCount = (n) => {
   const v = parseInt(n, 10) || 0;
-  if (v >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
-  if (v >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+  if (v >= 1000000) return `${(v / 1000000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (v >= 1000) return `${(v / 1000).toFixed(1).replace(/\.0$/, "")}k`;
   return String(v);
 };
 
@@ -55,205 +55,170 @@ const saveHistory = (terms) => {
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(terms.slice(0, HISTORY_MAX)));
   } catch {
-    /* storage unavailable — history is best-effort */
+    /* localStorage unavailable */
   }
+};
+
+const formatDurationMs = (ms) => {
+  const totalSec = Math.floor(Number(ms) / 1000);
+  if (!Number.isFinite(totalSec) || totalSec <= 0) return null;
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+};
+
+const isDesktopFinePointer = () =>
+  typeof window !== "undefined" &&
+  typeof window.matchMedia === "function" &&
+  window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+const VideoTile = ({ item, index = 0, onTap }) => {
+  const thumbSrc = item.thumbnail_url || item.thumbnailUrl || item.thumbnail;
+  const fallbackImg = item.image_url || item.imageUrl || item.media_url || item.mediaUrl;
+  const videoUrl = resolveMediaUrl(item.video_url || item.videoUrl || item.media_url || item.mediaUrl);
+  const durationLabel = formatDurationMs(item.durationMs ?? item.duration_ms);
+  const [hoverPlaying, setHoverPlaying] = useState(false);
+  const hoverTimerRef = useRef(null);
+  const previewVideoRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    };
+  }, []);
+
+  const handleMouseEnter = () => {
+    if (!videoUrl || !isDesktopFinePointer()) return;
+    if (hoverTimerRef.current) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => {
+      setHoverPlaying(true);
+    }, 400);
+  };
+
+  const handleMouseLeave = () => {
+    if (hoverTimerRef.current) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    if (previewVideoRef.current) {
+      try {
+        previewVideoRef.current.pause();
+        previewVideoRef.current.currentTime = 0;
+      } catch {
+        /* ignore video reset errors */
+      }
+    }
+    setHoverPlaying(false);
+  };
+
+  return (
+    <button
+      type="button"
+      data-testid={`search-video-tile-${item.id}`}
+      data-post-id={String(item.id)}
+      aria-label={item.caption ? `Watch reel: ${item.caption}` : "Watch reel"}
+      onClick={() => onTap?.(item)}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
+      className="search-video-tile"
+      style={{ animationDelay: `${(index % 15) * 30}ms` }}
+    >
+      {hoverPlaying && videoUrl ? (
+        <video
+          ref={previewVideoRef}
+          data-testid="search-video-hover-preview"
+          src={videoUrl}
+          muted
+          playsInline
+          loop
+          autoPlay
+          className="w-full h-full object-cover block"
+          style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      ) : (
+        <MediaThumb
+          kind="video"
+          src={thumbSrc}
+          fallbackSrc={fallbackImg}
+          videoSrc={videoUrl}
+          alt={item.caption || "Video thumbnail"}
+          loading="lazy"
+          testId={`search-video-thumb-${item.id}`}
+          className="w-full h-full"
+        />
+      )}
+
+      <div className="search-video-tile-scrim" aria-hidden="true" />
+
+      <span
+        className="absolute bottom-1.5 left-1.5 z-10 inline-flex items-center gap-1 text-white font-semibold"
+        style={{ fontSize: 11, lineHeight: 1 }}
+      >
+        <Heart size={11} fill="#FFFFFF" color="#FFFFFF" aria-hidden="true" />
+        <span>{fmtCount(item.respects)}</span>
+      </span>
+
+      {durationLabel && (
+        <span
+          data-testid="search-video-duration"
+          className="absolute bottom-1.5 right-1.5 z-10 px-1 py-0.5 rounded bg-black/65 text-white font-semibold"
+          style={{ fontSize: 10, lineHeight: 1 }}
+        >
+          {durationLabel}
+        </span>
+      )}
+    </button>
+  );
 };
 
 const Search = () => {
   const navigate = useNavigate();
   const { user, followUser, unfollowUser } = useContext(UserContext) || {};
 
+  const [inputValue, setInputValue] = useState("");
   const [query, setQuery] = useState("");
-  const [activeTab, setActiveTab] = useState("top");
-
-  useEffect(() => { document.title = 'Search — Drandee'; }, []);
-
-  const [results, setResults] = useState({ users: [], posts: [], hashtags: [] });
+  const [scope, setScope] = useState("all");
+  const [page, setPage] = useState(1);
+  const [results, setResults] = useState([]);
+  const [hasMore, setHasMore] = useState(false);
+  const [queryId, setQueryId] = useState(null);
+  const [emptyScopes, setEmptyScopes] = useState([]);
+  const [suggestion, setSuggestion] = useState(null);
+  const [suggestionsList, setSuggestionsList] = useState([]);
+  const [showSuggestDropdown, setShowSuggestDropdown] = useState(false);
   const [trendingData, setTrendingData] = useState([]);
-  const [creatorsData, setCreatorsData] = useState([]);
+  const [recent, setRecent] = useState(loadHistory);
 
   const [loadingSearch, setLoadingSearch] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [loadingTrending, setLoadingTrending] = useState(true);
-  const [loadingCreators, setLoadingCreators] = useState(true);
-  const [loadingMorePosts, setLoadingMorePosts] = useState(false);
   const [searchError, setSearchError] = useState(null);
-  const [trendingError, setTrendingError] = useState(null);
-  const [creatorsError, setCreatorsError] = useState(null);
-
-  const [postOffset, setPostOffset] = useState(0);
-  const [hasMorePosts, setHasMorePosts] = useState(false);
   const [retryToken, setRetryToken] = useState(0);
-
-  const [recent, setRecent] = useState(loadHistory);
-  const [inputValue, setInputValue] = useState("");
+  const [followOverrides, setFollowOverrides] = useState({});
+  const [modalPostId, setModalPostId] = useState(null);
+  const [modalVideos, setModalVideos] = useState([]);
 
   const inputRef = useRef(null);
   const debounceRef = useRef(null);
-  const searchAbortRef = useRef(null);
+  const abortRef = useRef(null);
+  const suggestAbortRef = useRef(null);
+  const loadMoreSentinelRef = useRef(null);
+  const skipNextDebounceRef = useRef(false);
+  const savedScrollYRef = useRef(0);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    document.title = "Search — Drandee";
   }, []);
 
-  /* ---- Debounced search: users + posts + hashtags in parallel ---- */
-  useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (searchAbortRef.current) searchAbortRef.current.abort();
-
-    const q = query.trim();
-
-    if (!q) {
-      setResults({ users: [], posts: [], hashtags: [] });
-      setPostOffset(0);
-      setHasMorePosts(false);
-      setSearchError(null);
-      setLoadingSearch(false);
-      return;
-    }
-
-    setLoadingSearch(true);
-    setSearchError(null);
-
-    const controller = new AbortController();
-    searchAbortRef.current = controller;
-
-    debounceRef.current = setTimeout(async () => {
-      try {
-        const [usersRes, postsRes, hashtagsRes] = await Promise.all([
-          fetch(`/api/search/users?q=${encodeURIComponent(q)}&limit=20`, { signal: controller.signal }),
-          fetch(`/api/search/posts?q=${encodeURIComponent(q)}&limit=${POSTS_PAGE}&offset=0`, { signal: controller.signal }),
-          fetch(`/api/search/hashtags?q=${encodeURIComponent(q)}&limit=20`, { signal: controller.signal }),
-        ]);
-
-        const [usersData, postsData, hashtagsData] = await Promise.all([
-          usersRes.json(),
-          postsRes.json(),
-          hashtagsRes.json(),
-        ]);
-
-        const users = usersData.success && Array.isArray(usersData.users) ? usersData.users : [];
-        const posts = postsData.success && Array.isArray(postsData.posts) ? postsData.posts : [];
-        const hashtags = hashtagsData.success && Array.isArray(hashtagsData.hashtags) ? hashtagsData.hashtags : [];
-
-        setResults({ users, posts, hashtags });
-        setPostOffset(posts.length);
-        setHasMorePosts(Boolean(postsData.pagination?.hasMore));
-
-        // GA4: search_submitted — no search term sent; results_bucket is aggregate only
-        if (users.length > 0 || posts.length > 0 || hashtags.length > 0) {
-          const total = users.length + posts.length + hashtags.length;
-          const resultsBucket = total < 1 ? '0' : total < 10 ? '1-9' : '10+';
-          trackEvent('search_submitted', { results_bucket: resultsBucket });
-        }
-
-        if (!usersData.success && !postsData.success && !hashtagsData.success) {
-          setSearchError("Search failed. Please try again.");
-        }
-      } catch (err) {
-        if (err?.name === "AbortError") return;
-        setSearchError("Search failed. Please try again.");
-        setResults({ users: [], posts: [], hashtags: [] });
-      } finally {
-        if (!controller.signal.aborted) setLoadingSearch(false);
-      }
-    }, DEBOUNCE_MS);
-
-    return () => {
-      if (debounceRef.current) clearTimeout(debounceRef.current);
-      controller.abort();
-    };
-  }, [query, retryToken]);
-
-  /* ---- Trending searches + creators: fetch once on mount ---- */
-  useEffect(() => {
-    const controller = new AbortController();
-
-    const fetchTrending = async () => {
-      setLoadingTrending(true);
-      try {
-        const res = await fetch("/api/search/trending?limit=10", { signal: controller.signal });
-        const data = await res.json();
-        if (!controller.signal.aborted) {
-          setTrendingData(data.success && Array.isArray(data.trending) ? data.trending : []);
-          setTrendingError(data.success ? null : "Could not load trending searches.");
-        }
-      } catch (err) {
-        if (err?.name === "AbortError") return;
-        if (!controller.signal.aborted) setTrendingError("Could not load trending searches.");
-      } finally {
-        if (!controller.signal.aborted) setLoadingTrending(false);
-      }
-    };
-
-    const fetchCreators = async () => {
-      setLoadingCreators(true);
-      try {
-        const res = await fetch("/api/discover/creators?type=emerging&limit=20", { signal: controller.signal });
-        const data = await res.json();
-        if (!controller.signal.aborted) {
-          setCreatorsData(data.success && Array.isArray(data.creators) ? data.creators : []);
-          setCreatorsError(data.success ? null : "Could not load creators.");
-        }
-      } catch (err) {
-        if (err?.name === "AbortError") return;
-        if (!controller.signal.aborted) setCreatorsError("Could not load creators.");
-      } finally {
-        if (!controller.signal.aborted) setLoadingCreators(false);
-      }
-    };
-
-    fetchTrending();
-    fetchCreators();
-
-    return () => controller.abort();
-  }, []);
-
-  /* ---- Load more posts (offset-based pagination) ---- */
-  const loadMorePosts = useCallback(async () => {
-    const q = query.trim();
-    if (!q || loadingMorePosts || !hasMorePosts) return;
-
-    const controller = new AbortController();
-    setLoadingMorePosts(true);
-    try {
-      const res = await fetch(
-        `/api/search/posts?q=${encodeURIComponent(q)}&limit=${POSTS_PAGE}&offset=${postOffset}`,
-        { signal: controller.signal }
-      );
-      const data = await res.json();
-      if (data.success && Array.isArray(data.posts)) {
-        setResults((prev) => ({ ...prev, posts: [...prev.posts, ...data.posts] }));
-        setPostOffset((prev) => prev + data.posts.length);
-        setHasMorePosts(Boolean(data.pagination?.hasMore));
-      }
-    } catch (err) {
-      if (err?.name !== "AbortError") {
-        /* best-effort — keep current list, user can tap Load more again */
-      }
-    } finally {
-      setLoadingMorePosts(false);
-    }
-  }, [query, postOffset, hasMorePosts, loadingMorePosts]);
-
-  /* ---- Handlers ---- */
-  const pushRecent = (term) => {
-    const t = term.trim();
-    if (!t) return;
+  const pushRecent = useCallback((term) => {
+    const t = term.trim().slice(0, 80);
+    if (t.length < 2) return;
     setRecent((prev) => {
-      const next = [t, ...prev.filter((r) => r !== t)].slice(0, HISTORY_MAX);
+      const next = [t, ...prev.filter((r) => r.toLowerCase() !== t.toLowerCase())].slice(0, HISTORY_MAX);
       saveHistory(next);
       return next;
     });
-  };
-
-  const handleSubmit = (term) => {
-    const t = (term ?? inputValue).trim();
-    if (!t) return;
-    setInputValue(t);
-    setQuery(t);
-    pushRecent(t);
-    setActiveTab("top");
-  };
+  }, []);
 
   const removeRecent = (term) => {
     setRecent((prev) => {
@@ -268,712 +233,984 @@ const Search = () => {
     saveHistory([]);
   };
 
-  const toggleFollow = (creatorId) => {
-    const isFollowing = (user?.following || []).includes(creatorId);
-    if (isFollowing) {
-      unfollowUser(creatorId);
-    } else {
-      followUser(creatorId);
+  /* ---- Trending fetches once on mount ---- */
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoadingTrending(true);
+
+    fetch("/api/search/trending", { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const list = Array.isArray(data) ? data : Array.isArray(data?.trending) ? data.trending : [];
+        setTrendingData(list.slice(0, 8));
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTrendingData([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingTrending(false);
+      });
+
+    return () => controller.abort();
+  }, []);
+
+  /* ---- Prefix autocomplete suggestions ---- */
+  useEffect(() => {
+    if (suggestAbortRef.current) suggestAbortRef.current.abort();
+    const q = inputValue.trim();
+    if (!q) {
+      setSuggestionsList([]);
+      return;
     }
-  };
 
-  const goToProfile = (username, id) => {
-    if (username) navigate(`/u/${username}`);
-    else if (id) navigate(`/profile/${id}`);
-  };
+    const controller = new AbortController();
+    suggestAbortRef.current = controller;
 
-  const retrySearch = () => {
-    setRetryToken((t) => t + 1);
-  };
+    fetch(`/api/search/suggest?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setSuggestionsList(Array.isArray(data) ? data.slice(0, 8) : []);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSuggestionsList([]);
+      });
 
-  /* ---- Derived ---- */
-  const hasQuery = query.trim().length > 0;
-  const isFollowingCreator = (id) => (user?.following || []).includes(id);
+    return () => controller.abort();
+  }, [inputValue]);
 
-  /* ---- Render helpers ---- */
+  /* ---- Execute search request ---- */
+  const executeSearch = useCallback(
+    async ({ qTerm, targetScope, targetPage, append = false, controller }) => {
+      try {
+        const res = await fetch(
+          `/api/search?q=${encodeURIComponent(qTerm)}&scope=${encodeURIComponent(targetScope)}&page=${targetPage}&limit=${PAGE_LIMIT}`,
+          { signal: controller.signal }
+        );
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+        const data = await res.json();
+        if (controller.signal.aborted) return;
 
-  const UserRow = ({ user: u }) => (
-    <button
-      type="button"
-      onClick={() => goToProfile(u.username, u.id)}
-      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[var(--bg-secondary)] transition-colors text-left"
-      style={{ minHeight: 56 }}
-    >
-      <DefaultAvatar
-        size={44}
-        src={resolveMediaUrl(u.avatar)}
-        creatorId={u.id}
-        creatorName={u.name || u.username}
-      />
-      <span className="flex-1 min-w-0">
-        <span className="flex items-center gap-1.5">
-          <span className="text-[15px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-            {u.name || u.username}
-          </span>
-          {u.isVerified && (
-            <span
-              className="inline-flex items-center justify-center rounded-full"
-              style={{ width: 14, height: 14, background: "var(--primary)", color: "var(--bg-primary)" }}
-              aria-label="Verified"
-            >
-              <svg width="9" height="9" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path d="M4 12l5 5L20 6" stroke="currentColor" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </span>
-          )}
-        </span>
-        <span className="block text-[13px] truncate" style={{ color: "var(--text-secondary)" }}>
-          @{u.username}
-          {u.bio ? ` · ${u.bio}` : ""}
-        </span>
-      </span>
-      <ChevronRight size={18} style={{ color: "var(--text-muted)" }} className="shrink-0" />
-    </button>
+        const nextItems = Array.isArray(data?.results) ? data.results : [];
+        // Preserve server score order directly; never sort or cap client-side
+        setResults((prev) => (append ? [...prev, ...nextItems] : nextItems));
+        setHasMore(Boolean(data?.hasMore));
+        setQueryId(data?.queryId ?? null);
+        setEmptyScopes(Array.isArray(data?.emptyScopes) ? data.emptyScopes : []);
+        setSuggestion(data?.suggestion || null);
+        setSearchError(null);
+
+        if (!append && nextItems.length > 0) {
+          const total = nextItems.length;
+          const resultsBucket = total < 10 ? "1-9" : "10+";
+          trackEvent("search_submitted", { results_bucket: resultsBucket });
+        }
+      } catch (err) {
+        if (err?.name === "AbortError") return;
+        if (!append) {
+          setResults([]);
+          setHasMore(false);
+          setQueryId(null);
+          setEmptyScopes([]);
+          setSuggestion(null);
+          setSearchError("Search failed. Please try again.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoadingSearch(false);
+          setLoadingMore(false);
+        }
+      }
+    },
+    []
   );
 
-  const isVideoMediaUrl = (u) => typeof u === "string" && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
+  /* ---- Debounced unified search on query / scope / retryToken ---- */
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (abortRef.current) abortRef.current.abort();
 
-  const PostRow = ({ post }) => {
-    const thumbRaw = post.thumbnailUrl || post.content?.thumbnailUrl || post.imageUrl || post.content?.imageUrl ||
-      (Array.isArray(post.images) && (post.images[0]?.url || post.images[0])) ||
-      (Array.isArray(post.content?.images) && (post.content.images[0]?.url || post.content.images[0])) || null;
-    const videoRaw = post.videoUrl || post.content?.videoUrl || post.video_url;
-    const videoUrl = resolveMediaUrl(videoRaw);
-    const [videoThumbErr, setVideoThumbErr] = useState(() => !videoUrl || isMediaFailed(videoUrl));
-    const username = post.creator?.username || post.creator_username;
-    const creatorId = post.creatorId || post.user_id;
-    const name = post.creatorName || post.creator?.displayName || username || "Creator";
-    const thumb = typeof thumbRaw === "string" && thumbRaw.trim() && !isVideoMediaUrl(thumbRaw) ? thumbRaw : null;
-    const thumbUrl = resolveMediaUrl(thumb);
-    const caption = post.caption || post.content?.caption || post.content?.text || "No caption";
-    const respectTotal = post.totalRespects ?? post.total_respects ?? post.stats?.totalRespects ?? 0;
-    const viewTotal = post.views ?? post.watchCount ?? post.watch_count ?? post.stats?.views ?? 0;
+    const q = query.trim().slice(0, 80);
+    if (q.length < 2) {
+      setResults([]);
+      setHasMore(false);
+      setQueryId(null);
+      setEmptyScopes([]);
+      setSuggestion(null);
+      setSearchError(null);
+      setLoadingSearch(false);
+      return;
+    }
 
-    return (
-      <button
-        type="button"
-        onClick={() => goToProfile(username, creatorId)}
-        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[var(--bg-secondary)] transition-colors text-left"
-        style={{ minHeight: 56 }}
-      >
-        {thumbUrl ? (
-          <div
-            className="shrink-0 rounded-lg overflow-hidden relative"
-            style={{ width: 44, height: 44, background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
-          >
-            <SafeImage
-              src={thumbUrl}
-              alt=""
-              transformWidth={128}
-              loading="lazy"
-              showSkeleton={false}
-              fallback={
-                <span className="w-full h-full flex items-center justify-center" aria-hidden="true">
-                  <FileText size={20} style={{ color: "var(--text-muted)" }} />
-                </span>
-              }
-              className="w-full h-full object-cover"
-            />
-          </div>
-        ) : videoUrl && !videoThumbErr ? (
-          <div
-            className="shrink-0 rounded-lg overflow-hidden relative"
-            style={{ width: 44, height: 44, background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
-          >
-            <video
-              src={videoUrl}
-              muted
-              playsInline
-              preload="metadata"
-              onError={() => {
-                if (videoUrl) markMediaFailed(videoUrl);
-                setVideoThumbErr(true);
-              }}
-              className="w-full h-full object-cover"
-            />
-          </div>
-        ) : (
-          <span
-            className="shrink-0 flex items-center justify-center rounded-lg"
-            style={{ width: 44, height: 44, background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
-            aria-hidden="true"
-          >
-            <FileText size={20} style={{ color: "var(--text-muted)" }} />
-          </span>
-        )}
-        <span className="flex-1 min-w-0">
-          <span className="block text-[15px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-            {caption}
-          </span>
-          <span className="block text-[13px] truncate" style={{ color: "var(--text-secondary)" }}>
-            {name} · {fmtCount(respectTotal)} respects · {fmtCount(viewTotal)} views
-          </span>
-        </span>
-        <ChevronRight size={18} style={{ color: "var(--text-muted)" }} className="shrink-0" />
-      </button>
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    if (page === 1) {
+      setLoadingSearch(true);
+    } else {
+      setLoadingMore(true);
+    }
+    setSearchError(null);
+
+    const delay = skipNextDebounceRef.current || page > 1 ? 0 : DEBOUNCE_MS;
+    skipNextDebounceRef.current = false;
+
+    debounceRef.current = setTimeout(() => {
+      executeSearch({
+        qTerm: q,
+        targetScope: scope,
+        targetPage: page,
+        append: page > 1,
+        controller,
+      });
+    }, delay);
+
+    return () => {
+      if (debounceRef.current) clearTimeout(debounceRef.current);
+      controller.abort();
+    };
+  }, [query, scope, page, retryToken, executeSearch]);
+
+  /* ---- Infinite scroll at 80% / bottom sentinel ---- */
+  useEffect(() => {
+    const sentinel = loadMoreSentinelRef.current;
+    if (!sentinel || !hasMore || loadingSearch || loadingMore || scope === "all") return;
+    if (typeof IntersectionObserver !== "function") return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setPage((p) => p + 1);
+        }
+      },
+      { rootMargin: "20% 0px" }
     );
-  };
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [hasMore, loadingSearch, loadingMore, scope]);
 
-  const HashtagRow = ({ tag }) => (
-    <button
-      type="button"
-      onClick={() => navigate(`/tag/${encodeURIComponent(tag.tag)}`)}
-      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[var(--bg-secondary)] transition-colors text-left"
-      style={{ minHeight: 56 }}
-    >
-      <span
-        className="shrink-0 flex items-center justify-center rounded-full"
-        style={{ width: 44, height: 44, background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
-        aria-hidden="true"
-      >
-        <Hash size={20} style={{ color: "var(--primary)" }} />
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className="block text-[15px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-          #{tag.tag}
-        </span>
-        <span className="block text-[13px]" style={{ color: "var(--text-secondary)" }}>
-          {fmtCount(tag.postCount)} posts
-        </span>
-      </span>
-      <ChevronRight size={18} style={{ color: "var(--text-muted)" }} className="shrink-0" />
-    </button>
-  );
-
-  const CreatorRow = ({ creator }) => {
-    const following = isFollowingCreator(creator.id);
-    return (
-      <div className="flex items-center gap-3 px-3 py-2.5" style={{ minHeight: 60 }}>
-        <button
-          type="button"
-          onClick={() => goToProfile(creator.username, creator.id)}
-          className="flex items-center gap-3 flex-1 min-w-0 text-left"
-        >
-          <DefaultAvatar
-            size={48}
-            src={resolveMediaUrl(creator.avatar)}
-            creatorId={creator.id}
-            creatorName={creator.name}
-          />
-          <span className="flex-1 min-w-0">
-            <span className="block text-[15px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-              {creator.name || creator.username}
-            </span>
-            <span className="block text-[13px] truncate" style={{ color: "var(--text-secondary)" }}>
-              @{creator.username} · {fmtCount(creator.followerCount)} followers · {fmtCount(creator.postCount)} posts
-            </span>
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => toggleFollow(creator.id)}
-          aria-pressed={following}
-          className="shrink-0 rounded-full text-[13px] font-semibold transition-colors"
-          style={{
-            minWidth: 84,
-            minHeight: 34,
-            padding: "0 14px",
-            background: following ? "var(--bg-secondary)" : "var(--primary)",
-            color: following ? "var(--text-secondary)" : "var(--bg-primary)",
-            border: `1px solid ${following ? "var(--border)" : "transparent"}`,
-          }}
-        >
-          {following ? "Following" : "Follow"}
-        </button>
-      </div>
-    );
-  };
-
-  const TrendingQueryRow = ({ item }) => (
-    <button
-      type="button"
-      onClick={() => handleSubmit(item.query)}
-      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-[var(--bg-secondary)] transition-colors text-left"
-      style={{ minHeight: 56 }}
-    >
-      <span
-        className="shrink-0 flex items-center justify-center rounded-full"
-        style={{ width: 44, height: 44, background: "var(--bg-secondary)", border: "1px solid var(--border)" }}
-        aria-hidden="true"
-      >
-        <TrendingUp size={20} style={{ color: "var(--primary)" }} />
-      </span>
-      <span className="flex-1 min-w-0">
-        <span className="block text-[15px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>
-          {item.query}
-        </span>
-        <span className="block text-[13px]" style={{ color: "var(--text-secondary)" }}>
-          {fmtCount(item.searchCount)} searches · {fmtCount(item.userCount)} people
-        </span>
-      </span>
-      <ChevronRight size={18} style={{ color: "var(--text-muted)" }} className="shrink-0" />
-    </button>
-  );
-
-  const SkeletonRow = () => (
-    <div className="flex items-center gap-3 px-3 py-2.5 animate-pulse" style={{ minHeight: 56 }}>
-      <div className="rounded-full shrink-0" style={{ width: 44, height: 44, background: "var(--bg-secondary)" }} />
-      <div className="flex-1">
-        <div className="rounded mb-2" style={{ height: 12, width: "55%", background: "var(--bg-secondary)" }} />
-        <div className="rounded" style={{ height: 10, width: "35%", background: "var(--bg-secondary)" }} />
-      </div>
-    </div>
-  );
-
-  const SkeletonList = ({ count = 6 }) => (
-    <div className="px-1">
-      {Array.from({ length: count }, (_, i) => (
-        <SkeletonRow key={i} />
-      ))}
-    </div>
-  );
-
-  const EmptyState = ({ icon: Icon, title, sub, actionLabel, onAction }) => (
-    <div className="flex flex-col items-center justify-center text-center px-8" style={{ paddingTop: 64, paddingBottom: 64 }}>
-      <span
-        className="flex items-center justify-center rounded-full mb-4"
-        style={{ width: 56, height: 56, background: "var(--bg-secondary)", color: "var(--text-muted)" }}
-        aria-hidden="true"
-      >
-        <Icon size={26} />
-      </span>
-      <p className="text-[15px] font-semibold mb-1" style={{ color: "var(--text-primary)" }}>{title}</p>
-      {sub && <p className="text-[13px] mb-5" style={{ color: "var(--text-secondary)" }}>{sub}</p>}
-      {actionLabel && typeof onAction === "function" && (
-        <button
-          type="button"
-          onClick={onAction}
-          className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full bg-[#FF073A] hover:bg-[#991B1B] text-white text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60"
-        >
-          {actionLabel}
-        </button>
-      )}
-    </div>
+  const submitQueryNow = useCallback(
+    (term) => {
+      const clean = String(term ?? inputValue).trim().slice(0, 80);
+      setInputValue(clean);
+      setShowSuggestDropdown(false);
+      if (clean.length < 2) return;
+      pushRecent(clean);
+      skipNextDebounceRef.current = true;
+      setPage(1);
+      if (clean === query) {
+        setRetryToken((t) => t + 1);
+      } else {
+        setQuery(clean);
+      }
+    },
+    [inputValue, query, pushRecent]
   );
 
   const resetSearch = useCallback(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    if (abortRef.current) abortRef.current.abort();
     setInputValue("");
     setQuery("");
-    setActiveTab("top");
+    setPage(1);
+    setResults([]);
+    setHasMore(false);
+    setQueryId(null);
+    setEmptyScopes([]);
+    setSuggestion(null);
+    setSuggestionsList([]);
+    setShowSuggestDropdown(false);
     setSearchError(null);
     inputRef.current?.focus();
   }, []);
 
-  const ErrorState = ({ message, onRetry }) => (
-    <div className="flex flex-col items-center justify-center text-center px-8" style={{ paddingTop: 48, paddingBottom: 48 }}>
-      <p className="text-[15px] font-semibold mb-1" style={{ color: "var(--text-primary)" }}>Something went wrong</p>
-      <p className="text-[13px] mb-4" style={{ color: "var(--text-secondary)" }}>{message}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="rounded-full text-[13px] font-semibold"
+  const handleScopeChange = (nextScope) => {
+    if (nextScope === scope) return;
+    skipNextDebounceRef.current = true;
+    setScope(nextScope);
+    setPage(1);
+  };
+
+  const isFollowingPerson = (person) => {
+    if (person.id in followOverrides) return followOverrides[person.id];
+    if ((user?.following || []).includes(person.id)) return true;
+    return Boolean(person.isFollowing);
+  };
+
+  const handleToggleFollow = (e, person) => {
+    e.stopPropagation();
+    const currentlyFollowing = isFollowingPerson(person);
+    setFollowOverrides((prev) => ({ ...prev, [person.id]: !currentlyFollowing }));
+    if (currentlyFollowing) {
+      unfollowUser?.(person.id);
+    } else {
+      followUser?.(person.id);
+    }
+  };
+
+  const trackResultClick = useCallback((activeQueryId, clickedId) => {
+    if (!activeQueryId || clickedId == null) return;
+    try {
+      const req = fetch("/api/search/click", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queryId: activeQueryId, clickedId }),
+        keepalive: true,
+      });
+      if (req && typeof req.catch === "function") {
+        req.catch(() => {});
+      }
+    } catch {
+      /* fire-and-forget click tracking */
+    }
+  }, []);
+
+  const openVideoInModal = useCallback(
+    (item, listOverride) => {
+      trackResultClick(queryId, item.id);
+      savedScrollYRef.current = typeof window !== "undefined" ? window.scrollY : 0;
+      const vidList =
+        Array.isArray(listOverride) && listOverride.length > 0
+          ? listOverride
+          : results.filter((r) => r.type === "video");
+      setModalVideos(vidList.length > 0 ? vidList : [item]);
+      setModalPostId(item.id);
+      try {
+        window.history.replaceState(null, "", `/reels?post=${encodeURIComponent(item.id)}`);
+      } catch {
+        /* ignore history error in restricted environments */
+      }
+    },
+    [queryId, results, trackResultClick]
+  );
+
+  const handleCloseVideoModal = useCallback(() => {
+    setModalPostId(null);
+    setModalVideos([]);
+    try {
+      window.history.replaceState(null, "", "/search");
+    } catch {
+      /* ignore history error */
+    }
+    const y = savedScrollYRef.current || 0;
+    if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(() => window.scrollTo(0, y));
+    }
+  }, []);
+
+  const handleModalPostChange = useCallback((nextPost) => {
+    if (!nextPost) return;
+    setModalPostId(nextPost.id);
+    try {
+      window.history.replaceState(null, "", `/reels?post=${encodeURIComponent(nextPost.id)}`);
+    } catch {
+      /* ignore history error */
+    }
+  }, []);
+
+  const navigateToResult = (item) => {
+    if (item.type === "video") {
+      openVideoInModal(item);
+      return;
+    }
+    trackResultClick(queryId, item.id);
+    if (item.type === "person") {
+      if (item.username) navigate(`/u/${encodeURIComponent(item.username)}`);
+      else navigate(`/profile/${item.id}`);
+    } else if (item.type === "tag") {
+      navigate(`/tag/${encodeURIComponent(item.name)}`);
+    } else if (item.type === "audio") {
+      navigate(`/audio/${encodeURIComponent(item.id)}`);
+    }
+  };
+
+  const hasEmptyCategoryInAll = useMemo(() => {
+    if (scope !== "all" || results.length === 0) return false;
+    if (emptyScopes.length > 0) return true;
+    const present = new Set(results.map((r) => r.type));
+    return ["person", "video", "tag", "audio"].some((t) => !present.has(t));
+  }, [scope, results, emptyScopes]);
+
+  const trimmedQuery = query.trim();
+  const hasActiveQuery = trimmedQuery.length >= 2;
+
+  /* ---- Row Renderers ---- */
+  const renderPersonRow = (item) => {
+    const following = isFollowingPerson(item);
+    return (
+      <div
+        key={`person-${item.id}`}
+        data-testid={`search-result-person-${item.id}`}
+        role="button"
+        tabIndex={0}
+        onClick={() => navigateToResult(item)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            navigateToResult(item);
+          }
+        }}
+        className="w-full flex items-center gap-3 px-3.5 py-3 text-left cursor-pointer hover:bg-[var(--bg-secondary)] transition-colors"
         style={{
-          background: "var(--primary)",
-          color: "var(--bg-primary)",
-          padding: "8px 20px",
-          minHeight: 36,
+          minHeight: 64,
+          borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
         }}
       >
-        Retry
-      </button>
-    </div>
-  );
-
-  const SectionHeader = ({ icon: Icon, title, action }) => (
-    <div className="flex items-center justify-between px-3.5 mb-1.5">
-      <span className="flex items-center gap-2 text-[13px] font-bold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
-        {Icon && <Icon size={14} />}
-        {title}
-      </span>
-      {action}
-    </div>
-  );
-
-  const RecentList = () => (
-    <div className="mb-4">
-      <SectionHeader
-        icon={Clock}
-        title="Recent"
-        action={
-          <button
-            type="button"
-            onClick={clearRecent}
-            className="text-[13px] font-semibold"
-            style={{ color: "var(--primary)", minHeight: 32, padding: "0 4px" }}
+        <MediaThumb
+          kind="avatar"
+          src={item.profile_pic || item.profilePic || item.avatarUrl}
+          username={item.username || item.name || ""}
+          alt={item.username ? `@${item.username}` : item.name || "User avatar"}
+          loading="lazy"
+          testId={`search-person-avatar-${item.id}`}
+          style={{ width: 44, height: 44, flexShrink: 0 }}
+        />
+        <span className="flex-1 min-w-0">
+          <span
+            className="block text-[14px] font-bold truncate"
+            style={{ color: "var(--text-primary)" }}
           >
-            Clear all
-          </button>
-        }
-      />
-      <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
-        {recent.map((term) => (
-          <div
-            key={term}
-            className="flex items-center gap-3 px-3 py-2.5 cursor-pointer hover:bg-[var(--bg-secondary)] transition-colors"
-            style={{ minHeight: 52 }}
-            onClick={() => handleSubmit(term)}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(e) => e.key === "Enter" && handleSubmit(term)}
-          >
-            <Clock size={18} className="shrink-0" style={{ color: "var(--text-muted)" }} />
-            <span className="flex-1 text-[15px] truncate" style={{ color: "var(--text-primary)" }}>
-              {term}
-            </span>
-            <button
-              type="button"
-              aria-label={`Remove ${term} from recent searches`}
-              onClick={(e) => {
-                e.stopPropagation();
-                removeRecent(term);
-              }}
-              className="shrink-0 flex items-center justify-center rounded-full"
-              style={{ width: 44, height: 44, color: "var(--text-muted)" }}
+            @{item.username}
+          </span>
+          {item.name && (
+            <span
+              className="block text-[13px] truncate"
+              style={{ color: "var(--text-muted)" }}
             >
-              <X size={16} />
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-
-  const PostList = ({ posts, showMore }) => (
-    <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
-      {posts.map((p) => (
-        <PostRow key={`post-${p.id}`} post={p} />
-      ))}
-      {showMore && (
-        <div className="flex justify-center py-3">
+              <HighlightText highlight={item.highlight} fallback={item.name} />
+            </span>
+          )}
+        </span>
+        {!following ? (
           <button
             type="button"
-            onClick={loadMorePosts}
-            disabled={loadingMorePosts}
-            className="rounded-full text-[13px] font-semibold transition-opacity disabled:opacity-60"
+            onClick={(e) => handleToggleFollow(e, item)}
+            className="shrink-0 rounded-full text-[13px] font-semibold px-4 min-h-[36px] text-white transition-colors"
+            style={{ background: "#CC002B" }}
+          >
+            Follow
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={(e) => handleToggleFollow(e, item)}
+            className="shrink-0 rounded-full text-[13px] font-semibold px-3.5 min-h-[36px] transition-colors"
             style={{
               background: "var(--bg-secondary)",
-              color: "var(--text-primary)",
+              color: "var(--text-secondary)",
               border: "1px solid var(--border)",
-              padding: "8px 20px",
-              minHeight: 36,
             }}
           >
-            {loadingMorePosts ? "Loading…" : "Load more"}
+            Following
           </button>
+        )}
+      </div>
+    );
+  };
+
+  const renderTagRow = (item) => (
+    <button
+      key={`tag-${item.name}`}
+      type="button"
+      data-testid={`search-result-tag-${item.name}`}
+      onClick={() => navigateToResult(item)}
+      className="w-full flex items-center gap-3 px-3.5 py-3 text-left hover:bg-[var(--bg-secondary)] transition-colors"
+      style={{
+        minHeight: 60,
+        borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+      }}
+    >
+      <span
+        className="shrink-0 w-11 h-11 rounded-full flex items-center justify-center"
+        style={{
+          background: "var(--bg-secondary)",
+          border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+        }}
+        aria-hidden="true"
+      >
+        <Hash size={18} style={{ color: "#FF073A" }} />
+      </span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+          <HighlightText highlight={item.highlight} fallback={`#${item.name}`} />
+        </span>
+        <span className="block text-[12px]" style={{ color: "var(--text-muted)" }}>
+          {fmtCount(item.postCount)} posts
+        </span>
+      </span>
+      <ChevronRight size={18} style={{ color: "var(--text-muted)" }} className="shrink-0" aria-hidden="true" />
+    </button>
+  );
+
+  const renderAudioRow = (item) => {
+    const cover = item.thumbnail_url || item.thumbnailUrl || item.coverUrl;
+    return (
+      <button
+        key={`audio-${item.id}`}
+        type="button"
+        data-testid={`search-result-audio-${item.id}`}
+        onClick={() => navigateToResult(item)}
+        className="w-full flex items-center gap-3 px-3.5 py-3 text-left hover:bg-[var(--bg-secondary)] transition-colors"
+        style={{
+          minHeight: 64,
+          borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+        }}
+      >
+        <span
+          className="shrink-0 w-11 h-11 rounded-[10px] overflow-hidden flex items-center justify-center"
+          style={{
+            background: "var(--bg-secondary)",
+            border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+          }}
+          aria-hidden="true"
+        >
+          <MediaThumb
+            kind="audio"
+            src={cover}
+            alt=""
+            loading="lazy"
+            audioIcon={<Music size={18} style={{ color: "var(--text-primary)" }} aria-hidden="true" />}
+            className="w-full h-full"
+          />
+        </span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-[14px] font-semibold truncate" style={{ color: "var(--text-primary)" }}>
+            <HighlightText highlight={item.highlight} fallback={item.name} />
+          </span>
+          <span className="block text-[12px] truncate" style={{ color: "var(--text-muted)" }}>
+            {item.artistOrCreator ? `${item.artistOrCreator} · ` : ""}
+            {fmtCount(item.usageCount)} uses
+          </span>
+        </span>
+        <ChevronRight size={18} style={{ color: "var(--text-muted)" }} className="shrink-0" aria-hidden="true" />
+      </button>
+    );
+  };
+
+  const renderResultItem = (item) => {
+    if (item.type === "person") return renderPersonRow(item);
+    if (item.type === "tag") return renderTagRow(item);
+    if (item.type === "audio") return renderAudioRow(item);
+    return null;
+  };
+
+  const renderVideoGridSkeletons = (count = 10) => (
+    <div data-testid="search-video-grid-skeleton" className="search-video-grid">
+      {Array.from({ length: count }, (_, idx) => (
+        <div
+          key={idx}
+          className="animate-pulse rounded-[8px]"
+          style={{
+            aspectRatio: "9 / 16",
+            background: "var(--bg-elevated)",
+            border: "1px solid rgba(255,255,255,0.06)",
+          }}
+        />
+      ))}
+    </div>
+  );
+
+  const renderSkeletons = (count = 6) => (
+    <div
+      data-testid="search-skeleton"
+      className="rounded-[12px] overflow-hidden"
+      style={{
+        background: "var(--bg-elevated)",
+        border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+      }}
+    >
+      {Array.from({ length: count }, (_, idx) => (
+        <div
+          key={idx}
+          className="flex items-center gap-3 px-3.5 py-3 animate-pulse"
+          style={{
+            minHeight: 64,
+            borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+          }}
+        >
+          <div className="w-11 h-11 rounded-full shrink-0" style={{ background: "var(--bg-secondary)" }} />
+          <div className="flex-1">
+            <div className="h-3.5 rounded w-1/2 mb-2" style={{ background: "var(--bg-secondary)" }} />
+            <div className="h-3 rounded w-1/3" style={{ background: "var(--bg-secondary)" }} />
+          </div>
         </div>
+      ))}
+    </div>
+  );
+
+  const renderEmptyQueryView = () => (
+    <div className="space-y-6">
+      {/* Trending Searches Chips */}
+      <section aria-labelledby="trending-heading">
+        <div className="flex items-center gap-2 px-1 mb-2.5">
+          <TrendingUp size={15} style={{ color: "#FF073A" }} aria-hidden="true" />
+          <h2 id="trending-heading" className="text-[13px] font-bold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+            Trending searches
+          </h2>
+        </div>
+
+        {loadingTrending ? (
+          renderSkeletons(3)
+        ) : trendingData.length > 0 ? (
+          <div className="flex flex-wrap gap-2">
+            {trendingData.map((item, idx) => (
+              <button
+                key={`${item.query}-${idx}`}
+                type="button"
+                onClick={() => submitQueryNow(item.query)}
+                className="inline-flex items-center gap-1.5 px-3.5 min-h-[38px] rounded-[12px] text-[13px] font-medium transition-colors hover:bg-[var(--bg-secondary)]"
+                style={{
+                  background: "var(--bg-elevated)",
+                  color: "var(--text-primary)",
+                  border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+                }}
+              >
+                <TrendingUp size={13} style={{ color: "#FF073A" }} aria-hidden="true" />
+                <span>{item.query}</span>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[13px] px-1" style={{ color: "var(--text-muted)" }}>
+            No trending searches yet.
+          </p>
+        )}
+      </section>
+
+      {/* Recent Searches */}
+      {recent.length > 0 && (
+        <section aria-labelledby="recent-heading">
+          <div className="flex items-center justify-between px-1 mb-2">
+            <div className="flex items-center gap-2">
+              <Clock size={15} style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+              <h2 id="recent-heading" className="text-[13px] font-bold uppercase tracking-wide" style={{ color: "var(--text-muted)" }}>
+                Recent searches
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={clearRecent}
+              className="text-[13px] font-semibold min-h-[36px] px-2"
+              style={{ color: "#FF073A" }}
+            >
+              Clear all
+            </button>
+          </div>
+          <div
+            className="rounded-[12px] overflow-hidden"
+            style={{
+              background: "var(--bg-elevated)",
+              border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+            }}
+          >
+            {recent.map((term) => (
+              <div
+                key={term}
+                className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-[var(--bg-secondary)] transition-colors"
+                style={{
+                  minHeight: 50,
+                  borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => submitQueryNow(term)}
+                  className="flex items-center gap-3 flex-1 min-w-0 text-left"
+                >
+                  <Clock size={16} className="shrink-0" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+                  <span className="truncate text-[14px]" style={{ color: "var(--text-primary)" }}>
+                    {term}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${term} from recent searches`}
+                  onClick={() => removeRecent(term)}
+                  className="shrink-0 w-10 h-10 flex items-center justify-center rounded-full"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
     </div>
   );
 
-  /* ---- Tab content ---- */
-  const renderTabContent = () => {
-    if (activeTab === "trending") {
-      if (loadingTrending) return <SkeletonList count={5} />;
-      if (trendingError) return <ErrorState message={trendingError} onRetry={() => window.location.reload()} />;
-      if (trendingData.length === 0) {
-        return <EmptyState icon={TrendingUp} title="No trending searches yet" sub="Popular searches will appear here." />;
-      }
-      return (
-        <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
-          {trendingData.map((t, i) => (
-            <TrendingQueryRow key={`trend-${t.query}-${i}`} item={t} />
-          ))}
-        </div>
-      );
-    }
-
-    if (activeTab === "creators") {
-      if (loadingCreators) return <SkeletonList count={6} />;
-      if (creatorsError) return <ErrorState message={creatorsError} onRetry={() => window.location.reload()} />;
-      if (creatorsData.length === 0) {
-        return <EmptyState icon={UserIcon} title="No creators to discover" sub="Check back later for new creators." />;
-      }
-      return (
-        <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
-          {creatorsData.map((c) => (
-            <CreatorRow key={`creator-${c.id}`} creator={c} />
-          ))}
-        </div>
-      );
-    }
-
-    // Search-driven tabs
-    if (!hasQuery) {
-      if (activeTab === "top") {
-        return (
-          <>
-            {recent.length > 0 && <RecentList />}
-            {loadingTrending ? (
-              <SkeletonList count={5} />
-            ) : trendingData.length > 0 ? (
-              <>
-                <SectionHeader icon={TrendingUp} title="Trending searches" />
-                <div className="rounded-xl mb-4" style={{ border: "1px solid var(--border)" }}>
-                  {trendingData.map((t, i) => (
-                    <TrendingQueryRow key={`trend-home-${t.query}-${i}`} item={t} />
-                  ))}
-                </div>
-              </>
-            ) : null}
-            {loadingCreators ? (
-              <SkeletonList count={3} />
-            ) : creatorsData.length > 0 ? (
-              <>
-                <SectionHeader icon={Sparkles} title="Creators to follow" />
-                <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
-                  {creatorsData.slice(0, 5).map((c) => (
-                    <CreatorRow key={`creator-home-${c.id}`} creator={c} />
-                  ))}
-                </div>
-              </>
-            ) : null}
-          </>
-        );
-      }
-      return (
-        <EmptyState
-          icon={SearchIcon}
-          title="Start typing to search"
-          sub={`Search ${activeTab === "people" ? "people" : activeTab === "posts" ? "posts" : "hashtags"} on Drandee.`}
-        />
-      );
+  const renderMainBody = () => {
+    if (!hasActiveQuery) {
+      return renderEmptyQueryView();
     }
 
     if (searchError) {
-      return <ErrorState message={searchError} onRetry={retrySearch} />;
-    }
-
-    if (loadingSearch) {
-      return <SkeletonList count={activeTab === "top" ? 8 : 6} />;
-    }
-
-    if (activeTab === "top") {
-      const total = results.users.length + results.posts.length + results.hashtags.length;
-      if (total === 0) {
-        return (
-          <EmptyState
-            icon={SearchIcon}
-            title="No results found"
-            sub={`Nothing matches "${query}". Try a different term.`}
-            actionLabel="Reset search"
-            onAction={resetSearch}
-          />
-        );
-      }
       return (
-        <>
-          {results.users.length > 0 && (
-            <>
-              <SectionHeader icon={UserIcon} title="People" />
-              <div className="rounded-xl mb-4" style={{ border: "1px solid var(--border)" }}>
-                {results.users.slice(0, 5).map((u) => (
-                  <UserRow key={`user-${u.id}`} user={u} />
-                ))}
-              </div>
-            </>
-          )}
-          {results.posts.length > 0 && (
-            <>
-              <SectionHeader icon={FileText} title="Posts" />
-              <PostList posts={results.posts.slice(0, 5)} showMore={false} />
-              <div className="mb-4" />
-            </>
-          )}
-          {results.hashtags.length > 0 && (
-            <>
-              <SectionHeader icon={Hash} title="Hashtags" />
-              <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
-                {results.hashtags.slice(0, 5).map((h) => (
-                  <HashtagRow key={`tag-${h.id}`} tag={h} />
-                ))}
-              </div>
-            </>
-          )}
-        </>
-      );
-    }
-
-    if (activeTab === "people") {
-      if (results.users.length === 0) {
-        return (
-          <EmptyState
-            icon={UserIcon}
-            title="No people found"
-            sub={`No one matches "${query}".`}
-            actionLabel="Reset search"
-            onAction={resetSearch}
-          />
-        );
-      }
-      return (
-        <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
-          {results.users.map((u) => (
-            <UserRow key={`user-${u.id}`} user={u} />
-          ))}
+        <div
+          className="rounded-[12px] px-6 py-10 text-center"
+          style={{
+            background: "var(--bg-elevated)",
+            border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+          }}
+        >
+          <p className="text-[15px] font-semibold mb-1" style={{ color: "var(--text-primary)" }}>
+            Something went wrong
+          </p>
+          <p className="text-[13px] mb-4" style={{ color: "var(--text-muted)" }}>
+            {searchError}
+          </p>
+          <button
+            type="button"
+            onClick={() => setRetryToken((t) => t + 1)}
+            className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full text-[13px] font-semibold text-white"
+            style={{ background: "#CC002B" }}
+          >
+            Retry
+          </button>
         </div>
       );
     }
 
-    if (activeTab === "posts") {
-      if (results.posts.length === 0) {
-        return (
-          <EmptyState
-            icon={FileText}
-            title="No posts found"
-            sub={`No posts match "${query}".`}
-            actionLabel="Reset search"
-            onAction={resetSearch}
-          />
-        );
-      }
-      return <PostList posts={results.posts} showMore={hasMorePosts} />;
+    if (loadingSearch) {
+      return scope === "videos" ? renderVideoGridSkeletons(10) : renderSkeletons(6);
     }
 
-    // hashtags
-    if (results.hashtags.length === 0) {
+    if (results.length === 0) {
       return (
-        <EmptyState
-          icon={Hash}
-          title="No hashtags found"
-          sub={`No hashtags match "${query}".`}
-          actionLabel="Reset search"
-          onAction={resetSearch}
-        />
+        <div
+          data-testid="search-no-results"
+          className="rounded-[12px] px-6 py-12 flex flex-col items-center text-center"
+          style={{
+            background: "var(--bg-elevated)",
+            border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+          }}
+        >
+          <span
+            className="w-12 h-12 rounded-full flex items-center justify-center mb-3"
+            style={{ background: "var(--bg-secondary)", color: "var(--text-muted)" }}
+            aria-hidden="true"
+          >
+            <SearchIcon size={22} />
+          </span>
+          <p className="text-[15px] font-semibold mb-1" style={{ color: "var(--text-primary)" }}>
+            No results for '{trimmedQuery}'
+          </p>
+          <p className="text-[13px] mb-4" style={{ color: "var(--text-muted)" }}>
+            Try checking the spelling or using another keyword.
+          </p>
+          {suggestion && (
+            <button
+              type="button"
+              data-testid="search-did-you-mean"
+              onClick={() => submitQueryNow(suggestion)}
+              className="mb-4 px-4 min-h-[40px] rounded-full text-[13px] font-semibold"
+              style={{
+                background: "var(--bg-secondary)",
+                color: "var(--text-primary)",
+                border: "1px solid #FF073A",
+              }}
+            >
+              Did you mean: <span style={{ color: "#FF073A" }}>{suggestion}</span>?
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={resetSearch}
+            className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-full text-[13px] font-semibold text-white"
+            style={{ background: "#CC002B" }}
+          >
+            Reset search
+          </button>
+        </div>
       );
     }
+
+    const videoItems = results.filter((r) => r.type === "video");
+    const nonVideoItems = results.filter((r) => r.type !== "video");
+
     return (
-      <div className="rounded-xl" style={{ border: "1px solid var(--border)" }}>
-        {results.hashtags.map((h) => (
-          <HashtagRow key={`tag-${h.id}`} tag={h} />
-        ))}
-      </div>
+      <>
+        {hasEmptyCategoryInAll && (
+          <p
+            data-testid="search-other-categories"
+            className="text-[12px] px-1 mb-2"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Showing results in other categories
+          </p>
+        )}
+
+        {scope === "videos" ? (
+          <div data-testid="search-video-grid" className="search-video-grid">
+            {videoItems.map((item, idx) => (
+              <VideoTile
+                key={`video-${item.id}`}
+                item={item}
+                index={idx}
+                onTap={(tapped) => openVideoInModal(tapped, videoItems)}
+              />
+            ))}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {nonVideoItems.length > 0 && (
+              <div
+                data-testid="search-results-list"
+                className="rounded-[12px] overflow-hidden"
+                style={{
+                  background: "var(--bg-elevated)",
+                  border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+                }}
+              >
+                {nonVideoItems.map((item) => renderResultItem(item))}
+              </div>
+            )}
+
+            {videoItems.length > 0 && (
+              <section aria-label="Videos">
+                <div data-testid="search-video-mini-grid" className="search-video-mini-grid">
+                  {videoItems.slice(0, 6).map((item, idx) => (
+                    <VideoTile
+                      key={`mini-video-${item.id}`}
+                      item={item}
+                      index={idx}
+                      onTap={(tapped) => openVideoInModal(tapped, videoItems)}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  data-testid="search-see-all-videos"
+                  onClick={() => handleScopeChange("videos")}
+                  className="mt-2 w-full flex items-center justify-between px-3.5 rounded-[12px] text-[13px] font-semibold hover:bg-[var(--bg-secondary)] transition-colors"
+                  style={{
+                    minHeight: 44,
+                    background: "var(--bg-elevated)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+                  }}
+                >
+                  <span>See all videos</span>
+                  <ChevronRight size={16} style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+                </button>
+              </section>
+            )}
+          </div>
+        )}
+
+        {hasMore && scope !== "all" && (
+          <div ref={loadMoreSentinelRef} className="py-4 text-center">
+            {loadingMore && (
+              <span className="inline-flex items-center gap-2 text-[13px]" style={{ color: "var(--text-muted)" }}>
+                <Loader2 size={16} className="animate-spin" />
+                Loading more…
+              </span>
+            )}
+          </div>
+        )}
+      </>
     );
   };
 
   return (
     <div
-      className="h-[100dvh] overflow-hidden flex flex-col lg:pl-[240px] lg:pt-16"
+      className="min-h-[100dvh] flex flex-col lg:pl-[240px] lg:pt-16"
       style={{ background: "var(--bg-primary)", color: "var(--text-primary)" }}
     >
-      {/* Top bar */}
-      <div
-        className="flex-none z-20"
+      {/* Top sticky header: Search bar + Scope tabs */}
+      <header
+        className="sticky top-0 z-20"
         style={{
           background: "var(--bg-primary)",
-          borderBottom: "1px solid var(--border)",
+          borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
           paddingTop: "env(safe-area-inset-top)",
         }}
       >
-        <div className="flex items-center gap-1.5 sm:gap-2.5 px-2.5 sm:px-3 py-2 sm:py-2.5">
-          <button
-            type="button"
-            aria-label="Go back"
-            onClick={() => navigate(-1)}
-            className="shrink-0 flex items-center justify-center rounded-full"
-            style={{ width: 44, height: 44, color: "var(--text-primary)" }}
-          >
-            <ArrowLeft size={22} />
-          </button>
-
-          <form
-            className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2 rounded-full"
-            style={{
-              background: "var(--bg-secondary)",
-              border: "1px solid var(--border)",
-              padding: "7px 12px",
-            }}
-            onSubmit={(e) => {
-              e.preventDefault();
-              handleSubmit(inputValue);
-            }}
-            role="search"
-          >
-            <SearchIcon size={17} className="shrink-0" style={{ color: "var(--text-muted)" }} />
-            <label htmlFor="search-input" className="sr-only">Search Drandee</label>
-            <input
-              id="search-input"
-              ref={inputRef}
-              type="text"
-              placeholder="Search creators, posts, tags"
-              value={inputValue}
-              onChange={(e) => {
-                setInputValue(e.target.value);
-                setQuery(e.target.value);
-              }}
-              autoComplete="off"
-              className="flex-1 min-w-0 bg-transparent outline-none border-none text-[14px] sm:text-[15px]"
+        <div className="max-w-3xl mx-auto px-3 pt-2.5 pb-2">
+          <div className="flex items-center gap-2 relative">
+            <button
+              type="button"
+              aria-label="Go back"
+              onClick={() => navigate(-1)}
+              className="shrink-0 w-11 h-11 flex items-center justify-center rounded-full hover:bg-[var(--bg-secondary)]"
               style={{ color: "var(--text-primary)" }}
-            />
-            {inputValue && (
-              <button
-                type="button"
-                aria-label="Clear search"
-                onClick={() => {
-                  setInputValue("");
-                  setQuery("");
-                  inputRef.current?.focus();
+            >
+              <ArrowLeft size={20} />
+            </button>
+
+            <form
+              role="search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                submitQueryNow(inputValue);
+              }}
+              className="flex-1 min-w-0 flex items-center gap-2 rounded-[12px] px-3 min-h-[44px] focus-within:ring-2 focus-within:ring-[#FF073A]"
+              style={{
+                background: "var(--bg-elevated)",
+                border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+              }}
+            >
+              <SearchIcon size={17} className="shrink-0" style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+              <label htmlFor="search-input" className="sr-only">
+                Search creators, videos, tags, audio
+              </label>
+              <input
+                id="search-input"
+                ref={inputRef}
+                type="text"
+                maxLength={80}
+                placeholder="Search creators, posts, tags"
+                value={inputValue}
+                onFocus={() => setShowSuggestDropdown(true)}
+                onBlur={() => setTimeout(() => setShowSuggestDropdown(false), 150)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setInputValue(val);
+                  setPage(1);
+                  setQuery(val);
+                  setShowSuggestDropdown(true);
                 }}
-                className="shrink-0 flex items-center justify-center rounded-full"
-                style={{ width: 44, height: 44, color: "var(--text-muted)" }}
-              >
-                <X size={15} />
-              </button>
-            )}
-          </form>
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    resetSearch();
+                  }
+                }}
+                autoComplete="off"
+                className="flex-1 min-w-0 bg-transparent outline-none border-none text-[14px] sm:text-[15px]"
+                style={{ color: "var(--text-primary)" }}
+              />
 
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="shrink-0 text-[13px] sm:text-[14px] font-medium"
-            style={{ color: "var(--primary)", minHeight: 44, padding: "0 4px" }}
-          >
-            Cancel
-          </button>
-        </div>
+              {loadingSearch && (
+                <Loader2
+                  size={16}
+                  data-testid="search-loading-spinner"
+                  className="shrink-0 animate-spin"
+                  style={{ color: "var(--text-muted)" }}
+                  aria-label="Searching"
+                />
+              )}
 
-        {/* Tab bar */}
-        <div
-          className="flex gap-1.5 overflow-x-auto px-3 pb-2.5"
-          style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
-          role="tablist"
-          aria-label="Search categories"
-        >
-          {TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => setActiveTab(tab.id)}
-                className="shrink-0 flex items-center gap-1.5 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors"
+              {inputValue && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={resetSearch}
+                  className="shrink-0 w-9 h-9 flex items-center justify-center rounded-full hover:bg-[var(--bg-secondary)]"
+                  style={{ color: "var(--text-muted)" }}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </form>
+
+            {/* Prefix autocomplete dropdown */}
+            {showSuggestDropdown && suggestionsList.length > 0 && inputValue.trim().length >= 1 && !loadingSearch && (
+              <div
+                data-testid="search-suggest-dropdown"
+                className="absolute left-12 right-0 top-[48px] z-30 rounded-[12px] overflow-hidden shadow-lg"
                 style={{
-                  padding: "7px 14px",
-                  minHeight: 36,
-                  background: isActive ? "color-mix(in srgb, var(--primary) 18%, transparent)" : "var(--bg-secondary)",
-                  color: isActive ? "var(--primary)" : "var(--text-secondary)",
-                  border: `1px solid ${isActive ? "color-mix(in srgb, var(--primary) 40%, transparent)" : "var(--border)"}`,
+                  background: "var(--bg-elevated)",
+                  border: "1px solid var(--border-light, rgba(255,255,255,0.06))",
                 }}
               >
-                <Icon size={14} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+                {suggestionsList.map((s, idx) => (
+                  <button
+                    key={`${s.type}-${s.value}-${idx}`}
+                    type="button"
+                    onMouseDown={(e) => {
+                      e.preventDefault();
+                      submitQueryNow(s.value);
+                    }}
+                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-[var(--bg-secondary)]"
+                    style={{
+                      minHeight: 44,
+                      borderBottom: "1px solid var(--border-light, rgba(255,255,255,0.06))",
+                    }}
+                  >
+                    {s.type === "person" ? (
+                      <UserIcon size={15} style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+                    ) : (
+                      <Music size={15} style={{ color: "var(--text-muted)" }} aria-hidden="true" />
+                    )}
+                    <span className="truncate text-[13px]" style={{ color: "var(--text-primary)" }}>
+                      {s.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
-      {/* Content */}
+          {inputValue.trim().length === 1 && (
+            <p className="text-[12px] pl-14 pt-1" style={{ color: "var(--text-muted)" }}>
+              Type at least 2 characters to search.
+            </p>
+          )}
+        </div>
+
+        {/* Scrollable Scope Tabs */}
+        <div className="max-w-3xl mx-auto px-3">
+          <div
+            role="tablist"
+            aria-label="Search categories"
+            className="flex items-center gap-4 overflow-x-auto"
+            style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
+          >
+            {TABS.map((tab) => {
+              const active = scope === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleScopeChange(tab.id)}
+                  className="shrink-0 min-h-[42px] px-1.5 text-[14px] font-semibold whitespace-nowrap transition-colors"
+                  style={{
+                    color: active ? "var(--text-primary)" : "var(--text-muted)",
+                    borderBottom: active ? "2px solid #FF073A" : "2px solid transparent",
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </header>
+
+      {/* Main content */}
       <main
-        className="flex-1 overflow-y-auto px-3 pt-3"
-        style={{ WebkitOverflowScrolling: "touch", paddingBottom: "calc(80px + env(safe-area-inset-bottom))" }}
+        className="flex-1 w-full max-w-3xl mx-auto px-3 pt-4"
+        style={{ paddingBottom: "calc(88px + env(safe-area-inset-bottom))" }}
       >
-        {renderTabContent()}
+        {/* Screen-reader live result announcement */}
+        <div aria-live="polite" className="sr-only" data-testid="search-live-count">
+          {hasActiveQuery && !loadingSearch && !searchError
+            ? results.length === 0
+              ? `No results for ${trimmedQuery}`
+              : `${results.length} results for ${trimmedQuery}`
+            : ""}
+        </div>
+
+        {renderMainBody()}
       </main>
 
       <Navbar />
+
+      {modalPostId !== null && (
+        <SearchReelsModal
+          videos={modalVideos}
+          initialPostId={modalPostId}
+          onClose={handleCloseVideoModal}
+          onActivePostChange={handleModalPostChange}
+        />
+      )}
     </div>
   );
 };

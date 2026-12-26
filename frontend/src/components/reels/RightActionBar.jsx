@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { RespectIcon, CommentIcon, ShareIcon, BookmarkIcon, DotsIcon, MusicNoteIcon } from './ReelsIcons';
-import { SafeImage } from '../common/SafeImage';
+import { MediaThumb } from '../common/MediaThumb';
 import { resolveMediaUrl } from '../../utils/mediaUrl';
 
 const fmt = (n) => {
@@ -189,12 +189,17 @@ export const RightActionBar = ({
             post.profilePic ||
             null
           );
-          const discImageSrc = hasLinkedAudio
-            ? (audioThumb || creatorAvatar || null)
-            : (creatorAvatar || null);
+          const discPrimary = hasLinkedAudio ? audioThumb : creatorAvatar;
+          const discFallback = hasLinkedAudio ? creatorAvatar : null;
 
-          return discImageSrc ? (
-            <div
+          return (
+            <MediaThumb
+              kind="audio"
+              src={discPrimary}
+              fallbackSrc={discFallback}
+              alt=""
+              loading="lazy"
+              audioIcon={<MusicNoteIcon size={28} filled={true} color="currentColor" testId="reel-audio-svg" />}
               style={{
                 position: 'relative',
                 width: 36,
@@ -208,32 +213,7 @@ export const RightActionBar = ({
                 justifyContent: 'center',
                 animation: paused ? 'none' : 'spinDisc 3s linear infinite',
               }}
-            >
-              <SafeImage
-                src={discImageSrc}
-                alt=""
-                transformWidth={80}
-                loading="lazy"
-                showSkeleton={false}
-                fallback={<MusicNoteIcon size={28} filled={true} color="currentColor" testId="reel-audio-svg" />}
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
-            </div>
-          ) : (
-            <span
-              style={{
-                width: 28,
-                height: 28,
-                background: 'transparent',
-                color: '#FFFFFF',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                animation: paused ? 'none' : 'spinDisc 3s linear infinite',
-              }}
-            >
-              <MusicNoteIcon size={28} filled={true} color="currentColor" testId="reel-audio-svg" />
-            </span>
+            />
           );
         })()}
       </button>

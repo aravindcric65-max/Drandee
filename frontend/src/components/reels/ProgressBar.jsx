@@ -1,6 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
 
-export const ProgressBar = ({ current, total, onSeek }) => {
+export const ProgressBar = ({ current, total, onSeek, barColor }) => {
   const barRef = useRef(null);
   const [dragging, setDragging] = useState(false);
   const width = total > 0 ? ((current + 1) / total) * 100 : 0;
@@ -56,7 +56,7 @@ export const ProgressBar = ({ current, total, onSeek }) => {
     >
       <div style={{
         height: '100%', width: `${width}%`,
-        background: 'linear-gradient(90deg, var(--primary), var(--primary-dark))',
+        background: barColor || 'linear-gradient(90deg, var(--primary), var(--primary-dark))',
         borderRadius: '0 1px 1px 0',
         transition: dragging ? 'none' : 'width 0.3s cubic-bezier(0.4,0,0.2,1)',
       }} />

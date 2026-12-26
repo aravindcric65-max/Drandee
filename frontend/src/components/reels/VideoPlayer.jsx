@@ -4,7 +4,7 @@ import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '.
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
 
-export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, globalMuted = true, onAutoplayBlockedMute, onLoadedData }, ref) => {
+export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, globalMuted = false, onAutoplayBlockedMute, onUnmutedPlaySuccess, onLoadedData }, ref) => {
   const { preferences } = useSettings() || {};
   const autoplayEnabled = preferences?.autoplayVideos !== false;
   const dataSaverMode = !!preferences?.dataSaverMode;
@@ -25,6 +25,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
 
   const [videoError, setVideoError] = useState(() => Boolean(canonicalVideoUrl && isMediaFailed(canonicalVideoUrl)));
   const [hasMetadata, setHasMetadata] = useState(false);
+  const wasPlayingAttemptedRef = useRef(false);
 
   useImperativeHandle(ref, () => videoRef.current);
 
@@ -33,27 +34,44 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
     if (!v || videoError || !canonicalVideoUrl || isMediaFailed(canonicalVideoUrl)) return;
     v.muted = Boolean(globalMuted);
     if (isActive && !paused && autoplayEnabled) {
+      wasPlayingAttemptedRef.current = true;
       try {
         const playPromise = v.play?.();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {
-            if (!globalMuted) {
-              try { v.muted = true; } catch (_) {}
-              onAutoplayBlockedMute?.();
-              try { v.play?.().catch?.(() => {}); } catch (_) {}
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise.then(
+            () => {
+              if (!globalMuted && !v.muted) {
+                onUnmutedPlaySuccess?.(post?.id);
+              }
+            },
+            (err) => {
+              if (err?.name === 'AbortError') return;
+              if (!globalMuted) {
+                try { v.muted = true; } catch (_) {}
+                onAutoplayBlockedMute?.(post?.id);
+                try {
+                  const retryPromise = v.play?.();
+                  if (retryPromise && typeof retryPromise.catch === 'function') {
+                    retryPromise.catch(() => {});
+                  }
+                } catch (_) {}
+              }
             }
-          });
+          );
+        } else if (!globalMuted && !v.muted) {
+          onUnmutedPlaySuccess?.(post?.id);
         }
-      } catch {
-        if (!globalMuted) {
+      } catch (err) {
+        if (!globalMuted && err?.name !== 'AbortError') {
           try { v.muted = true; } catch (_) {}
-          onAutoplayBlockedMute?.();
+          onAutoplayBlockedMute?.(post?.id);
         }
       }
-    } else if (typeof v.pause === 'function') {
+    } else if ((wasPlayingAttemptedRef.current || !v.paused) && typeof v.pause === 'function') {
+      wasPlayingAttemptedRef.current = false;
       v.pause();
     }
-  }, [isActive, paused, autoplayEnabled, videoError, canonicalVideoUrl, globalMuted, onAutoplayBlockedMute]);
+  }, [post?.id, isActive, paused, autoplayEnabled, videoError, canonicalVideoUrl, globalMuted, onAutoplayBlockedMute, onUnmutedPlaySuccess]);
 
   useEffect(() => {
     if (videoRef.current) {

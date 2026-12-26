@@ -19,12 +19,13 @@ describe('Search empty state and reset action', () => {
       ok: true,
       status: 200,
       json: async () => ({
-        success: true,
-        users: [],
-        posts: [],
-        hashtags: [],
-        trending: [],
-        creators: [],
+        results: [],
+        page: 1,
+        hasMore: false,
+        total: 0,
+        queryId: 1,
+        suggestion: null,
+        emptyScopes: [],
       }),
     }));
   });
@@ -46,7 +47,7 @@ describe('Search empty state and reset action', () => {
     fireEvent.change(input, { target: { value: 'zzzz_no_match' } });
 
     const resetBtn = await screen.findByRole('button', { name: 'Reset search' }, { timeout: 3000 });
-    expect(screen.getByText('No results found')).toBeInTheDocument();
+    expect(screen.getByTestId('search-no-results')).toHaveTextContent("No results for 'zzzz_no_match'");
     expect(resetBtn).toHaveClass('min-h-[44px]');
 
     fireEvent.click(resetBtn);

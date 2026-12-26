@@ -1,5 +1,7 @@
 import { useContext, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { UserContext } from "../context/UserContext";
+import { useSettings } from "../context/SettingsContext";
+import { useReelsSound, useReelsControls } from "../hooks/useReelsSound";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import {
@@ -77,7 +79,8 @@ const Reels = () => {
 
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const targetPostId = searchParams.get('postId');
+  const targetPostId = searchParams.get('post') || searchParams.get('postId');
+  const hasPostQueryParam = Boolean(searchParams.get('post'));
 
   /* ── Feed ── */
   const [activeTab, setActiveTab] = useState(_savedTab);
@@ -89,6 +92,7 @@ const Reels = () => {
   const [apiFeed, setApiFeed] = useState(_savedApiFeed);
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedError, setFeedError] = useState(null);
+  const [deepLinkStatus, setDeepLinkStatus] = useState('idle');
   const [scrollCount, setScrollCount] = useState(0);
 
   /* ── Infinite Scroll Pagination ── */
@@ -139,35 +143,34 @@ const Reels = () => {
   const pauseTimer = useRef(null);
   const activeVideoRef = useRef(null);
 
-  const [isMuted, setIsMuted] = useState(true);
-  const handleMuteToggle = useCallback(() => {
-    const nextMuted = !isMuted;
-    const v = activeVideoRef.current;
-    if (v) {
-      try {
-        v.muted = nextMuted;
-      } catch {
-        setIsMuted(true);
-        return;
-      }
-      if (!nextMuted && !paused && typeof v.play === 'function') {
-        try {
-          const playPromise = v.play();
-          if (playPromise && typeof playPromise.catch === 'function') {
-            playPromise.catch(() => {
-              try { v.muted = true; } catch (_) {}
-              setIsMuted(true);
-            });
-          }
-        } catch {
-          try { v.muted = true; } catch (_) {}
-          setIsMuted(true);
-          return;
-        }
-      }
-    }
-    setIsMuted(nextMuted);
-  }, [isMuted, paused]);
+  const { preferences } = useSettings() || {};
+  const dataSaverMode = Boolean(
+    preferences?.dataSaverMode || user?.data_saver_mode || user?.dataSaverMode
+  );
+  const activeFeedPostId = feed[cur]?.id ?? null;
+
+  const {
+    isMuted,
+    handleToggleMute: handleMuteToggle,
+    onAutoplayBlockedMute,
+    onUnmutedPlaySuccess,
+  } = useReelsSound({
+    activePostId: activeFeedPostId,
+    activeVideoRef,
+    paused,
+    dataSaverMode,
+  });
+
+  const {
+    controlsVisible,
+    revealControls,
+    hideControls,
+  } = useReelsControls(activeFeedPostId);
+
+  const handleTopMuteClick = useCallback(() => {
+    handleMuteToggle();
+    revealControls();
+  }, [handleMuteToggle, revealControls]);
 
   /* ── Floating hearts ── */
   const [floatingIcons, setFloatingIcons] = useState([]);
@@ -179,6 +182,7 @@ const Reels = () => {
   const singleTapTimerRef = useRef(null);
   const feedAbortRef = useRef(null);
   const initialLoadAttemptedRef = useRef(false);
+  const fetchedTargetRef = useRef(null);
   const reelsViewportRef = useRef(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -267,7 +271,7 @@ const Reels = () => {
     const notIntSet = new Set((userFeedback?.notInterested || []).map(String));
 
     const visiblePosts = apiFeed.filter((p) => {
-      const isVideo = p?.content_type === 'video' || determineContentType(p) === 'video';
+      const isVideo = p?.content_type === 'video' || determineContentType(p) === 'video' || Boolean(p?.__deepLinked);
       if (!isVideo) return false;
       const cid = String(p.creatorId ?? p.user_id ?? p.creator?.id ?? '');
       if (cid && (blockedSet.has(cid) || mutedSet.has(cid))) return false;
@@ -287,6 +291,67 @@ const Reels = () => {
     return visiblePosts;
   }, [apiFeed, activeTab, user?.savedPosts, user?.following, user?.blockedUsers, userFeedback?.muted, userFeedback?.notInterested, savedTracker, selectedCollection, user?.savedCollections]);
 
+  const filteredFeedRef = useRef(filteredFeed);
+  useEffect(() => { filteredFeedRef.current = filteredFeed; }, [filteredFeed]);
+
+  // Fetch single post directly if deep-linked via /reels?post=<id> and not in feed
+  useEffect(() => {
+    if (!targetPostId) {
+      setDeepLinkStatus('idle');
+      return undefined;
+    }
+
+    const parsed = Number(targetPostId);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      setDeepLinkStatus('unavailable');
+      return undefined;
+    }
+
+    if (filteredFeedRef.current.some((p) => String(p.id) === String(targetPostId))) {
+      setDeepLinkStatus('idle');
+      return undefined;
+    }
+
+    if (fetchedTargetRef.current === String(targetPostId)) return undefined;
+    fetchedTargetRef.current = String(targetPostId);
+
+    const controller = new AbortController();
+    setDeepLinkStatus('loading');
+
+    fetch(`${API_BASE_URL}/posts/${encodeURIComponent(targetPostId)}`, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const data = await res.json();
+        return data?.success && data?.post ? data.post : null;
+      })
+      .then((rawPost) => {
+        if (controller.signal.aborted) return;
+        if (filteredFeedRef.current.some((p) => String(p.id) === String(targetPostId))) {
+          setDeepLinkStatus('idle');
+          return;
+        }
+        if (!rawPost) {
+          setDeepLinkStatus('unavailable');
+          return;
+        }
+        const norm = { ...(normalizePost(rawPost) || rawPost), __deepLinked: true };
+        setApiFeed((prev) => [norm, ...prev.filter((x) => String(x.id) !== String(norm.id))]);
+        setCur(0);
+        setDeepLinkStatus('idle');
+      })
+      .catch((err) => {
+        if (err?.name === 'AbortError' || controller.signal.aborted) return;
+        if (!filteredFeedRef.current.some((p) => String(p.id) === String(targetPostId))) {
+          setDeepLinkStatus('unavailable');
+        }
+      });
+
+    return () => {
+      fetchedTargetRef.current = null;
+      controller.abort();
+    };
+  }, [targetPostId]);
+
   useEffect(() => {
     const prevId = feed[_savedCur]?.id;
     const nextIdx = prevId ? filteredFeed.findIndex(p => p.id === prevId) : -1;
@@ -296,28 +361,17 @@ const Reels = () => {
       const idx = filteredFeed.findIndex(p => String(p.id) === String(targetPostId));
       if (idx >= 0) {
         setCur(idx);
-        // Clear param — found and opened, prevents re-jump on remount
-        setSearchParams(prev => {
-          const next = new URLSearchParams(prev);
-          next.delete('postId');
-          return next;
-        }, { replace: true });
-      } else if (!feedLoading && filteredFeed.length > 0) {
-        // Feed has loaded but post not found — show feedback and clear param
-        setCur(0);
-        setFeedbackMsg(prev => ({ ...prev, __deeplink__: 'notFound' }));
-        setTimeout(() => setFeedbackMsg(prev => {
-          const n = { ...prev };
-          delete n.__deeplink__;
-          return n;
-        }), 3000);
-        setSearchParams(prev => {
-          const next = new URLSearchParams(prev);
-          next.delete('postId');
-          return next;
-        }, { replace: true });
+        setDeepLinkStatus('idle');
+        // Keep ?post= in URL so deep link stays URL-matched; clear legacy postId only
+        if (!hasPostQueryParam) {
+          setSearchParams(prev => {
+            const next = new URLSearchParams(prev);
+            next.delete('postId');
+            return next;
+          }, { replace: true });
+        }
       }
-      // If feedLoading or filteredFeed is empty, keep the param and wait for next render
+      // Single-post fetch & unavailable fallback handled by deep-link effect above
     } else if (nextIdx >= 0) {
       // Keep viewer on the same post after feed update
       setCur(nextIdx);
@@ -424,9 +478,10 @@ const Reels = () => {
     closeAllSheets();
     setPaused(false);
     setShowPauseIcon(false);
+    hideControls();
     setCur(n);
     setScrollCount((prev) => prev + 1);
-  }, [feed.length, closeAllSheets]);
+  }, [feed.length, closeAllSheets, hideControls]);
 
   const refreshReels = useCallback(async () => {
     if (feedAbortRef.current) feedAbortRef.current.abort();
@@ -651,6 +706,7 @@ const Reels = () => {
         lastTapRef.current = 0;
         setPaused((p) => !p);
         setShowPauseIcon(true);
+        revealControls();
         clearTimeout(pauseTimer.current);
         pauseTimer.current = setTimeout(() => {
           setShowPauseIcon(false);
@@ -658,7 +714,7 @@ const Reels = () => {
       }, 240);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anySheetOpen, feed, cur, respectedTracker, user?.respectedVideos]);
+  }, [anySheetOpen, feed, cur, respectedTracker, user?.respectedVideos, revealControls]);
 
   /* ================================================================
      2. RESPECT — Optimistic + server sync
@@ -862,7 +918,8 @@ const Reels = () => {
         onSearch={() => navigate("/search")}
         onViewsClick={() => feed[cur] && setOpenViews(feed[cur].id)}
         muted={isMuted}
-        onToggleMute={handleMuteToggle}
+        muteVisible={controlsVisible}
+        onToggleMute={handleTopMuteClick}
         currentPost={
           feed[cur]
             ? {
@@ -924,7 +981,26 @@ const Reels = () => {
             Refreshing reels...
           </div>
         )}
-        {feedLoading ? (
+        {deepLinkStatus === 'unavailable' ? (
+          <div className="reels-empty-wrap" data-testid="reel-unavailable-state">
+            <p className="reels-empty-txt">This reel is unavailable</p>
+            <button
+              type="button"
+              className="reels-retry-btn"
+              onClick={() => {
+                setDeepLinkStatus('idle');
+                setSearchParams((prev) => {
+                  const next = new URLSearchParams(prev);
+                  next.delete('post');
+                  next.delete('postId');
+                  return next;
+                }, { replace: true });
+              }}
+            >
+              Back to Reels
+            </button>
+          </div>
+        ) : feedLoading || deepLinkStatus === 'loading' ? (
           <div className="reels-empty-wrap">
             <div style={{ width: 40, height: 40, border: '3px solid rgba(255,7,58,0.25)', borderTopColor: 'var(--primary)', borderRadius: '50%', animation: 'spinDisc 0.8s linear infinite', marginBottom: 16 }} />
             <p className="reels-empty-txt">Loading feed...</p>
@@ -996,7 +1072,8 @@ const Reels = () => {
                     paused={paused}
                     speed={speed}
                     globalMuted={isMuted}
-                    onAutoplayBlockedMute={() => setIsMuted(true)}
+                    onAutoplayBlockedMute={onAutoplayBlockedMute}
+                    onUnmutedPlaySuccess={onUnmutedPlaySuccess}
                   />
                 )}
 
