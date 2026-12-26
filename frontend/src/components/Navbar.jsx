@@ -29,11 +29,12 @@ const Navbar = ({
   variant = 'default',
   transparent = false,
 } = {}) => {
-  const isOverlay = Boolean(transparent) || variant === 'overlay';
-  const overlayDropShadow = 'drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6))';
-  const overlayTextShadow = '0 1px 3px rgba(0, 0, 0, 0.6)';
   const navigate = useNavigate();
   const location = useLocation();
+  const isOverlay = Boolean(transparent) || variant === 'overlay';
+  const isReelsRoute = location.pathname === '/reels' || location.pathname.startsWith('/reels/');
+  const isReelsDark = isOverlay || isReelsRoute;
+  const navVariantAttr = isOverlay ? 'overlay' : (isReelsRoute ? 'reels-dark' : 'default');
   const { user, unreadCount } = useContext(UserContext) || {};
   const isDesktop = useMediaQuery('(min-width: 1024px)');
 
@@ -115,28 +116,27 @@ const Navbar = ({
       {/* Top header */}
       <header
         data-testid="desktop-navbar-header"
-        data-variant={isOverlay ? 'overlay' : 'default'}
-        className={`fixed top-0 left-0 right-0 h-16 z-50 flex items-center${isOverlay ? '' : ' border-b navbar-surface-bg'}`}
+        data-variant={navVariantAttr}
+        className={`fixed top-0 left-0 right-0 h-16 z-50 flex items-center border-b${isReelsDark ? '' : ' navbar-surface-bg'}`}
         style={
-          isOverlay
+          isReelsDark
             ? {
-                background: 'transparent',
-                border: 'none',
+                background: '#080808',
+                borderColor: 'rgba(255, 255, 255, 0.08)',
                 boxShadow: 'none',
                 color: '#FFFFFF',
+                backdropFilter: 'blur(10px)',
+                WebkitBackdropFilter: 'blur(10px)',
               }
             : { borderColor: 'var(--border)' }
         }
       >
         {/* Left: logo + wordmark */}
-        <div
-          className="pl-6 flex items-center gap-2.5 shrink-0"
-          style={isOverlay ? { filter: overlayDropShadow, textShadow: overlayTextShadow } : undefined}
-        >
+        <div className="pl-6 flex items-center gap-2.5 shrink-0">
           <span className="logo-chip">
             <DrandeeLogo className="w-8 h-8" />
           </span>
-          <DrandeeWordmark className={`text-xl${isOverlay ? ' !text-white' : ''}`} showGradient={false} />
+          <DrandeeWordmark className={`text-xl${isReelsDark ? ' !text-white' : ''}`} showGradient={false} />
         </div>
 
         {/* Center: search trigger */}
@@ -145,12 +145,11 @@ const Navbar = ({
             onClick={() => navigate('/search')}
             className="w-full h-10 rounded-full flex items-center gap-2.5 px-4 text-left transition-colors hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             style={
-              isOverlay
+              isReelsDark
                 ? {
-                    background: 'rgba(8, 8, 8, 0.35)',
+                    background: 'rgba(255, 255, 255, 0.08)',
                     border: '1px solid rgba(255, 255, 255, 0.14)',
-                    color: '#FFFFFF',
-                    textShadow: overlayTextShadow,
+                    color: 'rgba(255, 255, 255, 0.82)',
                   }
                 : { background: 'var(--bg-secondary)', border: '1px solid var(--border)', color: 'var(--text-secondary)' }
             }
@@ -185,11 +184,11 @@ const Navbar = ({
       {/* Left sidebar */}
       <nav
         data-testid="desktop-navbar-sidebar"
-        data-variant={isOverlay ? 'overlay' : 'default'}
-        className={`fixed left-0 top-16 bottom-0 w-[240px] z-40 hidden lg:flex flex-col py-4 gap-1 px-3 overflow-y-auto${isOverlay ? '' : ' navbar-surface-bg'}`}
+        data-variant={navVariantAttr}
+        className={`fixed left-0 top-16 bottom-0 w-[240px] z-40 hidden lg:flex flex-col py-4 gap-1 px-3 overflow-y-auto${isReelsDark ? '' : ' navbar-surface-bg'}`}
         style={
-          isOverlay
-            ? { background: 'transparent', border: 'none', boxShadow: 'none' }
+          isReelsDark
+            ? { background: '#080808', borderRight: '1px solid rgba(255, 255, 255, 0.08)', boxShadow: 'none' }
             : { borderRight: '1px solid var(--border)' }
         }
         aria-label="Main navigation"
@@ -206,15 +205,12 @@ const Navbar = ({
               }}
               className="flex items-center gap-3 px-3 py-2.5 min-h-[48px] rounded-xl text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
               style={
-                isOverlay
+                isReelsDark
                   ? {
-                      color: activeState ? 'var(--primary)' : '#FFFFFF',
-                      background: activeState
-                        ? 'color-mix(in srgb, var(--primary) 16%, transparent)'
-                        : 'transparent',
+                      color: activeState ? '#FFFFFF' : 'rgba(255, 255, 255, 0.62)',
+                      background: activeState ? 'rgba(255, 7, 58, 0.14)' : 'transparent',
+                      borderLeft: activeState ? '3px solid #FF073A' : '3px solid transparent',
                       fontWeight: activeState ? 600 : 500,
-                      textShadow: overlayTextShadow,
-                      filter: overlayDropShadow,
                     }
                   : {
                       color: activeState ? 'var(--primary)' : 'var(--text-secondary)',
@@ -226,8 +222,8 @@ const Navbar = ({
               }
               onMouseEnter={(e) => {
                 if (!activeState) {
-                  e.currentTarget.style.background = isOverlay
-                    ? 'rgba(255, 255, 255, 0.1)'
+                  e.currentTarget.style.background = isReelsDark
+                    ? 'rgba(255, 255, 255, 0.08)'
                     : 'var(--bg-secondary)';
                 }
               }}
@@ -238,7 +234,7 @@ const Navbar = ({
               <span className="flex items-center justify-center w-6 h-6 shrink-0">
                 {React.cloneElement(item.icon, item.icon.type === Bell || item.icon.type === Settings
                   ? { active: activeState, size: 24, strokeWidth: activeState ? 2 : 1.8 }
-                  : { active: activeState })}
+                  : { active: activeState, inactiveStroke: isReelsDark ? 'rgba(255, 255, 255, 0.62)' : 'currentColor' })}
               </span>
               <span className="text-sm">{item.label}</span>
               {item.badge > 0 && (
@@ -262,12 +258,19 @@ const Navbar = ({
   const renderMobileNav = () => (
     <nav
       data-testid="mobile-navbar"
-      data-variant={isOverlay ? 'overlay' : 'default'}
-      className={isOverlay ? 'reels-nav reels-nav--overlay' : 'reels-nav'}
+      data-variant={navVariantAttr}
+      className={isReelsDark ? 'reels-nav reels-nav--dark' : 'reels-nav'}
       onClick={(e) => e.stopPropagation()}
       style={
-        isOverlay
-          ? { zIndex: 40, background: 'transparent', border: 'none', boxShadow: 'none' }
+        isReelsDark
+          ? {
+              zIndex: 40,
+              background: '#080808',
+              borderTop: '1px solid rgba(255, 255, 255, 0.08)',
+              backdropFilter: 'blur(10px)',
+              WebkitBackdropFilter: 'blur(10px)',
+              boxShadow: 'none',
+            }
           : { zIndex: 40 }
       }
     >
@@ -307,27 +310,33 @@ const Navbar = ({
             <div
               className="reels-nav-icon"
               style={
-                isOverlay
-                  ? { opacity: activeState ? 1 : 0.85, color: '#FFFFFF', filter: overlayDropShadow }
+                isReelsDark
+                  ? { opacity: 1, color: activeState ? '#FFFFFF' : 'rgba(255, 255, 255, 0.62)' }
                   : { opacity: activeState ? 1 : 0.85, color: activeState ? 'var(--text-primary)' : 'var(--text-muted)' }
               }
             >
               {React.cloneElement(item.icon, {
                 active: activeState,
-                inactiveStroke: isOverlay ? '#FFFFFF' : 'var(--text-muted)',
+                inactiveStroke: isReelsDark ? 'rgba(255, 255, 255, 0.62)' : 'var(--text-muted)',
               })}
             </div>
             <span
               className="reels-nav-label"
               style={
-                isOverlay
-                  ? { color: '#FFFFFF', fontWeight: activeState ? 600 : 500, textShadow: overlayTextShadow }
+                isReelsDark
+                  ? { color: activeState ? '#FFFFFF' : 'rgba(255, 255, 255, 0.62)', fontWeight: activeState ? 600 : 500 }
                   : { color: activeState ? 'var(--text-primary)' : 'var(--text-muted)', fontWeight: activeState ? 600 : 500 }
               }
             >
               {item.label}
             </span>
-            {activeState && <div className="reels-nav-dot" />}
+            {activeState && (
+              <div
+                data-testid="reels-nav-dot"
+                className="reels-nav-dot"
+                style={isReelsDark ? { background: '#FF073A' } : undefined}
+              />
+            )}
           </div>
         );
       })}

@@ -179,7 +179,7 @@ const AppRoutes = () => {
   }, [location.pathname]);
   // ── end GA4 tracker ───────────────────────────────────────────────────────
 
-  const hideNavbarRoutes = ['/login', '/spotlight', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
+  const hideNavbarRoutes = ['/login', '/spotlight', '/reels', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
 
   return (

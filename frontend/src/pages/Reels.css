@@ -703,6 +703,18 @@
   box-shadow: none;
 }
 
+.reels-nav--dark {
+  background: #080808;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: none;
+}
+
+.reels-nav--dark .reels-nav-dot {
+  background: #FF073A;
+}
+
 .reels-nav-item {
   display: flex;
   flex-direction: column;
