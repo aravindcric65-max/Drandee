@@ -20,7 +20,7 @@ const samplePost = {
 };
 
 describe('Item 4: Clean full-screen Reels UI', () => {
-  test('RightActionBar renders idle #FFFFFF crafted glass discs and turns engaged states #FF073A with red rim + glow while keeping counts #FFFFFF', () => {
+  test('RightActionBar renders flat 2D white filled icons and turns engaged states #FF073A with glow while keeping counts #FFFFFF', () => {
     const fs = require('fs');
     const path = require('path');
     const { rerender } = render(
@@ -135,6 +135,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(respectSvg).toHaveAttribute('fill', '#FF073A');
     const respectCircle = within(respectBtn).getByTestId('reel-action-circle');
     expect(respectCircle.style.color).toBe('rgb(255, 7, 58)');
+    expect(respectCircle.style.backgroundColor).toBe('rgba(255, 7, 58, 0.18)');
     expect(respectCircle.style.filter).toContain('rgba(255, 7, 58, 0.55)');
     expect(respectCircle.style.boxShadow).toBe('');
     expect(screen.getByText('13').style.color).toBe('rgb(255, 255, 255)');
@@ -142,22 +143,25 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const savedBtn = screen.getByRole('button', { name: 'Remove from saved' });
     expect(within(savedBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
     expect(within(savedBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
+    expect(within(savedBtn).getByTestId('reel-action-circle').style.backgroundColor).toBe('rgba(255, 7, 58, 0.18)');
 
     const commentBtn = screen.getByRole('button', { name: 'Comment' });
+    expect(within(commentBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
     expect(within(commentBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
 
     // Share remains white idle when inactive
     const shareCircle = within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle');
     expect(shareCircle.style.color).toBe('rgb(255, 255, 255)');
+    expect(shareCircle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
 
-    // Closing comment panel reverts Comment back to #FFFFFF
+    // Closing comment panel reverts Comment back to #FFFFFF and opens Share in #FF073A
     rerender(
       <RightActionBar
         post={samplePost}
         respected={true}
         saved={true}
         commentActive={false}
-        shareActive={false}
+        shareActive={true}
         liveRespects={13}
         commentCount={3}
         shareCount={1}
@@ -170,7 +174,11 @@ describe('Item 4: Clean full-screen Reels UI', () => {
         onAudioClick={jest.fn()}
       />
     );
-    expect(within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
+    const closedCommentCircle = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle');
+    expect(closedCommentCircle.style.color).toBe('rgb(255, 255, 255)');
+    expect(closedCommentCircle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
   });
 
   test('BottomSection renders compact username + accent bar, scrim, and >=44px Follow toggle states', () => {
