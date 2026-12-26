@@ -55,6 +55,13 @@
 /* ── Base ── */
 
 .reels-page {
+  --bg-primary: #080808;
+  --bg-elevated: #1C1C22;
+  --bg-secondary: #1C1C22;
+  --border: #2E2E38;
+  --text-primary: #FFFFFF;
+  --text-secondary: #F3F4F6;
+  --text-muted: #9CA3AF;
   background: #080808;
   height: 100vh;
   height: 100dvh;
@@ -105,6 +112,7 @@
   background: #080808;
   overflow: hidden;
   cursor: pointer;
+  z-index: 1;
 }
 
 @media (min-width: 1024px) {
@@ -140,6 +148,7 @@
   width: 100%;
   height: 100%;
   background: #080808;
+  z-index: 1;
 }
 
 .reels-video {
@@ -150,6 +159,7 @@
   background: #080808;
   object-fit: contain;
   object-position: center;
+  z-index: 1;
 }
 
 .reels-vignette {
@@ -162,7 +172,7 @@
     transparent 100%
   );
   pointer-events: none;
-  z-index: 1;
+  z-index: 2;
 }
 
 /* ── Pause Indicator ── */
@@ -199,7 +209,7 @@
 
 .reels-card-body {
   position: relative;
-  z-index: 2;
+  z-index: 5;
   display: flex;
   align-items: flex-end;
   padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
@@ -805,23 +815,32 @@
 /* ── Overlay / Sheet ── */
 
 .reels-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
-  z-index: 100;
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 210;
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   animation: fadeIn 0.2s ease;
 }
 
 .reels-sheet {
+  position: relative;
+  z-index: 220;
   width: 100%;
+  max-width: 540px;
+  max-height: 85dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-elevated, #1C1C22);
+  color: #FFFFFF;
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
   border-top: 1px solid var(--border, #2E2E38);
-  padding: 0 16px 24px;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
@@ -829,15 +848,21 @@
 }
 
 .reels-sheet-tall {
+  position: relative;
+  z-index: 220;
   width: 100%;
+  max-width: 540px;
   height: 65vh;
+  max-height: 85dvh;
   background: var(--bg-elevated, #1C1C22);
+  color: #FFFFFF;
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
   border-top: 1px solid var(--border, #2E2E38);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
   animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }

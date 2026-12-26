@@ -105,16 +105,18 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
     <AnimatePresence>
       {isOpen && (
         <div
+          data-testid="comment-modal-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Comments"
-          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20"
+          className={`fixed inset-0 z-[210] flex items-end sm:items-center justify-center sm:p-4 ${dark ? 'bg-black/55' : 'bg-black/45'} backdrop-blur-sm`}
           onClick={onClose}
         >
           <motion.div 
+            data-testid="comment-modal-sheet"
             ref={modalRef}
             variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
-            className={`w-full sm:max-w-[420px] h-[60vh] sm:h-[60vh] ${dark ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative`}
+            className={`w-full sm:max-w-[420px] h-[60vh] sm:h-[60vh] z-[220] ${dark ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden overscroll-contain relative`}
           >
             <div className={`w-full pt-4 pb-3 flex flex-col items-center border-b border-[var(--border)] bg-[var(--bg-secondary)] relative shrink-0`}>
               <div className="w-10 h-1.5 bg-[var(--border)] rounded-full mb-3 sm:hidden cursor-pointer" onClick={onClose} />

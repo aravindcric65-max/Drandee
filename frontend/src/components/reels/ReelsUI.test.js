@@ -399,4 +399,110 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       errSpy.mockRestore();
     }
   });
+
+  test('all Reels bottom sheets stack cleanly above video (z:1) and bottom nav (z:40) without parent clipping', async () => {
+    const fs = require('fs');
+    const path = require('path');
+    const origFetch = global.fetch;
+    const origPlay = HTMLMediaElement.prototype.play;
+    const origPause = HTMLMediaElement.prototype.pause;
+    HTMLMediaElement.prototype.pause = jest.fn();
+    HTMLMediaElement.prototype.play = jest.fn().mockResolvedValue(undefined);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        posts: [
+          {
+            ...samplePost,
+            id: 501,
+            type: 'video',
+            content_type: 'video',
+            videoUrl: 'https://cdn.example.com/reel-501.mp4',
+          },
+        ],
+        pagination: { hasMore: false },
+      }),
+    });
+
+    try {
+      const reelsCss = fs.readFileSync(path.resolve(__dirname, '../../pages/Reels.css'), 'utf8');
+      const extractZ = (sel) => {
+        const re = new RegExp(`${sel}\\s*\\{[^}]*z-index:\\s*(\\d+)`, 'm');
+        const m = reelsCss.match(re);
+        return m ? Number(m[1]) : 0;
+      };
+      const videoCssZ = extractZ('\\.reels-video-container');
+      const overlayCssZ = extractZ('\\.reels-overlay');
+      const sheetCssZ = extractZ('\\.reels-sheet');
+      const navCssZ = extractZ('\\.reels-nav');
+      expect(videoCssZ).toBe(1);
+      expect(overlayCssZ).toBeGreaterThan(navCssZ);
+      expect(sheetCssZ).toBeGreaterThan(overlayCssZ);
+      expect(reelsCss).toMatch(/\.reels-overlay\s*\{[^}]*position:\s*fixed/s);
+
+      render(
+        <MemoryRouter initialEntries={['/reels']}>
+          <SettingsContext.Provider value={{ preferences: { autoplayVideos: true, dataSaverMode: false } }}>
+            <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [] }, posts: [] }}>
+              <Reels />
+            </UserContext.Provider>
+          </SettingsContext.Provider>
+        </MemoryRouter>
+      );
+
+      const videos = await screen.findAllByLabelText(/Evening busking on the beach/i);
+      const video = videos[0];
+      const videoWrap = screen.getAllByTestId('reel-video-container')[0];
+      const videoZ = Number(videoWrap.style.zIndex || 0);
+      expect(videoZ).toBe(1);
+      expect(Number(video.style.zIndex || 0)).toBe(1);
+
+      const activeBar = within(screen.getAllByTestId('reels-right-action-bar')[0]);
+
+      // Comment sheet sits above video & nav, stays open when tapping underlying reel viewport
+      fireEvent.click(activeBar.getByRole('button', { name: 'Comment' }));
+      const cmtOverlay = screen.getByTestId('comment-modal-overlay');
+      const cmtSheet = screen.getByTestId('comment-modal-sheet');
+      expect(cmtOverlay).toHaveClass('fixed', 'z-[210]');
+      expect(cmtSheet).toHaveClass('z-[220]');
+      fireEvent.click(screen.getByTestId('reels-viewport'));
+      expect(screen.getByTestId('comment-modal-sheet')).toBeInTheDocument();
+      fireEvent.click(cmtOverlay);
+
+      // Share sheet
+      fireEvent.click(activeBar.getByRole('button', { name: 'Share' }));
+      const shareOverlay = screen.getByTestId('reels-share-overlay');
+      expect(shareOverlay).toHaveClass('reels-overlay');
+      expect(screen.getByTestId('reels-share-sheet')).toHaveClass('reels-sheet');
+      fireEvent.click(shareOverlay);
+
+      // Save sheet
+      fireEvent.click(activeBar.getByRole('button', { name: 'Save' }));
+      const saveOverlay = screen.getByTestId('reels-save-overlay');
+      expect(saveOverlay).toHaveClass('reels-overlay');
+      expect(screen.getByTestId('reels-save-sheet')).toHaveClass('reels-sheet');
+      fireEvent.click(saveOverlay);
+
+      // More sheet (PrivacyMenu)
+      fireEvent.click(activeBar.getByRole('button', { name: 'More options' }));
+      const moreOverlay = screen.getByTestId('reels-more-overlay');
+      const moreSheet = screen.getByTestId('reels-more-sheet');
+      expect(moreOverlay.style.position).toBe('fixed');
+      expect(Number(moreOverlay.style.zIndex)).toBe(210);
+      expect(Number(moreSheet.style.zIndex)).toBe(220);
+      expect(Number(moreOverlay.style.zIndex)).toBeGreaterThan(videoZ);
+      fireEvent.click(moreOverlay);
+
+      // Viewers sheet
+      fireEvent.click(screen.getByRole('button', { name: 'Post views' }));
+      expect(screen.getByTestId('viewers-modal-overlay')).toHaveClass('fixed', 'z-[210]');
+      expect(screen.getByTestId('viewers-modal-sheet')).toHaveClass('fixed', 'z-[220]');
+    } finally {
+      global.fetch = origFetch;
+      HTMLMediaElement.prototype.play = origPlay;
+      HTMLMediaElement.prototype.pause = origPause;
+    }
+  });
 });

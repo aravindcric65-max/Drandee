@@ -157,11 +157,16 @@ export const PrivacyMenu = ({
   /* ── Overlay wrapper ── */
   return (
     <div
-      style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)', zIndex: 110, display: 'flex', alignItems: 'flex-end', animation: 'fadeIn 0.2s ease' }}
+      data-testid="reels-more-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="More options"
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', zIndex: 210, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', animation: 'fadeIn 0.2s ease' }}
       onClick={onClose}
     >
       <div
-        style={{ width: '100%', background: 'var(--bg-elevated, #1C1C22)', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTop: '1px solid var(--border, #2E2E38)', padding: '0 20px 32px', maxHeight: '85vh', overflowY: 'auto', animation: 'slideUp 0.28s cubic-bezier(0.4,0,0.2,1)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}
+        data-testid="reels-more-sheet"
+        style={{ position: 'relative', zIndex: 220, width: '100%', maxWidth: 540, background: 'var(--bg-elevated, #1C1C22)', color: '#FFFFFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTop: '1px solid var(--border, #2E2E38)', padding: '0 20px calc(32px + env(safe-area-inset-bottom, 0px))', maxHeight: '85dvh', overflowY: 'auto', overscrollBehavior: 'contain', animation: 'slideUp 0.28s cubic-bezier(0.4,0,0.2,1)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}
         onClick={e => e.stopPropagation()}
       >
         {/* Handle */}

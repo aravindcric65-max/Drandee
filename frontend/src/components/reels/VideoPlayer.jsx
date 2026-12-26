@@ -108,7 +108,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   }, [onLoadedData]);
 
   return (
-    <div data-testid="reel-video-container" className="reels-video-container" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', backgroundColor: '#080808' }}>
+    <div data-testid="reel-video-container" className="reels-video-container" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', backgroundColor: '#080808', zIndex: 1 }}>
       {canonicalVideoUrl?.trim() ? (
         !videoError ? (
           <>
@@ -144,6 +144,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
                 inset: 0,
                 width: '100%',
                 height: '100%',
+                zIndex: 1,
                 aspectRatio: hasMetadata ? undefined : '9 / 16',
                 backgroundColor: '#080808',
                 objectFit: 'contain',

@@ -689,6 +689,7 @@ const Reels = () => {
       setCollectionName("");
       setOpenCmt(null);
       setOpenShare(null);
+      setOpenPrivacy(null);
     }
   };
 
@@ -999,7 +1000,7 @@ const Reels = () => {
 
                 {/* Floating double-tap hearts */}
                 {isActive && floatingIcons.map((f) => (
-                  <div key={f.id} style={{ position: 'absolute', left: f.x - 40, top: f.y - 40, pointerEvents: 'none', animation: 'floatUp 1s ease-out forwards', zIndex: 100 }}>
+                  <div key={f.id} style={{ position: 'absolute', left: f.x - 40, top: f.y - 40, pointerEvents: 'none', animation: 'floatUp 1s ease-out forwards', zIndex: 10 }}>
                     <DoubleTapIcon color={f.color} />
                   </div>
                 ))}
@@ -1205,8 +1206,15 @@ const Reels = () => {
           SHEET — SHARE
       ================================================================ */}
       {openShare && (
-        <div className="reels-overlay" onClick={() => setOpenShare(null)}>
-          <div className="reels-sheet" onClick={(e) => e.stopPropagation()}>
+        <div
+          data-testid="reels-share-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share"
+          className="reels-overlay"
+          onClick={() => setOpenShare(null)}
+        >
+          <div data-testid="reels-share-sheet" className="reels-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="reels-handle" />
             <p className="reels-sheet-title">Share</p>
             <div className="reels-share-banner">
@@ -1249,8 +1257,15 @@ const Reels = () => {
           SHEET — SAVE
       ================================================================ */}
       {openSave && (
-        <div className="reels-overlay" onClick={(e) => e.target === e.currentTarget && setOpenSave(null)}>
-          <div className="reels-sheet" onClick={(e) => e.stopPropagation()}>
+        <div
+          data-testid="reels-save-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Save post"
+          className="reels-overlay"
+          onClick={(e) => e.target === e.currentTarget && setOpenSave(null)}
+        >
+          <div data-testid="reels-save-sheet" className="reels-sheet" onClick={(e) => e.stopPropagation()}>
             <div className="reels-handle" />
             <p className="reels-sheet-title">Save post</p>
             <div className="reels-save-body">
