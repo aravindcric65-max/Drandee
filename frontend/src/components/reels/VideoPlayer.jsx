@@ -4,7 +4,7 @@ import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '.
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
 
-export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, globalMuted = true, onAutoplayBlockedMute, onLoadedData }, ref) => {
+export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, globalMuted = false, onAutoplayBlockedMute, onUnmutedPlaySuccess, onLoadedData }, ref) => {
   const { preferences } = useSettings() || {};
   const autoplayEnabled = preferences?.autoplayVideos !== false;
   const dataSaverMode = !!preferences?.dataSaverMode;
@@ -37,20 +37,29 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
       wasPlayingAttemptedRef.current = true;
       try {
         const playPromise = v.play?.();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch((err) => {
-            if (err?.name === 'AbortError') return;
-            if (!globalMuted) {
-              try { v.muted = true; } catch (_) {}
-              onAutoplayBlockedMute?.(post?.id);
-              try {
-                const retryPromise = v.play?.();
-                if (retryPromise && typeof retryPromise.catch === 'function') {
-                  retryPromise.catch(() => {});
-                }
-              } catch (_) {}
+        if (playPromise && typeof playPromise.then === 'function') {
+          playPromise.then(
+            () => {
+              if (!globalMuted && !v.muted) {
+                onUnmutedPlaySuccess?.(post?.id);
+              }
+            },
+            (err) => {
+              if (err?.name === 'AbortError') return;
+              if (!globalMuted) {
+                try { v.muted = true; } catch (_) {}
+                onAutoplayBlockedMute?.(post?.id);
+                try {
+                  const retryPromise = v.play?.();
+                  if (retryPromise && typeof retryPromise.catch === 'function') {
+                    retryPromise.catch(() => {});
+                  }
+                } catch (_) {}
+              }
             }
-          });
+          );
+        } else if (!globalMuted && !v.muted) {
+          onUnmutedPlaySuccess?.(post?.id);
         }
       } catch (err) {
         if (!globalMuted && err?.name !== 'AbortError') {
@@ -62,7 +71,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
       wasPlayingAttemptedRef.current = false;
       v.pause();
     }
-  }, [post?.id, isActive, paused, autoplayEnabled, videoError, canonicalVideoUrl, globalMuted, onAutoplayBlockedMute]);
+  }, [post?.id, isActive, paused, autoplayEnabled, videoError, canonicalVideoUrl, globalMuted, onAutoplayBlockedMute, onUnmutedPlaySuccess]);
 
   useEffect(() => {
     if (videoRef.current) {

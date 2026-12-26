@@ -3,10 +3,9 @@ import { useNavigate } from "react-router-dom";
 import { ArrowDown } from "lucide-react";
 import { UserContext } from "../../context/UserContext";
 import { useSettings } from "../../context/SettingsContext";
-import { useReelsSound } from "../../hooks/useReelsSound";
+import { useReelsSound, useReelsControls } from "../../hooks/useReelsSound";
 import { VideoPlayer } from "../reels/VideoPlayer";
 import { TopSection } from "../reels/TopSection";
-import { SoundPill } from "../reels/SoundPill";
 import { RightActionBar } from "../reels/RightActionBar";
 import { BottomSection } from "../reels/BottomSection";
 import { ProgressBar } from "../reels/ProgressBar";
@@ -112,6 +111,7 @@ export const SearchReelsModal = ({
 
   const [cur, setCur] = useState(initialIdx);
   const [paused, setPaused] = useState(false);
+  const [showPauseIcon, setShowPauseIcon] = useState(false);
   const [readyVideoMap, setReadyVideoMap] = useState({});
   const [speed, setSpeed] = useState(1.0);
   const [expandedCaption, setExpandedCaption] = useState({});
@@ -130,6 +130,7 @@ export const SearchReelsModal = ({
   const [showSwipeHint, setShowSwipeHint] = useState(false);
 
   const activeVideoRef = useRef(null);
+  const pauseIndicatorTimerRef = useRef(null);
   const touchStartYRef = useRef(null);
   const touchMovedRef = useRef(false);
   const gestureLockUntilRef = useRef(0);
@@ -141,16 +142,30 @@ export const SearchReelsModal = ({
 
   const {
     isMuted,
-    showSoundPill,
     handleToggleMute: handleMuteToggle,
-    handleSoundPillTap,
     onAutoplayBlockedMute,
+    onUnmutedPlaySuccess,
   } = useReelsSound({
     activePostId: currentActiveId,
     activeVideoRef,
     paused,
     dataSaverMode,
   });
+
+  const {
+    controlsVisible,
+    revealControls,
+    hideControls,
+  } = useReelsControls(currentActiveId);
+
+  const handleTopMuteClick = useCallback(() => {
+    handleMuteToggle();
+    revealControls();
+  }, [handleMuteToggle, revealControls]);
+
+  useEffect(() => () => {
+    if (pauseIndicatorTimerRef.current) window.clearTimeout(pauseIndicatorTimerRef.current);
+  }, []);
 
   useEffect(() => {
     setCur(initialIdx);
@@ -184,9 +199,11 @@ export const SearchReelsModal = ({
       if (clamped === cur) return;
       setCur(clamped);
       setPaused(false);
+      setShowPauseIcon(false);
+      hideControls();
       onActivePostChange?.(items[clamped]);
     },
-    [items, cur, onActivePostChange]
+    [items, cur, onActivePostChange, hideControls]
   );
 
   // Escape & ArrowUp/ArrowDown keyboard handling
@@ -365,7 +382,8 @@ export const SearchReelsModal = ({
       <div ref={closeButtonRef}>
         <TopSection
           muted={isMuted}
-          onToggleMute={handleMuteToggle}
+          muteVisible={controlsVisible}
+          onToggleMute={handleTopMuteClick}
           onClose={onClose}
           hideTabs={true}
           currentPost={currentPost}
@@ -384,14 +402,15 @@ export const SearchReelsModal = ({
         onWheel={handleWheel}
         onClick={() => {
           if (touchMovedRef.current || anySheetOpen) return;
-          if (showSoundPill) {
-            handleSoundPillTap();
-            return;
-          }
           setPaused((p) => !p);
+          setShowPauseIcon(true);
+          revealControls();
+          if (pauseIndicatorTimerRef.current) window.clearTimeout(pauseIndicatorTimerRef.current);
+          pauseIndicatorTimerRef.current = window.setTimeout(() => {
+            setShowPauseIcon(false);
+          }, 1600);
         }}
       >
-        <SoundPill visible={showSoundPill} onTap={handleSoundPillTap} />
         {items.map((p, i) => {
           const isActive = i === cur;
           const respected =
@@ -448,9 +467,22 @@ export const SearchReelsModal = ({
                     speed={speed}
                     globalMuted={isMuted}
                     onAutoplayBlockedMute={onAutoplayBlockedMute}
+                    onUnmutedPlaySuccess={onUnmutedPlaySuccess}
                     onLoadedData={() => handleSlideLoadedData(p.id)}
                   />
                 </>
+              )}
+
+              {showPauseIcon && isActive && (
+                <div className="pause-icon" data-testid="search-modal-pause-icon" aria-hidden="true">
+                  <svg width="40" height="40" viewBox="0 0 24 24" fill="white">
+                    {paused ? (
+                      <path d="M8 5v14l11-7z" />
+                    ) : (
+                      <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z" />
+                    )}
+                  </svg>
+                </div>
               )}
 
               <div className="reels-card-body">

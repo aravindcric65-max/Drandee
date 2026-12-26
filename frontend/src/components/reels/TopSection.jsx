@@ -16,7 +16,7 @@ const TABS = [
   { id: 'saved', label: 'Saved' },
 ];
 
-export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, onViewsClick, muted = true, onToggleMute, onClose, hideTabs = false, currentPost, scrollCount = 0, user, onBadgeClick, selectedCollection, onCollectionChange }) => {
+export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, onViewsClick, muted = false, muteVisible = false, onToggleMute, onClose, hideTabs = false, currentPost, scrollCount = 0, user, onBadgeClick, selectedCollection, onCollectionChange }) => {
   const lastTabTapRef = useRef({ tab: null, time: 0 });
   const friends = Array.isArray(user?.following) ? user.following.slice(0, 8) : [];
   const collections = ['all', ...Array.from(new Set(Object.values(user?.savedCollections || {})))];
@@ -101,6 +101,8 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
               data-testid="reel-top-mute-btn"
               aria-label={muted ? 'Unmute' : 'Mute'}
               aria-pressed={!muted}
+              aria-hidden={!muteVisible || undefined}
+              tabIndex={muteVisible ? 0 : -1}
               onClick={(e) => { e.stopPropagation(); onToggleMute(); }}
               style={{
                 background: 'transparent',
@@ -108,7 +110,7 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
                 border: 'none',
                 borderRadius: 0,
                 boxShadow: 'none',
-                cursor: 'pointer',
+                cursor: muteVisible ? 'pointer' : 'default',
                 padding: 0,
                 minHeight: 44,
                 minWidth: 44,
@@ -120,6 +122,9 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
                 flexShrink: 0,
                 color: '#FFFFFF',
                 filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))',
+                opacity: muteVisible ? 1 : 0,
+                pointerEvents: muteVisible ? 'auto' : 'none',
+                transition: 'opacity 180ms ease',
               }}
             >
               <SoundStateIcon muted={muted} size={24} testId="reel-mute-svg" />

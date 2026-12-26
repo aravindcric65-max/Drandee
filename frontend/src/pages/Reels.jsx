@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { UserContext } from "../context/UserContext";
 import { useSettings } from "../context/SettingsContext";
-import { useReelsSound } from "../hooks/useReelsSound";
+import { useReelsSound, useReelsControls } from "../hooks/useReelsSound";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import {
@@ -17,7 +17,6 @@ import "./Reels.css";
 import { VideoPlayer } from "../components/reels/VideoPlayer";
 import { ProgressBar } from "../components/reels/ProgressBar";
 import { TopSection } from "../components/reels/TopSection";
-import { SoundPill } from "../components/reels/SoundPill";
 import { BottomSection } from "../components/reels/BottomSection";
 import { RightActionBar } from "../components/reels/RightActionBar";
 import { AudioPage } from "../components/reels/AudioPage";
@@ -152,16 +151,26 @@ const Reels = () => {
 
   const {
     isMuted,
-    showSoundPill,
     handleToggleMute: handleMuteToggle,
-    handleSoundPillTap,
     onAutoplayBlockedMute,
+    onUnmutedPlaySuccess,
   } = useReelsSound({
     activePostId: activeFeedPostId,
     activeVideoRef,
     paused,
     dataSaverMode,
   });
+
+  const {
+    controlsVisible,
+    revealControls,
+    hideControls,
+  } = useReelsControls(activeFeedPostId);
+
+  const handleTopMuteClick = useCallback(() => {
+    handleMuteToggle();
+    revealControls();
+  }, [handleMuteToggle, revealControls]);
 
   /* ── Floating hearts ── */
   const [floatingIcons, setFloatingIcons] = useState([]);
@@ -469,9 +478,10 @@ const Reels = () => {
     closeAllSheets();
     setPaused(false);
     setShowPauseIcon(false);
+    hideControls();
     setCur(n);
     setScrollCount((prev) => prev + 1);
-  }, [feed.length, closeAllSheets]);
+  }, [feed.length, closeAllSheets, hideControls]);
 
   const refreshReels = useCallback(async () => {
     if (feedAbortRef.current) feedAbortRef.current.abort();
@@ -660,15 +670,6 @@ const Reels = () => {
       return;
     }
     if (anySheetOpen) return;
-    if (showSoundPill) {
-      if (singleTapTimerRef.current) {
-        clearTimeout(singleTapTimerRef.current);
-        singleTapTimerRef.current = null;
-      }
-      lastTapRef.current = 0;
-      handleSoundPillTap();
-      return;
-    }
     const now = Date.now();
     const tapX = e.clientX;
     const tapY = e.clientY;
@@ -705,6 +706,7 @@ const Reels = () => {
         lastTapRef.current = 0;
         setPaused((p) => !p);
         setShowPauseIcon(true);
+        revealControls();
         clearTimeout(pauseTimer.current);
         pauseTimer.current = setTimeout(() => {
           setShowPauseIcon(false);
@@ -712,7 +714,7 @@ const Reels = () => {
       }, 240);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anySheetOpen, feed, cur, respectedTracker, user?.respectedVideos, showSoundPill, handleSoundPillTap]);
+  }, [anySheetOpen, feed, cur, respectedTracker, user?.respectedVideos, revealControls]);
 
   /* ================================================================
      2. RESPECT — Optimistic + server sync
@@ -916,7 +918,8 @@ const Reels = () => {
         onSearch={() => navigate("/search")}
         onViewsClick={() => feed[cur] && setOpenViews(feed[cur].id)}
         muted={isMuted}
-        onToggleMute={handleMuteToggle}
+        muteVisible={controlsVisible}
+        onToggleMute={handleTopMuteClick}
         currentPost={
           feed[cur]
             ? {
@@ -947,7 +950,6 @@ const Reels = () => {
         onWheel={handleViewportWheel}
         onClick={handleViewportClick}
       >
-        <SoundPill visible={showSoundPill} onTap={handleSoundPillTap} />
         {/* Pull-to-refresh indicator on Reels */}
         <div
           ref={ptrReelsIndicatorRef}
@@ -1071,6 +1073,7 @@ const Reels = () => {
                     speed={speed}
                     globalMuted={isMuted}
                     onAutoplayBlockedMute={onAutoplayBlockedMute}
+                    onUnmutedPlaySuccess={onUnmutedPlaySuccess}
                   />
                 )}
 

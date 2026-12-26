@@ -309,7 +309,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(video.style.aspectRatio).toBe('');
   });
 
-  test('Reels defaults to sound ON when autoplay succeeds, manual mute stays hidden & persists in sessionStorage, and blocked NotAllowedError shows Tap for sound pill + unmutes on tap without console.error', async () => {
+  test('Reels starts sound-first (no pill), hides top-right mute until video tap (auto-hiding after 3s and resetting on mute tap or slide change), and unlocks blocked autoplay on first interaction', async () => {
     const origFetch = global.fetch;
     const origPlay = HTMLMediaElement.prototype.play;
     const origPause = HTMLMediaElement.prototype.pause;
@@ -318,30 +318,36 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     window.sessionStorage.clear();
     HTMLMediaElement.prototype.pause = jest.fn();
     HTMLMediaElement.prototype.play = jest.fn().mockResolvedValue(undefined);
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        success: true,
-        posts: [
-          {
-            ...samplePost,
-            id: 401,
-            type: 'video',
-            content_type: 'video',
-            videoUrl: 'https://cdn.example.com/reel-401.mp4',
-          },
-          {
-            ...samplePost,
-            id: 402,
-            type: 'video',
-            content_type: 'video',
-            caption: 'Second sound check #music',
-            videoUrl: 'https://cdn.example.com/reel-402.mp4',
-          },
-        ],
-        pagination: { hasMore: false },
-      }),
+    let fetchBatch = 1;
+    global.fetch = jest.fn().mockImplementation(async () => {
+      const batch = fetchBatch;
+      const baseId = batch * 100;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          success: true,
+          posts: [
+            {
+              ...samplePost,
+              id: baseId + 1,
+              type: 'video',
+              content_type: 'video',
+              caption: `Batch ${batch} Evening busking on the beach #music`,
+              videoUrl: `https://cdn.example.com/reel-${baseId + 1}.mp4`,
+            },
+            {
+              ...samplePost,
+              id: baseId + 2,
+              type: 'video',
+              content_type: 'video',
+              caption: `Batch ${batch} Second sound check #music`,
+              videoUrl: `https://cdn.example.com/reel-${baseId + 2}.mp4`,
+            },
+          ],
+          pagination: { hasMore: false },
+        }),
+      };
     });
 
     try {
@@ -355,10 +361,11 @@ describe('Item 4: Clean full-screen Reels UI', () => {
         </MemoryRouter>
       );
 
-      // 1) Unmuted autoplay success path: starts unmuted with sound, no pill shown
+      // 1) Sound-first default: starts unmuted, zero pill/prompt, mute button initially hidden (opacity: 0, pointerEvents: none)
       const video = await screen.findByLabelText(/Evening busking on the beach/i);
       expect(video.muted).toBe(false);
       expect(screen.queryByTestId('reels-sound-pill')).not.toBeInTheDocument();
+      expect(screen.queryByText(/tap for sound/i)).not.toBeInTheDocument();
 
       const topBar = screen.getByTestId('reels-top-bar');
       const railBar = screen.getAllByTestId('reels-right-action-bar')[0];
@@ -368,45 +375,69 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(parseInt(muteBtn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
       expect(parseInt(muteBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
       expect(muteBtn.style.background).toBe('transparent');
-      expect(muteBtn.style.boxShadow).toBe('none');
       expect(muteBtn.style.color).toBe('rgb(255, 255, 255)');
+      expect(muteBtn.style.opacity).toBe('0');
+      expect(muteBtn.style.pointerEvents).toBe('none');
       const unmutedSvg = within(muteBtn).getByTestId('reel-mute-svg');
       expect(unmutedSvg).toHaveAttribute('data-state', 'unmuted');
       expect(unmutedSvg).toHaveAttribute('width', '24');
       expect(unmutedSvg).toHaveAttribute('height', '24');
 
-      // Video area tap toggles pause when sound pill is NOT visible, leaving sound untouched
+      // 2) Tapping video reveals mute button (opacity: 1), toggles pause, resets 3s timer on mute tap, and auto-hides after 3s
       jest.useFakeTimers();
       try {
         HTMLMediaElement.prototype.pause.mockClear();
         fireEvent.click(screen.getByTestId('reels-viewport'));
-        act(() => { jest.advanceTimersByTime(300); });
+        act(() => { jest.advanceTimersByTime(260); });
         expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
-        expect(video.muted).toBe(false);
-        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        expect(muteBtn.style.opacity).toBe('1');
+        expect(muteBtn.style.pointerEvents).toBe('auto');
+
+        // Advance 2000ms (still visible), tap mute -> toggles muted=true & resets 3s timer cleanly
+        act(() => { jest.advanceTimersByTime(2000); });
+        expect(muteBtn.style.opacity).toBe('1');
+
+        fireEvent.click(muteBtn);
+        expect(video.muted).toBe(true);
+        expect(window.sessionStorage.getItem('drandee_sound_on')).toBe('0');
+        expect(muteBtn).toHaveAttribute('aria-label', 'Unmute');
+        expect(muteBtn.style.opacity).toBe('1');
+
+        // 2500ms after mute tap -> still visible (because mute tap reset the 3s timer!)
+        act(() => { jest.advanceTimersByTime(2500); });
+        expect(muteBtn.style.opacity).toBe('1');
+
+        // Remaining 600ms passes -> auto-hides after 3s of no interaction
+        act(() => { jest.advanceTimersByTime(600); });
+        expect(muteBtn.style.opacity).toBe('0');
+        expect(muteBtn.style.pointerEvents).toBe('none');
+
+        // Tap video again to reveal controls and unmute back to sound ON ('1'), then slide change hides controls
         fireEvent.click(screen.getByTestId('reels-viewport'));
-        act(() => { jest.advanceTimersByTime(300); });
+        act(() => { jest.advanceTimersByTime(260); });
+        expect(muteBtn.style.opacity).toBe('1');
+        fireEvent.click(muteBtn);
+        await act(async () => {
+          await Promise.resolve();
+        });
+        expect(video.muted).toBe(false);
+        expect(window.sessionStorage.getItem('drandee_sound_on')).toBe('1');
+
+        fireEvent.keyDown(window, { key: 'ArrowDown' });
+        await waitFor(() => {
+          expect(screen.getByLabelText(/Second sound check/i)).toBeInTheDocument();
+        });
+        expect(screen.getByTestId('reel-top-mute-btn').style.opacity).toBe('0');
       } finally {
         jest.useRealTimers();
       }
 
-      // Manual Mute -> muted=true, pill stays hidden, sessionStorage set to '0'
-      fireEvent.click(muteBtn);
-      expect(video.muted).toBe(true);
-      expect(screen.getByRole('button', { name: 'Unmute' })).toBeInTheDocument();
-      expect(screen.queryByTestId('reels-sound-pill')).not.toBeInTheDocument();
-      expect(window.sessionStorage.getItem('drandee_sound_on')).toBe('0');
-
-      // Manual Unmute -> muted=false, sessionStorage set to '1'
-      fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
-      expect(video.muted).toBe(false);
-      expect(window.sessionStorage.getItem('drandee_sound_on')).toBe('1');
-
       unmount();
 
-      // 2) Blocked NotAllowedError path -> falls back muted + plays muted + shows "Tap for sound" pill, zero console.error
+      // 3) Blocked NotAllowedError path: no pill shown, falls back muted silently, unlocks on VERY FIRST pointerdown
       window.sessionStorage.clear();
       errSpy.mockClear();
+      fetchBatch = 2;
       let blockNextUnmuted = true;
       HTMLMediaElement.prototype.play = jest.fn(function mockPlay() {
         if (!this.muted && blockNextUnmuted) {
@@ -427,29 +458,34 @@ describe('Item 4: Clean full-screen Reels UI', () => {
         </MemoryRouter>
       );
 
-      const pill = await screen.findByTestId('reels-sound-pill');
-      expect(pill).toHaveTextContent('Tap for sound');
-      expect(parseInt(pill.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
-      expect(parseInt(pill.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
-      expect(pill.style.background).toBe('rgba(0, 0, 0, 0.55)');
-
-      const blockedVideo = screen.getByLabelText(/Evening busking on the beach/i);
-      expect(blockedVideo.muted).toBe(true);
+      const blockedVideo = await screen.findByLabelText(/Evening busking on the beach/i);
+      await waitFor(() => {
+        expect(blockedVideo.muted).toBe(true);
+      });
+      expect(screen.queryByTestId('reels-sound-pill')).not.toBeInTheDocument();
+      expect(screen.queryByText(/tap for sound/i)).not.toBeInTheDocument();
       expect(errSpy).not.toHaveBeenCalled();
 
-      // Tapping the pill unmutes and hides it (without pausing)
+      // Very first pointerdown unlocks unmuted playback and persists '1' without console.error
       blockNextUnmuted = false;
-      HTMLMediaElement.prototype.pause.mockClear();
-      fireEvent.click(pill);
-      expect(blockedVideo.muted).toBe(false);
-      expect(screen.queryByTestId('reels-sound-pill')).not.toBeInTheDocument();
-      expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+      fireEvent.pointerDown(document.body);
+      await waitFor(() => {
+        expect(blockedVideo.muted).toBe(false);
+      });
       expect(window.sessionStorage.getItem('drandee_sound_on')).toBe('1');
+
+      // Manual mute keeps '0' and does not auto-unmute on subsequent slide or pointerdown
+      fireEvent.click(screen.getByTestId('reel-top-mute-btn'));
+      expect(blockedVideo.muted).toBe(true);
+      expect(window.sessionStorage.getItem('drandee_sound_on')).toBe('0');
+      fireEvent.pointerDown(document.body);
+      expect(blockedVideo.muted).toBe(true);
 
       unmountBlocked();
 
-      // 3) dataSaverMode enabled -> starts muted without blocked pill
+      // 4) dataSaverMode enabled -> starts muted
       window.sessionStorage.clear();
+      fetchBatch = 3;
       HTMLMediaElement.prototype.play = jest.fn().mockResolvedValue(undefined);
       render(
         <MemoryRouter initialEntries={['/reels']}>

@@ -410,7 +410,7 @@ describe('Search unified page behavior', () => {
     expect(await screen.findByTestId('reel-slide-777')).toBeInTheDocument();
   });
 
-  test('Search person rows and video tiles use MediaThumb fallbacks and modal viewport tap while pill visible unmutes without pausing', async () => {
+  test('Search person rows and video tiles use MediaThumb fallbacks and modal uses sound-first unlock + tap-to-reveal controls with 3s auto-hide', async () => {
     const origPlay = HTMLMediaElement.prototype.play;
     const origPause = HTMLMediaElement.prototype.pause;
     let blockUnmuted = true;
@@ -472,18 +472,41 @@ describe('Search unified page behavior', () => {
       const videoThumb = screen.getByTestId('search-video-thumb-301');
       expect(within(videoThumb).getByTestId('media-thumb-video-frame')).toHaveAttribute('preload', 'metadata');
 
-      // Opening modal triggers blocked sound fallback pill; tapping viewport unmutes WITHOUT pausing
+      // Opening modal triggers blocked sound fallback silently with NO pill, and mute icon is hidden initially
       fireEvent.click(screen.getByTestId('search-video-tile-301'));
-      const pill = await screen.findByTestId('reels-sound-pill');
-      expect(pill).toHaveTextContent('Tap for sound');
+      const modal = await screen.findByTestId('search-reels-modal');
+      expect(modal).toBeInTheDocument();
+      expect(screen.queryByTestId('reels-sound-pill')).not.toBeInTheDocument();
+      expect(screen.queryByText(/tap for sound/i)).not.toBeInTheDocument();
       expect(screen.getByTestId('search-modal-poster-301')).toBeInTheDocument();
 
+      const muteBtn = screen.getByTestId('reel-top-mute-btn');
+      expect(muteBtn.style.opacity).toBe('0');
+      expect(muteBtn.style.pointerEvents).toBe('none');
+
+      // Very first pointerdown unlocks unmuted playback silently without pill
       blockUnmuted = false;
-      HTMLMediaElement.prototype.pause.mockClear();
-      fireEvent.click(screen.getByTestId('search-reels-viewport'));
-      expect(screen.queryByTestId('reels-sound-pill')).not.toBeInTheDocument();
-      expect(screen.getByTestId('reel-top-mute-btn')).toHaveAttribute('aria-label', 'Mute');
-      expect(HTMLMediaElement.prototype.pause).not.toHaveBeenCalled();
+      fireEvent.pointerDown(document.body);
+      await waitFor(() => {
+        expect(muteBtn).toHaveAttribute('aria-label', 'Mute');
+      });
+
+      // Tapping viewport pauses video, shows pause indicator, reveals mute button, and auto-hides after 3s
+      jest.useFakeTimers();
+      try {
+        HTMLMediaElement.prototype.pause.mockClear();
+        fireEvent.click(screen.getByTestId('search-reels-viewport'));
+        expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+        expect(screen.getByTestId('search-modal-pause-icon')).toBeInTheDocument();
+        expect(muteBtn.style.opacity).toBe('1');
+        expect(muteBtn.style.pointerEvents).toBe('auto');
+
+        act(() => { jest.advanceTimersByTime(3100); });
+        expect(muteBtn.style.opacity).toBe('0');
+        expect(muteBtn.style.pointerEvents).toBe('none');
+      } finally {
+        jest.useRealTimers();
+      }
     } finally {
       HTMLMediaElement.prototype.play = origPlay;
       HTMLMediaElement.prototype.pause = origPause;

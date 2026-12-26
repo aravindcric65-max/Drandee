@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export const REELS_SOUND_SESSION_KEY = "drandee_sound_on";
-const PILL_AUTO_HIDE_MS = 4000;
+const CONTROLS_AUTO_HIDE_MS = 3000;
 
 function readSoundSessionPref() {
   try {
@@ -35,11 +35,12 @@ function isOnMobileDataConnection() {
 }
 
 /**
- * Sound orchestration for Reels and SearchReelsModal:
- * - Defaults to sound ON unless data_saver_mode is active or user muted in this session.
- * - On autoplay NotAllowedError, falls back muted and reveals "Tap for sound" pill for 4s.
- * - Re-shows pill on subsequent slides if still starting muted due to policy block.
- * - Swallows policy rejections silently (never logs console.error).
+ * Sound-first orchestration for Reels and SearchReelsModal (no UI pill):
+ * - Starts unmuted unless data_saver_mode on mobile data is active or user manually muted ('0').
+ * - Retries unmuted on every slide change unless manually muted or in data saver mode.
+ * - On autoplay NotAllowedError, falls back to muted silent playback and attaches a ONE-TIME
+ *   window unlock listener (pointerdown / touchstart / keydown) that unmutes + calls play().
+ * - Never logs console.error or renders any prompt/pill/toast.
  */
 export function useReelsSound({ activePostId, activeVideoRef, paused, dataSaverMode = false }) {
   const startMutedForDataSaver = Boolean(dataSaverMode && isOnMobileDataConnection());
@@ -48,38 +49,104 @@ export function useReelsSound({ activePostId, activeVideoRef, paused, dataSaverM
     if (startMutedForDataSaver) return true;
     return readSoundSessionPref() === "0";
   });
-  const [showSoundPill, setShowSoundPill] = useState(false);
 
-  const pillTimerRef = useRef(null);
   const manualMutedRef = useRef(readSoundSessionPref() === "0");
   const prevPostIdRef = useRef(activePostId);
+  const unlockCleanupRef = useRef(null);
 
-  const clearPillTimer = useCallback(() => {
-    if (pillTimerRef.current) {
-      window.clearTimeout(pillTimerRef.current);
-      pillTimerRef.current = null;
+  const detachUnlockListener = useCallback(() => {
+    if (unlockCleanupRef.current) {
+      unlockCleanupRef.current();
+      unlockCleanupRef.current = null;
     }
   }, []);
 
-  const revealPillFor4s = useCallback(() => {
-    clearPillTimer();
-    setShowSoundPill(true);
-    pillTimerRef.current = window.setTimeout(() => {
-      setShowSoundPill(false);
-      pillTimerRef.current = null;
-    }, PILL_AUTO_HIDE_MS);
-  }, [clearPillTimer]);
+  useEffect(() => () => detachUnlockListener(), [detachUnlockListener]);
 
-  const hideSoundPill = useCallback(() => {
-    clearPillTimer();
-    setShowSoundPill(false);
-  }, [clearPillTimer]);
+  const attachUnlockListener = useCallback(() => {
+    if (typeof window === "undefined") return;
+    if (manualMutedRef.current || readSoundSessionPref() === "0" || startMutedForDataSaver) {
+      return;
+    }
+    detachUnlockListener();
 
-  useEffect(() => () => clearPillTimer(), [clearPillTimer]);
+    let handled = false;
+    const onFirstInteraction = () => {
+      if (handled) return;
+      handled = true;
+      detachUnlockListener();
+
+      if (manualMutedRef.current || readSoundSessionPref() === "0" || startMutedForDataSaver) {
+        return;
+      }
+
+      const v = activeVideoRef?.current;
+      if (v) {
+        try {
+          v.muted = false;
+        } catch {
+          setIsMuted(true);
+          return;
+        }
+        if (typeof v.play === "function") {
+          try {
+            const p = v.play();
+            if (p && typeof p.then === "function") {
+              p.then(
+                () => {
+                  if (!v.muted) {
+                    writeSoundSessionPref(true);
+                  }
+                },
+                (err) => {
+                  if (err?.name === "AbortError") return;
+                  try {
+                    v.muted = true;
+                  } catch {
+                    /* ignore */
+                  }
+                  setIsMuted(true);
+                }
+              );
+            } else {
+              writeSoundSessionPref(true);
+            }
+          } catch (err) {
+            if (err?.name !== "AbortError") {
+              try {
+                v.muted = true;
+              } catch {
+                /* ignore */
+              }
+              setIsMuted(true);
+              return;
+            }
+          }
+        } else {
+          writeSoundSessionPref(true);
+        }
+      } else {
+        writeSoundSessionPref(true);
+      }
+      setIsMuted(false);
+    };
+
+    const opts = { capture: true };
+    window.addEventListener("pointerdown", onFirstInteraction, opts);
+    window.addEventListener("touchstart", onFirstInteraction, opts);
+    window.addEventListener("keydown", onFirstInteraction, opts);
+
+    unlockCleanupRef.current = () => {
+      window.removeEventListener("pointerdown", onFirstInteraction, opts);
+      window.removeEventListener("touchstart", onFirstInteraction, opts);
+      window.removeEventListener("keydown", onFirstInteraction, opts);
+    };
+  }, [activeVideoRef, detachUnlockListener, startMutedForDataSaver]);
 
   // If data_saver_mode turns on on mobile data, ensure playback starts/stays muted
   useEffect(() => {
     if (!startMutedForDataSaver) return;
+    detachUnlockListener();
     const v = activeVideoRef?.current;
     if (v) {
       try {
@@ -89,27 +156,34 @@ export function useReelsSound({ activePostId, activeVideoRef, paused, dataSaverM
       }
     }
     setIsMuted(true);
-    hideSoundPill();
-  }, [startMutedForDataSaver, activeVideoRef, hideSoundPill]);
+  }, [startMutedForDataSaver, activeVideoRef, detachUnlockListener]);
 
-  // On slide transition: retry sound ON unless user manually muted or data saver active
+  // On slide transition: set muted=false and try unmuted unless manually muted or data saver active
   useEffect(() => {
     if (prevPostIdRef.current === activePostId) return;
     prevPostIdRef.current = activePostId;
+    detachUnlockListener();
 
-    if (startMutedForDataSaver) {
+    if (startMutedForDataSaver || manualMutedRef.current || readSoundSessionPref() === "0") {
       setIsMuted(true);
-      hideSoundPill();
       return;
     }
-    if (manualMutedRef.current || readSoundSessionPref() === "0") {
-      setIsMuted(true);
-      hideSoundPill();
-      return;
+    const v = activeVideoRef?.current;
+    if (v) {
+      try {
+        v.muted = false;
+      } catch {
+        /* ignore */
+      }
     }
-    hideSoundPill();
     setIsMuted(false);
-  }, [activePostId, startMutedForDataSaver, hideSoundPill]);
+  }, [activePostId, startMutedForDataSaver, activeVideoRef, detachUnlockListener]);
+
+  const onUnmutedPlaySuccess = useCallback(() => {
+    if (manualMutedRef.current || startMutedForDataSaver) return;
+    detachUnlockListener();
+    writeSoundSessionPref(true);
+  }, [detachUnlockListener, startMutedForDataSaver]);
 
   const onAutoplayBlockedMute = useCallback(() => {
     const v = activeVideoRef?.current;
@@ -121,61 +195,17 @@ export function useReelsSound({ activePostId, activeVideoRef, paused, dataSaverM
       }
     }
     setIsMuted(true);
-    if (!manualMutedRef.current && !startMutedForDataSaver) {
-      revealPillFor4s();
+    if (!manualMutedRef.current && readSoundSessionPref() !== "0" && !startMutedForDataSaver) {
+      attachUnlockListener();
     }
-  }, [activeVideoRef, revealPillFor4s, startMutedForDataSaver]);
-
-  const unmuteAndPlay = useCallback(() => {
-    const v = activeVideoRef?.current;
-    manualMutedRef.current = false;
-    writeSoundSessionPref(true);
-    hideSoundPill();
-    if (v) {
-      try {
-        v.muted = false;
-      } catch {
-        setIsMuted(true);
-        return;
-      }
-      if (!paused && typeof v.play === "function") {
-        try {
-          const p = v.play();
-          if (p && typeof p.catch === "function") {
-            p.catch((err) => {
-              if (err?.name === "AbortError") return;
-              try {
-                v.muted = true;
-              } catch {
-                /* ignore */
-              }
-              setIsMuted(true);
-              revealPillFor4s();
-            });
-          }
-        } catch (err) {
-          if (err?.name !== "AbortError") {
-            try {
-              v.muted = true;
-            } catch {
-              /* ignore */
-            }
-            setIsMuted(true);
-            revealPillFor4s();
-          }
-          return;
-        }
-      }
-    }
-    setIsMuted(false);
-  }, [activeVideoRef, hideSoundPill, paused, revealPillFor4s]);
+  }, [activeVideoRef, attachUnlockListener, startMutedForDataSaver]);
 
   const handleToggleMute = useCallback(() => {
+    detachUnlockListener();
     const v = activeVideoRef?.current;
     if (!isMuted) {
       manualMutedRef.current = true;
       writeSoundSessionPref(false);
-      hideSoundPill();
       if (v) {
         try {
           v.muted = true;
@@ -186,20 +216,107 @@ export function useReelsSound({ activePostId, activeVideoRef, paused, dataSaverM
       setIsMuted(true);
       return;
     }
-    unmuteAndPlay();
-  }, [activeVideoRef, hideSoundPill, isMuted, unmuteAndPlay]);
 
-  const handleSoundPillTap = useCallback(() => {
-    unmuteAndPlay();
-  }, [unmuteAndPlay]);
+    manualMutedRef.current = false;
+    if (v) {
+      try {
+        v.muted = false;
+      } catch {
+        setIsMuted(true);
+        return;
+      }
+      if (!paused && typeof v.play === "function") {
+        try {
+          const p = v.play();
+          if (p && typeof p.then === "function") {
+            p.then(
+              () => {
+                if (!v.muted) writeSoundSessionPref(true);
+              },
+              (err) => {
+                if (err?.name === "AbortError") return;
+                try {
+                  v.muted = true;
+                } catch {
+                  /* ignore */
+                }
+                setIsMuted(true);
+              }
+            );
+          } else {
+            writeSoundSessionPref(true);
+          }
+        } catch (err) {
+          if (err?.name !== "AbortError") {
+            try {
+              v.muted = true;
+            } catch {
+              /* ignore */
+            }
+            setIsMuted(true);
+            return;
+          }
+        }
+      } else {
+        writeSoundSessionPref(true);
+      }
+    } else {
+      writeSoundSessionPref(true);
+    }
+    setIsMuted(false);
+  }, [activeVideoRef, detachUnlockListener, isMuted, paused]);
 
   return {
     isMuted,
-    showSoundPill,
     handleToggleMute,
-    handleSoundPillTap,
     onAutoplayBlockedMute,
-    hideSoundPill,
+    onUnmutedPlaySuccess,
+  };
+}
+
+/**
+ * Shared overlay controls visibility controller:
+ * - Starts hidden (false) on mount and on every slide transition.
+ * - revealControls() shows controls and starts/resets the 3-second inactivity auto-hide timer.
+ */
+export function useReelsControls(activePostId) {
+  const [controlsVisible, setControlsVisible] = useState(false);
+  const timerRef = useRef(null);
+  const prevSlideRef = useRef(activePostId);
+
+  const clearControlsTimer = useCallback(() => {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  }, []);
+
+  const hideControls = useCallback(() => {
+    clearControlsTimer();
+    setControlsVisible(false);
+  }, [clearControlsTimer]);
+
+  const revealControls = useCallback(() => {
+    clearControlsTimer();
+    setControlsVisible(true);
+    timerRef.current = window.setTimeout(() => {
+      timerRef.current = null;
+      setControlsVisible(false);
+    }, CONTROLS_AUTO_HIDE_MS);
+  }, [clearControlsTimer]);
+
+  useEffect(() => () => clearControlsTimer(), [clearControlsTimer]);
+
+  useEffect(() => {
+    if (prevSlideRef.current === activePostId) return;
+    prevSlideRef.current = activePostId;
+    hideControls();
+  }, [activePostId, hideControls]);
+
+  return {
+    controlsVisible,
+    revealControls,
+    hideControls,
   };
 }
 
