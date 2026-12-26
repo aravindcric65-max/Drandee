@@ -58,18 +58,14 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(svg).toHaveAttribute('height', '28');
     });
 
-    // Respect heart renders solid filled white when idle
-    const giveRespectBtn = screen.getByRole('button', { name: 'Give respect' });
-    const giveRespectSvg = within(giveRespectBtn).getByTestId('reel-action-svg');
-    expect(giveRespectSvg).toHaveAttribute('fill', 'currentColor');
-
-    // Crafted idle glyphs: filled Comment (scaleY 1.05), filled Bookmark, rotating audio sheen
-    const commentSvg = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-svg');
-    expect(commentSvg).toHaveAttribute('fill', 'currentColor');
-    expect(commentSvg.style.transform).toBe('scaleY(1.05)');
-    const saveSvg = within(screen.getByRole('button', { name: 'Save' })).getByTestId('reel-action-svg');
-    expect(saveSvg).toHaveAttribute('fill', 'currentColor');
-    expect(screen.getByTestId('reel-audio-sheen')).toBeInTheDocument();
+    // Every idle icon is solid filled white (#FFFFFF via currentColor), no outline-only shapes, and no audio sheen
+    actionButtons.forEach((btn) => {
+      const svg = within(btn).getByTestId('reel-action-svg');
+      expect(svg).toHaveAttribute('fill', 'currentColor');
+    });
+    const audioSvg = screen.getByTestId('reel-audio-svg');
+    expect(audioSvg).toHaveAttribute('fill', 'currentColor');
+    expect(screen.queryByTestId('reel-audio-sheen')).not.toBeInTheDocument();
 
     const circles = screen.getAllByTestId('reel-action-circle');
     expect(circles).toHaveLength(5);
@@ -99,6 +95,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(railSource).not.toMatch(/#7F77DD|#9370DB|#7B68EE|#4ECDC4|#4940B0|#AFA9EC/i);
 
     // Pressed scale(0.94) on pointerDown without shadow change, restore on pointerUp
+    const giveRespectBtn = screen.getByRole('button', { name: 'Give respect' });
     const firstCircle = circles[0];
     fireEvent.pointerDown(giveRespectBtn);
     expect(firstCircle.style.transform).toBe('scale(0.94)');

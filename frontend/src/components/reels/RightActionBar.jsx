@@ -132,7 +132,7 @@ export const RightActionBar = ({
 
       {/* Comment */}
       <ActionBtn
-        icon={<CommentIcon size={28} filled={true} tailEmphasis={true} testId="reel-action-svg" />}
+        icon={<CommentIcon size={28} filled={true} active={commentActive} testId="reel-action-svg" />}
         count={fmt(commentCount)}
         active={commentActive}
         onPress={onComment}
@@ -141,7 +141,7 @@ export const RightActionBar = ({
 
       {/* Share */}
       <ActionBtn
-        icon={<ShareIcon size={28} strokeWidth={2.2} testId="reel-action-svg" />}
+        icon={<ShareIcon size={28} filled={true} active={shareActive} testId="reel-action-svg" />}
         count={fmt(shareCount)}
         active={shareActive}
         flashOnPress={true}
@@ -160,7 +160,7 @@ export const RightActionBar = ({
 
       {/* More / Options */}
       <ActionBtn
-        icon={<DotsIcon size={28} rimHighlight={true} testId="reel-action-svg" />}
+        icon={<DotsIcon size={28} testId="reel-action-svg" />}
         onPress={onMore}
         ariaLabel="More options"
       />
@@ -214,6 +214,7 @@ export const RightActionBar = ({
                 borderRadius: 9999,
                 overflow: 'hidden',
                 backgroundColor: 'rgba(0, 0, 0, 0.28)',
+                color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -227,23 +228,12 @@ export const RightActionBar = ({
                   transformWidth={80}
                   loading="lazy"
                   showSkeleton={false}
-                  fallback={<MusicNoteIcon />}
+                  fallback={<MusicNoteIcon size={22} filled={true} color="currentColor" testId="reel-audio-svg" />}
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
               ) : (
-                <MusicNoteIcon />
+                <MusicNoteIcon size={22} filled={true} color="currentColor" testId="reel-audio-svg" />
               )}
-              <span
-                data-testid="reel-audio-sheen"
-                aria-hidden="true"
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  borderRadius: 9999,
-                  backgroundImage: 'conic-gradient(from 0deg, rgba(255,255,255,0.08), transparent 45%, rgba(255,255,255,0.08) 70%, transparent 100%)',
-                  pointerEvents: 'none',
-                }}
-              />
             </div>
           );
         })()}
