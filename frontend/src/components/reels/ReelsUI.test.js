@@ -1,9 +1,14 @@
 import React from 'react';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { RightActionBar } from './RightActionBar';
 import { BottomSection } from './BottomSection';
 import { VideoPlayer } from './VideoPlayer';
+import Reels from '../../pages/Reels';
 import { SettingsContext } from '../../context/SettingsContext';
+import { UserContext } from '../../context/UserContext';
+
+jest.mock('../Navbar', () => () => <nav data-testid="navbar" />);
 
 const samplePost = {
   id: 301,
@@ -176,6 +181,8 @@ describe('Item 4: Clean full-screen Reels UI', () => {
         onSave={jest.fn()}
         onMore={jest.fn()}
         onAudioClick={jest.fn()}
+        muted={true}
+        onToggleMute={jest.fn()}
       />
     );
     const closedCommentCircle = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle');
@@ -184,6 +191,38 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
     expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
     expect(within(screen.getByRole('button', { name: 'More options' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
+
+    // Mute control renders >=48x48 flat white with distinct muted/unmuted icon states and flipped aria-label
+    const unmuteBtn = screen.getByRole('button', { name: 'Unmute' });
+    expect(parseInt(unmuteBtn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
+    expect(parseInt(unmuteBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+    expect(within(unmuteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'muted');
+    expect(within(unmuteBtn).getByTestId('reel-mute-circle').style.color).toBe('rgb(255, 255, 255)');
+
+    rerender(
+      <RightActionBar
+        post={samplePost}
+        respected={true}
+        saved={true}
+        commentActive={false}
+        shareActive={true}
+        muted={false}
+        onToggleMute={jest.fn()}
+        liveRespects={13}
+        commentCount={3}
+        shareCount={1}
+        paused={false}
+        onRespect={jest.fn()}
+        onComment={jest.fn()}
+        onShare={jest.fn()}
+        onSave={jest.fn()}
+        onMore={jest.fn()}
+        onAudioClick={jest.fn()}
+      />
+    );
+    const muteBtn = screen.getByRole('button', { name: 'Mute' });
+    expect(within(muteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'unmuted');
+    expect(within(muteBtn).getByTestId('reel-mute-circle').style.color).toBe('rgb(255, 255, 255)');
   });
 
   test('BottomSection renders compact username + accent bar, scrim, and >=44px Follow toggle states', () => {
@@ -288,5 +327,76 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     fireEvent.loadedMetadata(video);
     expect(screen.queryByTestId('reel-aspect-placeholder')).not.toBeInTheDocument();
     expect(video.style.aspectRatio).toBe('');
+  });
+
+  test('Reels single mute/unmute control starts muted for autoplay, toggles <video>.muted, swaps aria-label/icon, and reverts cleanly on policy error', async () => {
+    const origFetch = global.fetch;
+    const origPlay = HTMLMediaElement.prototype.play;
+    const origPause = HTMLMediaElement.prototype.pause;
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    HTMLMediaElement.prototype.pause = jest.fn();
+    HTMLMediaElement.prototype.play = jest.fn().mockResolvedValue(undefined);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        posts: [
+          {
+            ...samplePost,
+            id: 401,
+            type: 'video',
+            content_type: 'video',
+            videoUrl: 'https://cdn.example.com/reel-401.mp4',
+          },
+        ],
+        pagination: { hasMore: false },
+      }),
+    });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/reels']}>
+          <SettingsContext.Provider value={{ preferences: { autoplayVideos: true, dataSaverMode: false } }}>
+            <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [] }, posts: [] }}>
+              <Reels />
+            </UserContext.Provider>
+          </SettingsContext.Provider>
+        </MemoryRouter>
+      );
+
+      const video = await screen.findByLabelText(/Evening busking on the beach/i);
+      expect(video.muted).toBe(true);
+
+      const unmuteBtn = screen.getByRole('button', { name: 'Unmute' });
+      expect(within(unmuteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'muted');
+
+      // Toggle Unmute -> muted=false, aria-label="Mute", icon="unmuted", colour stays #FFFFFF
+      fireEvent.click(unmuteBtn);
+      expect(video.muted).toBe(false);
+      const muteBtn = screen.getByRole('button', { name: 'Mute' });
+      expect(within(muteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'unmuted');
+      expect(within(muteBtn).getByTestId('reel-mute-circle').style.color).toBe('rgb(255, 255, 255)');
+
+      // Toggle Mute -> muted=true, aria-label="Unmute", icon="muted"
+      fireEvent.click(muteBtn);
+      expect(video.muted).toBe(true);
+      expect(screen.getByRole('button', { name: 'Unmute' })).toBeInTheDocument();
+
+      // Policy block when unmuting (play rejects) -> reverts cleanly to muted with zero console.error
+      errSpy.mockClear();
+      HTMLMediaElement.prototype.play = jest.fn().mockRejectedValueOnce(new Error('NotAllowedError'));
+      fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
+      const revertedBtn = await screen.findByRole('button', { name: 'Unmute' });
+      expect(video.muted).toBe(true);
+      expect(within(revertedBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'muted');
+      expect(errSpy).not.toHaveBeenCalled();
+    } finally {
+      global.fetch = origFetch;
+      HTMLMediaElement.prototype.play = origPlay;
+      HTMLMediaElement.prototype.pause = origPause;
+      errSpy.mockRestore();
+    }
   });
 });

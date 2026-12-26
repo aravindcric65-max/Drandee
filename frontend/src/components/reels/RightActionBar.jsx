@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { RespectIcon, CommentIcon, ShareIcon, BookmarkIcon, DotsIcon, MusicNoteIcon } from './ReelsIcons';
+import { RespectIcon, CommentIcon, ShareIcon, BookmarkIcon, DotsIcon, MusicNoteIcon, SoundStateIcon } from './ReelsIcons';
 import { SafeImage } from '../common/SafeImage';
 import { resolveMediaUrl } from '../../utils/mediaUrl';
 
@@ -10,7 +10,7 @@ const fmt = (n) => {
   return String(n);
 };
 
-const ActionBtn = ({ icon, count, active = false, open = false, onPress, ariaLabel }) => {
+const ActionBtn = ({ icon, count, active = false, open = false, onPress, ariaLabel, testId = 'reel-action-btn', circleTestId = 'reel-action-circle' }) => {
   const [pressed, setPressed] = useState(false);
 
   const isEngaged = Boolean(active);
@@ -30,7 +30,7 @@ const ActionBtn = ({ icon, count, active = false, open = false, onPress, ariaLab
       onPointerLeave={() => setPressed(false)}
       aria-label={ariaLabel}
       aria-pressed={active}
-      data-testid="reel-action-btn"
+      data-testid={testId}
       style={{
         display: 'flex',
         flexDirection: 'column',
@@ -51,7 +51,7 @@ const ActionBtn = ({ icon, count, active = false, open = false, onPress, ariaLab
       }}
     >
       <span
-        data-testid="reel-action-circle"
+        data-testid={circleTestId}
         data-pressed={String(pressed)}
         data-engaged={String(isEngaged)}
         style={{
@@ -93,6 +93,7 @@ const ActionBtn = ({ icon, count, active = false, open = false, onPress, ariaLab
 
 export const RightActionBar = ({
   post, respected, saved, commentActive = false, shareActive = false,
+  muted = true, onToggleMute,
   liveRespects, commentCount, shareCount, paused,
   onRespect, onComment, onShare, onSave, onMore, onAudioClick,
 }) => {
@@ -153,6 +154,17 @@ export const RightActionBar = ({
         onPress={onMore}
         ariaLabel="More options"
       />
+
+      {/* Mute / Unmute — flat white only, >=48x48 target */}
+      {onToggleMute && (
+        <ActionBtn
+          icon={<SoundStateIcon muted={muted} size={28} testId="reel-mute-svg" />}
+          onPress={onToggleMute}
+          ariaLabel={muted ? 'Unmute' : 'Mute'}
+          testId="reel-mute-btn"
+          circleTestId="reel-mute-circle"
+        />
+      )}
 
       {/* Clean rotating audio disc (46px disc inside 48x48 target) */}
       <button

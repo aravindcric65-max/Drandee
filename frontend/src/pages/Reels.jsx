@@ -137,11 +137,37 @@ const Reels = () => {
   const [showPauseIcon, setShowPauseIcon] = useState(false);
   
   const pauseTimer = useRef(null);
-  
-  const isMutedState = useState(false);
-  const isMuted = isMutedState[0];
-  const setIsMuted = isMutedState[1];
-  const handleMuteToggle = () => setIsMuted(prev => !prev);
+  const activeVideoRef = useRef(null);
+
+  const [isMuted, setIsMuted] = useState(true);
+  const handleMuteToggle = useCallback(() => {
+    const nextMuted = !isMuted;
+    const v = activeVideoRef.current;
+    if (v) {
+      try {
+        v.muted = nextMuted;
+      } catch {
+        setIsMuted(true);
+        return;
+      }
+      if (!nextMuted && !paused && typeof v.play === 'function') {
+        try {
+          const playPromise = v.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {
+              try { v.muted = true; } catch (_) {}
+              setIsMuted(true);
+            });
+          }
+        } catch {
+          try { v.muted = true; } catch (_) {}
+          setIsMuted(true);
+          return;
+        }
+      }
+    }
+    setIsMuted(nextMuted);
+  }, [isMuted, paused]);
 
   /* ── Floating hearts ── */
   const [floatingIcons, setFloatingIcons] = useState([]);
@@ -783,9 +809,7 @@ const Reels = () => {
         @keyframes floatUp   { 0% { transform:scale(0) rotate(-15deg); opacity:0; } 20% { transform:scale(1.2) rotate(10deg); opacity:1; } 100% { transform:scale(1) translateY(-120px); opacity:0; } }
         @keyframes badgeGlow { 0%,100% { background-position:0% 50%; } 50% { background-position:100% 50%; } }
         
-        .mute-icon-overlay { position: absolute; top: calc(50% - 60px); left: 50%; transform: translateX(-50%); z-index: 160; }
-        .mute-btn { width: 40px; height: 40px; border-radius: 50%; background: rgba(0, 0, 0, 0.6); border: 1px solid rgba(255, 255, 255, 0.3); display: flex; align-items: center; justify-content: center; cursor: pointer; }
-        .pause-icon { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 150; animation: fadeInOut 0.3s ease-out; }
+        .pause-icon { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 10; animation: fadeInOut 0.3s ease-out; }
         
         .speed-indicator { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.8); padding: 8px 16px; border-radius: 20px; border: 1px solid rgba(255, 7, 58, 0.5); z-index: 300; animation: fadeIn 0.2s; }
         .speed-indicator span { font-size: 13px; color: #FFFFFF; font-weight: 600; }
@@ -962,7 +986,15 @@ const Reels = () => {
               >
                 {/* Video — only mount adjacent for performance */}
                 {Math.abs(i - cur) <= 1 && (
-                  <VideoPlayer post={p} isActive={isActive} paused={paused} speed={speed} globalMuted={isMuted} />
+                  <VideoPlayer
+                    ref={isActive ? activeVideoRef : null}
+                    post={p}
+                    isActive={isActive}
+                    paused={paused}
+                    speed={speed}
+                    globalMuted={isMuted}
+                    onAutoplayBlockedMute={() => setIsMuted(true)}
+                  />
                 )}
 
                 {/* Floating double-tap hearts */}
@@ -982,32 +1014,17 @@ const Reels = () => {
                   </div>
                 )}
 
-                {/* Pause icon & Mute overlay on tap */}
+                {/* Pause icon on tap */}
                 {showPauseIcon && isActive && (
-                  <>
-                    <div className="pause-icon">
-                      <svg width="40" height="40" viewBox="0 0 24 24" fill="white">
-                        {paused ? (
-                          <path d="M8 5v14l11-7z"/>
-                        ) : (
-                          <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
-                        )}
-                      </svg>
-                    </div>
-                    <div className="mute-icon-overlay" onClick={(e) => e.stopPropagation()}>
-                      <button onClick={handleMuteToggle} className="mute-btn">
-                        {isMuted ? (
-                          <svg width="24" height="24" viewBox="0 0 24 24" fill="white">
-                            <path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>
-                          </svg>
-                        ) : (
-                          <svg width="24" height="24" viewBox="0 0 24 24" fill="white">
-                            <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>
-                          </svg>
-                        )}
-                      </button>
-                    </div>
-                  </>
+                  <div className="pause-icon">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="white">
+                      {paused ? (
+                        <path d="M8 5v14l11-7z"/>
+                      ) : (
+                        <path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>
+                      )}
+                    </svg>
+                  </div>
                 )}
 
                 {/* Card body */}
@@ -1040,6 +1057,8 @@ const Reels = () => {
                     saved={saved}
                     commentActive={openCmt === p.id}
                     shareActive={openShare === p.id}
+                    muted={isMuted}
+                    onToggleMute={handleMuteToggle}
                     liveRespects={liveRespects}
                     commentCount={liveCommentCounts[p.id] !== undefined ? liveCommentCounts[p.id] : (p.comments ?? p.stats?.comments ?? 0)}
                     shareCount={shareCounts[p.id] !== undefined ? shareCounts[p.id] : (p.shares ?? p.stats?.shares ?? 0)}

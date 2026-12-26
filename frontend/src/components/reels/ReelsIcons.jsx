@@ -111,6 +111,40 @@ export const DotsIcon = ({ size = 24, testId }) => (
   </svg>
 );
 
+export const SoundStateIcon = ({ muted = true, size = 28, testId }) => {
+  if (muted) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        data-testid={testId}
+        data-state="muted"
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M11 4.7a.8.8 0 0 0-1.32-.61L5.2 8H2.8A1.8 1.8 0 0 0 1 9.8v4.4A1.8 1.8 0 0 0 2.8 16h2.4l4.48 3.91A.8.8 0 0 0 11 19.3V4.7z" />
+        <path d="M21.7 9.3a1 1 0 0 0-1.4 0L18.5 11.1l-1.8-1.8a1 1 0 1 0-1.4 1.4l1.8 1.8-1.8 1.8a1 1 0 1 0 1.4 1.4l1.8-1.8 1.8 1.8a1 1 0 0 0 1.4-1.4l-1.8-1.8 1.8-1.8a1 1 0 0 0 0-1.4z" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      width={size}
+      height={size}
+      data-testid={testId}
+      data-state="unmuted"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      <path d="M11 4.7a.8.8 0 0 0-1.32-.61L5.2 8H2.8A1.8 1.8 0 0 0 1 9.8v4.4A1.8 1.8 0 0 0 2.8 16h2.4l4.48 3.91A.8.8 0 0 0 11 19.3V4.7z" />
+      <path d="M15.1 7.9a1 1 0 0 0-1.3 1.52 3.8 3.8 0 0 1 0 5.16 1 1 0 1 0 1.3 1.52 5.8 5.8 0 0 0 0-8.2z" />
+      <path d="M18.3 5.1a1 1 0 0 0-1.32 1.5 7.4 7.4 0 0 1 0 10.8 1 1 0 1 0 1.32 1.5 9.4 9.4 0 0 0 0-13.8z" />
+    </svg>
+  );
+};
+
 export const PauseIcon = () => (
   <svg width="34" height="34" viewBox="0 0 24 24" fill="none">
     <rect x="6" y="4" width="3.5" height="16" rx="1" fill="rgba(255,255,255,0.85)" />

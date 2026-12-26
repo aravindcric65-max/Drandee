@@ -4,7 +4,7 @@ import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '.
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
 
-export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, globalMuted = true, onLoadedData }, ref) => {
+export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, globalMuted = true, onAutoplayBlockedMute, onLoadedData }, ref) => {
   const { preferences } = useSettings() || {};
   const autoplayEnabled = preferences?.autoplayVideos !== false;
   const dataSaverMode = !!preferences?.dataSaverMode;
@@ -31,12 +31,29 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   useEffect(() => {
     const v = videoRef.current;
     if (!v || videoError || !canonicalVideoUrl || isMediaFailed(canonicalVideoUrl)) return;
+    v.muted = Boolean(globalMuted);
     if (isActive && !paused && autoplayEnabled) {
-      v.play().catch(() => {});
-    } else {
+      try {
+        const playPromise = v.play?.();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            if (!globalMuted) {
+              try { v.muted = true; } catch (_) {}
+              onAutoplayBlockedMute?.();
+              try { v.play?.().catch?.(() => {}); } catch (_) {}
+            }
+          });
+        }
+      } catch {
+        if (!globalMuted) {
+          try { v.muted = true; } catch (_) {}
+          onAutoplayBlockedMute?.();
+        }
+      }
+    } else if (typeof v.pause === 'function') {
       v.pause();
     }
-  }, [isActive, paused, autoplayEnabled, videoError, canonicalVideoUrl]);
+  }, [isActive, paused, autoplayEnabled, videoError, canonicalVideoUrl, globalMuted, onAutoplayBlockedMute]);
 
   useEffect(() => {
     if (videoRef.current) {
