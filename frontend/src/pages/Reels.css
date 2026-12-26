@@ -427,14 +427,6 @@
   border-radius: 50%;
 }
 
-.reels-flat-circle {
-  width: 46px;
-  height: 46px;
-  border-radius: 9999px;
-  background: rgba(0, 0, 0, 0.28);
-  transition: transform 120ms cubic-bezier(.2, .8, .2, 1), background-color 120ms ease;
-}
-
 /* ── Action Button ── */
 
 .reels-action-btn {

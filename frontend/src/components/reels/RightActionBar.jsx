@@ -11,13 +11,10 @@ const fmt = (n) => {
 };
 
 const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress, ariaLabel }) => {
-  const [pop, setPop] = useState(false);
   const [pressed, setPressed] = useState(false);
   const [justFired, setJustFired] = useState(false);
 
   const handle = () => {
-    setPop(true);
-    setTimeout(() => setPop(false), 140);
     if (flashOnPress) {
       setJustFired(true);
       setTimeout(() => setJustFired(false), 260);
@@ -30,11 +27,7 @@ const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress,
   const iconFilter = isEngaged
     ? 'drop-shadow(0 0 6px rgba(255, 7, 58, 0.55))'
     : 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))';
-  const transformStyle = pressed
-    ? 'scale(0.94)'
-    : pop
-      ? 'scale(1.06)'
-      : 'scale(1)';
+  const transformStyle = pressed ? 'scale(0.94)' : 'scale(1)';
 
   return (
     <button
@@ -57,37 +50,43 @@ const ActionBtn = ({ icon, count, active = false, flashOnPress = false, onPress,
         minHeight: 48,
         padding: 0,
         background: 'transparent',
+        backgroundImage: 'none',
         border: 'none',
+        borderRadius: 0,
+        boxShadow: 'none',
         cursor: 'pointer',
         userSelect: 'none',
         color: '#FFFFFF',
       }}
     >
-      <div
+      <span
         data-testid="reel-action-circle"
-        className="reels-flat-circle"
         data-pressed={String(pressed)}
         data-engaged={String(isEngaged)}
         style={{
-          width: 46,
-          height: 46,
-          borderRadius: 9999,
-          backgroundColor: isEngaged ? 'rgba(255, 7, 58, 0.18)' : 'rgba(0, 0, 0, 0.28)',
+          width: 28,
+          height: 28,
+          background: 'transparent',
+          backgroundImage: 'none',
+          border: 'none',
+          borderRadius: 0,
+          boxShadow: 'none',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
           color: iconColor,
           filter: iconFilter,
           transform: transformStyle,
-          transition: 'transform 120ms cubic-bezier(.2,.8,.2,1), background-color 120ms ease',
+          transition: 'transform 120ms cubic-bezier(.2,.8,.2,1)',
         }}
       >
         {icon}
-      </div>
+      </span>
       {count !== undefined && count !== null && count !== '' && (
         <span
           style={{
             color: '#FFFFFF',
+            background: 'transparent',
             fontWeight: 600,
             fontSize: '12px',
             lineHeight: 1.1,
@@ -204,16 +203,15 @@ export const RightActionBar = ({
             ? (audioThumb || creatorAvatar || null)
             : (creatorAvatar || null);
 
-          return (
+          return discImageSrc ? (
             <div
-              className="reels-flat-circle"
               style={{
                 position: 'relative',
-                width: 46,
-                height: 46,
+                width: 36,
+                height: 36,
                 borderRadius: 9999,
                 overflow: 'hidden',
-                backgroundColor: 'rgba(0, 0, 0, 0.28)',
+                background: 'transparent',
                 color: '#FFFFFF',
                 display: 'flex',
                 alignItems: 'center',
@@ -221,20 +219,31 @@ export const RightActionBar = ({
                 animation: paused ? 'none' : 'spinDisc 3s linear infinite',
               }}
             >
-              {discImageSrc ? (
-                <SafeImage
-                  src={discImageSrc}
-                  alt=""
-                  transformWidth={80}
-                  loading="lazy"
-                  showSkeleton={false}
-                  fallback={<MusicNoteIcon size={22} filled={true} color="currentColor" testId="reel-audio-svg" />}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              ) : (
-                <MusicNoteIcon size={22} filled={true} color="currentColor" testId="reel-audio-svg" />
-              )}
+              <SafeImage
+                src={discImageSrc}
+                alt=""
+                transformWidth={80}
+                loading="lazy"
+                showSkeleton={false}
+                fallback={<MusicNoteIcon size={28} filled={true} color="currentColor" testId="reel-audio-svg" />}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
             </div>
+          ) : (
+            <span
+              style={{
+                width: 28,
+                height: 28,
+                background: 'transparent',
+                color: '#FFFFFF',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                animation: paused ? 'none' : 'spinDisc 3s linear infinite',
+              }}
+            >
+              <MusicNoteIcon size={28} filled={true} color="currentColor" testId="reel-audio-svg" />
+            </span>
           );
         })()}
       </button>
