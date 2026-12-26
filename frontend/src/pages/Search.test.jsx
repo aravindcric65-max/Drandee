@@ -48,13 +48,13 @@ describe('Search unified page behavior', () => {
     const searchCalls = [];
     global.fetch = jest.fn((url) => {
       const strUrl = String(url);
-      if (strUrl.startsWith('/api/search/trending')) {
+      if (strUrl.includes('/api/search/trending')) {
         return Promise.resolve({ ok: true, status: 200, json: async () => [] });
       }
-      if (strUrl.startsWith('/api/search/suggest')) {
+      if (strUrl.includes('/api/search/suggest')) {
         return Promise.resolve({ ok: true, status: 200, json: async () => [] });
       }
-      if (strUrl.startsWith('/api/search?')) {
+      if (strUrl.includes('/api/search?')) {
         searchCalls.push(strUrl);
         return searchPendingPromise;
       }
@@ -124,13 +124,13 @@ describe('Search unified page behavior', () => {
     const searchCalls = [];
     global.fetch = jest.fn(async (url) => {
       const strUrl = String(url);
-      if (strUrl.startsWith('/api/search/trending')) {
+      if (strUrl.includes('/api/search/trending')) {
         return { ok: true, status: 200, json: async () => [] };
       }
-      if (strUrl.startsWith('/api/search/suggest')) {
+      if (strUrl.includes('/api/search/suggest')) {
         return { ok: true, status: 200, json: async () => [] };
       }
-      if (strUrl.startsWith('/api/search?')) {
+      if (strUrl.includes('/api/search?')) {
         searchCalls.push(strUrl);
         return {
           ok: true,
@@ -167,17 +167,17 @@ describe('Search unified page behavior', () => {
     const clickBodies = [];
     global.fetch = jest.fn(async (url, opts) => {
       const strUrl = String(url);
-      if (strUrl.startsWith('/api/search/trending')) {
+      if (strUrl.includes('/api/search/trending')) {
         return { ok: true, status: 200, json: async () => [{ query: 'drandee', count: 3 }] };
       }
-      if (strUrl.startsWith('/api/search/suggest')) {
+      if (strUrl.includes('/api/search/suggest')) {
         return { ok: true, status: 200, json: async () => [] };
       }
-      if (strUrl === '/api/search/click') {
+      if (strUrl.endsWith('/api/search/click')) {
         clickBodies.push(JSON.parse(opts.body));
         return { ok: true, status: 200, json: async () => ({ ok: true }) };
       }
-      if (strUrl.startsWith('/api/search?') && strUrl.includes('q=drndeu')) {
+      if (strUrl.includes('/api/search?') && strUrl.includes('q=drndeu')) {
         return {
           ok: true,
           status: 200,
@@ -192,7 +192,7 @@ describe('Search unified page behavior', () => {
           }),
         };
       }
-      if (strUrl.startsWith('/api/search?') && strUrl.includes('q=drandeeuser')) {
+      if (strUrl.includes('/api/search?') && strUrl.includes('q=drandeeuser')) {
         return {
           ok: true,
           status: 200,
@@ -272,13 +272,13 @@ describe('Search unified page behavior', () => {
 
     global.fetch = jest.fn(async (url, opts) => {
       const strUrl = String(url);
-      if (strUrl.startsWith('/api/search/trending')) return { ok: true, status: 200, json: async () => [] };
-      if (strUrl.startsWith('/api/search/suggest')) return { ok: true, status: 200, json: async () => [] };
-      if (strUrl === '/api/search/click') {
+      if (strUrl.includes('/api/search/trending')) return { ok: true, status: 200, json: async () => [] };
+      if (strUrl.includes('/api/search/suggest')) return { ok: true, status: 200, json: async () => [] };
+      if (strUrl.endsWith('/api/search/click')) {
         clickBodies.push(JSON.parse(opts.body));
         return { ok: true, status: 200, json: async () => ({ ok: true }) };
       }
-      if (strUrl.startsWith('/api/search?')) {
+      if (strUrl.includes('/api/search?')) {
         return {
           ok: true,
           status: 200,
@@ -426,9 +426,9 @@ describe('Search unified page behavior', () => {
 
     global.fetch = jest.fn(async (url) => {
       const strUrl = String(url);
-      if (strUrl.startsWith('/api/search/trending')) return { ok: true, status: 200, json: async () => [] };
-      if (strUrl.startsWith('/api/search/suggest')) return { ok: true, status: 200, json: async () => [] };
-      if (strUrl.startsWith('/api/search?')) {
+      if (strUrl.includes('/api/search/trending')) return { ok: true, status: 200, json: async () => [] };
+      if (strUrl.includes('/api/search/suggest')) return { ok: true, status: 200, json: async () => [] };
+      if (strUrl.includes('/api/search?')) {
         return {
           ok: true,
           status: 200,

@@ -113,19 +113,21 @@ module.exports = (pool) => {
     }
   });
 
-  router.get("/:id", authMiddleware, async (req, res) => {
+  // Public endpoint: optional auth — unauthenticated visitors can view public single posts (deep-links),
+  // while deleted, moderated, protected, private, and blocked posts remain hidden.
+  router.get("/:id", async (req, res) => {
     applyPrivateNoStore(res);
     try {
       const postId = parseInt(req.params.id, 10);
 
-      if (!Number.isInteger(postId)) {
+      if (!Number.isInteger(postId) || postId <= 0) {
         return res.status(400).json({
           success: false,
           error: "Invalid post ID",
         });
       }
 
-      const viewer = getViewerFromReq(req);
+      const viewer = await resolveOptionalViewer(req, pool);
       const post = await getPostById(pool, postId, viewer);
 
       if (!post) {

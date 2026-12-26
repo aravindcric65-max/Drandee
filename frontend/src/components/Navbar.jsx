@@ -267,8 +267,6 @@ const Navbar = ({
               zIndex: 40,
               background: '#080808',
               borderTop: '1px solid rgba(255, 255, 255, 0.08)',
-              backdropFilter: 'blur(10px)',
-              WebkitBackdropFilter: 'blur(10px)',
               boxShadow: 'none',
             }
           : { zIndex: 40 }

@@ -33,11 +33,8 @@ import {
   BookmarkSmIcon, WAIcon, IGIcon, XIcon, TGIcon, MoreIcon,
 } from "../components/reels/ReelsIcons";
 import Navbar from "../components/Navbar";
+import { API_URL } from "../api";
 import { postUrl, SITE_HOST } from "../config/seo";
-
-/* ── Constants ── */
-const API_BASE_URL = (process.env.REACT_APP_API_URL || "").replace(/\/$/, "") + "/api";
-
 
 /* Report options are now owned by ReportModal.
 const REPORT_REASONS = [
@@ -85,6 +82,9 @@ const Reels = () => {
   /* ── Feed ── */
   const [activeTab, setActiveTab] = useState(_savedTab);
   const [selectedCollection, setSelectedCollection] = useState("all");
+  const [friendsList, setFriendsList] = useState([]);
+  const [friendsLoading, setFriendsLoading] = useState(false);
+  const [selectedFriendId, setSelectedFriendId] = useState(null);
   
   const [feed, setFeed] = useState([]);
   const [cur, setCur] = useState(_savedCur);
@@ -205,7 +205,7 @@ const Reels = () => {
 
     try {
       const currentOffset = isRefresh ? 0 : offset;
-      const res = await fetch(`${API_BASE_URL}/feed?limit=20&offset=${currentOffset}`, {
+      const res = await fetch(`${API_URL}/api/feed?limit=20&offset=${currentOffset}`, {
         signal: controller.signal,
       });
 
@@ -257,12 +257,63 @@ const Reels = () => {
     };
   }, []);
 
+  // Fetch real followed creators for the Friends tab
+  useEffect(() => {
+    if (!user?.id) {
+      setFriendsList([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    setFriendsLoading(true);
+    fetch(`${API_URL}/api/user/${encodeURIComponent(user.id)}/following?limit=50&offset=0`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : { following: [] }))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const raw = Array.isArray(data?.following)
+          ? data.following
+          : Array.isArray(data)
+          ? data
+          : [];
+        const cleaned = raw
+          .filter((item) => item && item.id != null && (item.username || item.name))
+          .map((item) => ({
+            id: item.id,
+            username: item.username || item.name,
+            name: item.name || item.username,
+            profilePic: item.profilePic || item.profile_pic || item.avatarUrl || null,
+          }));
+        setFriendsList(cleaned);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setFriendsList([]);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setFriendsLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [user?.id, activeTab]);
+
   // Load more when reaching near the end
   useEffect(() => {
     if (feed.length > 0 && cur >= feed.length - 3 && hasMore && !feedLoading) {
       loadFeed();
     }
   }, [cur, feed.length, hasMore, feedLoading, loadFeed]);
+
+  const friendsIdSet = useMemo(() => {
+    const ids = new Set();
+    for (const f of friendsList) {
+      if (f?.id != null) ids.add(String(f.id));
+    }
+    for (const f of user?.following || []) {
+      const id = typeof f === "object" ? f?.id : f;
+      if (id != null) ids.add(String(id));
+    }
+    return ids;
+  }, [friendsList, user?.following]);
 
   /* ── Filter by tab + real-time muted/blocked/not-interested exclusions ── */
   const filteredFeed = useMemo(() => {
@@ -273,7 +324,7 @@ const Reels = () => {
     const visiblePosts = apiFeed.filter((p) => {
       const isVideo = p?.content_type === 'video' || determineContentType(p) === 'video' || Boolean(p?.__deepLinked);
       if (!isVideo) return false;
-      const cid = String(p.creatorId ?? p.user_id ?? p.creator?.id ?? '');
+      const cid = String(p.creatorId ?? p.creator_id ?? p.user_id ?? p.creator?.id ?? '');
       if (cid && (blockedSet.has(cid) || mutedSet.has(cid))) return false;
       if (notIntSet.has(String(p.id))) return false;
       return true;
@@ -286,10 +337,21 @@ const Reels = () => {
       }
       return saved;
     }
-    if (activeTab === "friends")
-      return visiblePosts.filter(p => user?.following?.includes(p.creatorId));
+    if (activeTab === "friends") {
+      const friendReels = visiblePosts.filter((p) => {
+        const cid = String(p.creatorId ?? p.creator_id ?? p.user_id ?? p.creator?.id ?? '');
+        return cid && friendsIdSet.has(cid);
+      });
+      if (selectedFriendId != null) {
+        return friendReels.filter((p) => {
+          const cid = String(p.creatorId ?? p.creator_id ?? p.user_id ?? p.creator?.id ?? '');
+          return cid === String(selectedFriendId);
+        });
+      }
+      return friendReels;
+    }
     return visiblePosts;
-  }, [apiFeed, activeTab, user?.savedPosts, user?.following, user?.blockedUsers, userFeedback?.muted, userFeedback?.notInterested, savedTracker, selectedCollection, user?.savedCollections]);
+  }, [apiFeed, activeTab, user?.savedPosts, friendsIdSet, selectedFriendId, user?.blockedUsers, userFeedback?.muted, userFeedback?.notInterested, savedTracker, selectedCollection, user?.savedCollections]);
 
   const filteredFeedRef = useRef(filteredFeed);
   useEffect(() => { filteredFeedRef.current = filteredFeed; }, [filteredFeed]);
@@ -318,7 +380,7 @@ const Reels = () => {
     const controller = new AbortController();
     setDeepLinkStatus('loading');
 
-    fetch(`${API_BASE_URL}/posts/${encodeURIComponent(targetPostId)}`, { signal: controller.signal })
+    fetch(`${API_URL}/api/posts/${encodeURIComponent(targetPostId)}`, { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) return null;
         const data = await res.json();
@@ -913,7 +975,11 @@ const Reels = () => {
       {/* Top dynamic section */}
       <TopSection
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(nextTab) => {
+          setActiveTab(nextTab);
+          if (nextTab !== 'friends') setSelectedFriendId(null);
+          setCur(0);
+        }}
         onTabDoubleTap={refreshReels}
         onSearch={() => navigate("/search")}
         onViewsClick={() => feed[cur] && setOpenViews(feed[cur].id)}
@@ -933,6 +999,12 @@ const Reels = () => {
         }
         scrollCount={scrollCount}
         user={user}
+        friends={friendsList}
+        selectedFriendId={selectedFriendId}
+        onSelectFriend={(fid) => {
+          setSelectedFriendId((prev) => (String(prev) === String(fid) ? null : fid));
+          setCur(0);
+        }}
         selectedCollection={selectedCollection}
         onCollectionChange={setSelectedCollection}
       />
@@ -1011,13 +1083,45 @@ const Reels = () => {
             <button className="reels-retry-btn" onClick={loadFeed}>Retry</button>
           </div>
         ) : feed.length === 0 ? (
-          <div className="reels-empty-wrap">
-            <p className="reels-empty-txt">
-              {activeTab === "friends" ? "Follow creators to see their reels"
-               : activeTab === "saved" ? "No saved reels — tap bookmark to save"
-               : "No reels yet — check back soon"}
-            </p>
-            <button className="reels-retry-btn" onClick={() => loadFeed(true)}>Retry</button>
+          <div className="reels-empty-wrap" data-testid="reels-empty-state">
+            {activeTab === "friends" ? (
+              friendsLoading ? (
+                <p className="reels-empty-txt">Loading friends...</p>
+              ) : selectedFriendId ? (
+                <>
+                  <p className="reels-empty-txt">No reels from this friend yet</p>
+                  <button
+                    type="button"
+                    className="reels-retry-btn"
+                    style={{ minHeight: 44 }}
+                    onClick={() => setSelectedFriendId(null)}
+                  >
+                    Show all friends
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="reels-empty-txt">Follow people to see their reels here</p>
+                  <button
+                    type="button"
+                    data-testid="reels-friends-explore-btn"
+                    className="reels-retry-btn"
+                    style={{ background: '#FF073A', color: '#FFFFFF', fontWeight: 600, minHeight: 44 }}
+                    onClick={() => navigate("/search")}
+                  >
+                    Explore
+                  </button>
+                </>
+              )
+            ) : (
+              <>
+                <p className="reels-empty-txt">
+                  {activeTab === "saved" ? "No saved reels — tap bookmark to save"
+                   : "No reels yet — check back soon"}
+                </p>
+                <button className="reels-retry-btn" onClick={() => loadFeed(true)}>Retry</button>
+              </>
+            )}
           </div>
         ) : (
           <>

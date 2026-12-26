@@ -1,7 +1,7 @@
 import React, { useRef } from 'react';
 import { X } from 'lucide-react';
 import { EyeIcon, SearchIcon, SoundStateIcon } from './ReelsIcons';
-import DefaultAvatar from '../DefaultAvatar';
+import { MediaThumb } from '../common/MediaThumb';
 
 const fmt = (n) => {
   if (!n) return '0';
@@ -16,9 +16,31 @@ const TABS = [
   { id: 'saved', label: 'Saved' },
 ];
 
-export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, onViewsClick, muted = false, muteVisible = false, onToggleMute, onClose, hideTabs = false, currentPost, scrollCount = 0, user, onBadgeClick, selectedCollection, onCollectionChange }) => {
+export const TopSection = ({
+  activeTab,
+  onTabChange,
+  onTabDoubleTap,
+  onSearch,
+  onViewsClick,
+  muted = false,
+  muteVisible = false,
+  onToggleMute,
+  onClose,
+  hideTabs = false,
+  currentPost,
+  scrollCount = 0,
+  user,
+  onBadgeClick,
+  selectedCollection,
+  onCollectionChange,
+  friends = [],
+  selectedFriendId = null,
+  onSelectFriend,
+}) => {
   const lastTabTapRef = useRef({ tab: null, time: 0 });
-  const friends = Array.isArray(user?.following) ? user.following.slice(0, 8) : [];
+  const normalizedFriends = (Array.isArray(friends) ? friends : [])
+    .filter((f) => f && f.id != null && (f.username || f.name))
+    .slice(0, 20);
   const collections = ['all', ...Array.from(new Set(Object.values(user?.savedCollections || {})))];
   return (
     <div
@@ -27,7 +49,7 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
       style={{ zIndex: 50 }}
     >
       {/* Tab row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+      <div className="reels-top-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, width: '100%' }}>
         {/* Left: Close (when rendered as modal) or Views pill */}
         {onClose ? (
           <button
@@ -57,34 +79,91 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
         ) : (
           <div
             role="button" tabIndex={0} aria-label="Post views" onClick={onViewsClick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewsClick?.(); } }}
-            style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 'var(--text-caption)', fontWeight: 600, color: 'rgba(255,255,255,0.85)', background: 'rgba(0,0,0,0.35)', padding: '6px 10px', minHeight: 36, minWidth: 44, borderRadius: 18, border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(4px)', flexShrink: 0, justifyContent: 'center', cursor: 'pointer' }}>
-            <EyeIcon w={14} stroke="rgba(255,255,255,0.85)" />
+            style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.85)', background: 'rgba(0,0,0,0.35)', padding: '5px 8px', minHeight: 34, minWidth: 44, borderRadius: 18, border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(4px)', flexShrink: 0, justifyContent: 'center', cursor: 'pointer' }}>
+            <EyeIcon w={13} stroke="rgba(255,255,255,0.85)" />
             <span>{fmt(currentPost?.watchCount || currentPost?.views || 0)}</span>
           </div>
         )}
 
         {/* Tabs */}
         {!hideTabs && (
-          <div role="tablist" aria-label="Feed tabs" style={{ display: 'flex', alignItems: 'center', gap: 'clamp(10px, 3vw, 24px)', minWidth: 0 }}>
-            {TABS.map(t => (
-              <div key={t.id} onClick={() => {
-                const now = Date.now();
-                if (activeTab === t.id) {
-                  if (lastTabTapRef.current.tab === t.id && now - lastTabTapRef.current.time <= 320) {
-                    lastTabTapRef.current = { tab: null, time: 0 };
-                    onTabDoubleTap?.(t.id);
-                    return;
-                  }
-                  lastTabTapRef.current = { tab: t.id, time: now };
-                  return;
-                }
-                lastTabTapRef.current = { tab: t.id, time: now };
-                onTabChange(t.id);
-              }} onDoubleClick={() => onTabDoubleTap?.(t.id)} role="tab" tabIndex={activeTab === t.id ? 0 : -1} aria-selected={activeTab === t.id} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTabChange(t.id); } }} style={{ fontSize: 'var(--text-body)', cursor: 'pointer', position: 'relative', textShadow: '0 1px 4px rgba(0,0,0,0.8)', color: activeTab === t.id ? '#fff' : 'rgba(255,255,255,0.45)', fontWeight: activeTab === t.id ? 600 : 400, transition: `color var(--transition-fast)`, minHeight: 44, display: 'flex', alignItems: 'center', whiteSpace: 'nowrap' }}>
-                {t.label}
-                {activeTab === t.id && <div style={{ position: 'absolute', bottom: -6, left: '50%', transform: 'translateX(-50%)', width: 12, height: 3, borderRadius: 2, background: '#fff' }} />}
-              </div>
-            ))}
+          <div
+            role="tablist"
+            aria-label="Feed tabs"
+            className="reels-tabs-strip"
+          >
+            {TABS.map((t, idx) => {
+              const isSelected = activeTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-testid={`reels-tab-${t.id}`}
+                  role="tab"
+                  tabIndex={isSelected ? 0 : -1}
+                  aria-selected={isSelected}
+                  onClick={() => {
+                    const now = Date.now();
+                    if (isSelected) {
+                      if (lastTabTapRef.current.tab === t.id && now - lastTabTapRef.current.time <= 320) {
+                        lastTabTapRef.current = { tab: null, time: 0 };
+                        onTabDoubleTap?.(t.id);
+                        return;
+                      }
+                      lastTabTapRef.current = { tab: t.id, time: now };
+                      return;
+                    }
+                    lastTabTapRef.current = { tab: t.id, time: now };
+                    onTabChange(t.id);
+                  }}
+                  onDoubleClick={() => onTabDoubleTap?.(t.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onTabChange(t.id);
+                    }
+                  }}
+                  className="reels-tab-btn"
+                  style={{
+                    marginLeft: idx === 0 ? 'auto' : 0,
+                    marginRight: idx === TABS.length - 1 ? 'auto' : 0,
+                    padding: '0 12px',
+                    minHeight: 44,
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    position: 'relative',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap',
+                    fontSize: 13.5,
+                    lineHeight: '20px',
+                    textShadow: '0 1px 4px rgba(0,0,0,0.8)',
+                    color: isSelected ? '#FFFFFF' : 'rgba(255,255,255,0.6)',
+                    fontWeight: isSelected ? 600 : 500,
+                    transition: 'color 150ms ease',
+                  }}
+                >
+                  <span>{t.label}</span>
+                  {isSelected && (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        bottom: 4,
+                        left: 12,
+                        right: 12,
+                        height: 2,
+                        borderRadius: 2,
+                        background: '#FF073A',
+                      }}
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -152,27 +231,84 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
         </div>
       )}
 
-      {/* Friends row — pointer-events auto so taps work */}
-      {activeTab === 'friends' && friends.length > 0 && (
-        <div style={{ display: 'flex', gap: 12, marginTop: 10, overflowX: 'auto', paddingBottom: 4 }}>
-          {friends.map((friendId, i) => (
-            <div key={friendId || i} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, flexShrink: 0, cursor: 'pointer' }}>
-              <div style={{ position: 'relative', width: 40, height: 40, borderRadius: '50%', border: '2px solid var(--primary)', overflow: 'hidden' }}>
-                <DefaultAvatar
-                  size={36}
-                  src={`https://api.dicebear.com/7.x/avataaars/svg?seed=${friendId}`}
-                  creatorId={friendId}
-                  creatorName={`user_${String(friendId).slice(-4)}`}
-                />
-                {i % 3 !== 0 && (
-                  <div style={{ position: 'absolute', bottom: 0, right: 0, width: 10, height: 10, background: '#4CAF50', borderRadius: '50%', border: '2px solid var(--bg-primary, #121215)' }} />
-                )}
-              </div>
-              <span style={{ fontSize: 10, color: 'rgba(255,255,255,0.65)', maxWidth: 44, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                user_{String(friendId).slice(-4)}
-              </span>
-            </div>
-          ))}
+      {/* Real Friends row — pointer-events auto so taps work */}
+      {activeTab === 'friends' && normalizedFriends.length > 0 && (
+        <div
+          data-testid="reels-friends-strip"
+          className="reels-friends-strip"
+          style={{
+            display: 'flex',
+            gap: 12,
+            marginTop: 8,
+            overflowX: 'auto',
+            paddingBottom: 4,
+            scrollbarWidth: 'none',
+            pointerEvents: 'auto',
+          }}
+        >
+          {normalizedFriends.map((friend) => {
+            const isSelected = selectedFriendId != null && String(selectedFriendId) === String(friend.id);
+            const handleLabel = friend.username || friend.name;
+            return (
+              <button
+                key={friend.id}
+                type="button"
+                data-testid={`reels-friend-chip-${friend.id}`}
+                aria-pressed={isSelected}
+                aria-label={`Filter reels by ${handleLabel}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onSelectFriend?.(friend.id);
+                }}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: 4,
+                  flexShrink: 0,
+                  minWidth: 48,
+                  minHeight: 44,
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 0,
+                  cursor: 'pointer',
+                }}
+              >
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: '50%',
+                    border: isSelected ? '2px solid #FF073A' : '1.5px solid rgba(255,255,255,0.28)',
+                    overflow: 'hidden',
+                    background: '#1C1C22',
+                    transition: 'border-color 150ms ease',
+                  }}
+                >
+                  <MediaThumb
+                    kind="avatar"
+                    src={friend.profilePic}
+                    username={handleLabel}
+                    alt={handleLabel}
+                    loading="lazy"
+                  />
+                </div>
+                <span
+                  style={{
+                    fontSize: 10,
+                    color: isSelected ? '#FFFFFF' : 'rgba(255,255,255,0.75)',
+                    fontWeight: isSelected ? 600 : 400,
+                    maxWidth: 56,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  @{handleLabel}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>
