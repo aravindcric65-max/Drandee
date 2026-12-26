@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { EyeIcon, SearchIcon } from './ReelsIcons';
+import { EyeIcon, SearchIcon, SoundStateIcon } from './ReelsIcons';
 import DefaultAvatar from '../DefaultAvatar';
 
 const fmt = (n) => {
@@ -15,14 +15,18 @@ const TABS = [
   { id: 'saved', label: 'Saved' },
 ];
 
-export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, onViewsClick, currentPost, scrollCount = 0, user, onBadgeClick, selectedCollection, onCollectionChange }) => {
+export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, onViewsClick, muted = true, onToggleMute, currentPost, scrollCount = 0, user, onBadgeClick, selectedCollection, onCollectionChange }) => {
   const lastTabTapRef = useRef({ tab: null, time: 0 });
   const friends = Array.isArray(user?.following) ? user.following.slice(0, 8) : [];
   const collections = ['all', ...Array.from(new Set(Object.values(user?.savedCollections || {})))];
   return (
-    <div style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 50, padding: 'calc(12px + env(safe-area-inset-top)) 12px 0' }}>
+    <div
+      data-testid="reels-top-bar"
+      className="reels-top-bar"
+      style={{ zIndex: 50 }}
+    >
       {/* Tab row */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
         {/* Views */}
         <div
           role="button" tabIndex={0} aria-label="Post views" onClick={onViewsClick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewsClick?.(); } }}
@@ -32,7 +36,7 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
         </div>
 
         {/* Tabs */}
-        <div role="tablist" aria-label="Feed tabs" style={{ display: 'flex', alignItems: 'center', gap: 'clamp(12px, 4vw, 24px)', minWidth: 0 }}>
+        <div role="tablist" aria-label="Feed tabs" style={{ display: 'flex', alignItems: 'center', gap: 'clamp(10px, 3vw, 24px)', minWidth: 0 }}>
           {TABS.map(t => (
             <div key={t.id} onClick={() => {
               const now = Date.now();
@@ -54,10 +58,42 @@ export const TopSection = ({ activeTab, onTabChange, onTabDoubleTap, onSearch, o
           ))}
         </div>
 
-        {/* Search */}
-        <button type="button" aria-label="Search" onClick={onSearch} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, minHeight: 44, minWidth: 44, display: 'flex', alignItems: 'center', flexShrink: 0, justifyContent: 'center' }}>
-          <SearchIcon />
-        </button>
+        {/* Top-right actions: Search + flat Mute/Unmute */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+          <button type="button" aria-label="Search" onClick={onSearch} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, minHeight: 44, minWidth: 44, display: 'flex', alignItems: 'center', flexShrink: 0, justifyContent: 'center' }}>
+            <SearchIcon />
+          </button>
+          {onToggleMute && (
+            <button
+              type="button"
+              data-testid="reel-top-mute-btn"
+              aria-label={muted ? 'Unmute' : 'Mute'}
+              aria-pressed={!muted}
+              onClick={(e) => { e.stopPropagation(); onToggleMute(); }}
+              style={{
+                background: 'transparent',
+                backgroundImage: 'none',
+                border: 'none',
+                borderRadius: 0,
+                boxShadow: 'none',
+                cursor: 'pointer',
+                padding: 0,
+                minHeight: 44,
+                minWidth: 44,
+                width: 44,
+                height: 44,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                color: '#FFFFFF',
+                filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))',
+              }}
+            >
+              <SoundStateIcon muted={muted} size={24} testId="reel-mute-svg" />
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Dynamic section */}

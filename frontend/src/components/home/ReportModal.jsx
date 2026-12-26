@@ -101,20 +101,22 @@ export const ReportModal = ({ isOpen, onClose, postId, dark = false }) => {
     <AnimatePresence>
       {isOpen && (
         <div 
-          className="fixed inset-0 z-[110] flex items-end sm:items-center justify-center sm:p-4 bg-black/70 backdrop-blur-md"
+          data-testid="report-modal-overlay"
+          className="fixed inset-0 z-[210] flex items-end sm:items-center justify-center sm:p-4 bg-black/70 backdrop-blur-md"
           onClick={handleCancel}
           role="dialog"
           aria-modal="true"
           aria-labelledby="report-modal-title"
         >
           <motion.div 
+            data-testid="report-modal-sheet"
             ref={modalRef}
             variants={modalVariants}
             initial="hidden"
             animate="visible"
             exit="exit"
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-md bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[32px] sm:rounded-[28px] pb-6 pt-2 sm:pt-0 overflow-hidden shadow-2xl flex flex-col max-h-[90dvh]"
+            className="relative z-[220] w-full sm:max-w-md bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[32px] sm:rounded-[28px] pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-2 sm:pt-0 overflow-hidden overscroll-contain shadow-2xl flex flex-col max-h-[90dvh]"
           >
             {/* Mobile Drag Handle */}
             <div 

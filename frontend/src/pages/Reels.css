@@ -55,6 +55,15 @@
 /* ── Base ── */
 
 .reels-page {
+  --primary: #FF073A;
+  --primary-dark: #991B1B;
+  --bg-primary: #080808;
+  --bg-elevated: #1C1C22;
+  --bg-secondary: #1C1C22;
+  --border: #2E2E38;
+  --text-primary: #FFFFFF;
+  --text-secondary: #F3F4F6;
+  --text-muted: #9CA3AF;
   background: #080808;
   height: 100vh;
   height: 100dvh;
@@ -65,6 +74,21 @@
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   color: #FFFFFF;
+}
+
+.reels-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+}
+
+@media (min-width: 1024px) {
+  .reels-top-bar {
+    top: 64px;
+    left: 240px;
+  }
 }
 
 /* ── Progress Bar ── */
@@ -105,6 +129,7 @@
   background: #080808;
   overflow: hidden;
   cursor: pointer;
+  z-index: 1;
 }
 
 @media (min-width: 1024px) {
@@ -140,6 +165,7 @@
   width: 100%;
   height: 100%;
   background: #080808;
+  z-index: 1;
 }
 
 .reels-video {
@@ -150,6 +176,7 @@
   background: #080808;
   object-fit: contain;
   object-position: center;
+  z-index: 1;
 }
 
 .reels-vignette {
@@ -162,7 +189,7 @@
     transparent 100%
   );
   pointer-events: none;
-  z-index: 1;
+  z-index: 2;
 }
 
 /* ── Pause Indicator ── */
@@ -199,7 +226,7 @@
 
 .reels-card-body {
   position: relative;
-  z-index: 2;
+  z-index: 5;
   display: flex;
   align-items: flex-end;
   padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
@@ -425,14 +452,6 @@
   width: 24px;
   height: 24px;
   border-radius: 50%;
-}
-
-.reels-flat-circle {
-  width: 46px;
-  height: 46px;
-  border-radius: 9999px;
-  background: rgba(0, 0, 0, 0.28);
-  transition: transform 120ms cubic-bezier(.2, .8, .2, 1), background-color 120ms ease;
 }
 
 /* ── Action Button ── */
@@ -813,23 +832,36 @@
 /* ── Overlay / Sheet ── */
 
 .reels-overlay {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
-  z-index: 100;
+  -webkit-backdrop-filter: blur(4px);
+  z-index: 210;
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   animation: fadeIn 0.2s ease;
 }
 
 .reels-sheet {
+  position: relative;
+  z-index: 220;
   width: 100%;
+  max-width: 540px;
+  height: 50vh;
+  height: 50dvh;
+  min-height: 320px;
+  max-height: 70vh;
+  max-height: 70dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--bg-elevated, #1C1C22);
+  color: #FFFFFF;
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
   border-top: 1px solid var(--border, #2E2E38);
-  padding: 0 16px 24px;
+  padding: 0 16px calc(24px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
@@ -837,17 +869,34 @@
 }
 
 .reels-sheet-tall {
+  position: relative;
+  z-index: 220;
   width: 100%;
-  height: 65vh;
+  max-width: 540px;
+  height: 50vh;
+  height: 50dvh;
+  min-height: 320px;
+  max-height: 70vh;
+  max-height: 70dvh;
   background: var(--bg-elevated, #1C1C22);
+  color: #FFFFFF;
   border-top-left-radius: 20px;
   border-top-right-radius: 20px;
   border-top: 1px solid var(--border, #2E2E38);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
   animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.reels-half-sheet {
+  height: 50vh;
+  height: 50dvh;
+  min-height: 320px;
+  max-height: 70vh;
+  max-height: 70dvh;
 }
 
 .reels-handle {
@@ -1164,19 +1213,27 @@
 .reels-input:focus { border-color: var(--primary); }
 
 .reels-save-confirm {
-  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-  color: var(--text-primary);
+  background: #FF073A;
+  color: #FFFFFF;
   border: none;
   border-radius: 10px;
   padding: 12px;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 600;
   cursor: pointer;
   margin-top: 8px;
-  transition: opacity 0.2s;
+  transition: background-color 0.15s ease;
 }
 
-.reels-save-confirm:disabled { opacity: 0.4; }
+.reels-save-confirm:active:not(:disabled) {
+  background: #991B1B;
+}
+
+.reels-save-confirm:disabled {
+  background: #1C1C22;
+  color: #9CA3AF;
+  cursor: not-allowed;
+}
 
 .reels-cancel-btn {
   background: none;

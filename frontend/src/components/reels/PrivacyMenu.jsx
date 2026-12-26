@@ -18,27 +18,31 @@ const CONTENT_CATEGORIES = [
   'Beauty', 'Fashion', 'Tech', 'News', 'Music', 'Other',
 ];
 
-const PRIVACY_OPTIONS = ['Public', 'Friends Only', 'Private', 'Custom'];
+const PRIVACY_OPTIONS = ['Public', 'Friends Only', 'Private'];
 
-const Row = ({ icon, label, sub, labelStyle = {}, onClick, right, danger }) => (
+const Row = ({ icon, label, sub, labelStyle = {}, onClick, right, danger, testId }) => (
   <button
     type="button"
+    data-testid={testId}
     onClick={onClick}
     style={{
       display: 'flex', alignItems: 'center', gap: 14,
+      minHeight: 48,
       background: 'none', border: 'none',
-      borderBottom: '1px solid rgba(255,255,255,0.04)',
-      padding: '15px 0', cursor: 'pointer', textAlign: 'left', width: '100%'}}
+      borderBottom: '1px solid rgba(255,255,255,0.06)',
+      padding: '12px 0', cursor: 'pointer', textAlign: 'left', width: '100%',
+    }}
   >
     <div style={{
-      width: 40, height: 40, borderRadius: 12, flexShrink: 0,
-      background: danger ? 'rgba(224,85,85,0.1)' : 'rgba(255,255,255,0.05)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
+      width: 24, height: 24, flexShrink: 0,
+      display: 'flex', alignItems: 'center', justifyContent: 'center',
+      color: danger ? '#FF073A' : '#FFFFFF',
+    }}>
       {icon}
     </div>
     <div style={{ flex: 1 }}>
-      <div style={{ fontSize: 14, fontWeight: 500, color: danger ? 'var(--primary)' : '#fff', ...labelStyle }}>{label}</div>
-      {sub && <div style={{ fontSize: 11.5, color: 'rgba(255,255,255,0.4)', marginTop: 2 }}>{sub}</div>}
+      <div style={{ fontSize: 14, fontWeight: 500, color: danger ? '#FF073A' : '#FFFFFF', ...labelStyle }}>{label}</div>
+      {sub && <div style={{ fontSize: 11.5, color: '#9CA3AF', marginTop: 2 }}>{sub}</div>}
     </div>
     {right}
   </button>
@@ -48,7 +52,7 @@ export const PrivacyMenu = ({
   post, isMuted, isSaved = false, user, speed,
   onNotInterested, onMute, onReport, onBlock,
   onDownload, onSave, onViewProfile, onToggleSpeedControl, onPrivacyUpdated, onClose}) => {
-  const [view, setView] = useState('main'); // main | report | content | privacy | about
+  const [view, setView] = useState('main'); // main | report | content | confirmBlock | privacy | about
   const [reportSubmitting, setReportSubmitting] = useState(false);
   const [reportDone, setReportDone] = useState(false);
   const [selectedPrivacy, setSelectedPrivacy] = useState(() => {
@@ -65,8 +69,12 @@ export const PrivacyMenu = ({
 
   if (!post) return null;
 
-  const ownerId = post.creatorId ?? post.user_id ?? post.creator?.id;
+  const ownerId = post.creatorId ?? post.creator_id ?? post.userId ?? post.user_id ?? post.creator?.id;
+  const creatorLabel = post.creator?.username || post.creatorName || post.username || 'creator';
   const isSelf = Boolean(user?.id && ownerId && String(ownerId) === String(user.id));
+  const isFollowingOwner = Boolean(
+    ownerId && Array.isArray(user?.following) && user.following.some((id) => String(id) === String(ownerId))
+  );
   const allowDownload = post.allowDownload !== false;
   const resolvedVideoUrl = resolveMediaUrl(post.videoUrl || post.content?.videoUrl);
 
@@ -97,10 +105,11 @@ export const PrivacyMenu = ({
   };
 
   const handleBlock = async () => {
+    if (!ownerId) return;
     setBlocking(true);
     try {
-      await apiPost(`/engagement/block/${post.creatorId}`);
-      onBlock && onBlock(post.creatorId);
+      await apiPost(`/engagement/block/${ownerId}`);
+      onBlock && onBlock(ownerId);
       setBlockDone(true);
       setTimeout(() => onClose(), 1400);
     } catch {
@@ -108,6 +117,35 @@ export const PrivacyMenu = ({
     } finally {
       setBlocking(false);
     }
+  };
+
+  const handleDownloadClick = () => {
+    if (!allowDownload || !resolvedVideoUrl) return;
+    const safeCreator = String(creatorLabel).replace(/^@/, '').replace(/[^a-z0-9_-]/gi, '_') || 'creator';
+    const filename = `${safeCreator}-${post.id}.mp4`;
+    const isCrossOrigin = (() => {
+      try {
+        if (/^(blob|data):/i.test(resolvedVideoUrl)) return false;
+        return new URL(resolvedVideoUrl, window.location.href).origin !== window.location.origin;
+      } catch {
+        return true;
+      }
+    })();
+
+    const link = document.createElement('a');
+    link.href = resolvedVideoUrl;
+    link.download = filename;
+    link.rel = 'noopener noreferrer';
+
+    if (isCrossOrigin) {
+      if (onDownload) onDownload(resolvedVideoUrl);
+      else window.open(resolvedVideoUrl, '_blank', 'noopener,noreferrer');
+    } else {
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+    onClose();
   };
 
   const handleNotInterested = async () => {
@@ -130,8 +168,12 @@ export const PrivacyMenu = ({
   };
 
   const handleSavePrivacy = async () => {
-    const visMap = { Public: 'public', 'Friends Only': 'friends', Private: 'private', Custom: 'friends' };
-    const visibility = visMap[selectedPrivacy] || 'public';
+    const visMap = { Public: 'public', 'Friends Only': 'friends', Private: 'private' };
+    const visibility = visMap[selectedPrivacy];
+    if (!visibility) {
+      setPrivacyMsg('Please choose a supported audience option');
+      return;
+    }
     setSavingPrivacy(true);
     setPrivacyMsg('');
     try {
@@ -157,15 +199,21 @@ export const PrivacyMenu = ({
   /* ── Overlay wrapper ── */
   return (
     <div
-      style={{ position: 'absolute', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)', zIndex: 110, display: 'flex', alignItems: 'flex-end', animation: 'fadeIn 0.2s ease' }}
+      data-testid="reels-more-overlay"
+      role="dialog"
+      aria-modal="true"
+      aria-label="More options"
+      style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)', zIndex: 210, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', animation: 'fadeIn 0.2s ease' }}
       onClick={onClose}
     >
       <div
-        style={{ width: '100%', background: 'var(--bg-elevated, #1C1C22)', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTop: '1px solid var(--border, #2E2E38)', padding: '0 20px 32px', maxHeight: '85vh', overflowY: 'auto', animation: 'slideUp 0.28s cubic-bezier(0.4,0,0.2,1)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}
+        data-testid="reels-more-sheet"
+        className="reels-half-sheet"
+        style={{ position: 'relative', zIndex: 220, width: '100%', maxWidth: 540, height: '50dvh', minHeight: 320, maxHeight: '70dvh', background: 'var(--bg-elevated, #1C1C22)', color: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, borderTop: '1px solid var(--border, #2E2E38)', padding: '0 20px calc(32px + env(safe-area-inset-bottom, 0px))', overflowY: 'auto', overscrollBehavior: 'contain', animation: 'slideUp 0.28s cubic-bezier(0.4,0,0.2,1)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}
         onClick={e => e.stopPropagation()}
       >
         {/* Handle */}
-        <div style={{ width: 36, height: 4, background: 'rgba(255,255,255,0.12)', borderRadius: 2, margin: '12px auto 4px' }} />
+        <div data-testid="reels-more-handle" style={{ width: 36, height: 4, flexShrink: 0, background: 'rgba(255,255,255,0.18)', borderRadius: 2, margin: '10px auto 4px' }} />
 
         {/* ══ REPORT VIEW ══ */}
         {view === 'report' && (
@@ -232,7 +280,7 @@ export const PrivacyMenu = ({
             <p style={{ fontSize: 15, fontWeight: 700, color: '#fff', textAlign: 'center', margin: '10px 0 16px' }}>About this reel</p>
             <div style={{ background: 'rgba(255,255,255,0.03)', borderRadius: 14, border: '1px solid rgba(255,255,255,0.07)', overflow: 'hidden', marginBottom: 16 }}>
               {[
-                { label: 'Creator', value: `@${post.creatorName || 'unknown'}` },
+                { label: 'Creator', value: `@${creatorLabel}` },
                 { label: 'Posted', value: post.createdAt ? new Date(post.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' }) : 'Unknown' },
                 { label: 'Audio', value: post.audioName || 'Original Audio' },
                 { label: 'Views', value: (post.watchCount || post.views || 0).toLocaleString() },
@@ -268,96 +316,175 @@ export const PrivacyMenu = ({
             {privacyMsg && (
               <p style={{ color: 'var(--error, #ef4444)', fontSize: 12, textAlign: 'center', marginBottom: 10 }}>{privacyMsg}</p>
             )}
-            <button type="button" onClick={handleSavePrivacy} disabled={savingPrivacy} style={{ background: 'linear-gradient(135deg, var(--primary), var(--primary-dark))', color: '#fff', border: 'none', borderRadius: 12, padding: '13px', fontSize: 14, fontWeight: 600, cursor: savingPrivacy ? 'wait' : 'pointer', opacity: savingPrivacy ? 0.65 : 1, width: '100%', marginBottom: 8 }}>
+            <button type="button" onClick={handleSavePrivacy} disabled={savingPrivacy} style={{ background: '#FF073A', color: '#FFFFFF', border: 'none', borderRadius: 12, padding: '13px', fontSize: 14, fontWeight: 600, cursor: savingPrivacy ? 'wait' : 'pointer', opacity: savingPrivacy ? 0.65 : 1, width: '100%', marginBottom: 8 }}>
               {savingPrivacy ? 'Saving...' : 'Save'}
             </button>
-            <button type="button" onClick={() => setView('main')} style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', padding: '10px', fontSize: 14, cursor: 'pointer', width: '100%', textAlign: 'center' }}>
+            <button type="button" onClick={() => setView('main')} style={{ background: 'none', border: 'none', color: '#9CA3AF', padding: '10px', fontSize: 14, cursor: 'pointer', width: '100%', textAlign: 'center' }}>
               Back
             </button>
           </>
         )}
 
-        {/* ══ MAIN VIEW ══ */}
+        {/* ══ CONFIRM BLOCK VIEW ══ */}
+        {view === 'confirmBlock' && !isSelf && (
+          <>
+            <p style={{ fontSize: 15, fontWeight: 700, color: '#FFFFFF', textAlign: 'center', margin: '10px 0 4px' }}>
+              Block @{creatorLabel}?
+            </p>
+            <p style={{ fontSize: 12, color: '#9CA3AF', textAlign: 'center', marginBottom: 16 }}>
+              You won't see their content again
+            </p>
+            {blockDone ? (
+              <div style={{ padding: '16px 0', color: '#FFFFFF', fontSize: 13, fontWeight: 600, textAlign: 'center' }}>
+                Creator blocked
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="confirm-block-btn"
+                onClick={handleBlock}
+                disabled={blocking}
+                style={{ background: '#FF073A', color: '#FFFFFF', border: 'none', borderRadius: 12, minHeight: 48, padding: '13px', fontSize: 14, fontWeight: 600, cursor: blocking ? 'wait' : 'pointer', opacity: blocking ? 0.65 : 1, width: '100%', marginBottom: 8 }}
+              >
+                {blocking ? 'Blocking...' : `Block @${creatorLabel}`}
+              </button>
+            )}
+            <button type="button" onClick={() => setView('main')} style={{ background: 'none', border: 'none', color: '#9CA3AF', minHeight: 48, padding: '10px', fontSize: 14, cursor: 'pointer', width: '100%', textAlign: 'center' }}>
+              Back
+            </button>
+          </>
+        )}
+
+        {/* ══ MAIN VIEW (FLATTENED LIST) ══ */}
         {view === 'main' && (
           <>
-            <p style={{ fontSize: 15, fontWeight: 700, color: '#fff', textAlign: 'center', margin: '10px 0 6px' }}>More options</p>
+            <p style={{ fontSize: 15, fontWeight: 700, color: '#FFFFFF', textAlign: 'center', margin: '10px 0 6px' }}>More options</p>
 
-            {/* Feedback / Safety section */}
-            <div style={{ marginBottom: 4 }}>
-              <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'rgba(255,255,255,0.3)', letterSpacing: 1, margin: '8px 0 2px' }}>Safety</p>
-              <Row icon={<FlagIcon />} danger label="Report this video" sub="Inappropriate, spam, harassment, etc." onClick={() => setView('report')} />
-              {!isSelf && (
-                blockDone ? (
-                  <div style={{ padding: '12px 0', color: '#4CAF50', fontSize: 13, textAlign: 'center' }}>✅ Creator blocked</div>
-                ) : (
-                  <Row
-                    icon={<ShieldIcon />}
-                    danger
-                    label={blocking ? 'Blocking...' : `Block @${post.creatorName || 'creator'}`}
-                    sub="You won't see their content again"
-                    onClick={handleBlock}
-                  />
-                )
-              )}
-              {notIntDone ? (
-                <div style={{ padding: '12px 0', color: 'rgba(255,255,255,0.5)', fontSize: 13, textAlign: 'center' }}>Got it — we'll show fewer similar posts</div>
-              ) : (
-                <Row icon={<SlashIcon />} label="Not interested" sub="Show less similar content" onClick={handleNotInterested} />
-              )}
-              <Row icon={<SlashIcon />} label="Hide this type of content" sub="Manage the categories you see" onClick={() => setView('content')} />
-            </div>
-
-            {/* Action section */}
-            <div style={{ marginBottom: 4 }}>
-              <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'rgba(255,255,255,0.3)', letterSpacing: 1, margin: '12px 0 2px' }}>Actions</p>
-              
+            <div data-testid="reels-more-flat-list" style={{ display: 'flex', flexDirection: 'column' }}>
               <Row
+                testId="more-row-speed"
                 icon={<DownloadIcon />}
-                label="Playback Speed"
+                label="Playback speed"
                 sub={speed ? `${speed}x` : 'Normal'}
                 onClick={() => { onToggleSpeedControl && onToggleSpeedControl(); onClose(); }}
               />
 
-              {allowDownload && resolvedVideoUrl ? (
-                <Row
-                  icon={<DownloadIcon />}
-                  label="Download video"
-                  sub="Save to your device"
-                  onClick={() => { onDownload && onDownload(resolvedVideoUrl); onClose(); }}
-                />
+              {notIntDone ? (
+                <div style={{ padding: '12px 0', minHeight: 48, color: '#9CA3AF', fontSize: 13, textAlign: 'center', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                  Got it — we'll show fewer similar posts
+                </div>
               ) : (
-                <Row icon={<DownloadIcon />} label="Download not available" sub={allowDownload ? 'Video URL unavailable' : 'Creator has disabled downloads'} labelStyle={{ color: 'rgba(255,255,255,0.35)' }} onClick={() => {}} />
+                <Row
+                  testId="more-row-not-interested"
+                  icon={<SlashIcon />}
+                  label="Not interested"
+                  sub="Show less similar content"
+                  onClick={handleNotInterested}
+                />
               )}
+
               <Row
-                icon={<MuteIcon />}
-                label={isMuted ? `Unmute @${post.creatorName || 'creator'}` : `Mute @${post.creatorName || 'creator'}`}
-                sub={isMuted ? "You'll see their posts again" : "Their reels won't appear in your feed"}
-                right={
-                  <div style={{ width: 38, height: 22, borderRadius: 11, background: isMuted ? 'var(--primary)' : 'rgba(255,255,255,0.1)', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
-                    <div style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff', position: 'absolute', top: 2, left: isMuted ? 18 : 2, transition: 'left 0.2s', boxShadow: '0 1px 4px rgba(0,0,0,0.3)' }} />
-                  </div>
-                }
-                onClick={() => { onMute(post.creatorId); onClose(); }}
-              />
-              <Row
+                testId="more-row-save"
                 icon={<BookmarkIcon active={isSaved} />}
-                label={isSaved ? 'Remove from Saved' : 'Save to Favorites'}
+                label={isSaved ? 'Remove from saved' : 'Save'}
                 sub={isSaved ? 'Already in your saved reels' : 'Save this reel to your collection'}
                 onClick={handleSave}
               />
-            </div>
 
-            {/* Info section */}
-            <div style={{ marginBottom: 4 }}>
-              <p style={{ fontSize: 10, fontWeight: 700, textTransform: 'uppercase', color: 'rgba(255,255,255,0.3)', letterSpacing: 1, margin: '12px 0 2px' }}>Info</p>
-              <Row icon={<ShieldIcon />} label="View creator profile" sub={`Open @${post.creatorName || 'creator'}'s profile`} onClick={() => { onViewProfile && onViewProfile(post.creatorId); onClose(); }} />
-              <Row icon={<ShieldIcon />} label="About this reel" sub="Upload date, audio, engagement stats" onClick={() => setView('about')} />
+              <Row
+                testId="more-row-mute"
+                icon={<MuteIcon />}
+                label={isMuted ? `Unmute @${creatorLabel}` : `Mute @${creatorLabel}`}
+                sub={isMuted ? "You'll see their posts again" : "Their reels won't appear in your feed"}
+                right={
+                  <div style={{ width: 38, height: 22, borderRadius: 11, background: isMuted ? '#FF073A' : 'rgba(255,255,255,0.14)', position: 'relative', transition: 'background 0.2s', flexShrink: 0 }}>
+                    <div style={{ width: 18, height: 18, borderRadius: '50%', background: '#FFFFFF', position: 'absolute', top: 2, left: isMuted ? 18 : 2, transition: 'left 0.2s' }} />
+                  </div>
+                }
+                onClick={() => { onMute && ownerId && onMute(ownerId); onClose(); }}
+              />
+
+              <Row
+                testId="more-row-report"
+                icon={<FlagIcon />}
+                danger
+                label="Report this video"
+                sub="Inappropriate, spam, harassment, etc."
+                onClick={() => setView('report')}
+              />
+
+              <Row
+                testId="more-row-content"
+                icon={<SlashIcon />}
+                label="Hide this type of content"
+                sub="Manage the categories you see"
+                onClick={() => setView('content')}
+              />
+
+              {!isSelf && (
+                blockDone ? (
+                  <div style={{ padding: '12px 0', minHeight: 48, color: '#FFFFFF', fontSize: 13, textAlign: 'center', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+                    Creator blocked
+                  </div>
+                ) : (
+                  <Row
+                    testId="more-row-block"
+                    icon={<ShieldIcon />}
+                    danger
+                    label={`Block @${creatorLabel}`}
+                    sub="You won't see their content again"
+                    onClick={() => setView('confirmBlock')}
+                  />
+                )
+              )}
+
+              <Row
+                testId="more-row-about"
+                icon={<ShieldIcon />}
+                label="About this reel"
+                sub="Upload date, audio, engagement stats"
+                onClick={() => setView('about')}
+              />
+
+              <Row
+                testId="more-row-profile"
+                icon={<ShieldIcon />}
+                label="View creator profile"
+                sub={`Open @${creatorLabel}'s profile${isFollowingOwner ? ' · Following' : ''}`}
+                onClick={() => { onViewProfile && ownerId && onViewProfile(ownerId); onClose(); }}
+              />
+
               {isSelf && (
-                <Row icon={<ShieldIcon />} label="Audience controls" sub="Change who can see this reel" onClick={() => setView('privacy')} />
+                <Row
+                  testId="more-row-privacy"
+                  icon={<ShieldIcon />}
+                  label="Audience / Privacy"
+                  sub="Change who can see this reel"
+                  onClick={() => setView('privacy')}
+                />
+              )}
+
+              {allowDownload && resolvedVideoUrl ? (
+                <Row
+                  testId="more-row-download"
+                  icon={<DownloadIcon />}
+                  label="Download"
+                  sub="Save to your device"
+                  onClick={handleDownloadClick}
+                />
+              ) : (
+                <Row
+                  testId="more-row-download-disabled"
+                  icon={<DownloadIcon />}
+                  label="Download not available"
+                  sub={allowDownload ? 'Video URL unavailable' : 'Creator has disabled downloads'}
+                  labelStyle={{ color: '#9CA3AF' }}
+                  onClick={() => {}}
+                />
               )}
             </div>
 
-            <button type="button" onClick={onClose} style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 12, color: 'rgba(255,255,255,0.55)', padding: '13px', fontSize: 14, fontWeight: 500, cursor: 'pointer', width: '100%', marginTop: 12, textAlign: 'center' }}>
+            <button type="button" onClick={onClose} style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, color: '#9CA3AF', minHeight: 48, padding: '12px', fontSize: 14, fontWeight: 500, cursor: 'pointer', width: '100%', marginTop: 12, textAlign: 'center' }}>
               Cancel
             </button>
           </>

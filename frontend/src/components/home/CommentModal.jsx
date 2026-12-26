@@ -12,6 +12,7 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   const [isSending, setIsSending] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
   const [commentError, setCommentError] = useState('');
+  const [isTyping, setIsTyping] = useState(false);
   const navigate = useNavigate();
   
   const modalRef = useRef(null);
@@ -29,6 +30,7 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   useEffect(() => {
     if (isOpen) {
       setCommentError('');
+      setIsTyping(false);
     }
   }, [isOpen]);
 
@@ -105,19 +107,31 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
     <AnimatePresence>
       {isOpen && (
         <div
+          data-testid="comment-modal-overlay"
           role="dialog"
           aria-modal="true"
           aria-label="Comments"
-          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20"
+          className={`fixed inset-0 z-[210] flex items-end justify-center sm:px-4 ${dark ? 'bg-black/55' : 'bg-black/45'} backdrop-blur-sm`}
           onClick={onClose}
         >
           <motion.div 
+            data-testid="comment-modal-sheet"
             ref={modalRef}
             variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
-            className={`w-full sm:max-w-[420px] h-[60vh] sm:h-[60vh] ${dark ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative`}
+            style={{
+              height: isTyping || cmtText.length > 0 ? '70dvh' : '50dvh',
+              minHeight: 320,
+              maxHeight: '70dvh',
+            }}
+            className={`w-full sm:max-w-[540px] ${isTyping || cmtText.length > 0 ? 'h-[70dvh]' : 'h-[50dvh]'} min-h-[320px] max-h-[70dvh] z-[220] ${dark ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t border-[var(--border)] rounded-t-[20px] flex flex-col shadow-2xl overflow-hidden overscroll-contain relative`}
           >
-            <div className={`w-full pt-4 pb-3 flex flex-col items-center border-b border-[var(--border)] bg-[var(--bg-secondary)] relative shrink-0`}>
-              <div className="w-10 h-1.5 bg-[var(--border)] rounded-full mb-3 sm:hidden cursor-pointer" onClick={onClose} />
+            <div className={`w-full pt-2.5 pb-3 flex flex-col items-center border-b border-[var(--border)] bg-[var(--bg-secondary)] relative shrink-0`}>
+              <div
+                data-testid="comment-modal-handle"
+                style={{ width: 36, height: 4 }}
+                className="bg-white/20 rounded-full mb-2.5 cursor-pointer shrink-0"
+                onClick={onClose}
+              />
               <h3 className={`${dark ? 'text-white' : 'text-[var(--text-primary)]'} font-bold text-base tracking-wide`}>Comments</h3>
               <p className={`${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-[11px] mt-1 font-medium`}>{comments.length} comments</p>
             </div>
@@ -185,7 +199,10 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
               )}
               <div className="p-3 flex items-center gap-2">
                 <input 
-                  ref={inputRef} type="text" aria-label="Add a comment" placeholder="Add a comment..." value={cmtText} onChange={(e) => setCmtText(e.target.value)} onKeyDown={handleKeyDown} disabled={isSending}
+                  ref={inputRef} type="text" aria-label="Add a comment" placeholder="Add a comment..." value={cmtText}
+                  onPointerDown={() => setIsTyping(true)}
+                  onChange={(e) => { setIsTyping(true); setCmtText(e.target.value); }}
+                  onKeyDown={handleKeyDown} disabled={isSending}
                   className="flex-1 bg-[var(--bg-primary)] border-[var(--border)] text-[var(--text-primary)] placeholder-[var(--text-muted)] border rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[var(--primary)]"
                 />
                 <button type="button" onClick={handleSend} disabled={!cmtText.trim() || isSending} aria-label="Send comment" title="Send comment" className="w-11 h-11 rounded-full bg-[var(--primary)] flex items-center justify-center text-[var(--text-primary)] disabled:opacity-50 transition-all hover:bg-[var(--primary-light)] shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60">

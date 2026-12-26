@@ -1,9 +1,15 @@
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { RightActionBar } from './RightActionBar';
 import { BottomSection } from './BottomSection';
 import { VideoPlayer } from './VideoPlayer';
+import { PrivacyMenu } from './PrivacyMenu';
+import Reels from '../../pages/Reels';
 import { SettingsContext } from '../../context/SettingsContext';
+import { UserContext } from '../../context/UserContext';
+
+jest.mock('../Navbar', () => () => <nav data-testid="navbar" />);
 
 const samplePost = {
   id: 301,
@@ -52,6 +58,10 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(parseInt(btn.style.minWidth, 10)).toBeGreaterThanOrEqual(48);
       expect(parseInt(btn.style.minHeight, 10)).toBeGreaterThanOrEqual(48);
       expect(btn.style.gap).toBe('2px');
+      expect(btn.style.background).toBe('transparent');
+      expect(btn.style.backgroundImage).toBe('none');
+      expect(btn.style.boxShadow).toBe('none');
+      expect(['0', '0px', '']).toContain(btn.style.borderRadius);
       expect(btn.style.color).toBe('rgb(255, 255, 255)');
       const svg = within(btn).getByTestId('reel-action-svg');
       expect(svg).toHaveAttribute('width', '28');
@@ -70,28 +80,28 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const circles = screen.getAllByTestId('reel-action-circle');
     expect(circles).toHaveLength(5);
     circles.forEach((circle) => {
-      expect(circle).toHaveClass('reels-flat-circle');
       expect(circle).not.toHaveClass('reels-glass-disc');
-      expect(circle.style.width).toBe('46px');
-      expect(circle.style.height).toBe('46px');
-      expect(circle.style.borderRadius).toBe('9999px');
-      expect(circle.style.color).toBe('rgb(255, 255, 255)');
-      expect(circle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
-      expect(circle.style.backgroundImage).toBe('');
-      expect(circle.style.boxShadow).toBe('');
+      expect(circle).not.toHaveClass('reels-flat-circle');
+      expect(circle.style.width).toBe('28px');
+      expect(circle.style.height).toBe('28px');
+      expect(circle.style.background).toBe('transparent');
+      expect(circle.style.backgroundColor).toBe('transparent');
+      expect(circle.style.backgroundImage).toBe('none');
+      expect(circle.style.boxShadow).toBe('none');
+      expect(['0', '0px', '']).toContain(circle.style.borderRadius);
       expect(circle.style.backdropFilter || '').toBe('');
+      expect(circle.style.color).toBe('rgb(255, 255, 255)');
       expect(circle.style.filter).toBe('drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))');
     });
 
-    // Reels.css & RightActionBar.jsx declare NO radial-gradient, NO inset shadow, NO backdrop-filter blur on rail discs
+    // Reels.css & RightActionBar.jsx declare NO disc backdrop, NO radial-gradient, NO inset shadow, NO backdrop-filter on rail
     const reelsCss = fs.readFileSync(path.resolve(__dirname, '../../pages/Reels.css'), 'utf8');
-    expect(reelsCss).toContain('.reels-flat-circle');
+    expect(reelsCss).not.toContain('.reels-flat-circle');
     expect(reelsCss).not.toContain('.reels-glass-disc');
     expect(reelsCss).not.toContain('radial-gradient(');
 
-    // No forbidden violet/purple/cyan tokens on rail components
     const railSource = fs.readFileSync(path.resolve(__dirname, './RightActionBar.jsx'), 'utf8');
-    expect(railSource).not.toMatch(/radial-gradient|inset\s+0|backdropFilter|reels-glass-disc/i);
+    expect(railSource).not.toMatch(/radial-gradient|inset\s+0|backdropFilter|reels-glass-disc|reels-flat-circle/i);
     expect(railSource).not.toMatch(/#7F77DD|#9370DB|#7B68EE|#4ECDC4|#4940B0|#AFA9EC/i);
 
     // Pressed scale(0.94) on pointerDown without shadow change, restore on pointerUp
@@ -99,7 +109,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const firstCircle = circles[0];
     fireEvent.pointerDown(giveRespectBtn);
     expect(firstCircle.style.transform).toBe('scale(0.94)');
-    expect(firstCircle.style.boxShadow).toBe('');
+    expect(firstCircle.style.boxShadow).toBe('none');
     fireEvent.pointerUp(giveRespectBtn);
     expect(firstCircle.style.transform).toBe('scale(1)');
 
@@ -110,7 +120,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(parseInt(audioBtn.style.height, 10)).toBeGreaterThanOrEqual(48);
     expect(bar.textContent).not.toContain('+');
 
-    // Engaged Respect + Save + Comment states turn ONLY their engaged discs/icons #FF073A with glow, count stays #FFFFFF
+    // Engaged Respect + Save states turn red; inactive/other icons stay white
     rerender(
       <RightActionBar
         post={samplePost}
@@ -135,26 +145,26 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(respectSvg).toHaveAttribute('fill', '#FF073A');
     const respectCircle = within(respectBtn).getByTestId('reel-action-circle');
     expect(respectCircle.style.color).toBe('rgb(255, 7, 58)');
-    expect(respectCircle.style.backgroundColor).toBe('rgba(255, 7, 58, 0.18)');
+    expect(respectCircle.style.background).toBe('transparent');
     expect(respectCircle.style.filter).toContain('rgba(255, 7, 58, 0.55)');
-    expect(respectCircle.style.boxShadow).toBe('');
+    expect(respectCircle.style.boxShadow).toBe('none');
     expect(screen.getByText('13').style.color).toBe('rgb(255, 255, 255)');
 
     const savedBtn = screen.getByRole('button', { name: 'Remove from saved' });
     expect(within(savedBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
     expect(within(savedBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
-    expect(within(savedBtn).getByTestId('reel-action-circle').style.backgroundColor).toBe('rgba(255, 7, 58, 0.18)');
+    expect(within(savedBtn).getByTestId('reel-action-circle').style.background).toBe('transparent');
 
+    // Comment and Share stay #FFFFFF even when panels are open; More and Audio stay #FFFFFF
     const commentBtn = screen.getByRole('button', { name: 'Comment' });
-    expect(within(commentBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
-    expect(within(commentBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
+    expect(within(commentBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
+    expect(within(commentBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
 
-    // Share remains white idle when inactive
     const shareCircle = within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle');
     expect(shareCircle.style.color).toBe('rgb(255, 255, 255)');
-    expect(shareCircle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
+    expect(shareCircle.style.backgroundColor).toBe('transparent');
 
-    // Closing comment panel reverts Comment back to #FFFFFF and opens Share in #FF073A
+    // Opening Share sheet and closing Comment keeps Comment, Share, More white (never #FF073A); rail has NO mute button
     rerender(
       <RightActionBar
         post={samplePost}
@@ -176,9 +186,23 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     );
     const closedCommentCircle = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle');
     expect(closedCommentCircle.style.color).toBe('rgb(255, 255, 255)');
-    expect(closedCommentCircle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
-    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
-    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
+    expect(closedCommentCircle.style.backgroundColor).toBe('transparent');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
+    expect(within(screen.getByRole('button', { name: 'More options' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
+
+    // Rail strictly preserves Respect, Comment, Share, Save, More, Audio order with no Mute button
+    expect(within(bar).queryByTestId('reel-mute-btn')).not.toBeInTheDocument();
+    expect(within(bar).queryByRole('button', { name: /mute/i })).not.toBeInTheDocument();
+    const allRailLabels = within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+    expect(allRailLabels).toEqual([
+      'Remove respect',
+      'Comment',
+      'Share',
+      'Remove from saved',
+      'More options',
+      'Audio details',
+    ]);
   });
 
   test('BottomSection renders compact username + accent bar, scrim, and >=44px Follow toggle states', () => {
@@ -283,5 +307,396 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     fireEvent.loadedMetadata(video);
     expect(screen.queryByTestId('reel-aspect-placeholder')).not.toBeInTheDocument();
     expect(video.style.aspectRatio).toBe('');
+  });
+
+  test('Reels single mute/unmute control starts muted for autoplay, toggles <video>.muted, swaps aria-label/icon, and reverts cleanly on policy error', async () => {
+    const origFetch = global.fetch;
+    const origPlay = HTMLMediaElement.prototype.play;
+    const origPause = HTMLMediaElement.prototype.pause;
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    HTMLMediaElement.prototype.pause = jest.fn();
+    HTMLMediaElement.prototype.play = jest.fn().mockResolvedValue(undefined);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        posts: [
+          {
+            ...samplePost,
+            id: 401,
+            type: 'video',
+            content_type: 'video',
+            videoUrl: 'https://cdn.example.com/reel-401.mp4',
+          },
+        ],
+        pagination: { hasMore: false },
+      }),
+    });
+
+    try {
+      render(
+        <MemoryRouter initialEntries={['/reels']}>
+          <SettingsContext.Provider value={{ preferences: { autoplayVideos: true, dataSaverMode: false } }}>
+            <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [] }, posts: [] }}>
+              <Reels />
+            </UserContext.Provider>
+          </SettingsContext.Provider>
+        </MemoryRouter>
+      );
+
+      const video = await screen.findByLabelText(/Evening busking on the beach/i);
+      expect(video.muted).toBe(true);
+
+      // Mute button lives in top bar (NOT inside right engagement rail) and meets flat 44x44 + 24px spec
+      const topBar = screen.getByTestId('reels-top-bar');
+      const railBar = screen.getByTestId('reels-right-action-bar');
+      expect(within(railBar).queryByTestId('reel-mute-btn')).not.toBeInTheDocument();
+      const unmuteBtn = within(topBar).getByTestId('reel-top-mute-btn');
+      expect(unmuteBtn).toHaveAttribute('aria-label', 'Unmute');
+      expect(parseInt(unmuteBtn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
+      expect(parseInt(unmuteBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+      expect(unmuteBtn.style.background).toBe('transparent');
+      expect(unmuteBtn.style.boxShadow).toBe('none');
+      expect(unmuteBtn.style.color).toBe('rgb(255, 255, 255)');
+      const mutedSvg = within(unmuteBtn).getByTestId('reel-mute-svg');
+      expect(mutedSvg).toHaveAttribute('data-state', 'muted');
+      expect(mutedSvg).toHaveAttribute('width', '24');
+      expect(mutedSvg).toHaveAttribute('height', '24');
+
+      // Video area tap toggles pause ONLY and never changes muted state or opens sheets
+      jest.useFakeTimers();
+      try {
+        HTMLMediaElement.prototype.pause.mockClear();
+        fireEvent.click(screen.getByTestId('reels-viewport'));
+        act(() => { jest.advanceTimersByTime(300); });
+        expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+        expect(video.muted).toBe(true);
+        expect(screen.getByTestId('reel-top-mute-btn')).toHaveAttribute('aria-label', 'Unmute');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        // Tap again to resume while mute button stays visible
+        fireEvent.click(screen.getByTestId('reels-viewport'));
+        act(() => { jest.advanceTimersByTime(300); });
+        expect(screen.getByTestId('reel-top-mute-btn')).toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
+
+      // Toggle Unmute -> muted=false, aria-label="Mute", icon="unmuted", colour stays #FFFFFF
+      fireEvent.click(unmuteBtn);
+      expect(video.muted).toBe(false);
+      const muteBtn = within(topBar).getByTestId('reel-top-mute-btn');
+      expect(muteBtn).toHaveAttribute('aria-label', 'Mute');
+      expect(muteBtn.style.color).toBe('rgb(255, 255, 255)');
+      expect(within(muteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'unmuted');
+
+      // Toggle Mute -> muted=true, aria-label="Unmute", icon="muted"
+      fireEvent.click(muteBtn);
+      expect(video.muted).toBe(true);
+      expect(screen.getByRole('button', { name: 'Unmute' })).toBeInTheDocument();
+
+      // Policy block when unmuting (play rejects) -> reverts cleanly to muted with zero console.error
+      errSpy.mockClear();
+      HTMLMediaElement.prototype.play = jest.fn().mockRejectedValueOnce(new Error('NotAllowedError'));
+      fireEvent.click(screen.getByRole('button', { name: 'Unmute' }));
+      const revertedBtn = await screen.findByRole('button', { name: 'Unmute' });
+      expect(video.muted).toBe(true);
+      expect(within(revertedBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'muted');
+      expect(errSpy).not.toHaveBeenCalled();
+    } finally {
+      global.fetch = origFetch;
+      HTMLMediaElement.prototype.play = origPlay;
+      HTMLMediaElement.prototype.pause = origPause;
+      errSpy.mockRestore();
+    }
+  });
+
+  test('all Reels bottom sheets stack cleanly above video (z:1) and bottom nav (z:40) without parent clipping', async () => {
+    const fs = require('fs');
+    const path = require('path');
+    const origFetch = global.fetch;
+    const origPlay = HTMLMediaElement.prototype.play;
+    const origPause = HTMLMediaElement.prototype.pause;
+    HTMLMediaElement.prototype.pause = jest.fn();
+    HTMLMediaElement.prototype.play = jest.fn().mockResolvedValue(undefined);
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        posts: [
+          {
+            ...samplePost,
+            id: 501,
+            type: 'video',
+            content_type: 'video',
+            videoUrl: 'https://cdn.example.com/reel-501.mp4',
+          },
+        ],
+        pagination: { hasMore: false },
+      }),
+    });
+
+    try {
+      const reelsCss = fs.readFileSync(path.resolve(__dirname, '../../pages/Reels.css'), 'utf8');
+      const extractZ = (sel) => {
+        const re = new RegExp(`${sel}\\s*\\{[^}]*z-index:\\s*(\\d+)`, 'm');
+        const m = reelsCss.match(re);
+        return m ? Number(m[1]) : 0;
+      };
+      const videoCssZ = extractZ('\\.reels-video-container');
+      const overlayCssZ = extractZ('\\.reels-overlay');
+      const sheetCssZ = extractZ('\\.reels-sheet');
+      const navCssZ = extractZ('\\.reels-nav');
+      expect(videoCssZ).toBe(1);
+      expect(overlayCssZ).toBeGreaterThan(navCssZ);
+      expect(sheetCssZ).toBeGreaterThan(overlayCssZ);
+      expect(reelsCss).toMatch(/\.reels-overlay\s*\{[^}]*position:\s*fixed/s);
+
+      render(
+        <MemoryRouter initialEntries={['/reels']}>
+          <SettingsContext.Provider value={{ preferences: { autoplayVideos: true, dataSaverMode: false } }}>
+            <UserContext.Provider value={{ user: { id: 1, following: [], savedPosts: [] }, posts: [] }}>
+              <Reels />
+            </UserContext.Provider>
+          </SettingsContext.Provider>
+        </MemoryRouter>
+      );
+
+      const videos = await screen.findAllByLabelText(/Evening busking on the beach/i);
+      const video = videos[0];
+      const videoWrap = screen.getAllByTestId('reel-video-container')[0];
+      const videoZ = Number(videoWrap.style.zIndex || 0);
+      expect(videoZ).toBe(1);
+      expect(Number(video.style.zIndex || 0)).toBe(1);
+
+      const activeBar = within(screen.getAllByTestId('reels-right-action-bar')[0]);
+
+      // Verify CSS defines 50dvh default, min-height 320px, max-height 70dvh, 20px top radius, 36x4 handle
+      expect(reelsCss).toMatch(/\.reels-sheet\s*\{[^}]*height:\s*50dvh/s);
+      expect(reelsCss).toMatch(/\.reels-sheet\s*\{[^}]*min-height:\s*320px/s);
+      expect(reelsCss).toMatch(/\.reels-sheet\s*\{[^}]*max-height:\s*70dvh/s);
+      expect(reelsCss).toMatch(/\.reels-half-sheet\s*\{[^}]*height:\s*50dvh[^}]*min-height:\s*320px[^}]*max-height:\s*70dvh/s);
+      expect(reelsCss).toMatch(/\.reels-handle\s*\{[^}]*width:\s*36px[^}]*height:\s*4px/s);
+
+      // Comment sheet opens at 50dvh default with visible 36x4 drag handle, grows to 70dvh while typing, stays open on viewport tap
+      fireEvent.click(activeBar.getByRole('button', { name: 'Comment' }));
+      const cmtOverlay = screen.getByTestId('comment-modal-overlay');
+      const cmtSheet = screen.getByTestId('comment-modal-sheet');
+      const cmtHandle = screen.getByTestId('comment-modal-handle');
+      expect(cmtOverlay).toHaveClass('fixed', 'z-[210]');
+      expect(cmtSheet).toHaveClass('z-[220]', 'rounded-t-[20px]', 'h-[50dvh]', 'min-h-[320px]', 'max-h-[70dvh]');
+      expect(cmtSheet.style.minHeight).toBe('320px');
+      expect(cmtHandle).toBeInTheDocument();
+      expect(cmtHandle.className).not.toMatch(/\bhidden\b/);
+      await waitFor(() => expect(cmtHandle).toBeVisible());
+      expect(cmtHandle.style.width).toBe('36px');
+      expect(cmtHandle.style.height).toBe('4px');
+      fireEvent.change(screen.getByLabelText('Add a comment'), { target: { value: 'Nice' } });
+      expect(cmtSheet).toHaveClass('h-[70dvh]');
+      fireEvent.click(screen.getByTestId('reels-viewport'));
+      expect(screen.getByTestId('comment-modal-sheet')).toBeInTheDocument();
+      fireEvent.click(cmtOverlay);
+
+      // Share sheet
+      fireEvent.click(activeBar.getByRole('button', { name: 'Share' }));
+      const shareOverlay = screen.getByTestId('reels-share-overlay');
+      expect(shareOverlay).toHaveClass('reels-overlay');
+      expect(screen.getByTestId('reels-share-sheet')).toHaveClass('reels-sheet');
+      expect(screen.getByTestId('reels-sheet-handle')).toBeVisible();
+      fireEvent.click(shareOverlay);
+
+      // Save sheet
+      fireEvent.click(activeBar.getByRole('button', { name: 'Save' }));
+      const saveOverlay = screen.getByTestId('reels-save-overlay');
+      expect(saveOverlay).toHaveClass('reels-overlay');
+      expect(screen.getByTestId('reels-save-sheet')).toHaveClass('reels-sheet');
+      expect(screen.getByTestId('reels-sheet-handle')).toBeVisible();
+      fireEvent.click(saveOverlay);
+
+      // More sheet (PrivacyMenu)
+      fireEvent.click(activeBar.getByRole('button', { name: 'More options' }));
+      const moreOverlay = screen.getByTestId('reels-more-overlay');
+      const moreSheet = screen.getByTestId('reels-more-sheet');
+      const moreHandle = screen.getByTestId('reels-more-handle');
+      expect(moreOverlay.style.position).toBe('fixed');
+      expect(Number(moreOverlay.style.zIndex)).toBe(210);
+      expect(Number(moreSheet.style.zIndex)).toBe(220);
+      expect(Number(moreOverlay.style.zIndex)).toBeGreaterThan(videoZ);
+      expect(moreSheet).toHaveClass('reels-half-sheet');
+      expect(moreSheet.style.minHeight).toBe('320px');
+      expect(moreHandle).toBeVisible();
+      expect(moreHandle.style.width).toBe('36px');
+      expect(moreHandle.style.height).toBe('4px');
+      fireEvent.click(moreOverlay);
+
+      // Viewers sheet
+      fireEvent.click(screen.getByRole('button', { name: 'Post views' }));
+      expect(screen.getByTestId('viewers-modal-overlay')).toHaveClass('fixed', 'z-[210]');
+      expect(screen.getByTestId('viewers-modal-sheet')).toHaveClass('fixed', 'z-[220]');
+    } finally {
+      global.fetch = origFetch;
+      HTMLMediaElement.prototype.play = origPlay;
+      HTMLMediaElement.prototype.pause = origPause;
+    }
+  });
+
+  test('PrivacyMenu renders flattened rows in order, real <a> download + cross-origin fallback, ownerId fallback for Block/Mute/Following, no Custom privacy, and flat brand Save button', async () => {
+    const fs = require('fs');
+    const path = require('path');
+
+    // Verify Reels.css save confirm button has no violet gradient and uses approved flat colors
+    const reelsCss = fs.readFileSync(path.resolve(__dirname, '../../pages/Reels.css'), 'utf8');
+    const saveBlockMatch = reelsCss.match(/\.reels-save-confirm\s*\{[^}]+\}/m);
+    expect(saveBlockMatch?.[0] || '').toContain('#FF073A');
+    expect(saveBlockMatch?.[0] || '').not.toMatch(/linear-gradient|--primary-dark|#4940B0|#7F77DD/i);
+    expect(reelsCss).toMatch(/\.reels-save-confirm:disabled\s*\{[^}]*#1C1C22/m);
+
+    // 1) Flattened non-owner menu order + confirmBlock using user_id fallback when creatorId is absent
+    const origFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, blocked: true }) });
+    const onBlock = jest.fn();
+    const onMute = jest.fn();
+    const onViewProfile = jest.fn();
+    const onDownload = jest.fn();
+    const onClose = jest.fn();
+
+    const postWithoutCreatorId = {
+      id: 777,
+      user_id: 888,
+      creatorName: 'indie_maker',
+      videoUrl: '/videos/clip.mp4',
+      allowDownload: true,
+    };
+
+    try {
+      const { rerender } = render(
+        <PrivacyMenu
+          post={postWithoutCreatorId}
+          isMuted={false}
+          isSaved={false}
+          user={{ id: 1, following: [888] }}
+          speed={1}
+          onNotInterested={jest.fn()}
+          onMute={onMute}
+          onReport={jest.fn()}
+          onBlock={onBlock}
+          onDownload={onDownload}
+          onSave={jest.fn()}
+          onViewProfile={onViewProfile}
+          onToggleSpeedControl={jest.fn()}
+          onPrivacyUpdated={jest.fn()}
+          onClose={onClose}
+        />
+      );
+
+      const list = screen.getByTestId('reels-more-flat-list');
+      const expectedRows = [
+        ['more-row-speed', 'Playback speed'],
+        ['more-row-not-interested', 'Not interested'],
+        ['more-row-save', 'Save'],
+        ['more-row-mute', 'Mute @indie_maker'],
+        ['more-row-report', 'Report this video'],
+        ['more-row-content', 'Hide this type of content'],
+        ['more-row-block', 'Block @indie_maker'],
+        ['more-row-about', 'About this reel'],
+        ['more-row-profile', 'View creator profile'],
+        ['more-row-download', 'Download'],
+      ];
+      const buttons = within(list).getAllByRole('button');
+      expect(buttons.map((b) => b.getAttribute('data-testid'))).toEqual(expectedRows.map(([id]) => id));
+      expectedRows.forEach(([, label], idx) => {
+        expect(within(buttons[idx]).getByText(label)).toBeInTheDocument();
+      });
+      expect(screen.getByText(/Following/i)).toBeInTheDocument();
+
+      // Same-origin download creates <a download="indie_maker-777.mp4">, clicks, removes, does NOT call window.open/onDownload
+      const clickedDownloads = [];
+      const origClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function mockClick() {
+        clickedDownloads.push({ href: this.getAttribute('href'), download: this.getAttribute('download') });
+      };
+      try {
+        fireEvent.click(screen.getByTestId('more-row-download'));
+      } finally {
+        HTMLAnchorElement.prototype.click = origClick;
+      }
+      expect(clickedDownloads).toHaveLength(1);
+      expect(clickedDownloads[0].href).toMatch(/\/videos\/clip\.mp4$/);
+      expect(clickedDownloads[0].download).toBe('indie_maker-777.mp4');
+      expect(onDownload).not.toHaveBeenCalled();
+
+      // Cross-origin download falls back cleanly
+      rerender(
+        <PrivacyMenu
+          post={{ ...postWithoutCreatorId, videoUrl: 'https://cdn.example.com/clip.mp4' }}
+          isMuted={false}
+          isSaved={false}
+          user={{ id: 1, following: [888] }}
+          speed={1}
+          onNotInterested={jest.fn()}
+          onMute={onMute}
+          onReport={jest.fn()}
+          onBlock={onBlock}
+          onDownload={onDownload}
+          onSave={jest.fn()}
+          onViewProfile={onViewProfile}
+          onToggleSpeedControl={jest.fn()}
+          onPrivacyUpdated={jest.fn()}
+          onClose={onClose}
+        />
+      );
+      fireEvent.click(screen.getByTestId('more-row-download'));
+      expect(onDownload).toHaveBeenCalledWith('https://cdn.example.com/clip.mp4');
+
+      // Block uses ownerId (888) via confirm view
+      fireEvent.click(screen.getByTestId('more-row-block'));
+      expect(screen.getByText('Block @indie_maker?')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('confirm-block-btn'));
+      await screen.findByText('Creator blocked');
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/engagement\/block\/888$/),
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(onBlock).toHaveBeenCalledWith(888);
+
+      // Mute & View profile use resolved ownerId (888)
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      fireEvent.click(screen.getByTestId('more-row-mute'));
+      expect(onMute).toHaveBeenCalledWith(888);
+      fireEvent.click(screen.getByTestId('more-row-profile'));
+      expect(onViewProfile).toHaveBeenCalledWith(888);
+
+      // 2) Owner view includes Audience / Privacy without Custom option
+      rerender(
+        <PrivacyMenu
+          post={{ ...postWithoutCreatorId, creatorId: undefined, user_id: 1, allowDownload: false }}
+          isMuted={false}
+          isSaved={true}
+          user={{ id: 1 }}
+          speed={1}
+          onNotInterested={jest.fn()}
+          onMute={onMute}
+          onReport={jest.fn()}
+          onBlock={onBlock}
+          onDownload={onDownload}
+          onSave={jest.fn()}
+          onViewProfile={onViewProfile}
+          onToggleSpeedControl={jest.fn()}
+          onPrivacyUpdated={jest.fn()}
+          onClose={onClose}
+        />
+      );
+      expect(screen.getByTestId('more-row-privacy')).toBeInTheDocument();
+      expect(screen.getByTestId('more-row-download-disabled')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('more-row-privacy'));
+      expect(screen.getByText('Public')).toBeInTheDocument();
+      expect(screen.getByText('Friends Only')).toBeInTheDocument();
+      expect(screen.getByText('Private')).toBeInTheDocument();
+      expect(screen.queryByText('Custom')).not.toBeInTheDocument();
+    } finally {
+      global.fetch = origFetch;
+    }
   });
 });
