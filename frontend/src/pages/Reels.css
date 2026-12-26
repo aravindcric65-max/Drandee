@@ -55,6 +55,8 @@
 /* ── Base ── */
 
 .reels-page {
+  --primary: #FF073A;
+  --primary-dark: #991B1B;
   --bg-primary: #080808;
   --bg-elevated: #1C1C22;
   --bg-secondary: #1C1C22;
@@ -1181,19 +1183,27 @@
 .reels-input:focus { border-color: var(--primary); }
 
 .reels-save-confirm {
-  background: linear-gradient(135deg, var(--primary), var(--primary-dark));
-  color: var(--text-primary);
+  background: #FF073A;
+  color: #FFFFFF;
   border: none;
   border-radius: 10px;
   padding: 12px;
   font-size: 13px;
-  font-weight: 400;
+  font-weight: 600;
   cursor: pointer;
   margin-top: 8px;
-  transition: opacity 0.2s;
+  transition: background-color 0.15s ease;
 }
 
-.reels-save-confirm:disabled { opacity: 0.4; }
+.reels-save-confirm:active:not(:disabled) {
+  background: #991B1B;
+}
+
+.reels-save-confirm:disabled {
+  background: #1C1C22;
+  color: #9CA3AF;
+  cursor: not-allowed;
+}
 
 .reels-cancel-btn {
   background: none;

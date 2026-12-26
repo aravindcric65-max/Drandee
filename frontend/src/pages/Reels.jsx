@@ -1143,7 +1143,7 @@ const Reels = () => {
           }}
           onBlock={(creatorId) => {
             blockUser && blockUser(creatorId);
-            setApiFeed((prev) => prev.filter((p) => String(p.creatorId ?? p.user_id) !== String(creatorId)));
+            setApiFeed((prev) => prev.filter((p) => String(p.creatorId ?? p.creator_id ?? p.userId ?? p.user_id) !== String(creatorId)));
           }}
           onDownload={(url) => { if (url) window.open(url, "_blank", "noopener,noreferrer"); }}
           onSave={(postId) => {
@@ -1290,7 +1290,13 @@ const Reels = () => {
                   <span style={{ fontSize: 11.5, color: "rgba(255,255,255,0.5)" }}>Will save to <b style={{ color: "var(--text-link, #FF6B8B)" }}>"{collectionName.trim()}"</b></span>
                 </div>
               )}
-              <button type="button" className="reels-save-confirm" onClick={() => handleConfirmSave()} disabled={!collectionName.trim()} style={{ opacity: collectionName.trim() ? 1 : 0.4 }}>
+              <button
+                type="button"
+                data-testid="reels-save-confirm-btn"
+                className="reels-save-confirm"
+                onClick={() => handleConfirmSave()}
+                disabled={!collectionName.trim()}
+              >
                 Save to "{collectionName.trim() || "collection"}"
               </button>
               <button type="button" className="reels-cancel-btn" onClick={() => setOpenSave(null)}>Cancel</button>

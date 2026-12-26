@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { RightActionBar } from './RightActionBar';
 import { BottomSection } from './BottomSection';
 import { VideoPlayer } from './VideoPlayer';
+import { PrivacyMenu } from './PrivacyMenu';
 import Reels from '../../pages/Reels';
 import { SettingsContext } from '../../context/SettingsContext';
 import { UserContext } from '../../context/UserContext';
@@ -503,6 +504,164 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       global.fetch = origFetch;
       HTMLMediaElement.prototype.play = origPlay;
       HTMLMediaElement.prototype.pause = origPause;
+    }
+  });
+
+  test('PrivacyMenu renders flattened rows in order, real <a> download + cross-origin fallback, ownerId fallback for Block/Mute/Following, no Custom privacy, and flat brand Save button', async () => {
+    const fs = require('fs');
+    const path = require('path');
+
+    // Verify Reels.css save confirm button has no violet gradient and uses approved flat colors
+    const reelsCss = fs.readFileSync(path.resolve(__dirname, '../../pages/Reels.css'), 'utf8');
+    const saveBlockMatch = reelsCss.match(/\.reels-save-confirm\s*\{[^}]+\}/m);
+    expect(saveBlockMatch?.[0] || '').toContain('#FF073A');
+    expect(saveBlockMatch?.[0] || '').not.toMatch(/linear-gradient|--primary-dark|#4940B0|#7F77DD/i);
+    expect(reelsCss).toMatch(/\.reels-save-confirm:disabled\s*\{[^}]*#1C1C22/m);
+
+    // 1) Flattened non-owner menu order + confirmBlock using user_id fallback when creatorId is absent
+    const origFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ success: true, blocked: true }) });
+    const onBlock = jest.fn();
+    const onMute = jest.fn();
+    const onViewProfile = jest.fn();
+    const onDownload = jest.fn();
+    const onClose = jest.fn();
+
+    const postWithoutCreatorId = {
+      id: 777,
+      user_id: 888,
+      creatorName: 'indie_maker',
+      videoUrl: '/videos/clip.mp4',
+      allowDownload: true,
+    };
+
+    try {
+      const { rerender } = render(
+        <PrivacyMenu
+          post={postWithoutCreatorId}
+          isMuted={false}
+          isSaved={false}
+          user={{ id: 1, following: [888] }}
+          speed={1}
+          onNotInterested={jest.fn()}
+          onMute={onMute}
+          onReport={jest.fn()}
+          onBlock={onBlock}
+          onDownload={onDownload}
+          onSave={jest.fn()}
+          onViewProfile={onViewProfile}
+          onToggleSpeedControl={jest.fn()}
+          onPrivacyUpdated={jest.fn()}
+          onClose={onClose}
+        />
+      );
+
+      const list = screen.getByTestId('reels-more-flat-list');
+      const expectedRows = [
+        ['more-row-speed', 'Playback speed'],
+        ['more-row-not-interested', 'Not interested'],
+        ['more-row-save', 'Save'],
+        ['more-row-mute', 'Mute @indie_maker'],
+        ['more-row-report', 'Report this video'],
+        ['more-row-content', 'Hide this type of content'],
+        ['more-row-block', 'Block @indie_maker'],
+        ['more-row-about', 'About this reel'],
+        ['more-row-profile', 'View creator profile'],
+        ['more-row-download', 'Download'],
+      ];
+      const buttons = within(list).getAllByRole('button');
+      expect(buttons.map((b) => b.getAttribute('data-testid'))).toEqual(expectedRows.map(([id]) => id));
+      expectedRows.forEach(([, label], idx) => {
+        expect(within(buttons[idx]).getByText(label)).toBeInTheDocument();
+      });
+      expect(screen.getByText(/Following/i)).toBeInTheDocument();
+
+      // Same-origin download creates <a download="indie_maker-777.mp4">, clicks, removes, does NOT call window.open/onDownload
+      const clickedDownloads = [];
+      const origClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function mockClick() {
+        clickedDownloads.push({ href: this.getAttribute('href'), download: this.getAttribute('download') });
+      };
+      try {
+        fireEvent.click(screen.getByTestId('more-row-download'));
+      } finally {
+        HTMLAnchorElement.prototype.click = origClick;
+      }
+      expect(clickedDownloads).toHaveLength(1);
+      expect(clickedDownloads[0].href).toMatch(/\/videos\/clip\.mp4$/);
+      expect(clickedDownloads[0].download).toBe('indie_maker-777.mp4');
+      expect(onDownload).not.toHaveBeenCalled();
+
+      // Cross-origin download falls back cleanly
+      rerender(
+        <PrivacyMenu
+          post={{ ...postWithoutCreatorId, videoUrl: 'https://cdn.example.com/clip.mp4' }}
+          isMuted={false}
+          isSaved={false}
+          user={{ id: 1, following: [888] }}
+          speed={1}
+          onNotInterested={jest.fn()}
+          onMute={onMute}
+          onReport={jest.fn()}
+          onBlock={onBlock}
+          onDownload={onDownload}
+          onSave={jest.fn()}
+          onViewProfile={onViewProfile}
+          onToggleSpeedControl={jest.fn()}
+          onPrivacyUpdated={jest.fn()}
+          onClose={onClose}
+        />
+      );
+      fireEvent.click(screen.getByTestId('more-row-download'));
+      expect(onDownload).toHaveBeenCalledWith('https://cdn.example.com/clip.mp4');
+
+      // Block uses ownerId (888) via confirm view
+      fireEvent.click(screen.getByTestId('more-row-block'));
+      expect(screen.getByText('Block @indie_maker?')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('confirm-block-btn'));
+      await screen.findByText('Creator blocked');
+      expect(global.fetch).toHaveBeenCalledWith(
+        expect.stringMatching(/\/engagement\/block\/888$/),
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(onBlock).toHaveBeenCalledWith(888);
+
+      // Mute & View profile use resolved ownerId (888)
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      fireEvent.click(screen.getByTestId('more-row-mute'));
+      expect(onMute).toHaveBeenCalledWith(888);
+      fireEvent.click(screen.getByTestId('more-row-profile'));
+      expect(onViewProfile).toHaveBeenCalledWith(888);
+
+      // 2) Owner view includes Audience / Privacy without Custom option
+      rerender(
+        <PrivacyMenu
+          post={{ ...postWithoutCreatorId, creatorId: undefined, user_id: 1, allowDownload: false }}
+          isMuted={false}
+          isSaved={true}
+          user={{ id: 1 }}
+          speed={1}
+          onNotInterested={jest.fn()}
+          onMute={onMute}
+          onReport={jest.fn()}
+          onBlock={onBlock}
+          onDownload={onDownload}
+          onSave={jest.fn()}
+          onViewProfile={onViewProfile}
+          onToggleSpeedControl={jest.fn()}
+          onPrivacyUpdated={jest.fn()}
+          onClose={onClose}
+        />
+      );
+      expect(screen.getByTestId('more-row-privacy')).toBeInTheDocument();
+      expect(screen.getByTestId('more-row-download-disabled')).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('more-row-privacy'));
+      expect(screen.getByText('Public')).toBeInTheDocument();
+      expect(screen.getByText('Friends Only')).toBeInTheDocument();
+      expect(screen.getByText('Private')).toBeInTheDocument();
+      expect(screen.queryByText('Custom')).not.toBeInTheDocument();
+    } finally {
+      global.fetch = origFetch;
     }
   });
 });
