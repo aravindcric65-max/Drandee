@@ -54,8 +54,8 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(btn.style.gap).toBe('2px');
       expect(btn.style.color).toBe('rgb(255, 255, 255)');
       const svg = within(btn).getByTestId('reel-action-svg');
-      expect(svg).toHaveAttribute('width', '26');
-      expect(svg).toHaveAttribute('height', '26');
+      expect(svg).toHaveAttribute('width', '28');
+      expect(svg).toHaveAttribute('height', '28');
     });
 
     // Respect heart renders solid filled white when idle
@@ -74,28 +74,35 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const circles = screen.getAllByTestId('reel-action-circle');
     expect(circles).toHaveLength(5);
     circles.forEach((circle) => {
-      expect(circle).toHaveClass('reels-glass-disc');
+      expect(circle).toHaveClass('reels-flat-circle');
+      expect(circle).not.toHaveClass('reels-glass-disc');
       expect(circle.style.width).toBe('46px');
       expect(circle.style.height).toBe('46px');
       expect(circle.style.borderRadius).toBe('9999px');
       expect(circle.style.color).toBe('rgb(255, 255, 255)');
-      expect(circle.style.boxShadow).toContain('inset 0 0 0 1px rgba(255,255,255,0.10)');
+      expect(circle.style.backgroundColor).toBe('rgba(0, 0, 0, 0.28)');
+      expect(circle.style.backgroundImage).toBe('');
+      expect(circle.style.boxShadow).toBe('');
+      expect(circle.style.backdropFilter || '').toBe('');
+      expect(circle.style.filter).toBe('drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))');
     });
 
-    // Reels.css declares radial-gradient, top highlight + inset 1px rim shadow for .reels-glass-disc
+    // Reels.css & RightActionBar.jsx declare NO radial-gradient, NO inset shadow, NO backdrop-filter blur on rail discs
     const reelsCss = fs.readFileSync(path.resolve(__dirname, '../../pages/Reels.css'), 'utf8');
-    expect(reelsCss).toContain('radial-gradient(');
-    expect(reelsCss).toContain('inset 0 0 0 1px rgba(255, 255, 255, 0.10)');
+    expect(reelsCss).toContain('.reels-flat-circle');
+    expect(reelsCss).not.toContain('.reels-glass-disc');
+    expect(reelsCss).not.toContain('radial-gradient(');
 
     // No forbidden violet/purple/cyan tokens on rail components
     const railSource = fs.readFileSync(path.resolve(__dirname, './RightActionBar.jsx'), 'utf8');
+    expect(railSource).not.toMatch(/radial-gradient|inset\s+0|backdropFilter|reels-glass-disc/i);
     expect(railSource).not.toMatch(/#7F77DD|#9370DB|#7B68EE|#4ECDC4|#4940B0|#AFA9EC/i);
 
-    // Pressed scale(0.92) on pointerDown and restore on pointerUp
+    // Pressed scale(0.94) on pointerDown without shadow change, restore on pointerUp
     const firstCircle = circles[0];
     fireEvent.pointerDown(giveRespectBtn);
-    expect(firstCircle.style.transform).toBe('scale(0.92)');
-    expect(firstCircle.style.boxShadow).toContain('rgba(255,255,255,0.16)');
+    expect(firstCircle.style.transform).toBe('scale(0.94)');
+    expect(firstCircle.style.boxShadow).toBe('');
     fireEvent.pointerUp(giveRespectBtn);
     expect(firstCircle.style.transform).toBe('scale(1)');
 
@@ -106,7 +113,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(parseInt(audioBtn.style.height, 10)).toBeGreaterThanOrEqual(48);
     expect(bar.textContent).not.toContain('+');
 
-    // Engaged Respect + Save + Comment states turn ONLY their engaged discs/icons #FF073A with red rim + glow, count stays #FFFFFF
+    // Engaged Respect + Save + Comment states turn ONLY their engaged discs/icons #FF073A with glow, count stays #FFFFFF
     rerender(
       <RightActionBar
         post={samplePost}
@@ -132,12 +139,12 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const respectCircle = within(respectBtn).getByTestId('reel-action-circle');
     expect(respectCircle.style.color).toBe('rgb(255, 7, 58)');
     expect(respectCircle.style.filter).toContain('rgba(255, 7, 58, 0.55)');
-    expect(respectCircle.style.boxShadow).toContain('inset 0 0 0 1.5px rgba(255, 7, 58, 0.45)');
+    expect(respectCircle.style.boxShadow).toBe('');
     expect(screen.getByText('13').style.color).toBe('rgb(255, 255, 255)');
 
     const savedBtn = screen.getByRole('button', { name: 'Remove from saved' });
     expect(within(savedBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
-    expect(within(savedBtn).getByTestId('reel-action-circle').style.boxShadow).toContain('rgba(255, 7, 58, 0.45)');
+    expect(within(savedBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
 
     const commentBtn = screen.getByRole('button', { name: 'Comment' });
     expect(within(commentBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
