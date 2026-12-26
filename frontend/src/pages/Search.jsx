@@ -1,5 +1,6 @@
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { trackEvent } from "../utils/analytics";
 import {
   Search as SearchIcon,
   X,
@@ -107,6 +108,8 @@ const Search = () => {
   const [page, setPage] = useState(1);
   const [results, setResults] = useState([]);
   const [hasMore, setHasMore] = useState(false);
+  const [queryId, setQueryId] = useState(null);
+  const [emptyScopes, setEmptyScopes] = useState([]);
   const [suggestion, setSuggestion] = useState(null);
   const [suggestionsList, setSuggestionsList] = useState([]);
   const [showSuggestDropdown, setShowSuggestDropdown] = useState(false);
@@ -217,15 +220,26 @@ const Search = () => {
         if (controller.signal.aborted) return;
 
         const nextItems = Array.isArray(data?.results) ? data.results : [];
+        // Preserve server score order directly; never sort or cap client-side
         setResults((prev) => (append ? [...prev, ...nextItems] : nextItems));
         setHasMore(Boolean(data?.hasMore));
+        setQueryId(data?.queryId ?? null);
+        setEmptyScopes(Array.isArray(data?.emptyScopes) ? data.emptyScopes : []);
         setSuggestion(data?.suggestion || null);
         setSearchError(null);
+
+        if (!append && nextItems.length > 0) {
+          const total = nextItems.length;
+          const resultsBucket = total < 10 ? "1-9" : "10+";
+          trackEvent("search_submitted", { results_bucket: resultsBucket });
+        }
       } catch (err) {
         if (err?.name === "AbortError") return;
         if (!append) {
           setResults([]);
           setHasMore(false);
+          setQueryId(null);
+          setEmptyScopes([]);
           setSuggestion(null);
           setSearchError("Search failed. Please try again.");
         }
@@ -248,6 +262,8 @@ const Search = () => {
     if (q.length < 2) {
       setResults([]);
       setHasMore(false);
+      setQueryId(null);
+      setEmptyScopes([]);
       setSuggestion(null);
       setSearchError(null);
       setLoadingSearch(false);
@@ -327,6 +343,8 @@ const Search = () => {
     setPage(1);
     setResults([]);
     setHasMore(false);
+    setQueryId(null);
+    setEmptyScopes([]);
     setSuggestion(null);
     setSuggestionsList([]);
     setShowSuggestDropdown(false);
@@ -358,7 +376,25 @@ const Search = () => {
     }
   };
 
+  const trackResultClick = useCallback((activeQueryId, clickedId) => {
+    if (!activeQueryId || clickedId == null) return;
+    try {
+      const req = fetch("/api/search/click", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ queryId: activeQueryId, clickedId }),
+        keepalive: true,
+      });
+      if (req && typeof req.catch === "function") {
+        req.catch(() => {});
+      }
+    } catch {
+      /* fire-and-forget click tracking */
+    }
+  }, []);
+
   const navigateToResult = (item) => {
+    trackResultClick(queryId, item.id);
     if (item.type === "person") {
       if (item.username) navigate(`/u/${encodeURIComponent(item.username)}`);
       else navigate(`/profile/${item.id}`);
@@ -370,6 +406,13 @@ const Search = () => {
       navigate(`/audio/${encodeURIComponent(item.id)}`);
     }
   };
+
+  const hasEmptyCategoryInAll = useMemo(() => {
+    if (scope !== "all" || results.length === 0) return false;
+    if (emptyScopes.length > 0) return true;
+    const present = new Set(results.map((r) => r.type));
+    return ["person", "video", "tag", "audio"].some((t) => !present.has(t));
+  }, [scope, results, emptyScopes]);
 
   const trimmedQuery = query.trim();
   const hasActiveQuery = trimmedQuery.length >= 2;
@@ -809,6 +852,16 @@ const Search = () => {
 
     return (
       <>
+        {hasEmptyCategoryInAll && (
+          <p
+            data-testid="search-other-categories"
+            className="text-[12px] px-1 mb-2"
+            style={{ color: "var(--text-muted)" }}
+          >
+            Showing results in other categories
+          </p>
+        )}
+
         <div
           data-testid="search-results-list"
           className="rounded-[12px] overflow-hidden"
