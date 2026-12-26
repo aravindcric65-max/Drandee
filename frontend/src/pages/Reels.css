@@ -76,6 +76,21 @@
   color: #FFFFFF;
 }
 
+.reels-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
+}
+
+@media (min-width: 1024px) {
+  .reels-top-bar {
+    top: 64px;
+    left: 240px;
+  }
+}
+
 /* ── Progress Bar ── */
 
 .reels-progress-wrap {
@@ -834,7 +849,11 @@
   z-index: 220;
   width: 100%;
   max-width: 540px;
-  max-height: 85dvh;
+  height: 50vh;
+  height: 50dvh;
+  min-height: 320px;
+  max-height: 70vh;
+  max-height: 70dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
   background: var(--bg-elevated, #1C1C22);
@@ -854,8 +873,11 @@
   z-index: 220;
   width: 100%;
   max-width: 540px;
-  height: 65vh;
-  max-height: 85dvh;
+  height: 50vh;
+  height: 50dvh;
+  min-height: 320px;
+  max-height: 70vh;
+  max-height: 70dvh;
   background: var(--bg-elevated, #1C1C22);
   color: #FFFFFF;
   border-top-left-radius: 20px;
@@ -867,6 +889,14 @@
   overscroll-behavior: contain;
   box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.5);
   animation: slideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.reels-half-sheet {
+  height: 50vh;
+  height: 50dvh;
+  min-height: 320px;
+  max-height: 70vh;
+  max-height: 70dvh;
 }
 
 .reels-handle {

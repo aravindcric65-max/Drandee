@@ -861,6 +861,8 @@ const Reels = () => {
         onTabDoubleTap={refreshReels}
         onSearch={() => navigate("/search")}
         onViewsClick={() => feed[cur] && setOpenViews(feed[cur].id)}
+        muted={isMuted}
+        onToggleMute={handleMuteToggle}
         currentPost={
           feed[cur]
             ? {
@@ -1058,8 +1060,6 @@ const Reels = () => {
                     saved={saved}
                     commentActive={openCmt === p.id}
                     shareActive={openShare === p.id}
-                    muted={isMuted}
-                    onToggleMute={handleMuteToggle}
                     liveRespects={liveRespects}
                     commentCount={liveCommentCounts[p.id] !== undefined ? liveCommentCounts[p.id] : (p.comments ?? p.stats?.comments ?? 0)}
                     shareCount={shareCounts[p.id] !== undefined ? shareCounts[p.id] : (p.shares ?? p.stats?.shares ?? 0)}
@@ -1215,7 +1215,7 @@ const Reels = () => {
           onClick={() => setOpenShare(null)}
         >
           <div data-testid="reels-share-sheet" className="reels-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="reels-handle" />
+            <div data-testid="reels-sheet-handle" className="reels-handle" />
             <p className="reels-sheet-title">Share</p>
             <div className="reels-share-banner">
               <LoopIcon />
@@ -1266,7 +1266,7 @@ const Reels = () => {
           onClick={(e) => e.target === e.currentTarget && setOpenSave(null)}
         >
           <div data-testid="reels-save-sheet" className="reels-sheet" onClick={(e) => e.stopPropagation()}>
-            <div className="reels-handle" />
+            <div data-testid="reels-sheet-handle" className="reels-handle" />
             <p className="reels-sheet-title">Save post</p>
             <div className="reels-save-body">
               <button type="button" className="reels-save-quick" onClick={() => handleConfirmSave("Saved")}>

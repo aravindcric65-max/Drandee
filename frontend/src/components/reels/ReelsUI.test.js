@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { RightActionBar } from './RightActionBar';
 import { BottomSection } from './BottomSection';
@@ -164,7 +164,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(shareCircle.style.color).toBe('rgb(255, 255, 255)');
     expect(shareCircle.style.backgroundColor).toBe('transparent');
 
-    // Opening Share sheet and closing Comment keeps Comment, Share, More white (never #FF073A)
+    // Opening Share sheet and closing Comment keeps Comment, Share, More white (never #FF073A); rail has NO mute button
     rerender(
       <RightActionBar
         post={samplePost}
@@ -172,43 +172,6 @@ describe('Item 4: Clean full-screen Reels UI', () => {
         saved={true}
         commentActive={false}
         shareActive={true}
-        liveRespects={13}
-        commentCount={3}
-        shareCount={1}
-        paused={false}
-        onRespect={jest.fn()}
-        onComment={jest.fn()}
-        onShare={jest.fn()}
-        onSave={jest.fn()}
-        onMore={jest.fn()}
-        onAudioClick={jest.fn()}
-        muted={true}
-        onToggleMute={jest.fn()}
-      />
-    );
-    const closedCommentCircle = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle');
-    expect(closedCommentCircle.style.color).toBe('rgb(255, 255, 255)');
-    expect(closedCommentCircle.style.backgroundColor).toBe('transparent');
-    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
-    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
-    expect(within(screen.getByRole('button', { name: 'More options' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
-
-    // Mute control renders >=48x48 flat white with distinct muted/unmuted icon states and flipped aria-label
-    const unmuteBtn = screen.getByRole('button', { name: 'Unmute' });
-    expect(parseInt(unmuteBtn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
-    expect(parseInt(unmuteBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
-    expect(within(unmuteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'muted');
-    expect(within(unmuteBtn).getByTestId('reel-mute-circle').style.color).toBe('rgb(255, 255, 255)');
-
-    rerender(
-      <RightActionBar
-        post={samplePost}
-        respected={true}
-        saved={true}
-        commentActive={false}
-        shareActive={true}
-        muted={false}
-        onToggleMute={jest.fn()}
         liveRespects={13}
         commentCount={3}
         shareCount={1}
@@ -221,9 +184,25 @@ describe('Item 4: Clean full-screen Reels UI', () => {
         onAudioClick={jest.fn()}
       />
     );
-    const muteBtn = screen.getByRole('button', { name: 'Mute' });
-    expect(within(muteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'unmuted');
-    expect(within(muteBtn).getByTestId('reel-mute-circle').style.color).toBe('rgb(255, 255, 255)');
+    const closedCommentCircle = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle');
+    expect(closedCommentCircle.style.color).toBe('rgb(255, 255, 255)');
+    expect(closedCommentCircle.style.backgroundColor).toBe('transparent');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
+    expect(within(screen.getByRole('button', { name: 'More options' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
+
+    // Rail strictly preserves Respect, Comment, Share, Save, More, Audio order with no Mute button
+    expect(within(bar).queryByTestId('reel-mute-btn')).not.toBeInTheDocument();
+    expect(within(bar).queryByRole('button', { name: /mute/i })).not.toBeInTheDocument();
+    const allRailLabels = within(bar).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
+    expect(allRailLabels).toEqual([
+      'Remove respect',
+      'Comment',
+      'Share',
+      'Remove from saved',
+      'More options',
+      'Audio details',
+    ]);
   });
 
   test('BottomSection renders compact username + accent bar, scrim, and >=44px Follow toggle states', () => {
@@ -370,15 +349,47 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       const video = await screen.findByLabelText(/Evening busking on the beach/i);
       expect(video.muted).toBe(true);
 
-      const unmuteBtn = screen.getByRole('button', { name: 'Unmute' });
-      expect(within(unmuteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'muted');
+      // Mute button lives in top bar (NOT inside right engagement rail) and meets flat 44x44 + 24px spec
+      const topBar = screen.getByTestId('reels-top-bar');
+      const railBar = screen.getByTestId('reels-right-action-bar');
+      expect(within(railBar).queryByTestId('reel-mute-btn')).not.toBeInTheDocument();
+      const unmuteBtn = within(topBar).getByTestId('reel-top-mute-btn');
+      expect(unmuteBtn).toHaveAttribute('aria-label', 'Unmute');
+      expect(parseInt(unmuteBtn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
+      expect(parseInt(unmuteBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
+      expect(unmuteBtn.style.background).toBe('transparent');
+      expect(unmuteBtn.style.boxShadow).toBe('none');
+      expect(unmuteBtn.style.color).toBe('rgb(255, 255, 255)');
+      const mutedSvg = within(unmuteBtn).getByTestId('reel-mute-svg');
+      expect(mutedSvg).toHaveAttribute('data-state', 'muted');
+      expect(mutedSvg).toHaveAttribute('width', '24');
+      expect(mutedSvg).toHaveAttribute('height', '24');
+
+      // Video area tap toggles pause ONLY and never changes muted state or opens sheets
+      jest.useFakeTimers();
+      try {
+        HTMLMediaElement.prototype.pause.mockClear();
+        fireEvent.click(screen.getByTestId('reels-viewport'));
+        act(() => { jest.advanceTimersByTime(300); });
+        expect(HTMLMediaElement.prototype.pause).toHaveBeenCalled();
+        expect(video.muted).toBe(true);
+        expect(screen.getByTestId('reel-top-mute-btn')).toHaveAttribute('aria-label', 'Unmute');
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+        // Tap again to resume while mute button stays visible
+        fireEvent.click(screen.getByTestId('reels-viewport'));
+        act(() => { jest.advanceTimersByTime(300); });
+        expect(screen.getByTestId('reel-top-mute-btn')).toBeInTheDocument();
+      } finally {
+        jest.useRealTimers();
+      }
 
       // Toggle Unmute -> muted=false, aria-label="Mute", icon="unmuted", colour stays #FFFFFF
       fireEvent.click(unmuteBtn);
       expect(video.muted).toBe(false);
-      const muteBtn = screen.getByRole('button', { name: 'Mute' });
+      const muteBtn = within(topBar).getByTestId('reel-top-mute-btn');
+      expect(muteBtn).toHaveAttribute('aria-label', 'Mute');
+      expect(muteBtn.style.color).toBe('rgb(255, 255, 255)');
       expect(within(muteBtn).getByTestId('reel-mute-svg')).toHaveAttribute('data-state', 'unmuted');
-      expect(within(muteBtn).getByTestId('reel-mute-circle').style.color).toBe('rgb(255, 255, 255)');
 
       // Toggle Mute -> muted=true, aria-label="Unmute", icon="muted"
       fireEvent.click(muteBtn);
@@ -462,12 +473,28 @@ describe('Item 4: Clean full-screen Reels UI', () => {
 
       const activeBar = within(screen.getAllByTestId('reels-right-action-bar')[0]);
 
-      // Comment sheet sits above video & nav, stays open when tapping underlying reel viewport
+      // Verify CSS defines 50dvh default, min-height 320px, max-height 70dvh, 20px top radius, 36x4 handle
+      expect(reelsCss).toMatch(/\.reels-sheet\s*\{[^}]*height:\s*50dvh/s);
+      expect(reelsCss).toMatch(/\.reels-sheet\s*\{[^}]*min-height:\s*320px/s);
+      expect(reelsCss).toMatch(/\.reels-sheet\s*\{[^}]*max-height:\s*70dvh/s);
+      expect(reelsCss).toMatch(/\.reels-half-sheet\s*\{[^}]*height:\s*50dvh[^}]*min-height:\s*320px[^}]*max-height:\s*70dvh/s);
+      expect(reelsCss).toMatch(/\.reels-handle\s*\{[^}]*width:\s*36px[^}]*height:\s*4px/s);
+
+      // Comment sheet opens at 50dvh default with visible 36x4 drag handle, grows to 70dvh while typing, stays open on viewport tap
       fireEvent.click(activeBar.getByRole('button', { name: 'Comment' }));
       const cmtOverlay = screen.getByTestId('comment-modal-overlay');
       const cmtSheet = screen.getByTestId('comment-modal-sheet');
+      const cmtHandle = screen.getByTestId('comment-modal-handle');
       expect(cmtOverlay).toHaveClass('fixed', 'z-[210]');
-      expect(cmtSheet).toHaveClass('z-[220]');
+      expect(cmtSheet).toHaveClass('z-[220]', 'rounded-t-[20px]', 'h-[50dvh]', 'min-h-[320px]', 'max-h-[70dvh]');
+      expect(cmtSheet.style.minHeight).toBe('320px');
+      expect(cmtHandle).toBeInTheDocument();
+      expect(cmtHandle.className).not.toMatch(/\bhidden\b/);
+      await waitFor(() => expect(cmtHandle).toBeVisible());
+      expect(cmtHandle.style.width).toBe('36px');
+      expect(cmtHandle.style.height).toBe('4px');
+      fireEvent.change(screen.getByLabelText('Add a comment'), { target: { value: 'Nice' } });
+      expect(cmtSheet).toHaveClass('h-[70dvh]');
       fireEvent.click(screen.getByTestId('reels-viewport'));
       expect(screen.getByTestId('comment-modal-sheet')).toBeInTheDocument();
       fireEvent.click(cmtOverlay);
@@ -477,6 +504,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       const shareOverlay = screen.getByTestId('reels-share-overlay');
       expect(shareOverlay).toHaveClass('reels-overlay');
       expect(screen.getByTestId('reels-share-sheet')).toHaveClass('reels-sheet');
+      expect(screen.getByTestId('reels-sheet-handle')).toBeVisible();
       fireEvent.click(shareOverlay);
 
       // Save sheet
@@ -484,16 +512,23 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       const saveOverlay = screen.getByTestId('reels-save-overlay');
       expect(saveOverlay).toHaveClass('reels-overlay');
       expect(screen.getByTestId('reels-save-sheet')).toHaveClass('reels-sheet');
+      expect(screen.getByTestId('reels-sheet-handle')).toBeVisible();
       fireEvent.click(saveOverlay);
 
       // More sheet (PrivacyMenu)
       fireEvent.click(activeBar.getByRole('button', { name: 'More options' }));
       const moreOverlay = screen.getByTestId('reels-more-overlay');
       const moreSheet = screen.getByTestId('reels-more-sheet');
+      const moreHandle = screen.getByTestId('reels-more-handle');
       expect(moreOverlay.style.position).toBe('fixed');
       expect(Number(moreOverlay.style.zIndex)).toBe(210);
       expect(Number(moreSheet.style.zIndex)).toBe(220);
       expect(Number(moreOverlay.style.zIndex)).toBeGreaterThan(videoZ);
+      expect(moreSheet).toHaveClass('reels-half-sheet');
+      expect(moreSheet.style.minHeight).toBe('320px');
+      expect(moreHandle).toBeVisible();
+      expect(moreHandle.style.width).toBe('36px');
+      expect(moreHandle.style.height).toBe('4px');
       fireEvent.click(moreOverlay);
 
       // Viewers sheet

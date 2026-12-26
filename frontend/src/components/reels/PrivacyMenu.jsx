@@ -208,11 +208,12 @@ export const PrivacyMenu = ({
     >
       <div
         data-testid="reels-more-sheet"
-        style={{ position: 'relative', zIndex: 220, width: '100%', maxWidth: 540, background: 'var(--bg-elevated, #1C1C22)', color: '#FFFFFF', borderTopLeftRadius: 22, borderTopRightRadius: 22, borderTop: '1px solid var(--border, #2E2E38)', padding: '0 20px calc(32px + env(safe-area-inset-bottom, 0px))', maxHeight: '85dvh', overflowY: 'auto', overscrollBehavior: 'contain', animation: 'slideUp 0.28s cubic-bezier(0.4,0,0.2,1)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}
+        className="reels-half-sheet"
+        style={{ position: 'relative', zIndex: 220, width: '100%', maxWidth: 540, height: '50dvh', minHeight: 320, maxHeight: '70dvh', background: 'var(--bg-elevated, #1C1C22)', color: '#FFFFFF', borderTopLeftRadius: 20, borderTopRightRadius: 20, borderTop: '1px solid var(--border, #2E2E38)', padding: '0 20px calc(32px + env(safe-area-inset-bottom, 0px))', overflowY: 'auto', overscrollBehavior: 'contain', animation: 'slideUp 0.28s cubic-bezier(0.4,0,0.2,1)', boxShadow: '0 -12px 48px rgba(0,0,0,0.6)' }}
         onClick={e => e.stopPropagation()}
       >
         {/* Handle */}
-        <div style={{ width: 36, height: 4, background: 'rgba(255,255,255,0.12)', borderRadius: 2, margin: '12px auto 4px' }} />
+        <div data-testid="reels-more-handle" style={{ width: 36, height: 4, flexShrink: 0, background: 'rgba(255,255,255,0.18)', borderRadius: 2, margin: '10px auto 4px' }} />
 
         {/* ══ REPORT VIEW ══ */}
         {view === 'report' && (
