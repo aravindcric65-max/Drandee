@@ -818,7 +818,7 @@ const Search = () => {
             <SearchIcon size={22} />
           </span>
           <p className="text-[15px] font-semibold mb-1" style={{ color: "var(--text-primary)" }}>
-            No results for &lsquo;{trimmedQuery}&rsquo;
+            No results for '{trimmedQuery}'
           </p>
           <p className="text-[13px] mb-4" style={{ color: "var(--text-muted)" }}>
             Try checking the spelling or using another keyword.
