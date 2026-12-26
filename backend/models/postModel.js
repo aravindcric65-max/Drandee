@@ -537,6 +537,25 @@ const getPostById = async (
     LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
     WHERE p.id = $1
       AND p.is_deleted = false
+      AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
+      AND (
+        p.visibility IS NULL
+        OR p.visibility IN ('public')
+        OR (
+          $2::int IS NOT NULL
+          AND (
+            u.id = $2::int
+            OR (
+              p.visibility IN ('friends', 'followers')
+              AND EXISTS (
+                SELECT 1 FROM follows f_vis
+                WHERE f_vis.follower_id = $2::int
+                  AND f_vis.following_id = u.id
+              )
+            )
+          )
+        )
+      )
       AND ${visPredicate}
     LIMIT 1
     `,

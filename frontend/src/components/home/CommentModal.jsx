@@ -1,4 +1,4 @@
-import React, { useState, useContext, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useContext, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { UserContext } from '../../context/UserContext';
 import { SendIcon } from '../reels/ReelsIcons';
@@ -13,12 +13,17 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   const [replyTo, setReplyTo] = useState(null);
   const [commentError, setCommentError] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(20);
+  const [isAnimating, setIsAnimating] = useState(false);
   const navigate = useNavigate();
   
   const modalRef = useRef(null);
   const commentsListRef = useRef(null);
   const inputRef = useRef(null);
-  const comments = postId ? (postComments?.[postId] || []) : [];
+  const comments = useMemo(
+    () => (postId ? postComments?.[postId] || [] : []),
+    [postId, postComments]
+  );
 
   const handleEscapeClose = useCallback(() => {
     if (replyTo) setReplyTo(null);
@@ -31,8 +36,9 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
     if (isOpen) {
       setCommentError('');
       setIsTyping(false);
+      setVisibleCount(20);
     }
-  }, [isOpen]);
+  }, [isOpen, postId]);
 
   useEffect(() => {
     if (commentsListRef.current && !replyTo) {
@@ -93,15 +99,51 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
   };
 
   const modalVariants = {
-    hidden: { y: '100%', opacity: 0, scale: 0.95 },
-    visible: { y: 0, opacity: 1, scale: 1, transition: { type: 'spring', bounce: 0, duration: 0.4, damping: 25, mass: 1 } },
-    exit: { y: '100%', opacity: 0, scale: 0.95, transition: { duration: 0.3, ease: 'easeInOut' } }
+    hidden: { y: '100%', opacity: 0.9 },
+    visible: {
+      y: 0,
+      opacity: 1,
+      transition: { duration: 0.18, ease: [0.22, 1, 0.36, 1] },
+    },
+    exit: {
+      y: '100%',
+      opacity: 0.9,
+      transition: { duration: 0.16, ease: 'easeIn' },
+    },
   };
 
-  // Group comments into parents and children
-  const topLevelComments = comments.filter(c => !c.parent_comment_id);
-  const replies = comments.filter(c => c.parent_comment_id);
+  // Group comments into parents and children cleanly without re-filtering on every keystroke
+  const topLevelComments = useMemo(
+    () => comments.filter((c) => !c.parent_comment_id),
+    [comments]
+  );
+  const repliesByParent = useMemo(() => {
+    const map = new Map();
+    for (const c of comments) {
+      if (!c.parent_comment_id) continue;
+      const list = map.get(c.parent_comment_id) || [];
+      list.push(c);
+      map.set(c.parent_comment_id, list);
+    }
+    return map;
+  }, [comments]);
+  const visibleTopComments = useMemo(
+    () => topLevelComments.slice(0, visibleCount),
+    [topLevelComments, visibleCount]
+  );
+  const hasMoreComments = topLevelComments.length > visibleCount;
   const isPostAuthor = user?.id === postCreatorId;
+
+  const handleListScroll = useCallback(
+    (e) => {
+      if (!hasMoreComments) return;
+      const el = e.currentTarget;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) {
+        setVisibleCount((n) => n + 20);
+      }
+    },
+    [hasMoreComments]
+  );
 
   return (
     <AnimatePresence>
@@ -111,17 +153,25 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
           role="dialog"
           aria-modal="true"
           aria-label="Comments"
-          className={`fixed inset-0 z-[210] flex items-end justify-center sm:px-4 ${dark ? 'bg-black/55' : 'bg-black/45'} backdrop-blur-sm`}
+          className={`fixed inset-0 z-[210] flex items-end justify-center sm:px-4 ${dark ? 'bg-black/55' : 'bg-black/45'}`}
           onClick={onClose}
         >
-          <motion.div 
+          <motion.div
             data-testid="comment-modal-sheet"
             ref={modalRef}
-            variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
+            variants={modalVariants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            onAnimationStart={() => setIsAnimating(true)}
+            onAnimationComplete={() => setIsAnimating(false)}
+            onClick={(e) => e.stopPropagation()}
             style={{
               height: isTyping || cmtText.length > 0 ? '70dvh' : '50dvh',
               minHeight: 320,
               maxHeight: '70dvh',
+              willChange: isAnimating ? 'transform' : 'auto',
+              transition: 'height 180ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
             className={`w-full sm:max-w-[540px] ${isTyping || cmtText.length > 0 ? 'h-[70dvh]' : 'h-[50dvh]'} min-h-[320px] max-h-[70dvh] z-[220] ${dark ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t border-[var(--border)] rounded-t-[20px] flex flex-col shadow-2xl overflow-hidden overscroll-contain relative`}
           >
@@ -136,48 +186,62 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
               <p className={`${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-[11px] mt-1 font-medium`}>{comments.length} comments</p>
             </div>
             
-            <div ref={commentsListRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-5 scroll-smooth">
+            <div ref={commentsListRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
               {topLevelComments.length === 0 ? (
                 <div className={`w-full h-full flex flex-col items-center justify-center ${dark ? 'text-white/40' : 'text-[var(--text-secondary)]'} text-sm py-12`}>
                   <p>No comments yet. Be the first!</p>
                 </div>
               ) : (
-                topLevelComments.map(cmt => (
-                  <div key={cmt.id} className="flex flex-col gap-2">
-                    <div className="flex gap-3 group">
-                      <div onClick={() => handleNavigateToProfile(cmt.userId)} className="w-9 h-9 rounded-full bg-[var(--primary)] flex items-center justify-center text-white font-bold text-xs shrink-0 cursor-pointer">
-                        {cmt.user ? cmt.user.charAt(0).toUpperCase() : 'U'}
-                      </div>
-                      <div className="flex flex-col flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span onClick={() => handleNavigateToProfile(cmt.userId)} className={`${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-xs font-semibold cursor-pointer`}>@{cmt.user}</span>
-                          {cmt.is_pinned && <Pin size={10} className="text-[var(--primary)] fill-[var(--primary)]" />}
+                <>
+                  {visibleTopComments.map((cmt) => (
+                    <div key={cmt.id} className="flex flex-col gap-2">
+                      <div className="flex gap-3 group">
+                        <div onClick={() => handleNavigateToProfile(cmt.userId)} className="w-9 h-9 rounded-full bg-[var(--primary)] flex items-center justify-center text-white font-bold text-xs shrink-0 cursor-pointer">
+                          {cmt.user ? cmt.user.charAt(0).toUpperCase() : 'U'}
                         </div>
-                        <span className={`${dark ? 'text-white' : 'text-[var(--text-primary)]'} text-sm mt-0.5 whitespace-pre-wrap`}>{cmt.text}</span>
-                        <div className="flex items-center gap-4 mt-1">
-                          <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => { setReplyTo(cmt); inputRef.current?.focus(); }}>Reply</span>
-                          {isPostAuthor && (
-                            <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => handlePinToggle(cmt.id)}>{cmt.is_pinned ? 'Unpin' : 'Pin'}</span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    {/* Render Replies */}
-                    <div className="pl-12 flex flex-col gap-3 mt-1">
-                      {replies.filter(r => r.parent_comment_id === cmt.id).map(reply => (
-                        <div key={reply.id} className="flex gap-3">
-                          <div onClick={() => handleNavigateToProfile(reply.userId)} className="w-7 h-7 rounded-full bg-[var(--primary-light)] flex items-center justify-center text-white font-bold text-[10px] shrink-0 cursor-pointer">
-                            {reply.user ? reply.user.charAt(0).toUpperCase() : 'U'}
+                        <div className="flex flex-col flex-1 min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span onClick={() => handleNavigateToProfile(cmt.userId)} className={`${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-xs font-semibold cursor-pointer`}>@{cmt.user}</span>
+                            {cmt.is_pinned && <Pin size={10} className="text-[var(--primary)] fill-[var(--primary)]" />}
                           </div>
-                          <div className="flex flex-col flex-1 min-w-0">
-                            <span onClick={() => handleNavigateToProfile(reply.userId)} className="text-[var(--text-secondary)] text-[10px] font-semibold cursor-pointer">@{reply.user}</span>
-                            <span className="text-[var(--text-primary)] text-xs mt-0.5 whitespace-pre-wrap">{reply.text}</span>
+                          <span className={`${dark ? 'text-white' : 'text-[var(--text-primary)]'} text-sm mt-0.5 whitespace-pre-wrap`}>{cmt.text}</span>
+                          <div className="flex items-center gap-4 mt-1">
+                            <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => { setReplyTo(cmt); inputRef.current?.focus(); }}>Reply</span>
+                            {isPostAuthor && (
+                              <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => handlePinToggle(cmt.id)}>{cmt.is_pinned ? 'Unpin' : 'Pin'}</span>
+                            )}
                           </div>
                         </div>
-                      ))}
+                      </div>
+                      {/* Render Replies */}
+                      <div className="pl-12 flex flex-col gap-3 mt-1">
+                        {(repliesByParent.get(cmt.id) || []).map((reply) => (
+                          <div key={reply.id} className="flex gap-3">
+                            <div onClick={() => handleNavigateToProfile(reply.userId)} className="w-7 h-7 rounded-full bg-[var(--primary-light)] flex items-center justify-center text-white font-bold text-[10px] shrink-0 cursor-pointer">
+                              {reply.user ? reply.user.charAt(0).toUpperCase() : 'U'}
+                            </div>
+                            <div className="flex flex-col flex-1 min-w-0">
+                              <span onClick={() => handleNavigateToProfile(reply.userId)} className="text-[var(--text-secondary)] text-[10px] font-semibold cursor-pointer">@{reply.user}</span>
+                              <span className="text-[var(--text-primary)] text-xs mt-0.5 whitespace-pre-wrap">{reply.text}</span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))
+                  ))}
+                  {hasMoreComments && (
+                    <div className="flex justify-center pt-1">
+                      <button
+                        type="button"
+                        data-testid="comments-load-more"
+                        onClick={() => setVisibleCount((n) => n + 20)}
+                        className="min-h-[44px] px-4 rounded-full text-xs font-semibold border border-[var(--border)] text-[var(--text-primary)] bg-[var(--bg-secondary)]"
+                      >
+                        Load more comments ({topLevelComments.length - visibleCount} remaining)
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 

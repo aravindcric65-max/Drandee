@@ -15,6 +15,7 @@ import {
   User as UserIcon,
 } from "lucide-react";
 import { UserContext } from "../context/UserContext";
+import { API_URL } from "../api";
 import { MediaThumb } from "../components/common/MediaThumb";
 import Navbar from "../components/Navbar";
 import { resolveMediaUrl } from "../utils/mediaUrl";
@@ -238,7 +239,7 @@ const Search = () => {
     const controller = new AbortController();
     setLoadingTrending(true);
 
-    fetch("/api/search/trending", { signal: controller.signal })
+    fetch(`${API_URL}/api/search/trending`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (controller.signal.aborted) return;
@@ -267,7 +268,7 @@ const Search = () => {
     const controller = new AbortController();
     suggestAbortRef.current = controller;
 
-    fetch(`/api/search/suggest?q=${encodeURIComponent(q)}`, { signal: controller.signal })
+    fetch(`${API_URL}/api/search/suggest?q=${encodeURIComponent(q)}`, { signal: controller.signal })
       .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
         if (!controller.signal.aborted) {
@@ -286,7 +287,7 @@ const Search = () => {
     async ({ qTerm, targetScope, targetPage, append = false, controller }) => {
       try {
         const res = await fetch(
-          `/api/search?q=${encodeURIComponent(qTerm)}&scope=${encodeURIComponent(targetScope)}&page=${targetPage}&limit=${PAGE_LIMIT}`,
+          `${API_URL}/api/search?q=${encodeURIComponent(qTerm)}&scope=${encodeURIComponent(targetScope)}&page=${targetPage}&limit=${PAGE_LIMIT}`,
           { signal: controller.signal }
         );
         if (!res.ok) {
@@ -455,7 +456,7 @@ const Search = () => {
   const trackResultClick = useCallback((activeQueryId, clickedId) => {
     if (!activeQueryId || clickedId == null) return;
     try {
-      const req = fetch("/api/search/click", {
+      const req = fetch(`${API_URL}/api/search/click`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ queryId: activeQueryId, clickedId }),
