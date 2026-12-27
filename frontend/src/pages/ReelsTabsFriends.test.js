@@ -78,6 +78,19 @@ describe('Reels Top Tabs, Snappy Comment Sheet, Real Friends & Immersive Nav', (
       text: `Comment line ${i + 1}`,
     }));
 
+    const themeMeta = document.createElement('meta');
+    themeMeta.setAttribute('name', 'theme-color');
+    themeMeta.setAttribute('content', '#FFFFFF');
+    document.head.appendChild(themeMeta);
+
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = jest.fn((q) => ({
+      matches: q === '(display-mode: standalone)',
+      media: q,
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+    }));
+
     try {
       const { unmount } = render(
         <MemoryRouter initialEntries={['/reels']}>
@@ -91,7 +104,15 @@ describe('Reels Top Tabs, Snappy Comment Sheet, Real Friends & Immersive Nav', (
 
       await screen.findByTestId('reel-slide-601');
 
-      // 1) Tabs geometry and colors
+      // 0) Status bar strip and <meta name="theme-color"> + standalone status bar meta
+      expect(screen.getByTestId('reels-status-bar-strip')).toHaveClass('reels-status-bar-strip');
+      expect(themeMeta.getAttribute('content')).toBe('#080808');
+      expect(document.documentElement.style.backgroundColor).toBe('rgb(8, 8, 8)');
+      // eslint-disable-next-line testing-library/no-node-access
+      const appleMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+      expect(appleMeta?.getAttribute('content')).toBe('black-translucent');
+
+      // 1) Tabs geometry, centering & exact-width #FF073A underline
       const forYouTab = screen.getByTestId('reels-tab-all');
       const friendsTab = screen.getByTestId('reels-tab-friends');
       const savedTab = screen.getByTestId('reels-tab-saved');
@@ -99,9 +120,16 @@ describe('Reels Top Tabs, Snappy Comment Sheet, Real Friends & Immersive Nav', (
         expect(tab.style.minHeight).toBe('44px');
         expect(tab.style.padding).toBe('0px 12px');
         expect(tab.style.whiteSpace).toBe('nowrap');
+        expect(tab.style.fontSize).toBe('13.5px');
+        expect(tab.style.lineHeight).toBe('20px');
       });
       expect(forYouTab.style.color).toBe('rgb(255, 255, 255)');
       expect(friendsTab.style.color).toBe('rgba(255, 255, 255, 0.6)');
+      const underline = within(forYouTab).getByTestId('reels-tab-underline');
+      expect(underline.style.background).toBe('rgb(255, 7, 58)');
+      expect(underline.style.left).toBe('0px');
+      expect(underline.style.right).toBe('0px');
+      expect(underline.style.bottom).toBe('-4px');
 
       // 2) Immersive #080808 mobile navbar with zero blur
       const mobileNav = screen.getByTestId('mobile-navbar');
@@ -138,6 +166,10 @@ describe('Reels Top Tabs, Snappy Comment Sheet, Real Friends & Immersive Nav', (
       expect(screen.getByTestId('reel-slide-601')).toBeInTheDocument();
 
       unmount();
+      // Restores previous theme-color & removes standalone meta on unmount
+      expect(themeMeta.getAttribute('content')).toBe('#FFFFFF');
+      // eslint-disable-next-line testing-library/no-node-access
+      expect(document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]')).toBeNull();
 
       // 5) Friends empty state shows clean copy + Explore CTA
       returnEmptyFriends = true;
@@ -154,6 +186,8 @@ describe('Reels Top Tabs, Snappy Comment Sheet, Real Friends & Immersive Nav', (
       await screen.findByText('Follow people to see their reels here');
       expect(screen.getByTestId('reels-friends-explore-btn')).toHaveTextContent('Explore');
     } finally {
+      themeMeta.remove();
+      window.matchMedia = origMatchMedia;
       global.fetch = origFetch;
       HTMLMediaElement.prototype.play = origPlay;
       HTMLMediaElement.prototype.pause = origPause;

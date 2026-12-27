@@ -76,17 +76,47 @@
   color: #FFFFFF;
 }
 
+.reels-status-bar-strip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: #080808;
+  z-index: 55;
+  pointer-events: none;
+}
+
 .reels-top-bar {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  padding: max(12px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) max(10px, env(safe-area-inset-right, 0px)) 0 max(10px, env(safe-area-inset-left, 0px));
+}
+
+.reels-top-side {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+@media (min-width: 640px) {
+  .reels-top-side {
+    flex: 1 1 0%;
+  }
+  .reels-top-side--left {
+    justify-content: flex-start;
+  }
+  .reels-top-side--right {
+    justify-content: flex-end;
+  }
 }
 
 .reels-tabs-strip {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 0;
   flex: 1 1 0%;
   min-width: 0;
@@ -101,6 +131,9 @@
 }
 
 @media (min-width: 1024px) {
+  .reels-status-bar-strip {
+    display: none;
+  }
   .reels-top-bar {
     top: 64px;
     left: 240px;
@@ -111,7 +144,7 @@
 
 .reels-progress-wrap {
   position: absolute;
-  top: 0;
+  top: env(safe-area-inset-top, 0px);
   left: 0;
   right: 0;
   height: 2px;

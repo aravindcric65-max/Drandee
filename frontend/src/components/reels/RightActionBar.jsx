@@ -55,8 +55,8 @@ const ActionBtn = ({ icon, count, active = false, open = false, onPress, ariaLab
         data-pressed={String(pressed)}
         data-engaged={String(isEngaged)}
         style={{
-          width: 28,
-          height: 28,
+          width: 30,
+          height: 30,
           background: 'transparent',
           backgroundImage: 'none',
           border: 'none',
@@ -113,7 +113,7 @@ export const RightActionBar = ({
     >
       {/* Respect */}
       <ActionBtn
-        icon={<RespectIcon active={respected} filled={true} size={28} testId="reel-action-svg" />}
+        icon={<RespectIcon active={respected} filled={true} size={30} testId="reel-action-svg" />}
         count={fmt(liveRespects)}
         active={respected}
         onPress={onRespect}
@@ -122,7 +122,7 @@ export const RightActionBar = ({
 
       {/* Comment — stays white in every state; openness indicated cleanly without red */}
       <ActionBtn
-        icon={<CommentIcon size={28} filled={true} testId="reel-action-svg" />}
+        icon={<CommentIcon size={30} filled={false} strokeWidth={2.6} testId="reel-action-svg" />}
         count={fmt(commentCount)}
         open={commentActive}
         onPress={onComment}
@@ -131,7 +131,7 @@ export const RightActionBar = ({
 
       {/* Share — stays white in every state; openness indicated cleanly without red */}
       <ActionBtn
-        icon={<ShareIcon size={28} filled={true} testId="reel-action-svg" />}
+        icon={<ShareIcon size={30} filled={false} strokeWidth={2.6} testId="reel-action-svg" />}
         count={fmt(shareCount)}
         open={shareActive}
         onPress={onShare}
@@ -140,7 +140,7 @@ export const RightActionBar = ({
 
       {/* Save */}
       <ActionBtn
-        icon={<BookmarkIcon active={saved} filled={true} size={28} testId="reel-action-svg" />}
+        icon={<BookmarkIcon active={saved} filled={true} size={30} testId="reel-action-svg" />}
         count={fmt(post.stats?.saves ?? post.saves ?? 0)}
         active={saved}
         onPress={onSave}
@@ -149,7 +149,7 @@ export const RightActionBar = ({
 
       {/* More / Options */}
       <ActionBtn
-        icon={<DotsIcon size={28} testId="reel-action-svg" />}
+        icon={<DotsIcon size={30} testId="reel-action-svg" />}
         onPress={onMore}
         ariaLabel="More options"
       />

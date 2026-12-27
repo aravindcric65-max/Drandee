@@ -64,14 +64,27 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(['0', '0px', '']).toContain(btn.style.borderRadius);
       expect(btn.style.color).toBe('rgb(255, 255, 255)');
       const svg = within(btn).getByTestId('reel-action-svg');
-      expect(svg).toHaveAttribute('width', '28');
-      expect(svg).toHaveAttribute('height', '28');
+      expect(svg).toHaveAttribute('width', '30');
+      expect(svg).toHaveAttribute('height', '30');
     });
 
-    // Every idle icon is solid filled white (#FFFFFF via currentColor), no outline-only shapes, and no audio sheen
-    actionButtons.forEach((btn) => {
+    // Filled icons (Respect heart, Save bookmark, More dots) stay solid filled white with no stroke;
+    // Stroke icons (Comment, Share) use strokeWidth 2.6
+    [
+      screen.getByRole('button', { name: 'Give respect' }),
+      screen.getByRole('button', { name: 'Save' }),
+      screen.getByRole('button', { name: 'More options' }),
+    ].forEach((btn) => {
       const svg = within(btn).getByTestId('reel-action-svg');
       expect(svg).toHaveAttribute('fill', 'currentColor');
+    });
+    [
+      screen.getByRole('button', { name: 'Comment' }),
+      screen.getByRole('button', { name: 'Share' }),
+    ].forEach((btn) => {
+      const svg = within(btn).getByTestId('reel-action-svg');
+      expect(svg).toHaveAttribute('fill', 'none');
+      expect(svg.innerHTML).toMatch(/stroke-width="2\.6"/i);
     });
     const audioSvg = screen.getByTestId('reel-audio-svg');
     expect(audioSvg).toHaveAttribute('fill', 'currentColor');
@@ -82,8 +95,8 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     circles.forEach((circle) => {
       expect(circle).not.toHaveClass('reels-glass-disc');
       expect(circle).not.toHaveClass('reels-flat-circle');
-      expect(circle.style.width).toBe('28px');
-      expect(circle.style.height).toBe('28px');
+      expect(circle.style.width).toBe('30px');
+      expect(circle.style.height).toBe('30px');
       expect(circle.style.background).toBe('transparent');
       expect(circle.style.backgroundColor).toBe('transparent');
       expect(circle.style.backgroundImage).toBe('none');
@@ -157,7 +170,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
 
     // Comment and Share stay #FFFFFF even when panels are open; More and Audio stay #FFFFFF
     const commentBtn = screen.getByRole('button', { name: 'Comment' });
-    expect(within(commentBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
+    expect(within(commentBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'none');
     expect(within(commentBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
 
     const shareCircle = within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle');
@@ -187,7 +200,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const closedCommentCircle = within(screen.getByRole('button', { name: 'Comment' })).getByTestId('reel-action-circle');
     expect(closedCommentCircle.style.color).toBe('rgb(255, 255, 255)');
     expect(closedCommentCircle.style.backgroundColor).toBe('transparent');
-    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'currentColor');
+    expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-svg')).toHaveAttribute('fill', 'none');
     expect(within(screen.getByRole('button', { name: 'Share' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
     expect(within(screen.getByRole('button', { name: 'More options' })).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 255, 255)');
 

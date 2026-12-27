@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { EyeIcon, SearchIcon, SoundStateIcon } from './ReelsIcons';
 import { MediaThumb } from '../common/MediaThumb';
@@ -38,6 +38,25 @@ export const TopSection = ({
   onSelectFriend,
 }) => {
   const lastTabTapRef = useRef({ tab: null, time: 0 });
+  const tabsStripRef = useRef(null);
+  const [tabsOverflow, setTabsOverflow] = useState(false);
+
+  useEffect(() => {
+    const el = tabsStripRef.current;
+    if (!el) return undefined;
+    const measure = () => {
+      setTabsOverflow(el.scrollWidth > el.clientWidth + 1);
+    };
+    measure();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [hideTabs]);
+
   const normalizedFriends = (Array.isArray(friends) ? friends : [])
     .filter((f) => f && f.id != null && (f.username || f.name))
     .slice(0, 20);
@@ -51,48 +70,52 @@ export const TopSection = ({
       {/* Tab row */}
       <div className="reels-top-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, width: '100%' }}>
         {/* Left: Close (when rendered as modal) or Views pill */}
-        {onClose ? (
-          <button
-            type="button"
-            data-testid="search-reels-close-btn"
-            aria-label="Close"
-            onClick={(e) => { e.stopPropagation(); onClose(); }}
-            style={{
-              background: 'transparent',
-              border: 'none',
-              cursor: 'pointer',
-              padding: 0,
-              minHeight: 44,
-              minWidth: 44,
-              width: 44,
-              height: 44,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-              color: '#FFFFFF',
-              filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))',
-            }}
-          >
-            <X size={24} />
-          </button>
-        ) : (
-          <div
-            role="button" tabIndex={0} aria-label="Post views" onClick={onViewsClick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewsClick?.(); } }}
-            style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.85)', background: 'rgba(0,0,0,0.35)', padding: '5px 8px', minHeight: 34, minWidth: 44, borderRadius: 18, border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(4px)', flexShrink: 0, justifyContent: 'center', cursor: 'pointer' }}>
-            <EyeIcon w={13} stroke="rgba(255,255,255,0.85)" />
-            <span>{fmt(currentPost?.watchCount || currentPost?.views || 0)}</span>
-          </div>
-        )}
+        <div className="reels-top-side reels-top-side--left">
+          {onClose ? (
+            <button
+              type="button"
+              data-testid="search-reels-close-btn"
+              aria-label="Close"
+              onClick={(e) => { e.stopPropagation(); onClose(); }}
+              style={{
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                padding: 0,
+                minHeight: 44,
+                minWidth: 44,
+                width: 44,
+                height: 44,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+                color: '#FFFFFF',
+                filter: 'drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6))',
+              }}
+            >
+              <X size={24} />
+            </button>
+          ) : (
+            <div
+              role="button" tabIndex={0} aria-label="Post views" onClick={onViewsClick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onViewsClick?.(); } }}
+              style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, fontWeight: 600, color: 'rgba(255,255,255,0.85)', background: 'rgba(0,0,0,0.35)', padding: '5px 8px', minHeight: 34, minWidth: 44, borderRadius: 18, border: '1px solid rgba(255,255,255,0.12)', backdropFilter: 'blur(4px)', flexShrink: 0, justifyContent: 'center', cursor: 'pointer' }}>
+              <EyeIcon w={13} stroke="rgba(255,255,255,0.85)" />
+              <span>{fmt(currentPost?.watchCount || currentPost?.views || 0)}</span>
+            </div>
+          )}
+        </div>
 
         {/* Tabs */}
         {!hideTabs && (
           <div
+            ref={tabsStripRef}
             role="tablist"
             aria-label="Feed tabs"
             className="reels-tabs-strip"
+            style={{ justifyContent: tabsOverflow ? 'flex-start' : 'center' }}
           >
-            {TABS.map((t, idx) => {
+            {TABS.map((t) => {
               const isSelected = activeTab === t.id;
               return (
                 <button
@@ -125,8 +148,6 @@ export const TopSection = ({
                   }}
                   className="reels-tab-btn"
                   style={{
-                    marginLeft: idx === 0 ? 'auto' : 0,
-                    marginRight: idx === TABS.length - 1 ? 'auto' : 0,
                     padding: '0 12px',
                     minHeight: 44,
                     background: 'transparent',
@@ -146,21 +167,24 @@ export const TopSection = ({
                     transition: 'color 150ms ease',
                   }}
                 >
-                  <span>{t.label}</span>
-                  {isSelected && (
-                    <span
-                      aria-hidden="true"
-                      style={{
-                        position: 'absolute',
-                        bottom: 4,
-                        left: 12,
-                        right: 12,
-                        height: 2,
-                        borderRadius: 2,
-                        background: '#FF073A',
-                      }}
-                    />
-                  )}
+                  <span style={{ position: 'relative', display: 'inline-block', lineHeight: '20px' }}>
+                    {t.label}
+                    {isSelected && (
+                      <span
+                        data-testid="reels-tab-underline"
+                        aria-hidden="true"
+                        style={{
+                          position: 'absolute',
+                          bottom: -4,
+                          left: 0,
+                          right: 0,
+                          height: 2,
+                          borderRadius: 2,
+                          background: '#FF073A',
+                        }}
+                      />
+                    )}
+                  </span>
                 </button>
               );
             })}
@@ -168,7 +192,7 @@ export const TopSection = ({
         )}
 
         {/* Top-right actions: Search + flat Mute/Unmute */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+        <div className="reels-top-side reels-top-side--right" style={{ gap: 2 }}>
           {!hideTabs && (
             <button type="button" aria-label="Search" onClick={onSearch} style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 8, minHeight: 44, minWidth: 44, display: 'flex', alignItems: 'center', flexShrink: 0, justifyContent: 'center' }}>
               <SearchIcon />

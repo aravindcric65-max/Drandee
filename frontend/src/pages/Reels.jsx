@@ -186,7 +186,65 @@ const Reels = () => {
   const reelsViewportRef = useRef(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  useEffect(() => { document.title = 'Reels — Drandee'; }, []);
+  useEffect(() => {
+    document.title = 'Reels — Drandee';
+
+    const docEl = document.documentElement;
+    const bodyEl = document.body;
+    const prevDocBg = docEl.style.backgroundColor;
+    const prevBodyBg = bodyEl.style.backgroundColor;
+    docEl.style.backgroundColor = '#080808';
+    bodyEl.style.backgroundColor = '#080808';
+
+    let themeMeta = document.querySelector('meta[name="theme-color"]');
+    const createdThemeMeta = !themeMeta;
+    const prevThemeColor = themeMeta ? themeMeta.getAttribute('content') : null;
+    if (!themeMeta) {
+      themeMeta = document.createElement('meta');
+      themeMeta.setAttribute('name', 'theme-color');
+      document.head.appendChild(themeMeta);
+    }
+    themeMeta.setAttribute('content', '#080808');
+
+    const isStandalone =
+      (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) ||
+      Boolean(window.navigator?.standalone);
+    let appleMeta = null;
+    let createdAppleMeta = false;
+    let prevAppleStyle = null;
+    if (isStandalone) {
+      appleMeta = document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+      createdAppleMeta = !appleMeta;
+      prevAppleStyle = appleMeta ? appleMeta.getAttribute('content') : null;
+      if (!appleMeta) {
+        appleMeta = document.createElement('meta');
+        appleMeta.setAttribute('name', 'apple-mobile-web-app-status-bar-style');
+        document.head.appendChild(appleMeta);
+      }
+      appleMeta.setAttribute('content', 'black-translucent');
+    }
+
+    return () => {
+      docEl.style.backgroundColor = prevDocBg;
+      bodyEl.style.backgroundColor = prevBodyBg;
+      if (createdThemeMeta) {
+        themeMeta.remove();
+      } else if (prevThemeColor !== null) {
+        themeMeta.setAttribute('content', prevThemeColor);
+      } else {
+        themeMeta.removeAttribute('content');
+      }
+      if (appleMeta) {
+        if (createdAppleMeta) {
+          appleMeta.remove();
+        } else if (prevAppleStyle !== null) {
+          appleMeta.setAttribute('content', prevAppleStyle);
+        } else {
+          appleMeta.removeAttribute('content');
+        }
+      }
+    };
+  }, []);
 
   const anySheetOpen = openCmt || openShare || openSave || openPrivacy || openViews || openAvOptions || openAudio || openReport;
 
@@ -918,6 +976,8 @@ const Reels = () => {
   ================================================================ */
   return (
     <div className="reels-page lg:pl-[240px] lg:pt-16">
+      {/* Safe-area top status-bar fill (#080808 on mobile) */}
+      <div data-testid="reels-status-bar-strip" aria-hidden="true" className="reels-status-bar-strip" />
       {/* ── CSS Keyframes injected inline so CSS file doesn't need @keyframes duplicated ── */}
       <style>{`
         @keyframes slideDown { from { transform:translateY(-20px); opacity:0; } to { transform:translateY(0); opacity:1; } }
