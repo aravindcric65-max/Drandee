@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import Home from './Home';
+import Home, { selectUpNextPosts } from './Home';
 import { UserContext } from '../context/UserContext';
 import { SettingsContext } from '../context/SettingsContext';
 import { trackEvent } from '../utils/analytics';
@@ -252,8 +252,221 @@ describe('T3 Home Feed Theatre integration & T4 UpNextRail', () => {
     fireEvent.click(screen.getByTestId('up-next-card-104'));
     expect(screen.getByTestId('theatre-mode-overlay')).toBeInTheDocument();
     expect(screen.getByTestId('theatre-title')).toHaveTextContent('Ultra wide night ride');
-    // Since 104 was last item, UpNext hides cleanly (no empty box)
-    expect(screen.queryByTestId('up-next-rail')).not.toBeInTheDocument();
+    // Already watched posts (101, 104) are excluded from UpNext
+    expect(screen.queryByTestId('up-next-card-101')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('up-next-card-104')).not.toBeInTheDocument();
+  });
+
+  test('T5a/T5c fires open, close (watchedSeconds + completionPct + exitMethod), quality_change, speed_change, and upnext_tap events, and yields 3+1+1+1 up-next composition', async () => {
+    const t5Posts = [
+      {
+        id: 201,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Active cinema video',
+        videoUrl: 'https://cdn.example.invalid/201.mp4',
+        qualities: [
+          { label: '1080p', src: 'https://cdn.example.invalid/201-1080.mp4' },
+          { label: '720p', src: 'https://cdn.example.invalid/201-720.mp4' },
+        ],
+        thumbnailUrl: 'https://cdn.example.invalid/201.jpg',
+        duration: 100,
+        tags: ['cinema'],
+        creatorId: 50,
+        creator: { id: 50, username: 'director', displayName: 'Director' },
+        finalScore: 0.9,
+        stats: { respects: 100 },
+      },
+      {
+        id: 202,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Same creator pick 1',
+        videoUrl: 'https://cdn.example.invalid/202.mp4',
+        tags: ['cinema'],
+        creatorId: 50,
+        creator: { id: 50, username: 'director', displayName: 'Director' },
+        finalScore: 0.95,
+        stats: { respects: 90 },
+      },
+      {
+        id: 203,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Same tag high score',
+        videoUrl: 'https://cdn.example.invalid/203.mp4',
+        tags: ['cinema'],
+        creatorId: 51,
+        creator: { id: 51, username: 'editor', displayName: 'Editor' },
+        finalScore: 0.88,
+        stats: { respects: 80 },
+      },
+      {
+        id: 204,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Same tag runner up',
+        videoUrl: 'https://cdn.example.invalid/204.mp4',
+        tags: ['cinema'],
+        creatorId: 52,
+        creator: { id: 52, username: 'gaffer', displayName: 'Gaffer' },
+        finalScore: 0.82,
+        stats: { respects: 70 },
+      },
+      {
+        id: 205,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Adjacent watched niche music',
+        videoUrl: 'https://cdn.example.invalid/205.mp4',
+        tags: ['music'],
+        creatorId: 53,
+        creator: { id: 53, username: 'composer', displayName: 'Composer' },
+        finalScore: 0.86,
+        stats: { respects: 60 },
+      },
+      {
+        id: 206,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Same creator slot 5',
+        videoUrl: 'https://cdn.example.invalid/206.mp4',
+        tags: ['cinema'],
+        creatorId: 50,
+        creator: { id: 50, username: 'director', displayName: 'Director' },
+        finalScore: 0.78,
+        stats: { respects: 50 },
+      },
+      {
+        id: 207,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Surprise untouched creator sports',
+        videoUrl: 'https://cdn.example.invalid/207.mp4',
+        tags: ['sports'],
+        creatorId: 99,
+        creator: { id: 99, username: 'surfer', displayName: 'Surfer' },
+        finalScore: 0.7,
+        stats: { respects: 40 },
+      },
+      {
+        id: 208,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Blocked creator post',
+        videoUrl: 'https://cdn.example.invalid/208.mp4',
+        tags: ['cinema'],
+        creatorId: 666,
+        creator: { id: 666, username: 'blocked', displayName: 'Blocked' },
+        finalScore: 0.99,
+        stats: { respects: 999 },
+      },
+      {
+        id: 209,
+        type: 'video',
+        aspectRatio: '16:9',
+        caption: 'Muted creator post',
+        videoUrl: 'https://cdn.example.invalid/209.mp4',
+        tags: ['cinema'],
+        creatorId: 777,
+        creator: { id: 777, username: 'muted', displayName: 'Muted' },
+        finalScore: 0.99,
+        stats: { respects: 999 },
+      },
+    ];
+
+    // Pure selector verification: exact 3+1+1+1 order & exclusions
+    const selected = selectUpNextPosts({
+      activePost: t5Posts[0],
+      candidatePosts: t5Posts,
+      watchedTheatreIds: [],
+      watchedTags: ['music'],
+      watchedCreators: ['50', '53'],
+      shownPostIds: [],
+      blockedCreatorIds: ['666'],
+      mutedCreatorIds: ['777'],
+    });
+    expect(selected.map((p) => p.id)).toEqual([202, 203, 204, 205, 206, 207]);
+
+    // Watched posts and thin-pool fallback (>=3 items, relaxes surprise then adjacent)
+    const thinSelected = selectUpNextPosts({
+      activePost: t5Posts[0],
+      candidatePosts: [t5Posts[0], t5Posts[1], t5Posts[2], t5Posts[5]],
+      watchedTheatreIds: [],
+      watchedTags: [],
+      watchedCreators: ['50'],
+    });
+    expect(thinSelected.length).toBe(3);
+
+    // Full Home component telemetry wiring check
+    global.fetch.mockImplementation(async (url) => {
+      if (String(url).includes('/api/home/feed')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: { mode: 'for_you', hasMore: false, nextCursor: null, items: t5Posts },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    });
+
+    renderHome({ blockedUsers: [666], mutedCreators: [777] });
+
+    const box201 = await screen.findByTestId('video-container-201');
+    fireEvent.click(box201);
+    act(() => { jest.advanceTimersByTime(260); });
+
+    const theatreCalls = () =>
+      global.fetch.mock.calls
+        .filter(([u]) => String(u).includes('/api/theatre/event'))
+        .map(([, opts]) => ({ opts, body: JSON.parse(opts.body) }));
+
+    const openEv = theatreCalls().find((c) => c.body.event === 'open');
+    expect(openEv).toBeTruthy();
+    expect(openEv.opts.keepalive).toBe(true);
+    expect(openEv.body.postId).toBe(201);
+
+    // Change quality + speed inside controls -> quality_change & speed_change fire
+    fireEvent.click(screen.getByTestId('theatre-quality-chip'));
+    fireEvent.click(screen.getByTestId('theatre-quality-opt-720p'));
+    fireEvent.click(screen.getByTestId('theatre-speed-chip'));
+    fireEvent.click(screen.getByTestId('theatre-speed-opt-1.5'));
+
+    const qEv = theatreCalls().find((c) => c.body.event === 'quality_change');
+    const sEv = theatreCalls().find((c) => c.body.event === 'speed_change');
+    expect(qEv?.body.meta.quality_to).toBe('720p');
+    expect(sEv?.body.meta.speed_rate).toBe(1.5);
+
+    // Tap UpNext card -> fires close (upnext), upnext_tap (from_post/to_post), open (to_post)
+    const videoEl = screen.getByTestId('theatre-player-video');
+    Object.defineProperty(videoEl, 'duration', { configurable: true, get: () => 100 });
+    Object.defineProperty(videoEl, 'currentTime', { configurable: true, get: () => 45, set: () => {} });
+
+    fireEvent.click(screen.getByTestId('up-next-card-202'));
+    const tapEv = theatreCalls().find((c) => c.body.event === 'upnext_tap');
+    expect(tapEv).toBeTruthy();
+    expect(tapEv.body.meta.from_post).toBe(201);
+    expect(tapEv.body.meta.to_post).toBe(202);
+    expect(tapEv.body.meta.rail_position).toBe(0);
+
+    // Close via button with watchedSeconds = 45 -> close event has duration & completionPct = 0.45
+    const nextVideoEl = screen.getByTestId('theatre-player-video');
+    Object.defineProperty(nextVideoEl, 'duration', { configurable: true, get: () => 100 });
+    Object.defineProperty(nextVideoEl, 'currentTime', { configurable: true, get: () => 5, set: () => {} });
+
+    fireEvent.click(screen.getByTestId('theatre-exit-btn'));
+    act(() => { jest.advanceTimersByTime(200); });
+
+    const closeEvents = theatreCalls().filter((c) => c.body.event === 'close');
+    expect(closeEvents[0].body.meta.watchedSeconds).toBe(45);
+    expect(closeEvents[0].body.meta.completionPct).toBe(0.45);
+    expect(closeEvents[0].body.meta.exit_method).toBe('upnext');
+    expect(closeEvents[1].body.meta.watchedSeconds).toBe(5);
+    expect(closeEvents[1].body.meta.exitEarly).toBe(true);
+    expect(closeEvents[1].body.meta.exit_method).toBe('button');
   });
 
   test('prefers-reduced-motion skips stagger classes and closes theatre immediately without 180ms wait', async () => {

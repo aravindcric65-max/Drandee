@@ -62,7 +62,7 @@ export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
     if (menuCloseHandlerRef.current && menuCloseHandlerRef.current()) {
       return;
     }
-    onClose?.();
+    onClose?.('escape');
   }, [onClose]);
 
   useModalFocusTrap(Boolean(open), overlayRef, { onEscape: handleEscape });
@@ -168,7 +168,7 @@ export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
 
       // Standard vertical swipe-down starting in the lower 30% of the screen
       if (startedLower30 && dy >= 64 && Math.abs(dy) >= Math.abs(dx)) {
-        onClose?.();
+        onClose?.('swipe');
         return;
       }
 
@@ -181,7 +181,7 @@ export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
         dx <= -64 &&
         Math.abs(dx) > Math.abs(dy)
       ) {
-        onClose?.();
+        onClose?.('swipe');
       }
     },
     [onClose, rotated]

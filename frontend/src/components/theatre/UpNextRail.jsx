@@ -76,7 +76,7 @@ export const UpNextRail = ({
               data-testid={`up-next-card-${item.id}`}
               className="up-next-card"
               style={reducedMotion ? undefined : { animationDelay: `${idx * 30}ms` }}
-              onClick={() => onSelect?.(item)}
+              onClick={() => onSelect?.(item, idx)}
             >
               <div className="up-next-thumb">
                 <MediaThumb

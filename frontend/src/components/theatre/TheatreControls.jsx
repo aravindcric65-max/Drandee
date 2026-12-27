@@ -119,6 +119,8 @@ export const TheatreControls = ({
   onComment,
   onShare,
   onClose,
+  onQualityChange,
+  onSpeedChange,
   playing: playingProp = false,
   duration: durationProp = 0,
   renderAboveSeekBar = null,
@@ -339,7 +341,11 @@ export const TheatreControls = ({
       const savedRate = Number.isFinite(video.playbackRate) && video.playbackRate > 0 ? video.playbackRate : playbackSpeed;
       const wasPlaying = typeof video.paused === 'boolean' ? !video.paused : isPlaying;
 
+      const prevQuality = selectedQuality;
       setSelectedQuality(label);
+      if (!silent && label !== prevQuality) {
+        onQualityChange?.({ from: prevQuality, to: label });
+      }
       if (persist) {
         try {
           localStorage.setItem(THEATRE_QUALITY_STORAGE_KEY, label);
@@ -429,7 +435,7 @@ export const TheatreControls = ({
       // Preserve immediately as well so synchronous checks see preserved rate/mute/time
       restorePlaybackState();
     },
-    [videoRef, normalizedSources, playbackSpeed, isPlaying, showToast]
+    [videoRef, normalizedSources, playbackSpeed, selectedQuality, isPlaying, showToast, onQualityChange]
   );
 
   // Restore persisted quality preference on open when matching source exists
@@ -511,12 +517,16 @@ export const TheatreControls = ({
       if (video) {
         video.playbackRate = rate;
       }
+      const prevRate = playbackSpeed;
       setPlaybackSpeed(rate);
+      if (rate !== prevRate) {
+        onSpeedChange?.({ from: prevRate, to: rate });
+      }
       setOpenMenu(null);
       revealAndResetTimer();
       speedTriggerRef.current?.focus();
     },
-    [videoRef, revealAndResetTimer]
+    [videoRef, playbackSpeed, onSpeedChange, revealAndResetTimer]
   );
 
   // Surface tap vs double-tap left/right
@@ -719,7 +729,7 @@ export const TheatreControls = ({
             data-testid="theatre-exit-btn"
             aria-label="Exit theatre mode"
             className="theatre-chip theatre-icon-chip"
-            onClick={() => onClose?.()}
+            onClick={() => onClose?.('button')}
           >
             <ExitMinimizeIcon />
           </button>

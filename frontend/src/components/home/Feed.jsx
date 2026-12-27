@@ -73,6 +73,7 @@ export const Feed = ({
   refreshTrigger = 0,
   scrollContainerRef = null,
   suspendPlayback = false,
+  onPostImpression = null,
 }) => {
   const { user } = useContext(UserContext) || {};
   const userId = user?.id ? String(user.id) : null;
@@ -388,6 +389,7 @@ export const Feed = ({
             const postId = currentPosts[index]?.id;
             if (postId && trackedImpressions.current && !trackedImpressions.current.has(postId)) {
               trackedImpressions.current.add(postId);
+              onPostImpression?.(postId);
               fetch('/api/home/impression', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -473,7 +475,7 @@ export const Feed = ({
       window.removeEventListener('post_deleted', handlePostDeleted);
       window.removeEventListener('engagement_updated', handleEngagement);
     };
-  }, [mode, userId, fetchFeed, user?.following]);
+  }, [mode, userId, fetchFeed, user?.following, onPostImpression]);
 
   // Clear cache and refetch whenever authenticated user changes
   const prevUserIdRef = useRef(userId);

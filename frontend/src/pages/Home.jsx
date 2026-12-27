@@ -18,6 +18,169 @@ import TheatreControls from '../components/theatre/TheatreControls';
 import UpNextRail from '../components/theatre/UpNextRail';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { trackEvent } from '../utils/analytics';
+import { API_URL } from '../api';
+
+function extractPostTags(post) {
+  const raw = [];
+  if (Array.isArray(post?.tags)) raw.push(...post.tags);
+  else if (Array.isArray(post?.hashtags)) raw.push(...post.hashtags);
+  if (post?.category) raw.push(post.category);
+  if (post?.niche) raw.push(post.niche);
+  return Array.from(
+    new Set(
+      raw
+        .map((t) => String(t || '').replace(/^#+/, '').trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+}
+
+function extractPostCreatorId(post) {
+  const id = post?.creator?.id ?? post?.creatorId ?? post?.user_id;
+  return id !== undefined && id !== null && id !== '' ? String(id) : '';
+}
+
+function getCandidateRankScore(post) {
+  const explicit = Number(post?.finalScore ?? post?.score);
+  if (Number.isFinite(explicit)) return explicit;
+  const respects = Number(post?.stats?.respects ?? post?.totalRespects ?? post?.total_respects ?? 0) || 0;
+  const views = Number(post?.stats?.views ?? post?.views ?? post?.watchCount ?? post?.watch_count ?? 0) || 0;
+  return respects * 3 + views * 0.1;
+}
+
+function isPublicActivePost(post) {
+  if (!post || post.id == null) return false;
+  if (String(post.type || '').startsWith('module_')) return false;
+  if (post.isDeleted || post.is_deleted) return false;
+  if (post.isPrivate || post.is_private) return false;
+  const vis = post.visibility;
+  if (vis !== undefined && vis !== null && String(vis).toLowerCase() !== 'public') return false;
+  const mod = post.moderationStatus ?? post.moderation_status;
+  if (mod && ['removed', 'rejected', 'blocked'].includes(String(mod).toLowerCase())) return false;
+  return true;
+}
+
+/**
+ * T5c Variable Reward Up-Next selector:
+ * - Slots 1, 2, 3: same creator or same primary tag (highest score first)
+ * - Slot 4:       adjacent niche (watched tag != active primary tag)
+ * - Slot 5:       same creator again if available, else same tag
+ * - Slot 6:       surprise (different genre & creator never watched this session)
+ * Never returns < 3 items when >= 3 eligible items exist; relaxes surprise then adjacent, never same-creator.
+ */
+export function selectUpNextPosts({
+  activePost,
+  candidatePosts = [],
+  watchedTheatreIds = [],
+  watchedTags = [],
+  watchedCreators = [],
+  shownPostIds = [],
+  blockedCreatorIds = [],
+  mutedCreatorIds = [],
+  hiddenPostIds = [],
+} = {}) {
+  if (!activePost || activePost.id == null || !Array.isArray(candidatePosts)) return [];
+
+  const activeId = String(activePost.id);
+  const activeCreator = extractPostCreatorId(activePost);
+  const activeTags = extractPostTags(activePost);
+  const activeTagSet = new Set(activeTags);
+  const activePrimaryTag = activeTags[0] || '';
+
+  const watchedSet = new Set((watchedTheatreIds || []).map(String));
+  const watchedTagSet = new Set((watchedTags || []).map((t) => String(t).replace(/^#+/, '').trim().toLowerCase()).filter(Boolean));
+  const watchedCreatorSet = new Set((watchedCreators || []).map(String).filter(Boolean));
+  if (activeCreator) watchedCreatorSet.add(activeCreator);
+
+  const shownSet = new Set((shownPostIds || []).map(String));
+  const blockedSet = new Set((blockedCreatorIds || []).map(String));
+  const mutedSet = new Set((mutedCreatorIds || []).map(String));
+  const hiddenSet = new Set((hiddenPostIds || []).map(String));
+
+  const seenCandidateIds = new Set();
+  const eligible = [];
+  for (const post of candidatePosts) {
+    if (!isPublicActivePost(post)) continue;
+    const pid = String(post.id);
+    if (seenCandidateIds.has(pid)) continue;
+    seenCandidateIds.add(pid);
+    if (pid === activeId) continue;
+    if (watchedSet.has(pid)) continue;
+    if (shownSet.has(pid)) continue;
+    if (hiddenSet.has(pid)) continue;
+    const cid = extractPostCreatorId(post);
+    if (cid && (blockedSet.has(cid) || mutedSet.has(cid))) continue;
+    eligible.push(post);
+  }
+
+  if (eligible.length === 0) return [];
+
+  const sorted = [...eligible].sort((a, b) => getCandidateRankScore(b) - getCandidateRankScore(a));
+  const used = new Set();
+
+  const pickBest = (predicate) => {
+    const match = sorted.find((p) => !used.has(String(p.id)) && predicate(p));
+    if (match) used.add(String(match.id));
+    return match || null;
+  };
+
+  const hasSameCreator = (p) => Boolean(activeCreator) && extractPostCreatorId(p) === activeCreator;
+  const hasSamePrimaryTag = (p) => Boolean(activePrimaryTag) && extractPostTags(p).includes(activePrimaryTag);
+  const isSameCreatorOrTag = (p) => hasSameCreator(p) || hasSamePrimaryTag(p);
+
+  const slots = new Array(6).fill(null);
+
+  // Slots 1, 2, 3 (indices 0, 1, 2): same creator or same primary tag, highest score first
+  for (let i = 0; i < 3; i += 1) {
+    slots[i] = pickBest(isSameCreatorOrTag);
+  }
+
+  // Reserve Slot 5 (index 4) before surprise/adjacent fallback so same-creator slots are never starved
+  slots[4] = pickBest(hasSameCreator) || pickBest(hasSamePrimaryTag);
+
+  // Slot 4 (index 3): adjacent niche (user-watched tag != current primary tag)
+  slots[3] =
+    pickBest((p) => {
+      const pTags = extractPostTags(p);
+      return pTags.some((t) => watchedTagSet.has(t) && t !== activePrimaryTag && !activeTagSet.has(t));
+    }) ||
+    pickBest((p) => {
+      const pTags = extractPostTags(p);
+      return pTags.some((t) => watchedTagSet.has(t) && t !== activePrimaryTag);
+    });
+
+  // Slot 6 (index 5): SURPRISE slot — different genre entirely & creator never watched this session
+  slots[5] = pickBest((p) => {
+    const cid = extractPostCreatorId(p);
+    if (cid && watchedCreatorSet.has(cid)) return false;
+    const pTags = extractPostTags(p);
+    if (pTags.some((t) => activeTagSet.has(t))) return false;
+    return true;
+  });
+
+  // Thin-pool relaxation: relax surprise first, then adjacent, never same-creator slots
+  if (!slots[5]) {
+    slots[5] =
+      pickBest((p) => !extractPostTags(p).some((t) => activeTagSet.has(t))) ||
+      pickBest((p) => extractPostCreatorId(p) !== activeCreator) ||
+      pickBest(() => true);
+  }
+
+  if (!slots[3]) {
+    slots[3] =
+      pickBest((p) => extractPostTags(p).some((t) => t !== activePrimaryTag)) ||
+      pickBest(() => true);
+  }
+
+  const assembled = slots.filter(Boolean);
+  while (assembled.length < 6) {
+    const extra = pickBest(() => true);
+    if (!extra) break;
+    assembled.push(extra);
+  }
+
+  return assembled.slice(0, 6);
+}
 
 function buildTheatreSources(post) {
   if (!post) return [];
@@ -113,6 +276,9 @@ const Home = () => {
   const [activeTheatrePost, setActiveTheatrePost] = useState(null);
   const [isTheatreClosing, setIsTheatreClosing] = useState(false);
   const [watchedTheatreIds, setWatchedTheatreIds] = useState([]);
+  const [watchedSessionTags, setWatchedSessionTags] = useState([]);
+  const [watchedSessionCreators, setWatchedSessionCreators] = useState([]);
+  const [shownFeedIds, setShownFeedIds] = useState([]);
   const feedScrollRef = useRef(null);
   const savedFeedScrollTopRef = useRef(0);
   const resumeFeedVideoRef = useRef(null);
@@ -120,10 +286,12 @@ const Home = () => {
   const theatreVideoRef = useRef(null);
   const theatreOpenedAtRef = useRef(0);
   const theatreCloseTimerRef = useRef(null);
+  const theatreCompletedSentRef = useRef(false);
+  const theatreEndedOnceRef = useRef(false);
 
   React.useEffect(() => { document.title = 'Feed — Drandee'; }, []);
 
-  const { giveRespect, savePost, incrementShare, unreadCount, muteCreator, user, updateUser, markWatched } = useContext(UserContext) || {};
+  const { giveRespect, savePost, incrementShare, unreadCount, muteCreator, user, userFeedback, updateUser, markWatched } = useContext(UserContext) || {};
   const dataSaverMode = Boolean(
     preferences?.dataSaverMode || user?.data_saver_mode || user?.dataSaverMode
   );
@@ -214,6 +382,101 @@ const Home = () => {
     }
   }, [savePost]);
 
+  const handleFeedImpression = useCallback((postId) => {
+    if (postId === undefined || postId === null) return;
+    const key = String(postId);
+    setShownFeedIds((prev) => (prev.includes(key) ? prev : [...prev, key]));
+  }, []);
+
+  const sendTheatreEvent = useCallback(({ postId, event, value = null, meta = {} }) => {
+    if (!postId || !event) return;
+    fetch(`${API_URL}/api/theatre/event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      keepalive: true,
+      body: JSON.stringify({ postId, event, value, meta }),
+    }).catch(() => {});
+  }, []);
+
+  const recordSessionTasteFromPost = useCallback((post) => {
+    if (!post) return;
+    const tags = extractPostTags(post);
+    if (tags.length > 0) {
+      setWatchedSessionTags((prev) => {
+        const next = [...prev];
+        let changed = false;
+        for (const t of tags) {
+          if (!next.includes(t)) {
+            next.push(t);
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }
+    const cid = extractPostCreatorId(post);
+    if (cid) {
+      setWatchedSessionCreators((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+    }
+  }, []);
+
+  const resolveTheatreVideoTiming = useCallback((post) => {
+    const video = theatreVideoRef.current;
+    const rawCurrentTime = video && Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const watchedSeconds = Math.max(0, Number(rawCurrentTime.toFixed(3)));
+    const fallbackDur = post?.duration || (post?.durationMs ? post.durationMs / 1000 : 0) || 0;
+    const videoDur =
+      video && Number.isFinite(video.duration) && video.duration > 0 ? video.duration : Number(fallbackDur) || 0;
+    const completionPct =
+      videoDur > 0 ? Math.max(0, Math.min(1, Number((watchedSeconds / videoDur).toFixed(4)))) : 0;
+    return { watchedSeconds, completionPct };
+  }, []);
+
+  const emitTheatreCloseSignals = useCallback(
+    (post, exitMethod = 'button') => {
+      if (!post?.id) return;
+      const { watchedSeconds, completionPct } = resolveTheatreVideoTiming(post);
+      const normalizedExit = ['button', 'escape', 'swipe', 'upnext'].includes(exitMethod)
+        ? exitMethod
+        : 'button';
+      const exitEarly = watchedSeconds < 10;
+
+      sendTheatreEvent({
+        postId: post.id,
+        event: 'close',
+        value: watchedSeconds,
+        meta: {
+          watchedSeconds,
+          completionPct,
+          completion_pct: completionPct,
+          exit_method: normalizedExit,
+          exitMethod: normalizedExit,
+          exit_early: exitEarly,
+          exitEarly,
+          session_seconds: watchedSeconds,
+        },
+      });
+
+      if (!theatreCompletedSentRef.current && completionPct >= 0.9) {
+        theatreCompletedSentRef.current = true;
+        sendTheatreEvent({
+          postId: post.id,
+          event: 'completion',
+          value: completionPct,
+          meta: { session_seconds: watchedSeconds },
+        });
+      } else if (exitEarly && completionPct < 0.9) {
+        sendTheatreEvent({
+          postId: post.id,
+          event: 'exit_early',
+          value: watchedSeconds,
+          meta: { session_seconds: watchedSeconds, exit_method: normalizedExit },
+        });
+      }
+    },
+    [resolveTheatreVideoTiming, sendTheatreEvent]
+  );
+
   const recordTheatreWatch = useCallback((post) => {
     if (!post?.id) return;
     const elapsedMs = theatreOpenedAtRef.current
@@ -258,15 +521,32 @@ const Home = () => {
       pauseAllFeedVideos();
 
       theatreOpenedAtRef.current = Date.now();
+      theatreCompletedSentRef.current = false;
+      theatreEndedOnceRef.current = false;
       setIsTheatreClosing(false);
       setActiveTheatrePost(post);
       setWatchedTheatreIds((prev) =>
         prev.includes(String(post.id)) ? prev : [...prev, String(post.id)]
       );
+      recordSessionTasteFromPost(post);
       markWatched?.(post.id, 'home_theatre');
       trackEvent('video_view', { surface: 'theatre', content_type: 'video' });
+
+      const visibleFeed = (postsByMode[feedMode] || []).filter(
+        (p) => p && p.id != null && !String(p.type || '').startsWith('module_')
+      );
+      const feedPosition = Math.max(
+        0,
+        visibleFeed.findIndex((p) => String(p.id) === String(post.id))
+      );
+      sendTheatreEvent({
+        postId: post.id,
+        event: 'open',
+        value: feedPosition,
+        meta: { feed_position: feedPosition },
+      });
     },
-    [pauseAllFeedVideos, markWatched]
+    [pauseAllFeedVideos, markWatched, recordSessionTasteFromPost, postsByMode, feedMode, sendTheatreEvent]
   );
 
   const finalizeCloseTheatre = useCallback(() => {
@@ -305,31 +585,46 @@ const Home = () => {
     }
   }, []);
 
-  const handleCloseTheatre = useCallback(() => {
-    if (!activeTheatrePost || isTheatreClosing) return;
-    recordTheatreWatch(activeTheatrePost);
-    if (theatreVideoRef.current) {
-      try {
-        theatreVideoRef.current.pause?.();
-      } catch {
-        // ignore
+  const handleCloseTheatre = useCallback(
+    (exitMethod = 'button') => {
+      if (!activeTheatrePost || isTheatreClosing) return;
+      emitTheatreCloseSignals(activeTheatrePost, exitMethod);
+      recordTheatreWatch(activeTheatrePost);
+      if (theatreVideoRef.current) {
+        try {
+          theatreVideoRef.current.pause?.();
+        } catch {
+          // ignore
+        }
       }
-    }
-    if (prefersReducedMotion) {
-      finalizeCloseTheatre();
-      return;
-    }
-    setIsTheatreClosing(true);
-    theatreCloseTimerRef.current = setTimeout(() => {
-      theatreCloseTimerRef.current = null;
-      finalizeCloseTheatre();
-    }, 180);
-  }, [activeTheatrePost, isTheatreClosing, prefersReducedMotion, recordTheatreWatch, finalizeCloseTheatre]);
+      if (prefersReducedMotion) {
+        finalizeCloseTheatre();
+        return;
+      }
+      setIsTheatreClosing(true);
+      theatreCloseTimerRef.current = setTimeout(() => {
+        theatreCloseTimerRef.current = null;
+        finalizeCloseTheatre();
+      }, 180);
+    },
+    [activeTheatrePost, isTheatreClosing, prefersReducedMotion, emitTheatreCloseSignals, recordTheatreWatch, finalizeCloseTheatre]
+  );
 
   const handleSelectUpNext = useCallback(
-    (nextPost) => {
+    (nextPost, railPosition = 0) => {
       if (!nextPost?.id) return;
       if (activeTheatrePost) {
+        emitTheatreCloseSignals(activeTheatrePost, 'upnext');
+        sendTheatreEvent({
+          postId: activeTheatrePost.id,
+          event: 'upnext_tap',
+          value: Number.isFinite(Number(railPosition)) ? Number(railPosition) : 0,
+          meta: {
+            from_post: activeTheatrePost.id,
+            to_post: nextPost.id,
+            rail_position: Number.isFinite(Number(railPosition)) ? Number(railPosition) : 0,
+          },
+        });
         recordTheatreWatch(activeTheatrePost);
       }
       if (theatreVideoRef.current) {
@@ -340,14 +635,28 @@ const Home = () => {
         }
       }
       theatreOpenedAtRef.current = Date.now();
+      theatreCompletedSentRef.current = false;
+      theatreEndedOnceRef.current = false;
       setActiveTheatrePost(nextPost);
       setWatchedTheatreIds((prev) =>
         prev.includes(String(nextPost.id)) ? prev : [...prev, String(nextPost.id)]
       );
+      recordSessionTasteFromPost(nextPost);
       markWatched?.(nextPost.id, 'home_theatre');
       trackEvent('video_view', { surface: 'theatre', content_type: 'video' });
+
+      const visibleFeed = (postsByMode[feedMode] || []).filter(
+        (p) => p && p.id != null && !String(p.type || '').startsWith('module_')
+      );
+      const nextPos = Math.max(0, visibleFeed.findIndex((p) => String(p.id) === String(nextPost.id)));
+      sendTheatreEvent({
+        postId: nextPost.id,
+        event: 'open',
+        value: nextPos,
+        meta: { feed_position: nextPos },
+      });
     },
-    [activeTheatrePost, recordTheatreWatch, markWatched]
+    [activeTheatrePost, emitTheatreCloseSignals, sendTheatreEvent, recordTheatreWatch, recordSessionTasteFromPost, markWatched, postsByMode, feedMode]
   );
 
   useEffect(() => {
@@ -407,16 +716,40 @@ const Home = () => {
 
   const upNextPosts = useMemo(() => {
     if (!activeTheatrePost) return [];
-    const idx = currentFeedItems.findIndex((p) => String(p.id) === String(activeTheatrePost.id));
-    const trailing = idx >= 0 ? currentFeedItems.slice(idx + 1) : currentFeedItems;
-    return trailing
-      .filter(
-        (p) =>
-          String(p.id) !== String(activeTheatrePost.id) &&
-          !watchedTheatreIds.includes(String(p.id))
-      )
-      .slice(0, 6);
-  }, [activeTheatrePost, currentFeedItems, watchedTheatreIds]);
+    return selectUpNextPosts({
+      activePost: activeTheatrePost,
+      candidatePosts: currentFeedItems,
+      watchedTheatreIds,
+      watchedTags: watchedSessionTags,
+      watchedCreators: watchedSessionCreators,
+      shownPostIds: shownFeedIds,
+      blockedCreatorIds: user?.blockedUsers || [],
+      mutedCreatorIds: [
+        ...(user?.mutedCreators || []),
+        ...(user?.mutedUsers || []),
+        ...(userFeedback?.muted || []),
+      ],
+      hiddenPostIds: [
+        ...hiddenPosts,
+        ...(userFeedback?.notInterested || []),
+        ...(userFeedback?.reported || []),
+      ],
+    });
+  }, [
+    activeTheatrePost,
+    currentFeedItems,
+    watchedTheatreIds,
+    watchedSessionTags,
+    watchedSessionCreators,
+    shownFeedIds,
+    user?.blockedUsers,
+    user?.mutedCreators,
+    user?.mutedUsers,
+    userFeedback?.muted,
+    userFeedback?.notInterested,
+    userFeedback?.reported,
+    hiddenPosts,
+  ]);
 
   const theatreSources = useMemo(() => buildTheatreSources(activeTheatrePost), [activeTheatrePost]);
 
@@ -550,6 +883,7 @@ const Home = () => {
                 interactionProps={feedInteractionProps}
                 scrollContainerRef={feedScrollRef}
                 suspendPlayback={Boolean(activeTheatrePost)}
+                onPostImpression={handleFeedImpression}
               />
             </div>
           </section>
@@ -734,9 +1068,9 @@ const Home = () => {
       <TheatreMode
         open={Boolean(resolvedTheatrePost)}
         exiting={isTheatreClosing}
-        onClose={() => {
+        onClose={(exitMethod) => {
           if (activeCommentPostId || activeSharePostId || activeSavePostId) return;
-          handleCloseTheatre();
+          handleCloseTheatre(exitMethod || 'escape');
         }}
       >
         {resolvedTheatrePost && (
@@ -753,6 +1087,30 @@ const Home = () => {
                   null
               ) || undefined}
               playsInline
+              onEnded={() => {
+                const video = theatreVideoRef.current;
+                const dur = video && Number.isFinite(video.duration) ? video.duration : 0;
+                theatreEndedOnceRef.current = true;
+                if (!theatreCompletedSentRef.current) {
+                  theatreCompletedSentRef.current = true;
+                  sendTheatreEvent({
+                    postId: resolvedTheatrePost.id,
+                    event: 'completion',
+                    value: 1,
+                    meta: { session_seconds: dur },
+                  });
+                }
+              }}
+              onPlay={() => {
+                if (theatreEndedOnceRef.current) {
+                  theatreEndedOnceRef.current = false;
+                  sendTheatreEvent({
+                    postId: resolvedTheatrePost.id,
+                    event: 'rewatch',
+                    value: 1,
+                  });
+                }
+              }}
               className="w-full h-full object-contain bg-black"
             />
             <TheatreControls
@@ -783,7 +1141,22 @@ const Home = () => {
               }}
               onComment={() => handleComment(resolvedTheatrePost.id)}
               onShare={() => handleShare(resolvedTheatrePost.id)}
-              onClose={handleCloseTheatre}
+              onClose={(exitMethod) => handleCloseTheatre(exitMethod || 'button')}
+              onQualityChange={({ from, to }) =>
+                sendTheatreEvent({
+                  postId: resolvedTheatrePost.id,
+                  event: 'quality_change',
+                  meta: { quality_from: from, quality_to: to },
+                })
+              }
+              onSpeedChange={({ from, to }) =>
+                sendTheatreEvent({
+                  postId: resolvedTheatrePost.id,
+                  event: 'speed_change',
+                  value: to,
+                  meta: { speed_rate: to, quality_from: String(from), quality_to: String(to) },
+                })
+              }
               playing={true}
               duration={resolvedTheatrePost.duration || (resolvedTheatrePost.durationMs ? resolvedTheatrePost.durationMs / 1000 : 0)}
               renderAboveSeekBar={({ controlsVisible, nearEnd }) => (
