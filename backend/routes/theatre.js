@@ -15,6 +15,7 @@ const ALLOWED_EVENTS = new Set([
   'exit_early',
   'quality_change',
   'speed_change',
+  'wellbeing_shown',
 ]);
 
 const ALLOWED_EXIT_METHODS = new Set(['button', 'escape', 'swipe', 'upnext']);
@@ -140,6 +141,16 @@ function sanitizeMeta(rawMeta) {
   const railPosRaw = rawMeta.rail_position ?? rawMeta.railPosition;
   if (railPosRaw !== undefined && railPosRaw !== null && Number.isInteger(Number(railPosRaw)) && Number(railPosRaw) >= 0 && Number(railPosRaw) <= 50) {
     out.rail_position = Number(railPosRaw);
+  }
+
+  const wellbeingType = sanitizeShortString(rawMeta.type, 32);
+  if (wellbeingType) {
+    out.type = wellbeingType;
+  }
+
+  const wellbeingMinutes = Number(rawMeta.minutes);
+  if (Number.isFinite(wellbeingMinutes) && wellbeingMinutes >= 0 && wellbeingMinutes <= 1440) {
+    out.minutes = Math.round(wellbeingMinutes * 100) / 100;
   }
 
   return out;

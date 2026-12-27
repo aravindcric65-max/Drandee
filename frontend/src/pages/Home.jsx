@@ -16,6 +16,7 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import TheatreMode from '../components/theatre/TheatreMode';
 import TheatreControls from '../components/theatre/TheatreControls';
 import UpNextRail from '../components/theatre/UpNextRail';
+import WellbeingCard from '../components/home/WellbeingCard';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { trackEvent } from '../utils/analytics';
 import { API_URL } from '../api';
@@ -68,6 +69,70 @@ function isPublicActivePost(post) {
  * - Slot 6:       surprise (different genre & creator never watched this session)
  * Never returns < 3 items when >= 3 eligible items exist; relaxes surprise then adjacent, never same-creator.
  */
+export const DEFAULT_WELLBEING_THRESHOLDS = {
+  m20Seconds: 20 * 60,
+  night30Seconds: 30 * 60,
+  m45Seconds: 45 * 60,
+  backgroundResetMs: 10 * 60 * 1000,
+};
+
+export function isLateNightLocalHour(hour) {
+  return hour >= 23 || hour < 5;
+}
+
+export function evaluateWellbeingThreshold({
+  segmentSeconds = 0,
+  totalSeconds = 0,
+  shownThresholds = [],
+  localHour = new Date().getHours(),
+  thresholds = DEFAULT_WELLBEING_THRESHOLDS,
+} = {}) {
+  const shown = shownThresholds instanceof Set ? shownThresholds : new Set(shownThresholds || []);
+  const m20 = Number(thresholds?.m20Seconds ?? DEFAULT_WELLBEING_THRESHOLDS.m20Seconds);
+  const night30 = Number(thresholds?.night30Seconds ?? DEFAULT_WELLBEING_THRESHOLDS.night30Seconds);
+  const m45 = Number(thresholds?.m45Seconds ?? DEFAULT_WELLBEING_THRESHOLDS.m45Seconds);
+
+  if (!shown.has('45m') && totalSeconds >= m45) {
+    return { type: '45m', minutes: Math.round(totalSeconds / 60) || 45 };
+  }
+  if (isLateNightLocalHour(localHour) && !shown.has('late_night') && totalSeconds >= night30) {
+    return { type: 'late_night', minutes: Math.round(totalSeconds / 60) || 30 };
+  }
+  if (!shown.has('20m') && segmentSeconds >= m20) {
+    return { type: '20m', minutes: Math.round(segmentSeconds / 60) || 20 };
+  }
+  return null;
+}
+
+export function getNotInterestedRemovalIds(postId, feedItems = [], fallbackPost = null) {
+  const items = Array.isArray(feedItems) ? feedItems : [];
+  const idx = items.findIndex((p) => String(p?.id) === String(postId));
+  const target = (idx >= 0 ? items[idx] : null) || fallbackPost;
+  const ids = [postId];
+  if (!target) return ids;
+
+  const targetCreator = extractPostCreatorId(target);
+  const targetTags = extractPostTags(target);
+  const targetPrimaryTag = targetTags[0] || '';
+  const searchPool = idx >= 0 ? items.slice(idx + 1) : items;
+
+  let extraAdded = 0;
+  for (const item of searchPool) {
+    if (!item || item.id == null) continue;
+    if (String(item.id) === String(postId)) continue;
+    const cid = extractPostCreatorId(item);
+    const iTags = extractPostTags(item);
+    const matchesCreator = Boolean(targetCreator) && cid === targetCreator;
+    const matchesTag = Boolean(targetPrimaryTag) && iTags.includes(targetPrimaryTag);
+    if (matchesCreator || matchesTag) {
+      ids.push(item.id);
+      extraAdded += 1;
+      if (extraAdded >= 2) break;
+    }
+  }
+  return ids;
+}
+
 export function selectUpNextPosts({
   activePost,
   candidatePosts = [],
@@ -77,6 +142,8 @@ export function selectUpNextPosts({
   shownPostIds = [],
   blockedCreatorIds = [],
   mutedCreatorIds = [],
+  demotedCreatorIds = [],
+  suppressedCreatorTags = [],
   hiddenPostIds = [],
 } = {}) {
   if (!activePost || activePost.id == null || !Array.isArray(candidatePosts)) return [];
@@ -95,6 +162,8 @@ export function selectUpNextPosts({
   const shownSet = new Set((shownPostIds || []).map(String));
   const blockedSet = new Set((blockedCreatorIds || []).map(String));
   const mutedSet = new Set((mutedCreatorIds || []).map(String));
+  const demotedSet = new Set((demotedCreatorIds || []).map(String));
+  const suppressedSet = new Set((suppressedCreatorTags || []).map(String));
   const hiddenSet = new Set((hiddenPostIds || []).map(String));
 
   const seenCandidateIds = new Set();
@@ -109,7 +178,11 @@ export function selectUpNextPosts({
     if (shownSet.has(pid)) continue;
     if (hiddenSet.has(pid)) continue;
     const cid = extractPostCreatorId(post);
-    if (cid && (blockedSet.has(cid) || mutedSet.has(cid))) continue;
+    if (cid && (blockedSet.has(cid) || mutedSet.has(cid) || demotedSet.has(cid))) continue;
+    if (cid && suppressedSet.size > 0) {
+      const firstTag = extractPostTags(post)[0] || '';
+      if (suppressedSet.has(`${cid}:${firstTag}`) || suppressedSet.has(`${cid}:`)) continue;
+    }
     eligible.push(post);
   }
 
@@ -255,7 +328,10 @@ const Home = () => {
     following: [],
     local: [],
   });
-  const [hiddenPosts, setHiddenPosts] = useState([]);
+  const [removedPostIds, setRemovedPostIds] = useState([]);
+  const [demotedCreatorIds, setDemotedCreatorIds] = useState([]);
+  const [suppressedCreatorTags, setSuppressedCreatorTags] = useState([]);
+  const earlyExitCountsRef = useRef({});
   const [refreshTriggerByMode, setRefreshTriggerByMode] = useState({
     for_you: 0,
     following: 0,
@@ -279,6 +355,11 @@ const Home = () => {
   const [watchedSessionTags, setWatchedSessionTags] = useState([]);
   const [watchedSessionCreators, setWatchedSessionCreators] = useState([]);
   const [shownFeedIds, setShownFeedIds] = useState([]);
+  const [wellbeingPrompt, setWellbeingPrompt] = useState(null); // { type: '20m'|'45m'|'late_night', minutes }
+  const wellbeingSegmentSecondsRef = useRef(0);
+  const wellbeingTotalSecondsRef = useRef(0);
+  const wellbeingShownRef = useRef(new Set());
+  const wellbeingHiddenAtRef = useRef(null);
   const feedScrollRef = useRef(null);
   const savedFeedScrollTopRef = useRef(0);
   const resumeFeedVideoRef = useRef(null);
@@ -286,6 +367,7 @@ const Home = () => {
   const theatreVideoRef = useRef(null);
   const theatreOpenedAtRef = useRef(0);
   const theatreCloseTimerRef = useRef(null);
+  const closeTheatreFnRef = useRef(null);
   const theatreCompletedSentRef = useRef(false);
   const theatreEndedOnceRef = useRef(false);
 
@@ -349,15 +431,63 @@ const Home = () => {
     }
   }, [locationBusy, updateUser]);
   
-  const handleNotInterested = async (postId) => {
-    setHiddenPosts((prev) => (prev.includes(postId) ? prev : [...prev, postId]));
-    try {
-      await fetch(`/api/engagement/not-interested/${postId}`, {
-        method: 'POST'});
-    } catch (err) {
-      console.log("Failed to mark not interested", err);
+  const handleNotInterested = useCallback(
+    async (postId) => {
+      if (postId === undefined || postId === null) return;
+      const modeItems = (postsByMode[feedMode] || []).filter(
+        (p) => p && p.id != null && !String(p.type || '').startsWith('module_')
+      );
+      const fallbackPost =
+        activeTheatrePost && String(activeTheatrePost.id) === String(postId)
+          ? activeTheatrePost
+          : null;
+      const idsToRemove = getNotInterestedRemovalIds(postId, modeItems, fallbackPost);
+      const targetPost =
+        modeItems.find((p) => String(p.id) === String(postId)) || fallbackPost;
+      const creatorId = extractPostCreatorId(targetPost);
+      const primaryTag = extractPostTags(targetPost)[0] || '';
+
+      setRemovedPostIds((prev) => {
+        const next = [...prev];
+        for (const id of idsToRemove) {
+          const strId = String(id);
+          if (!next.some((x) => String(x) === strId)) next.push(id);
+        }
+        return next;
+      });
+      if (activeTheatrePost && idsToRemove.some((id) => String(id) === String(activeTheatrePost.id))) {
+        closeTheatreFnRef.current?.('button');
+      }
+      if (creatorId) {
+        const key = `${creatorId}:${primaryTag}`;
+        setSuppressedCreatorTags((prev) => (prev.includes(key) ? prev : [...prev, key]));
+      }
+
+      try {
+        await fetch(`/api/engagement/not-interested/${postId}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            creatorId: creatorId || null,
+            primaryTag: primaryTag || null,
+          }),
+        });
+      } catch (err) {
+        console.log('Failed to mark not interested', err);
+      }
+    },
+    [postsByMode, feedMode, activeTheatrePost]
+  );
+
+  const handleReportOrHide = useCallback((postId) => {
+    if (postId === undefined || postId === null) return;
+    setRemovedPostIds((prev) =>
+      prev.some((id) => String(id) === String(postId)) ? prev : [...prev, postId]
+    );
+    if (activeTheatrePost && String(activeTheatrePost.id) === String(postId)) {
+      closeTheatreFnRef.current?.('button');
     }
-  };
+  }, [activeTheatrePost]);
 
   // Stable callbacks — prevent Feed useEffect re-firing on every Home render
   const handleViewPost = useCallback((postId, post) => {
@@ -472,6 +602,14 @@ const Home = () => {
           value: watchedSeconds,
           meta: { session_seconds: watchedSeconds, exit_method: normalizedExit },
         });
+        const cid = extractPostCreatorId(post);
+        if (cid) {
+          const nextCount = (earlyExitCountsRef.current[cid] || 0) + 1;
+          earlyExitCountsRef.current[cid] = nextCount;
+          if (nextCount >= 3) {
+            setDemotedCreatorIds((prev) => (prev.includes(cid) ? prev : [...prev, cid]));
+          }
+        }
       }
     },
     [resolveTheatreVideoTiming, sendTheatreEvent]
@@ -609,6 +747,7 @@ const Home = () => {
     },
     [activeTheatrePost, isTheatreClosing, prefersReducedMotion, emitTheatreCloseSignals, recordTheatreWatch, finalizeCloseTheatre]
   );
+  closeTheatreFnRef.current = handleCloseTheatre;
 
   const handleSelectUpNext = useCallback(
     (nextPost, railPosition = 0) => {
@@ -714,6 +853,124 @@ const Home = () => {
     [postsByMode, feedMode]
   );
 
+  // T6a Wellbeing continuous playback tracker (theatre + feed combined)
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+
+    const getThresholds = () => ({
+      ...DEFAULT_WELLBEING_THRESHOLDS,
+      ...(typeof window !== 'undefined' && window.__DRANDEE_WELLBEING_THRESHOLDS__
+        ? window.__DRANDEE_WELLBEING_THRESHOLDS__
+        : {}),
+    });
+
+    const isAnyVideoActivelyPlaying = () => {
+      if (document.visibilityState === 'hidden') return false;
+      const tVid = theatreVideoRef.current;
+      if (tVid && !tVid.paused && !tVid.ended) return true;
+      const feedRoot = feedScrollRef.current;
+      if (!feedRoot || typeof feedRoot.querySelectorAll !== 'function') return false;
+      const feedVideos = feedRoot.querySelectorAll('video');
+      for (const vid of feedVideos) {
+        if (vid && !vid.paused && !vid.ended) return true;
+      }
+      return false;
+    };
+
+    const tick = () => {
+      if (!isAnyVideoActivelyPlaying()) return;
+      const thresholds = getThresholds();
+      wellbeingSegmentSecondsRef.current += 1;
+      wellbeingTotalSecondsRef.current += 1;
+
+      const localHour =
+        typeof window !== 'undefined' && Number.isInteger(window.__DRANDEE_TEST_HOUR__)
+          ? window.__DRANDEE_TEST_HOUR__
+          : new Date().getHours();
+
+      const triggered = evaluateWellbeingThreshold({
+        segmentSeconds: wellbeingSegmentSecondsRef.current,
+        totalSeconds: wellbeingTotalSecondsRef.current,
+        shownThresholds: wellbeingShownRef.current,
+        localHour,
+        thresholds,
+      });
+
+      if (triggered) {
+        wellbeingShownRef.current.add(triggered.type);
+        setWellbeingPrompt(triggered);
+        const activeList = postsByMode[feedMode] || [];
+        const eventPostId = activeTheatrePost?.id || activeList[0]?.id || 1;
+        sendTheatreEvent({
+          postId: eventPostId,
+          event: 'wellbeing_shown',
+          value: triggered.minutes,
+          meta: { type: triggered.type, minutes: triggered.minutes },
+        });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      const thresholds = getThresholds();
+      if (document.visibilityState === 'hidden') {
+        wellbeingHiddenAtRef.current = Date.now();
+      } else if (wellbeingHiddenAtRef.current != null) {
+        const awayMs = Date.now() - wellbeingHiddenAtRef.current;
+        wellbeingHiddenAtRef.current = null;
+        if (awayMs > thresholds.backgroundResetMs) {
+          wellbeingSegmentSecondsRef.current = 0;
+          wellbeingTotalSecondsRef.current = 0;
+        }
+      }
+    };
+
+    const intervalId = setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [activeTheatrePost, postsByMode, feedMode, sendTheatreEvent]);
+
+  const handleWellbeingKeepWatching = useCallback(() => {
+    wellbeingSegmentSecondsRef.current = 0;
+    setWellbeingPrompt(null);
+  }, []);
+
+  const handleWellbeingTakeBreak = useCallback(() => {
+    const promptType = wellbeingPrompt?.type;
+    wellbeingSegmentSecondsRef.current = 0;
+    wellbeingTotalSecondsRef.current = 0;
+    setWellbeingPrompt(null);
+
+    savedFeedScrollTopRef.current = 0;
+    resumeFeedVideoRef.current = null;
+
+    if (activeTheatrePost && !isTheatreClosing) {
+      handleCloseTheatre('button');
+    }
+    pauseAllFeedVideos();
+
+    if (feedScrollRef.current) {
+      feedScrollRef.current.scrollTop = 0;
+      if (typeof feedScrollRef.current.scrollTo === 'function') {
+        try {
+          feedScrollRef.current.scrollTo({ top: 0, behavior: 'auto' });
+        } catch {
+          feedScrollRef.current.scrollTop = 0;
+        }
+      }
+    }
+
+    if (promptType === 'late_night' && typeof window !== 'undefined' && typeof window.close === 'function') {
+      try {
+        window.close();
+      } catch {
+        // Browsers ignore script close for non-scripted tabs; paused feed top fallback stays active
+      }
+    }
+  }, [wellbeingPrompt?.type, activeTheatrePost, isTheatreClosing, handleCloseTheatre, pauseAllFeedVideos]);
+
   const upNextPosts = useMemo(() => {
     if (!activeTheatrePost) return [];
     return selectUpNextPosts({
@@ -729,8 +986,10 @@ const Home = () => {
         ...(user?.mutedUsers || []),
         ...(userFeedback?.muted || []),
       ],
+      demotedCreatorIds,
+      suppressedCreatorTags,
       hiddenPostIds: [
-        ...hiddenPosts,
+        ...removedPostIds,
         ...(userFeedback?.notInterested || []),
         ...(userFeedback?.reported || []),
       ],
@@ -748,7 +1007,9 @@ const Home = () => {
     userFeedback?.muted,
     userFeedback?.notInterested,
     userFeedback?.reported,
-    hiddenPosts,
+    demotedCreatorIds,
+    suppressedCreatorTags,
+    removedPostIds,
   ]);
 
   const theatreSources = useMemo(() => buildTheatreSources(activeTheatrePost), [activeTheatrePost]);
@@ -875,7 +1136,8 @@ const Home = () => {
                 onShare={handleShare}
                 onSave={handleSave}
                 onRespect={giveRespect}
-                hiddenPosts={hiddenPosts}
+                removedPostIds={removedPostIds}
+                demotedCreatorIds={demotedCreatorIds}
                 onViewPost={handleViewPost}
                 onPostsLoaded={handlePostsLoaded}
                 onRequestLocation={handleOpenLocationPrompt}
@@ -967,6 +1229,7 @@ const Home = () => {
             postId={activeMorePostId}
             creatorId={activeMoreCreatorId}
             onNotInterested={handleNotInterested}
+            onHide={handleReportOrHide}
             onMute={muteCreator}
             onReport={(postId) => {
               setActiveReportPostId(postId);
@@ -990,6 +1253,7 @@ const Home = () => {
           <ReportModal
             isOpen={!!activeReportPostId}
             onClose={() => setActiveReportPostId(null)}
+            onSubmitted={handleReportOrHide}
             postId={activeReportPostId}
           />
         </Suspense>
@@ -1171,6 +1435,15 @@ const Home = () => {
           </div>
         )}
       </TheatreMode>
+
+      <WellbeingCard
+        open={Boolean(wellbeingPrompt)}
+        type={wellbeingPrompt?.type || '20m'}
+        onKeepWatching={handleWellbeingKeepWatching}
+        onTakeBreak={handleWellbeingTakeBreak}
+        onDismiss={handleWellbeingKeepWatching}
+        reducedMotion={prefersReducedMotion}
+      />
       </ErrorBoundary>
     </>
   );

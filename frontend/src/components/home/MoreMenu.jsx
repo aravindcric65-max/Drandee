@@ -1,11 +1,11 @@
 import React, { useEffect, useCallback, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Slash, Flag, X, Trash2, Share2, Bookmark, BellOff } from 'lucide-react';
+import { Slash, Flag, X, Trash2, Share2, Bookmark, BellOff, EyeOff } from 'lucide-react';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 
 export const MoreMenu = ({ 
   isOpen, onClose, postId, creatorId, isOwner, 
-  onNotInterested, onMute, onReport, onDeleteSuccess, onShare, onSave,
+  onNotInterested, onHide, onMute, onReport, onDeleteSuccess, onShare, onSave,
   dark = false
 }) => {
   const menuRef = useRef(null);
@@ -29,6 +29,11 @@ export const MoreMenu = ({
     if (onNotInterested && postId) onNotInterested(postId);
     onClose();
   }, [onNotInterested, postId, onClose]);
+
+  const handleHide = useCallback(() => {
+    if (onHide && postId) onHide(postId);
+    onClose();
+  }, [onHide, postId, onClose]);
 
   const handleReport = useCallback(() => {
     if (onReport && postId) onReport(postId);
@@ -202,6 +207,20 @@ export const MoreMenu = ({
                         </div>
                         <span className="text-[var(--text-primary)] font-semibold text-[14px] sm:text-[15px]">Not interested</span>
                       </button>
+
+                      {onHide && (
+                        <button 
+                          onClick={handleHide}
+                          onKeyDown={(e) => handleKeyDown(e, handleHide)}
+                          className="flex items-center gap-4 w-full px-5 sm:px-6 py-4 text-left hover:bg-[var(--border-light)] transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60 focus-visible:ring-inset"
+                          role="menuitem"
+                        >
+                          <div className="w-10 h-10 rounded-full bg-[var(--border-light)] flex items-center justify-center">
+                            <EyeOff size={20} className="text-[var(--text-secondary)] group-hover:text-[var(--text-primary)]" strokeWidth={2} />
+                          </div>
+                          <span className="text-[var(--text-primary)] font-semibold text-[14px] sm:text-[15px]">Hide post</span>
+                        </button>
+                      )}
                       
                       <button 
                         onClick={handleReport}

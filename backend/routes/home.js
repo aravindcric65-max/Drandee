@@ -25,7 +25,117 @@ const debugFeedStage = (stage, rows) => {
   });
 };
 
-function computeTheatreScore(post, baseScore) {
+// T6c: In-memory last 50 served tags per user for echo-chamber guard
+const USER_SERVED_TAGS_LIMIT = 50;
+const userServedTagsHistory = new Map();
+
+function resetEchoHistory() {
+  userServedTagsHistory.clear();
+}
+
+function isTheatreBonusEnabled() {
+  return String(process.env.THEATRE_BONUS_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+}
+
+function extractPrimaryTag(post) {
+  if (!post) return '';
+  if (Array.isArray(post.tags) && post.tags.length > 0) {
+    const clean = String(post.tags[0] || '').replace(/^#+/, '').trim().toLowerCase();
+    if (clean) return clean;
+  }
+  if (post.category) {
+    const clean = String(post.category).replace(/^#+/, '').trim().toLowerCase();
+    if (clean) return clean;
+  }
+  return '';
+}
+
+function extractCreatorKey(post) {
+  const id = post?.user_id ?? post?.creator_id ?? post?.creatorId ?? post?.creator?.id;
+  return id !== undefined && id !== null && id !== '' ? String(id) : '';
+}
+
+/**
+ * T6c: Echo-chamber + Creator cap guard.
+ * - Checks dominant tag share across last 50 served items per user.
+ * - If one tag exceeds 70%, forces the next 2 items to come from a different tag
+ *   without dropping theatre_bonus scores (pure reorder).
+ * - Caps any single creator to <= 2 appearances per 20 consecutive items.
+ */
+function applyEchoChamberAndCreatorGuard(rankedPosts, historyTags = []) {
+  if (!Array.isArray(rankedPosts) || rankedPosts.length === 0) return [];
+
+  const recentWindow = Array.isArray(historyTags)
+    ? historyTags.slice(-USER_SERVED_TAGS_LIMIT).filter(Boolean)
+    : [];
+
+  let dominantTag = null;
+  if (recentWindow.length > 0) {
+    const counts = new Map();
+    for (const tag of recentWindow) {
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+    for (const [tag, count] of counts.entries()) {
+      if (count / recentWindow.length > 0.7) {
+        dominantTag = tag;
+        break;
+      }
+    }
+  }
+
+  const remaining = [...rankedPosts];
+  const guarded = [];
+
+  const canPlaceCreator = (candidate) => {
+    const cid = extractCreatorKey(candidate);
+    if (!cid) return true;
+    const recentSlice = guarded.slice(Math.max(0, guarded.length - 19));
+    let seen = 0;
+    for (const item of recentSlice) {
+      if (extractCreatorKey(item) === cid) {
+        seen += 1;
+        if (seen >= 2) return false;
+      }
+    }
+    return true;
+  };
+
+  let forcedDiversityLeft = dominantTag ? 2 : 0;
+
+  while (remaining.length > 0) {
+    let pickIdx = -1;
+
+    if (forcedDiversityLeft > 0) {
+      pickIdx = remaining.findIndex((p) => {
+        const tag = extractPrimaryTag(p);
+        return tag !== dominantTag && canPlaceCreator(p);
+      });
+      if (pickIdx >= 0) {
+        forcedDiversityLeft -= 1;
+      }
+    }
+
+    if (pickIdx < 0) {
+      pickIdx = remaining.findIndex((p) => canPlaceCreator(p));
+    }
+
+    if (pickIdx < 0) {
+      // Every remaining item violates the 2-per-20 creator cap; stop adding duplicates
+      break;
+    }
+
+    const [picked] = remaining.splice(pickIdx, 1);
+    guarded.push(picked);
+  }
+
+  return guarded;
+}
+
+function computeTheatreScore(post, baseScore, options = {}) {
+  const bonusEnabled =
+    options.theatreBonusEnabled !== undefined
+      ? Boolean(options.theatreBonusEnabled)
+      : isTheatreBonusEnabled();
   const safeBase = Number.isFinite(Number(baseScore)) ? Number(baseScore) : 0;
   const avgCompletion = Number(post?.avg_completion_rate ?? 0) || 0;
   const watchCount = Number(post?.watch_count ?? 0) || 0;
@@ -38,16 +148,23 @@ function computeTheatreScore(post, baseScore) {
 
   const avgWatchRatio = watchCount > 0 ? Math.min(totalWatchTime / watchCount / 30.0, 1.0) : 0;
   const engagementValue = 0.5 * avgCompletion + 0.5 * avgWatchRatio;
-  const theatreBonus =
-    0.35 * (Math.min(completions, 5) / 5.0) +
-    0.15 * (Math.min(rewatches, 3) / 3.0) +
-    0.20 * (Math.min(upnextTaps, 5) / 5.0) -
-    0.25 * (Math.min(earlyExits, 3) / 3.0);
+  const theatreBonus = bonusEnabled
+    ? 0.35 * (Math.min(completions, 5) / 5.0) +
+      0.15 * (Math.min(rewatches, 3) / 3.0) +
+      0.20 * (Math.min(upnextTaps, 5) / 5.0) -
+      0.25 * (Math.min(earlyExits, 3) / 3.0)
+    : 0;
 
   const preTheatreScore = safeBase + 0.20 * engagementValue;
-  const creatorMultiplier = 1.0 + 0.15 * Math.min(Math.max(creatorTheatreRate, 0), 1.0);
-  const rawTheatreContribution = (preTheatreScore + theatreBonus) * creatorMultiplier - preTheatreScore;
-  const cappedTheatreContribution = Math.min(rawTheatreContribution, 0.25 * Math.max(safeBase, 0));
+  const creatorMultiplier = bonusEnabled
+    ? 1.0 + 0.15 * Math.min(Math.max(creatorTheatreRate, 0), 1.0)
+    : 1.0;
+  const rawTheatreContribution = bonusEnabled
+    ? (preTheatreScore + theatreBonus) * creatorMultiplier - preTheatreScore
+    : 0;
+  const cappedTheatreContribution = bonusEnabled
+    ? Math.min(rawTheatreContribution, 0.25 * Math.max(safeBase, 0))
+    : 0;
 
   return {
     baseScore: safeBase,
@@ -178,6 +295,10 @@ router.get('/feed', authMiddleware, async (req, res) => {
       candidateWhere += ` AND p.id < $${candidateValues.length}`;
     }
 
+    const theatreEnabled = isTheatreBonusEnabled();
+    candidateValues.push(theatreEnabled);
+    const flagParam = `$${candidateValues.length}`;
+
     const candidateLimit = Math.min(Math.max(parsedLimit * 3, 60), 100);
     candidateValues.push(candidateLimit);
     const limitParam = `$${candidateValues.length}`;
@@ -299,7 +420,11 @@ router.get('/feed', authMiddleware, async (req, res) => {
         sc.*,
         (
           sc.pre_theatre_score
-          + LEAST(sc.raw_theatre_contribution, 0.25 * GREATEST(sc.base_score, 0))
+          + CASE
+              WHEN ${flagParam}::boolean
+                THEN LEAST(sc.raw_theatre_contribution, 0.25 * GREATEST(sc.base_score, 0))
+              ELSE 0::double precision
+            END
         ) AS feed_score
       FROM scored_candidates sc
       ORDER BY feed_score DESC, sc.created_at DESC, sc.id DESC
@@ -323,12 +448,14 @@ router.get('/feed', authMiddleware, async (req, res) => {
     }
     rankedPosts = rankedPosts.map((post) => ({
       ...post,
-      finalScore: computeTheatreScore(post, post.finalScore).score,
+      finalScore: computeTheatreScore(post, post.finalScore, { theatreBonusEnabled: theatreEnabled }).score,
     }));
     debugFeedStage("3-ranking", rankedPosts);
     
-    // 4. Apply Diversity and Rhythm Engine
-    const finalFeed = applyDiversityEngine(rankedPosts, parsedLimit);
+    // 4. Apply Diversity and Rhythm Engine + T6c Echo-Chamber & Creator Cap guard
+    const diversityFeed = applyDiversityEngine(rankedPosts, Math.min(rankedPosts.length, Math.max(parsedLimit * 2, parsedLimit)));
+    const userHistoryTags = userServedTagsHistory.get(String(userId)) || [];
+    const finalFeed = applyEchoChamberAndCreatorGuard(diversityFeed, userHistoryTags).slice(0, parsedLimit);
     debugFeedStage("4-diversity", finalFeed);
     
     const { formatPost } = require('../models/postModel');
@@ -337,6 +464,13 @@ router.get('/feed', authMiddleware, async (req, res) => {
       const original = candidateById.get(rankedPost.id);
       return formatPost(original ? { ...original, ...rankedPost } : rankedPost);
     });
+    const servedTags = finalFeed.map(extractPrimaryTag).filter(Boolean);
+    if (servedTags.length > 0) {
+      userServedTagsHistory.set(
+        String(userId),
+        [...userHistoryTags, ...servedTags].slice(-USER_SERVED_TAGS_LIMIT)
+      );
+    }
     debugFeedStage("5-formatting", formattedPosts);
     
     const nextCursor = formattedPosts.length > 0 
@@ -441,5 +575,8 @@ router.post('/watch-event', authMiddleware, async (req, res) => {
 });
 
 router.computeTheatreScore = computeTheatreScore;
+router.applyEchoChamberAndCreatorGuard = applyEchoChamberAndCreatorGuard;
+router.resetEchoHistory = resetEchoHistory;
+router.isTheatreBonusEnabled = isTheatreBonusEnabled;
 
 module.exports = router;

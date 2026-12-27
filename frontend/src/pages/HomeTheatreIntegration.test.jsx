@@ -1,13 +1,46 @@
 import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import Home, { selectUpNextPosts } from './Home';
+import Home, {
+  selectUpNextPosts,
+  evaluateWellbeingThreshold,
+  getNotInterestedRemovalIds,
+} from './Home';
+import { applyClientFeedGuard } from '../components/home/Feed';
 import { UserContext } from '../context/UserContext';
 import { SettingsContext } from '../context/SettingsContext';
 import { trackEvent } from '../utils/analytics';
 
 jest.mock('../utils/analytics', () => ({ trackEvent: jest.fn() }));
 jest.mock('../components/Navbar', () => () => <nav data-testid="navbar" />);
+jest.mock('../components/home/MoreMenu', () => ({
+  __esModule: true,
+  default: ({ isOpen, postId, onNotInterested, onHide, onReport, onClose }) =>
+    isOpen ? (
+      <div data-testid="mock-more-menu">
+        <button type="button" onClick={() => { onNotInterested?.(postId); onClose?.(); }}>
+          Mock Not interested
+        </button>
+        <button type="button" onClick={() => { onHide?.(postId); onClose?.(); }}>
+          Mock Hide post
+        </button>
+        <button type="button" onClick={() => { onReport?.(postId); onClose?.(); }}>
+          Mock Report
+        </button>
+      </div>
+    ) : null,
+}));
+jest.mock('../components/home/ReportModal', () => ({
+  __esModule: true,
+  default: ({ isOpen, postId, onSubmitted, onClose }) =>
+    isOpen ? (
+      <div data-testid="mock-report-modal">
+        <button type="button" onClick={() => { onSubmitted?.(postId); onClose?.(); }}>
+          Mock Submit Report
+        </button>
+      </div>
+    ) : null,
+}));
 jest.mock('../components/profile/ProfileContentViewer', () => ({
   ProfileContentViewer: ({ selectedPostId }) => (
     <div data-testid="profile-content-viewer" data-post-id={String(selectedPostId)} />
@@ -491,5 +524,215 @@ describe('T3 Home Feed Theatre integration & T4 UpNextRail', () => {
     // Closing with Escape unmounts synchronously when reduced-motion is enabled
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('theatre-mode-overlay')).not.toBeInTheDocument();
+  });
+
+  test('T6a wellbeing gates: 20m/45m show once, reset on Keep watching, late-night only 23:00-05:00, background >10m resets, Take a break returns to feed top', async () => {
+    expect(evaluateWellbeingThreshold({ segmentSeconds: 1199, totalSeconds: 1199, localHour: 14 })).toBeNull();
+    expect(evaluateWellbeingThreshold({ segmentSeconds: 1200, totalSeconds: 1200, localHour: 14 })).toEqual({
+      type: '20m',
+      minutes: 20,
+    });
+    expect(
+      evaluateWellbeingThreshold({
+        segmentSeconds: 1800,
+        totalSeconds: 1800,
+        shownThresholds: ['20m'],
+        localHour: 14,
+      })
+    ).toBeNull();
+    expect(
+      evaluateWellbeingThreshold({
+        segmentSeconds: 1800,
+        totalSeconds: 1800,
+        shownThresholds: ['20m'],
+        localHour: 23,
+      })
+    ).toEqual({ type: 'late_night', minutes: 30 });
+    expect(
+      evaluateWellbeingThreshold({
+        segmentSeconds: 1800,
+        totalSeconds: 1800,
+        shownThresholds: ['20m'],
+        localHour: 2,
+      })
+    ).toEqual({ type: 'late_night', minutes: 30 });
+    expect(
+      evaluateWellbeingThreshold({
+        segmentSeconds: 500,
+        totalSeconds: 2700,
+        shownThresholds: ['20m'],
+        localHour: 14,
+      })
+    ).toEqual({ type: '45m', minutes: 45 });
+
+    window.__DRANDEE_WELLBEING_THRESHOLDS__ = {
+      m20Seconds: 3,
+      night30Seconds: 5,
+      m45Seconds: 6,
+      backgroundResetMs: 600000,
+    };
+    window.__DRANDEE_TEST_HOUR__ = 14;
+
+    const { unmount } = renderHome({ id: 901 });
+    const box101 = await screen.findByTestId('video-container-101');
+    const scroller = screen.getByTestId('feed-scroll-container');
+    scroller.scrollTop = 260;
+
+    fireEvent.click(box101);
+    act(() => { jest.advanceTimersByTime(260); });
+    const tVideo = screen.getByTestId('theatre-player-video');
+    Object.defineProperty(tVideo, 'paused', { configurable: true, get: () => false });
+    Object.defineProperty(tVideo, 'ended', { configurable: true, get: () => false });
+
+    // Advance 3s -> 20m card shows without pausing playback & logs wellbeing_shown
+    pauseMock.mockClear();
+    act(() => { jest.advanceTimersByTime(3000); });
+    const wbCard = screen.getByTestId('wellbeing-card');
+    expect(wbCard).toHaveAttribute('data-wellbeing-type', '20m');
+    expect(wbCard).toHaveTextContent("You've watched 20 minutes");
+    expect(pauseMock).not.toHaveBeenCalled();
+
+    const wbEvents = global.fetch.mock.calls
+      .filter(([u]) => String(u).includes('/api/theatre/event'))
+      .map(([, o]) => JSON.parse(o.body))
+      .filter((b) => b.event === 'wellbeing_shown');
+    expect(wbEvents[0].meta.type).toBe('20m');
+
+    // Keep watching dismisses & resets 20m segment timer
+    fireEvent.click(screen.getByTestId('wellbeing-secondary-btn'));
+    expect(screen.queryByTestId('wellbeing-card')).not.toBeInTheDocument();
+
+    // Advance 3s (total 6s) -> 45m stronger card appears; 20m does not re-trigger
+    act(() => { jest.advanceTimersByTime(3000); });
+    const card45 = screen.getByTestId('wellbeing-card');
+    expect(card45).toHaveAttribute('data-wellbeing-type', '45m');
+    expect(card45).toHaveTextContent('Maybe a good time to pause');
+    fireEvent.click(screen.getByTestId('wellbeing-secondary-btn'));
+
+    // Backgrounding > 10 minutes resets continuous counter
+    let visState = 'hidden';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visState });
+    fireEvent(document, new Event('visibilitychange'));
+    act(() => { jest.advanceTimersByTime(11 * 60 * 1000); });
+    visState = 'visible';
+    fireEvent(document, new Event('visibilitychange'));
+    unmount();
+
+    // Late night check during 23:00-05:00 local hour -> 30m shows "See you tomorrow?"
+    window.__DRANDEE_TEST_HOUR__ = 23;
+    const view = renderHome({ id: 902 });
+    const lateBox = await screen.findByTestId('video-container-101');
+    fireEvent.click(lateBox);
+    act(() => { jest.advanceTimersByTime(260); });
+    const lateVideo = screen.getByTestId('theatre-player-video');
+    Object.defineProperty(lateVideo, 'paused', { configurable: true, get: () => false });
+    Object.defineProperty(lateVideo, 'ended', { configurable: true, get: () => false });
+    act(() => { jest.advanceTimersByTime(3000); }); // 20m
+    fireEvent.click(screen.getByTestId('wellbeing-secondary-btn'));
+    act(() => { jest.advanceTimersByTime(2000); }); // 5s = night30
+    const nightCard = screen.getByTestId('wellbeing-card');
+    expect(nightCard).toHaveAttribute('data-wellbeing-type', 'late_night');
+    expect(nightCard).toHaveTextContent('See you tomorrow?');
+    expect(screen.getByTestId('wellbeing-secondary-btn')).toHaveTextContent('Continue');
+    expect(screen.getByTestId('wellbeing-primary-btn')).toHaveTextContent('Close app');
+    view.unmount();
+
+    // Take a break closes theatre & returns to feed top (scrollTop = 0)
+    window.__DRANDEE_TEST_HOUR__ = 14;
+    const utils = renderHome({ id: 903 });
+    const bBox = await screen.findByTestId('video-container-101');
+    const bScroller = screen.getByTestId('feed-scroll-container');
+    bScroller.scrollTop = 340;
+    fireEvent.click(bBox);
+    act(() => { jest.advanceTimersByTime(260); });
+    const bVid = screen.getByTestId('theatre-player-video');
+    Object.defineProperty(bVid, 'paused', { configurable: true, get: () => false });
+    Object.defineProperty(bVid, 'ended', { configurable: true, get: () => false });
+    act(() => { jest.advanceTimersByTime(3000); });
+    fireEvent.click(screen.getByTestId('wellbeing-primary-btn'));
+    act(() => { jest.advanceTimersByTime(200); });
+    expect(screen.queryByTestId('theatre-mode-overlay')).not.toBeInTheDocument();
+    expect(bScroller.scrollTop).toBe(0);
+    utils.unmount();
+
+    delete window.__DRANDEE_WELLBEING_THRESHOLDS__;
+    delete window.__DRANDEE_TEST_HOUR__;
+  });
+
+  test('T6b/T6c negative feedback removes post + next 2 same-creator/tag items, 3x exit_early demotes creator in session, Report removes immediately, and client feed guard prevents echo/creator spam', async () => {
+    const t6Posts = [
+      { id: 401, type: 'video', aspectRatio: '16:9', caption: 'Post 401', videoUrl: 'https://cdn.example.invalid/401.mp4', tags: ['music'], creatorId: 81, creator: { id: 81, username: 'c81' }, finalScore: 0.9 },
+      { id: 402, type: 'video', aspectRatio: '16:9', caption: 'Post 402 same creator', videoUrl: 'https://cdn.example.invalid/402.mp4', tags: ['dance'], creatorId: 81, creator: { id: 81, username: 'c81' }, finalScore: 0.8 },
+      { id: 403, type: 'video', aspectRatio: '16:9', caption: 'Post 403 same tag', videoUrl: 'https://cdn.example.invalid/403.mp4', tags: ['music'], creatorId: 82, creator: { id: 82, username: 'c82' }, finalScore: 0.7 },
+      { id: 404, type: 'video', aspectRatio: '16:9', caption: 'Post 404 third match stays', videoUrl: 'https://cdn.example.invalid/404.mp4', tags: ['music'], creatorId: 83, creator: { id: 83, username: 'c83' }, finalScore: 0.6 },
+      { id: 405, type: 'video', aspectRatio: '16:9', caption: 'Post 405 art creator 85', videoUrl: 'https://cdn.example.invalid/405.mp4', tags: ['art'], creatorId: 85, creator: { id: 85, username: 'c85' }, finalScore: 0.65 },
+      { id: 406, type: 'video', aspectRatio: '16:9', caption: 'Post 406 art second creator 85', videoUrl: 'https://cdn.example.invalid/406.mp4', tags: ['art'], creatorId: 85, creator: { id: 85, username: 'c85' }, finalScore: 0.64 },
+    ];
+
+    expect(getNotInterestedRemovalIds(401, t6Posts)).toEqual([401, 402, 403]);
+
+    // Client feed guard: >70% echo injection & max-2-per-20 creator cap
+    const echoTail = Array.from({ length: 10 }, (_, idx) => ({ id: 900 + idx, creatorId: idx + 100, tags: ['music'] }));
+    const incoming = [
+      { id: 1001, creatorId: 10, tags: ['music'] },
+      { id: 1002, creatorId: 11, tags: ['travel'] },
+      { id: 1003, creatorId: 12, tags: ['science'] },
+      { id: 1004, creatorId: 10, tags: ['music'] },
+      { id: 1005, creatorId: 10, tags: ['other'] },
+    ];
+    const guarded = applyClientFeedGuard(echoTail, incoming, ['999']);
+    expect(guarded.slice(0, 2).map((p) => p.id)).toEqual([1002, 1003]);
+    expect(guarded.filter((p) => p.creatorId === 10).length).toBe(2);
+
+    global.fetch.mockImplementation(async (url) => {
+      if (String(url).includes('/api/home/feed')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: { mode: 'for_you', hasMore: false, nextCursor: null, items: t6Posts },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    });
+
+    renderHome({ id: 904 });
+    expect(await screen.findByTestId('feed-card-401')).toBeInTheDocument();
+
+    // Not interested on 401 immediately removes 401, 402, 403 while keeping 404
+    const moreBtn401 = within(screen.getByTestId('feed-card-401')).getByRole('button', { name: /more options/i });
+    fireEvent.click(moreBtn401);
+    fireEvent.click(await screen.findByText('Mock Not interested'));
+    act(() => { jest.advanceTimersByTime(250); });
+
+    expect(screen.queryByTestId('feed-card-401')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('feed-card-402')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('feed-card-403')).not.toBeInTheDocument();
+    expect(screen.getByTestId('feed-card-404')).toBeInTheDocument();
+
+    // Report post 404 immediately removes 404 from feed
+    const moreBtn404 = within(screen.getByTestId('feed-card-404')).getByRole('button', { name: /more options/i });
+    fireEvent.click(moreBtn404);
+    fireEvent.click(await screen.findByText('Mock Report'));
+    fireEvent.click(await screen.findByText('Mock Submit Report'));
+    act(() => { jest.advanceTimersByTime(250); });
+    expect(screen.queryByTestId('feed-card-404')).not.toBeInTheDocument();
+
+    // 3x early exits on creator 85 in Theatre -> demotes creator 85 from UpNext
+    for (let i = 0; i < 3; i += 1) {
+      fireEvent.click(screen.getByTestId('video-container-405'));
+      act(() => { jest.advanceTimersByTime(260); });
+      const tv = screen.getByTestId('theatre-player-video');
+      Object.defineProperty(tv, 'duration', { configurable: true, get: () => 100 });
+      Object.defineProperty(tv, 'currentTime', { configurable: true, get: () => 2, set: () => {} });
+      fireEvent.click(screen.getByTestId('theatre-exit-btn'));
+      act(() => { jest.advanceTimersByTime(200); });
+    }
+
+    fireEvent.click(screen.getByTestId('video-container-405'));
+    act(() => { jest.advanceTimersByTime(260); });
+    expect(screen.queryByTestId('up-next-card-406')).not.toBeInTheDocument();
   });
 });

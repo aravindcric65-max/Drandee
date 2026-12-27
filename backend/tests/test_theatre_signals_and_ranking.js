@@ -77,7 +77,7 @@ async function runTests() {
   try {
     const port = server.address().port;
     const allowedEvents = Array.from(theatreRouter.ALLOWED_EVENTS);
-    assert.strictEqual(allowedEvents.length, 8);
+    assert.strictEqual(allowedEvents.length, 9);
 
     // Every allowed event succeeds with 204 and stores no PII
     for (let i = 0; i < allowedEvents.length; i++) {
@@ -95,6 +95,8 @@ async function runTests() {
             quality_to: '720p',
             speed_rate: 1.5,
             watchedSeconds: 12.5,
+            type: '20m',
+            minutes: 20,
             email: 'secret@example.com',
             ip: '1.2.3.4',
             userAgent: 'Mozilla/5.0',
@@ -108,7 +110,7 @@ async function runTests() {
       assert.strictEqual(r.status, 204, `Event ${ev} should return 204`);
     }
 
-    assert.strictEqual(insertedRows.length, 8);
+    assert.strictEqual(insertedRows.length, 9);
     for (const row of insertedRows) {
       const serialized = JSON.stringify(row.params);
       assert(!serialized.includes('secret@example.com'), 'Must never store email PII');
@@ -128,6 +130,23 @@ async function runTests() {
 
     const badValue = await httpPost(port, '/api/theatre/event', { postId: 42, event: 'completion', value: 'nan_value' }, { 'x-forwarded-for': '203.0.113.11' });
     assert.strictEqual(badValue.status, 400);
+
+    // T6a wellbeing_shown accepted and strips PII
+    const wbRes = await httpPost(
+      port,
+      '/api/theatre/event',
+      {
+        postId: 42,
+        event: 'wellbeing_shown',
+        value: 20,
+        meta: { type: '20m', minutes: 20, email: 'user@example.com' },
+      },
+      { 'x-forwarded-for': '203.0.113.14' }
+    );
+    assert.strictEqual(wbRes.status, 204);
+    const wbRow = insertedRows[insertedRows.length - 1];
+    assert.strictEqual(wbRow.params[2], 'wellbeing_shown');
+    assert(!JSON.stringify(wbRow.params).includes('user@example.com'));
 
     // DB insert failure still returns 204 quickly
     shouldFailInsert = true;
@@ -334,6 +353,126 @@ async function runTests() {
   } finally {
     await new Promise((r) => homeServer.close(r));
   }
+
+  // ── 3. T6c Echo-chamber (>70% -> force 2 diff tags) & Creator Cap (2/20) + T6d Flag ──
+  const dominantHistory = Array.from({ length: 40 }, () => 'drandee').concat(
+    Array.from({ length: 10 }, () => 'music')
+  ); // 80% 'drandee' (>70%)
+  const guardCandidates = [
+    { id: 1, user_id: 1, tags: ['drandee'], finalScore: 0.99 },
+    { id: 2, user_id: 2, tags: ['drandee'], finalScore: 0.98 },
+    { id: 3, user_id: 3, tags: ['travel'], finalScore: 0.85 },
+    { id: 4, user_id: 4, tags: ['science'], finalScore: 0.80 },
+    { id: 5, user_id: 5, tags: ['drandee'], finalScore: 0.95 },
+  ];
+  const guardedEcho = homeRouter.applyEchoChamberAndCreatorGuard(guardCandidates, dominantHistory);
+  assert.strictEqual(guardedEcho[0].id, 3, 'First injected item must differ from dominant tag drandee');
+  assert.strictEqual(guardedEcho[1].id, 4, 'Second injected item must differ from dominant tag drandee');
+  assert.strictEqual(guardedEcho[2].id, 1, 'After 2 injected items, top score drandee resumes');
+
+  // Creator cap: max 2 items per creator in any 20 consecutive items
+  const singleCreatorSpam = Array.from({ length: 8 }, (_, idx) => ({
+    id: 10 + idx,
+    user_id: 777,
+    tags: [`t${idx}`],
+    finalScore: 0.9 - idx * 0.01,
+  })).concat([
+    { id: 50, user_id: 888, tags: ['art'], finalScore: 0.5 },
+  ]);
+  const creatorCapped = homeRouter.applyEchoChamberAndCreatorGuard(singleCreatorSpam, []);
+  const creator777Count = creatorCapped.filter((p) => p.user_id === 777).length;
+  assert.strictEqual(creator777Count, 2, 'Single creator must appear at most 2 times in a 20-item window');
+
+  // T6d: THEATRE_BONUS_ENABLED=false yields zero theatre contribution
+  const prevFlag = process.env.THEATRE_BONUS_ENABLED;
+  process.env.THEATRE_BONUS_ENABLED = 'false';
+  const flagOffScore = homeRouter.computeTheatreScore(
+    {
+      avg_completion_rate: 0.9,
+      total_watch_time: 1000,
+      watch_count: 10,
+      theatre_completions: 5,
+      theatre_rewatches: 3,
+      upnext_taps: 5,
+      early_exits: 0,
+      creator_theatre_rate: 1.0,
+    },
+    0.75
+  );
+  if (prevFlag === undefined) delete process.env.THEATRE_BONUS_ENABLED;
+  else process.env.THEATRE_BONUS_ENABLED = prevFlag;
+  assert.strictEqual(flagOffScore.theatreBonus, 0);
+  assert.strictEqual(flagOffScore.cappedTheatreContribution, 0);
+  assert.strictEqual(flagOffScore.score, Number((0.75 + 0.2 * flagOffScore.engagementValue).toFixed(15)));
+
+  // T6b: 7-day suppression written to user_content_preferences & honored by safetyFilter
+  const safetyFilterPath = require.resolve(path.join(BACKEND_ROOT, 'utils', 'safetyFilter.js'));
+  const engagementPath = require.resolve(path.join(BACKEND_ROOT, 'routes', 'engagement.js'));
+  const capturedPrefInserts = [];
+  const negMockPool = {
+    query: async (sql, params = []) => {
+      const s = String(sql).replace(/\s+/g, ' ').trim();
+      if (/SELECT COALESCE\(creator_id, user_id\)/i.test(s)) {
+        return { rows: [{ creator_id: 91, tags: ['comedy'], category: null }] };
+      }
+      if (/INSERT INTO user_content_preferences/i.test(s)) {
+        capturedPrefInserts.push(params);
+        return { rows: [] };
+      }
+      if (/FROM user_content_preferences/i.test(s)) {
+        return { rows: [{ hidden_category: 't6_suppress:91:comedy' }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const prevDb2 = require.cache[dbPath];
+  const prevAuth2 = require.cache[authPath];
+  require.cache[dbPath] = mkModule(dbPath, { pool: negMockPool });
+  require.cache[authPath] = mkModule(authPath, (req, _res, next) => {
+    req.auth = { userId: 44, role: 'user', accountStatus: 'ACTIVE' };
+    next();
+  });
+  delete require.cache[safetyFilterPath];
+  delete require.cache[engagementPath];
+  const { filterCandidates, loadUserSafetyLists } = require(safetyFilterPath);
+  const engagementRouterFactory = require(engagementPath);
+  const negApp = express();
+  negApp.use(express.json());
+  negApp.use('/api/engagement', engagementRouterFactory(negMockPool));
+  const negServer = await new Promise((resolve) => {
+    const s = negApp.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  try {
+    const niRes = await httpPost(negServer.address().port, '/api/engagement/not-interested/505', {});
+    assert.strictEqual(niRes.status, 200);
+    assert(
+      capturedPrefInserts.some((p) => p[1] === 't6_suppress:91:comedy'),
+      'Not interested must persist 7-day creator+tag suppression key in user_content_preferences'
+    );
+    const safety = await loadUserSafetyLists(negMockPool, 44);
+    const kept = filterCandidates(
+      [
+        { id: 601, user_id: 91, tags: ['comedy'], moderation_status: 'approved' },
+        { id: 602, user_id: 91, tags: ['travel'], moderation_status: 'approved' },
+        { id: 603, user_id: 92, tags: ['comedy'], moderation_status: 'approved' },
+      ],
+      safety
+    );
+    assert.deepStrictEqual(
+      kept.map((p) => p.id),
+      [602, 603],
+      'safetyFilter must suppress 7-day matching creator+tag posts while allowing other combinations'
+    );
+  } finally {
+    if (prevDb2) require.cache[dbPath] = prevDb2;
+    else delete require.cache[dbPath];
+    if (prevAuth2) require.cache[authPath] = prevAuth2;
+    else delete require.cache[authPath];
+    await new Promise((r) => negServer.close(r));
+  }
+
+  console.log('PASS | T6a/T6b/T6c/T6d backend wellbeing event, 7-day suppression, echo-chamber guard, creator cap, & flag');
+  process.exit(0);
 }
 
 runTests().catch((err) => {

@@ -1046,6 +1046,34 @@ const postId = parseInt(req.params.postId, 10);
         [userId, postId]
       );
 
+      // T6b: Suppress creator + primary tag for 7 days in existing user_content_preferences
+      try {
+        const postRowRes = await pool.query(
+          `SELECT COALESCE(creator_id, user_id) AS creator_id, tags, category FROM posts WHERE id = $1 LIMIT 1`,
+          [postId]
+        );
+        const pRow = postRowRes.rows[0];
+        const creatorId = pRow?.creator_id ?? req.body?.creatorId ?? null;
+        const firstTag = Array.isArray(pRow?.tags) && pRow.tags[0]
+          ? String(pRow.tags[0]).replace(/^#+/, '').trim().toLowerCase()
+          : (pRow?.category || req.body?.primaryTag || null);
+        const cleanTag = firstTag ? String(firstTag).replace(/^#+/, '').trim().toLowerCase().slice(0, 64) : '';
+        if (creatorId != null) {
+          const suppressionKey = cleanTag
+            ? `t6_suppress:${creatorId}:${cleanTag}`
+            : `t6_suppress:${creatorId}`;
+          await pool.query(
+            `INSERT INTO user_content_preferences (user_id, hidden_category, created_at)
+             VALUES ($1, $2, NOW())
+             ON CONFLICT (user_id, hidden_category) DO UPDATE SET created_at = NOW()`,
+            [userId, suppressionKey]
+          );
+        }
+      } catch {
+        // Non-blocking fallback when mocked/legacy DB lacks columns
+      }
+      clearSafetyCache(userId);
+
       return res.json({ success: true, message: "Marked as not interested" });
     } catch (err) {
       console.error("Not interested error:", err.message);
