@@ -56,6 +56,89 @@ const dedupePostsById = (list) => {
   return result;
 };
 
+const getPostPrimaryTag = (post) => {
+  if (!post) return '';
+  if (Array.isArray(post.tags) && post.tags.length > 0) {
+    return String(post.tags[0] || '').replace(/^#+/, '').trim().toLowerCase();
+  }
+  if (Array.isArray(post.hashtags) && post.hashtags.length > 0) {
+    return String(post.hashtags[0] || '').replace(/^#+/, '').trim().toLowerCase();
+  }
+  return post.category ? String(post.category).replace(/^#+/, '').trim().toLowerCase() : '';
+};
+
+const getPostCreatorId = (post) => {
+  const id = post?.creator?.id ?? post?.creatorId ?? post?.user_id;
+  return id !== undefined && id !== null && id !== '' ? String(id) : '';
+};
+
+/**
+ * T6b / T6c Client-side append guard:
+ * - Excludes removed post IDs and demoted session creators on append.
+ * - Forces next 2 appended items from a different tag if >70% of existing items share one tag.
+ * - Caps any single creator at 2 items per any 20 consecutive feed items.
+ */
+export const applyClientFeedGuard = (existingPosts = [], incomingPosts = [], demotedCreatorIds = []) => {
+  const demotedSet = new Set((demotedCreatorIds || []).map(String));
+  const candidates = (incomingPosts || []).filter((p) => {
+    if (!p || p.id == null) return false;
+    const cid = getPostCreatorId(p);
+    return !cid || !demotedSet.has(cid);
+  });
+  if (candidates.length === 0) return [];
+
+  const tailWindow = (existingPosts || []).slice(-50).map(getPostPrimaryTag).filter(Boolean);
+  let dominantTag = null;
+  if (tailWindow.length > 0) {
+    const counts = new Map();
+    for (const tag of tailWindow) {
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+    for (const [tag, cnt] of counts.entries()) {
+      if (cnt / tailWindow.length > 0.7) {
+        dominantTag = tag;
+        break;
+      }
+    }
+  }
+
+  const combinedTail = [...(existingPosts || []).slice(-19)];
+  const result = [];
+  const remaining = [...candidates];
+  let forcedDifferentLeft = dominantTag ? 2 : 0;
+
+  const canPlace = (item) => {
+    const cid = getPostCreatorId(item);
+    if (!cid) return true;
+    const win = combinedTail.slice(Math.max(0, combinedTail.length - 19));
+    let count = 0;
+    for (const prev of win) {
+      if (getPostCreatorId(prev) === cid) {
+        count += 1;
+        if (count >= 2) return false;
+      }
+    }
+    return true;
+  };
+
+  while (remaining.length > 0) {
+    let idx = -1;
+    if (forcedDifferentLeft > 0) {
+      idx = remaining.findIndex((p) => getPostPrimaryTag(p) !== dominantTag && canPlace(p));
+      if (idx >= 0) forcedDifferentLeft -= 1;
+    }
+    if (idx < 0) {
+      idx = remaining.findIndex((p) => canPlace(p));
+    }
+    if (idx < 0) break;
+    const [chosen] = remaining.splice(idx, 1);
+    result.push(chosen);
+    combinedTail.push(chosen);
+  }
+
+  return result;
+};
+
 export const Feed = ({ 
   mode = 'for_you', 
   isActive = true,
@@ -66,11 +149,16 @@ export const Feed = ({
   onFollow, 
   onMore,
   hiddenPosts = [],
+  removedPostIds = [],
+  demotedCreatorIds = [],
   interactionProps,
   onViewPost,
   onPostsLoaded,
   onRequestLocation,
   refreshTrigger = 0,
+  scrollContainerRef = null,
+  suspendPlayback = false,
+  onPostImpression = null,
 }) => {
   const { user } = useContext(UserContext) || {};
   const userId = user?.id ? String(user.id) : null;
@@ -108,6 +196,15 @@ export const Feed = ({
   const isMountedRef = useRef(true);
   const trackedImpressions = useRef(new Set());
   const feedContainerRef = useRef(null);
+  const setFeedContainerNode = useCallback(
+    (node) => {
+      feedContainerRef.current = node;
+      if (scrollContainerRef) {
+        scrollContainerRef.current = node;
+      }
+    },
+    [scrollContainerRef]
+  );
   const abortControllerRef = useRef(null);
   const retryTimerRef = useRef(null);
   const networkLowTimerRef = useRef(null);
@@ -132,8 +229,24 @@ export const Feed = ({
     stateRef.current = { posts, hasMore, cursor };
   }, [posts, hasMore, cursor]);
 
-  // Memoize hidden posts set for faster lookup
+  // Memoize hidden and removed posts sets for faster lookup
   const hiddenPostsSet = useMemo(() => new Set(hiddenPosts), [hiddenPosts]);
+  const removedPostsSet = useMemo(() => new Set((removedPostIds || []).map(String)), [removedPostIds]);
+  const demotedCreatorsRef = useRef(demotedCreatorIds);
+  demotedCreatorsRef.current = demotedCreatorIds;
+  const removedPostsRef = useRef(removedPostsSet);
+  removedPostsRef.current = removedPostsSet;
+
+  // T6b: Immediately remove posts marked not-interested / reported from current feed list + cache
+  useEffect(() => {
+    if (removedPostsSet.size === 0) return;
+    setPosts((prev) => {
+      const filtered = prev.filter((p) => !removedPostsSet.has(String(p.id)));
+      if (filtered.length === prev.length) return prev;
+      getCacheEntry(userId, mode).posts = filtered;
+      return filtered;
+    });
+  }, [removedPostsSet, userId, mode]);
 
   const fetchFeed = useCallback(async (isLoadMore = false, retryCount = 0, isManualRefresh = false, isBackground = false) => {
     const reqMode = mode;
@@ -217,7 +330,13 @@ export const Feed = ({
         const entry = getCacheEntry(reqUserId, reqMode);
 
         setPosts((prev) => {
-          const baseList = isLoadMore ? [...prev, ...incomingItems] : incomingItems;
+          const filteredIncoming = incomingItems.filter(
+            (item) => item && !removedPostsRef.current.has(String(item.id))
+          );
+          const guardedIncoming = isLoadMore
+            ? applyClientFeedGuard(prev, filteredIncoming, demotedCreatorsRef.current)
+            : applyClientFeedGuard([], filteredIncoming, demotedCreatorsRef.current);
+          const baseList = isLoadMore ? [...prev, ...guardedIncoming] : guardedIncoming;
           const newPosts = dedupePostsById(baseList);
           entry.posts = newPosts;
           return newPosts;
@@ -377,6 +496,7 @@ export const Feed = ({
             const postId = currentPosts[index]?.id;
             if (postId && trackedImpressions.current && !trackedImpressions.current.has(postId)) {
               trackedImpressions.current.add(postId);
+              onPostImpression?.(postId);
               fetch('/api/home/impression', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -462,7 +582,7 @@ export const Feed = ({
       window.removeEventListener('post_deleted', handlePostDeleted);
       window.removeEventListener('engagement_updated', handleEngagement);
     };
-  }, [mode, userId, fetchFeed, user?.following]);
+  }, [mode, userId, fetchFeed, user?.following, onPostImpression]);
 
   // Clear cache and refetch whenever authenticated user changes
   const prevUserIdRef = useRef(userId);
@@ -534,7 +654,8 @@ export const Feed = ({
 
   return (
     <div
-      ref={feedContainerRef}
+      ref={setFeedContainerNode}
+      data-testid="feed-scroll-container"
       onScroll={(e) => {
         getCacheEntry(userId, mode).scrollTop = e.target.scrollTop;
       }}
@@ -580,21 +701,18 @@ export const Feed = ({
         aria-label={`${mode.replace('_', ' ')} feed`}
         aria-busy={loading}
       >
-      <AnimatePresence>
-        {posts.map((post, index) => {
+        {posts
+          .filter((post) => post && !removedPostsSet.has(String(post.id)))
+          .map((post, index, visibleList) => {
           const isHidden = hiddenPostsSet.has(post.id);
           
           return (
-            <motion.article 
+            <article 
               key={String(post.id)} 
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
+              data-testid={`feed-card-${post.id}`}
               ref={(el) => setRef(el, index)} 
               className="w-full mb-3.5 sm:mb-4 last:mb-24 sm:last:mb-32 rounded-none sm:rounded-[20px] bg-[var(--bg-elevated,var(--bg-secondary))] border-y sm:border border-[var(--border)] shadow-[var(--shadow-sm)] px-0 sm:px-4 pt-1 pb-2.5 overflow-hidden"
-              role="article"
-              aria-label={`Post ${index + 1} of ${posts.length}`}
+              aria-label={`Post ${index + 1} of ${visibleList.length}`}
             >
               {!isHidden ? (
                 <FeedItem 
@@ -611,6 +729,7 @@ export const Feed = ({
                   interactionProps={{
                     ...interactionProps,
                     ...(onViewPost ? { onViewPost } : {}),
+                    ...(suspendPlayback ? { suspendPlayback: true } : {}),
                   }}
                 />
               ) : (
@@ -624,10 +743,9 @@ export const Feed = ({
                   </span>
                 </div>
               )}
-            </motion.article>
+            </article>
           );
         })}
-      </AnimatePresence>
       </div>
       
       {/* Loading more indicator */}

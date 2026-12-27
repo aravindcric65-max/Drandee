@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldAlert, X } from 'lucide-react';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
 
-export const ReportModal = ({ isOpen, onClose, postId, dark = false }) => {
+export const ReportModal = ({ isOpen, onClose, onSubmitted, postId, dark = false }) => {
   const [selectedReason, setSelectedReason] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const modalRef = useRef(null);
@@ -52,6 +52,7 @@ export const ReportModal = ({ isOpen, onClose, postId, dark = false }) => {
           description: REPORT_REASONS.find(r => r.id === selectedReason)?.label
         })
       });
+      onSubmitted?.(postId);
     } catch (err) {
       console.error("Report API failed", err);
     } finally {
@@ -59,7 +60,7 @@ export const ReportModal = ({ isOpen, onClose, postId, dark = false }) => {
       setSelectedReason(null);
       onClose();
     }
-  }, [selectedReason, postId, REPORT_REASONS, onClose]);
+  }, [selectedReason, postId, REPORT_REASONS, onSubmitted, onClose]);
 
   const handleKeyDown = useCallback((e, action) => {
     if (e.key === 'Enter' || e.key === ' ') {

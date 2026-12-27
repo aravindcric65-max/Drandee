@@ -25,6 +25,159 @@ const debugFeedStage = (stage, rows) => {
   });
 };
 
+// T6c: In-memory last 50 served tags per user for echo-chamber guard
+const USER_SERVED_TAGS_LIMIT = 50;
+const userServedTagsHistory = new Map();
+
+function resetEchoHistory() {
+  userServedTagsHistory.clear();
+}
+
+function isTheatreBonusEnabled() {
+  return String(process.env.THEATRE_BONUS_ENABLED ?? 'true').trim().toLowerCase() !== 'false';
+}
+
+function extractPrimaryTag(post) {
+  if (!post) return '';
+  if (Array.isArray(post.tags) && post.tags.length > 0) {
+    const clean = String(post.tags[0] || '').replace(/^#+/, '').trim().toLowerCase();
+    if (clean) return clean;
+  }
+  if (post.category) {
+    const clean = String(post.category).replace(/^#+/, '').trim().toLowerCase();
+    if (clean) return clean;
+  }
+  return '';
+}
+
+function extractCreatorKey(post) {
+  const id = post?.user_id ?? post?.creator_id ?? post?.creatorId ?? post?.creator?.id;
+  return id !== undefined && id !== null && id !== '' ? String(id) : '';
+}
+
+/**
+ * T6c: Echo-chamber + Creator cap guard.
+ * - Checks dominant tag share across last 50 served items per user.
+ * - If one tag exceeds 70%, forces the next 2 items to come from a different tag
+ *   without dropping theatre_bonus scores (pure reorder).
+ * - Caps any single creator to <= 2 appearances per 20 consecutive items.
+ */
+function applyEchoChamberAndCreatorGuard(rankedPosts, historyTags = []) {
+  if (!Array.isArray(rankedPosts) || rankedPosts.length === 0) return [];
+
+  const recentWindow = Array.isArray(historyTags)
+    ? historyTags.slice(-USER_SERVED_TAGS_LIMIT).filter(Boolean)
+    : [];
+
+  let dominantTag = null;
+  if (recentWindow.length > 0) {
+    const counts = new Map();
+    for (const tag of recentWindow) {
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+    for (const [tag, count] of counts.entries()) {
+      if (count / recentWindow.length > 0.7) {
+        dominantTag = tag;
+        break;
+      }
+    }
+  }
+
+  const remaining = [...rankedPosts];
+  const guarded = [];
+
+  const canPlaceCreator = (candidate) => {
+    const cid = extractCreatorKey(candidate);
+    if (!cid) return true;
+    const recentSlice = guarded.slice(Math.max(0, guarded.length - 19));
+    let seen = 0;
+    for (const item of recentSlice) {
+      if (extractCreatorKey(item) === cid) {
+        seen += 1;
+        if (seen >= 2) return false;
+      }
+    }
+    return true;
+  };
+
+  let forcedDiversityLeft = dominantTag ? 2 : 0;
+
+  while (remaining.length > 0) {
+    let pickIdx = -1;
+
+    if (forcedDiversityLeft > 0) {
+      pickIdx = remaining.findIndex((p) => {
+        const tag = extractPrimaryTag(p);
+        return tag !== dominantTag && canPlaceCreator(p);
+      });
+      if (pickIdx >= 0) {
+        forcedDiversityLeft -= 1;
+      }
+    }
+
+    if (pickIdx < 0) {
+      pickIdx = remaining.findIndex((p) => canPlaceCreator(p));
+    }
+
+    if (pickIdx < 0) {
+      // Every remaining item violates the 2-per-20 creator cap; stop adding duplicates
+      break;
+    }
+
+    const [picked] = remaining.splice(pickIdx, 1);
+    guarded.push(picked);
+  }
+
+  return guarded;
+}
+
+function computeTheatreScore(post, baseScore, options = {}) {
+  const bonusEnabled =
+    options.theatreBonusEnabled !== undefined
+      ? Boolean(options.theatreBonusEnabled)
+      : isTheatreBonusEnabled();
+  const safeBase = Number.isFinite(Number(baseScore)) ? Number(baseScore) : 0;
+  const avgCompletion = Number(post?.avg_completion_rate ?? 0) || 0;
+  const watchCount = Number(post?.watch_count ?? 0) || 0;
+  const totalWatchTime = Number(post?.total_watch_time ?? 0) || 0;
+  const completions = Number(post?.theatre_completions ?? 0) || 0;
+  const rewatches = Number(post?.theatre_rewatches ?? 0) || 0;
+  const upnextTaps = Number(post?.upnext_taps ?? 0) || 0;
+  const earlyExits = Number(post?.early_exits ?? 0) || 0;
+  const creatorTheatreRate = Number(post?.creator_theatre_rate ?? 0) || 0;
+
+  const avgWatchRatio = watchCount > 0 ? Math.min(totalWatchTime / watchCount / 30.0, 1.0) : 0;
+  const engagementValue = 0.5 * avgCompletion + 0.5 * avgWatchRatio;
+  const theatreBonus = bonusEnabled
+    ? 0.35 * (Math.min(completions, 5) / 5.0) +
+      0.15 * (Math.min(rewatches, 3) / 3.0) +
+      0.20 * (Math.min(upnextTaps, 5) / 5.0) -
+      0.25 * (Math.min(earlyExits, 3) / 3.0)
+    : 0;
+
+  const preTheatreScore = safeBase + 0.20 * engagementValue;
+  const creatorMultiplier = bonusEnabled
+    ? 1.0 + 0.15 * Math.min(Math.max(creatorTheatreRate, 0), 1.0)
+    : 1.0;
+  const rawTheatreContribution = bonusEnabled
+    ? (preTheatreScore + theatreBonus) * creatorMultiplier - preTheatreScore
+    : 0;
+  const cappedTheatreContribution = bonusEnabled
+    ? Math.min(rawTheatreContribution, 0.25 * Math.max(safeBase, 0))
+    : 0;
+
+  return {
+    baseScore: safeBase,
+    engagementValue,
+    theatreBonus,
+    creatorMultiplier,
+    preTheatreScore,
+    rawTheatreContribution,
+    cappedTheatreContribution,
+    score: preTheatreScore + cappedTheatreContribution,
+  };
+}
+
 // GET /api/home/feed
 router.get('/feed', authMiddleware, async (req, res) => {
   applyPrivateNoStore(res);
@@ -97,40 +250,26 @@ router.get('/feed', authMiddleware, async (req, res) => {
       });
     }
     
-    // 2. Fetch candidate posts
-    // For simplicity, we fetch recent 100 eligible posts and rank them in JS
-    // In production this would use more advanced SQL filtering for candidates
-    let candidateQuery = `
-      SELECT 
-        p.*,
-        u.username AS creator_username,
-        u.name AS creator_display_name,
-        u.profile_pic AS creator_avatar,
-        u.identity_level AS creator_identity_level,
-        EXISTS (
-          SELECT 1 FROM respects r
-          WHERE r.post_id = p.id AND r.user_id = $1
-        ) AS has_respected,
-        EXISTS (
-          SELECT 1 FROM saved_posts sp
-          WHERE sp.post_id = p.id AND sp.user_id = $1
-        ) AS has_saved
-      FROM posts p
-      JOIN users u ON p.user_id = u.id
+    // 2. Fetch candidate posts with single-pass CTE theatre stats + capped theatre boost
+    let candidateWhere = `
       WHERE 1=1
         ${getSafetyWhereClause({ isPrivileged: viewer.isPrivileged })}
+        AND p.is_deleted = false
+        AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
+        AND (p.visibility IS NULL OR p.visibility IN ('public'))
+        AND COALESCE(p.is_private, false) IS NOT TRUE
     `;
-    
+
     let candidateValues = [userId]; // userId is $1 for safety filter
 
     if (mode === 'following') {
-      candidateQuery += ` AND p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1) AND p.user_id != $1`;
+      candidateWhere += ` AND p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1) AND p.user_id != $1`;
     } else if (mode === 'local') {
       // Match creators from same city/state using already-loaded user city/state params (no scalar subqueries)
       candidateValues.push(trimmedCity, trimmedState);
       const cityParam = `$${candidateValues.length - 1}`;
       const stateParam = `$${candidateValues.length}`;
-      candidateQuery += ` AND p.user_id != $1
+      candidateWhere += ` AND p.user_id != $1
         AND (
           (
             ${cityParam} <> ''
@@ -144,8 +283,8 @@ router.get('/feed', authMiddleware, async (req, res) => {
           )
         )`;
     }
-    
-    candidateQuery += ` AND (
+
+    candidateWhere += ` AND (
       p.content_type = 'text'
       OR p.video_url IS NOT NULL
       OR p.image_url IS NOT NULL
@@ -153,12 +292,144 @@ router.get('/feed', authMiddleware, async (req, res) => {
 
     if (parsedCursor) {
       candidateValues.push(parsedCursor);
-      candidateQuery += ` AND p.id < $${candidateValues.length}`;
+      candidateWhere += ` AND p.id < $${candidateValues.length}`;
     }
+
+    const theatreEnabled = isTheatreBonusEnabled();
+    candidateValues.push(theatreEnabled);
+    const flagParam = `$${candidateValues.length}`;
 
     const candidateLimit = Math.min(Math.max(parsedLimit * 3, 60), 100);
     candidateValues.push(candidateLimit);
-    candidateQuery += ` ORDER BY p.created_at DESC, p.id DESC LIMIT $${candidateValues.length}`;
+    const limitParam = `$${candidateValues.length}`;
+
+    const candidateQuery = `
+      WITH theatre_post_stats AS (
+        SELECT
+          CASE
+            WHEN fe.event_type = 'upnext_tap' AND (fe.meta->>'from_post') ~ '^[0-9]+$'
+              THEN (fe.meta->>'from_post')::int
+            ELSE fe.post_id
+          END AS post_id,
+          COALESCE(p_src.user_id, p_src.creator_id) AS creator_id,
+          COUNT(*) FILTER (WHERE fe.event_type = 'open')::double precision AS theatre_opens,
+          COUNT(*) FILTER (WHERE fe.event_type = 'completion')::double precision AS theatre_completions,
+          COUNT(*) FILTER (WHERE fe.event_type = 'rewatch')::double precision AS theatre_rewatches,
+          COUNT(*) FILTER (WHERE fe.event_type = 'upnext_tap')::double precision AS upnext_taps,
+          COUNT(*) FILTER (WHERE fe.event_type = 'exit_early')::double precision AS early_exits
+        FROM feed_events fe
+        LEFT JOIN posts p_src
+          ON p_src.id = CASE
+            WHEN fe.event_type = 'upnext_tap' AND (fe.meta->>'from_post') ~ '^[0-9]+$'
+              THEN (fe.meta->>'from_post')::int
+            ELSE fe.post_id
+          END
+        WHERE fe.event_type IN ('open', 'completion', 'rewatch', 'upnext_tap', 'exit_early')
+        GROUP BY 1, 2
+      ),
+      creator_theatre_stats AS (
+        SELECT
+          creator_id,
+          COALESCE(
+            SUM(theatre_completions)::double precision
+              / NULLIF(SUM(theatre_opens)::double precision, 0),
+            0
+          ) AS creator_theatre_rate
+        FROM theatre_post_stats
+        WHERE creator_id IS NOT NULL
+        GROUP BY creator_id
+      ),
+      base_candidates AS (
+        SELECT 
+          p.*,
+          u.username AS creator_username,
+          u.name AS creator_display_name,
+          u.profile_pic AS creator_avatar,
+          u.identity_level AS creator_identity_level,
+          EXISTS (
+            SELECT 1 FROM respects r
+            WHERE r.post_id = p.id AND r.user_id = $1
+          ) AS has_respected,
+          EXISTS (
+            SELECT 1 FROM saved_posts sp
+            WHERE sp.post_id = p.id AND sp.user_id = $1
+          ) AS has_saved,
+          COALESCE(ts.theatre_opens, 0)::double precision AS theatre_opens,
+          COALESCE(ts.theatre_completions, 0)::double precision AS theatre_completions,
+          COALESCE(ts.theatre_rewatches, 0)::double precision AS theatre_rewatches,
+          COALESCE(ts.upnext_taps, 0)::double precision AS upnext_taps,
+          COALESCE(ts.early_exits, 0)::double precision AS early_exits,
+          COALESCE(cts.creator_theatre_rate, 0)::double precision AS creator_theatre_rate,
+          (
+            0.45 * EXP(-GREATEST(EXTRACT(EPOCH FROM (NOW() - COALESCE(p.created_at, NOW()))), 0) / 259200.0)
+            + 0.35 * LEAST(
+                (
+                  COALESCE(p.total_respects, 0)::double precision * 1.0
+                  + COALESCE(p.comment_count, 0)::double precision * 2.0
+                  + COALESCE(p.share_count, 0)::double precision * 3.0
+                  + COALESCE(p.save_count, 0)::double precision * 4.0
+                ) / GREATEST(COALESCE(p.watch_count, 1), 1)::double precision / 2.0,
+                1.0
+              )
+            + 0.20 * CASE
+                WHEN EXISTS (
+                  SELECT 1 FROM follows f_rel
+                  WHERE f_rel.follower_id = $1 AND f_rel.following_id = p.user_id
+                ) THEN 1.0
+                ELSE 0.25
+              END
+          )::double precision AS base_score,
+          (
+            0.5 * COALESCE(p.avg_completion_rate, 0)::double precision
+            + 0.5 * LEAST(
+                COALESCE(
+                  COALESCE(p.total_watch_time, 0)::double precision
+                    / NULLIF(p.watch_count, 0)::double precision
+                    / 30.0,
+                  0
+                ),
+                1.0
+              )
+          )::double precision AS engagement_value,
+          (
+            0.35 * LEAST(COALESCE(ts.theatre_completions, 0)::double precision, 5.0) / 5.0
+            + 0.15 * LEAST(COALESCE(ts.theatre_rewatches, 0)::double precision, 3.0) / 3.0
+            + 0.20 * LEAST(COALESCE(ts.upnext_taps, 0)::double precision, 5.0) / 5.0
+            - 0.25 * LEAST(COALESCE(ts.early_exits, 0)::double precision, 3.0) / 3.0
+          )::double precision AS theatre_bonus
+        FROM posts p
+        JOIN users u ON p.user_id = u.id
+        LEFT JOIN theatre_post_stats ts ON ts.post_id = p.id
+        LEFT JOIN creator_theatre_stats cts ON cts.creator_id = COALESCE(p.user_id, p.creator_id)
+        ${candidateWhere}
+      ),
+      scored_candidates AS (
+        SELECT
+          bc.*,
+          (bc.base_score + 0.20 * bc.engagement_value) AS pre_theatre_score,
+          (
+            (
+              (bc.base_score + 0.20 * bc.engagement_value + bc.theatre_bonus)
+              * (1.0 + 0.15 * LEAST(COALESCE(bc.creator_theatre_rate, 0), 1.0))
+            )
+            - (bc.base_score + 0.20 * bc.engagement_value)
+          ) AS raw_theatre_contribution
+        FROM base_candidates bc
+      )
+      SELECT
+        sc.*,
+        (
+          sc.pre_theatre_score
+          + CASE
+              WHEN ${flagParam}::boolean
+                THEN LEAST(sc.raw_theatre_contribution, 0.25 * GREATEST(sc.base_score, 0))
+              ELSE 0::double precision
+            END
+        ) AS feed_score
+      FROM scored_candidates sc
+      ORDER BY feed_score DESC, sc.created_at DESC, sc.id DESC
+      LIMIT ${limitParam}
+    `;
     
     const candidatesResult = await pool.query(candidateQuery, candidateValues);
     debugFeedStage("1-sql-candidates", candidatesResult.rows);
@@ -175,10 +446,16 @@ router.get('/feed', authMiddleware, async (req, res) => {
     } else {
       rankedPosts = candidateRows.map(post => rankForYou(post, userContext));
     }
+    rankedPosts = rankedPosts.map((post) => ({
+      ...post,
+      finalScore: computeTheatreScore(post, post.finalScore, { theatreBonusEnabled: theatreEnabled }).score,
+    }));
     debugFeedStage("3-ranking", rankedPosts);
     
-    // 4. Apply Diversity and Rhythm Engine
-    const finalFeed = applyDiversityEngine(rankedPosts, parsedLimit);
+    // 4. Apply Diversity and Rhythm Engine + T6c Echo-Chamber & Creator Cap guard
+    const diversityFeed = applyDiversityEngine(rankedPosts, Math.min(rankedPosts.length, Math.max(parsedLimit * 2, parsedLimit)));
+    const userHistoryTags = userServedTagsHistory.get(String(userId)) || [];
+    const finalFeed = applyEchoChamberAndCreatorGuard(diversityFeed, userHistoryTags).slice(0, parsedLimit);
     debugFeedStage("4-diversity", finalFeed);
     
     const { formatPost } = require('../models/postModel');
@@ -187,6 +464,13 @@ router.get('/feed', authMiddleware, async (req, res) => {
       const original = candidateById.get(rankedPost.id);
       return formatPost(original ? { ...original, ...rankedPost } : rankedPost);
     });
+    const servedTags = finalFeed.map(extractPrimaryTag).filter(Boolean);
+    if (servedTags.length > 0) {
+      userServedTagsHistory.set(
+        String(userId),
+        [...userHistoryTags, ...servedTags].slice(-USER_SERVED_TAGS_LIMIT)
+      );
+    }
     debugFeedStage("5-formatting", formattedPosts);
     
     const nextCursor = formattedPosts.length > 0 
@@ -289,5 +573,10 @@ router.post('/watch-event', authMiddleware, async (req, res) => {
     res.status(500).json({ success: false, error: 'Server error' });
   }
 });
+
+router.computeTheatreScore = computeTheatreScore;
+router.applyEchoChamberAndCreatorGuard = applyEchoChamberAndCreatorGuard;
+router.resetEchoHistory = resetEchoHistory;
+router.isTheatreBonusEnabled = isTheatreBonusEnabled;
 
 module.exports = router;

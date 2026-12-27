@@ -170,6 +170,7 @@ const loadUserSafetyLists = async (pool, userId) => {
       notInterested,
       reports,
       userResult,
+      contentPrefs,
     ] = await Promise.all([
       pool.query(
         `SELECT blocked_id FROM user_blocks WHERE blocker_id = $1`,
@@ -195,6 +196,11 @@ const loadUserSafetyLists = async (pool, userId) => {
         `SELECT id FROM users WHERE id = $1`,
         [userId]
       ),
+      pool.query(
+        `SELECT hidden_category FROM user_content_preferences
+         WHERE user_id = $1 AND created_at >= NOW() - INTERVAL '7 days'`,
+        [userId]
+      ).catch(() => ({ rows: [] })),
     ]);
 
     // Separate hard and soft blocks - NEW!
@@ -206,12 +212,19 @@ const loadUserSafetyLists = async (pool, userId) => {
       blockedUserIds.add(blockId);
     });
 
+    const suppressedCreatorTags = new Set(
+      (contentPrefs?.rows || [])
+        .map((r) => String(r.hidden_category || ''))
+        .filter((k) => k.startsWith('t6_suppress:'))
+    );
+
     const safetyLists = {
       blockedUserIds: new Set(blocksOut.rows.map((r) => toId(r.blocked_id))),
       blockedByUserIds: new Set(blocksIn.rows.map((r) => toId(r.blocker_id))),
       mutedCreatorIds: new Set(mutes.rows.map((r) => toId(r.muted_id))),
       notInterestedPostIds: new Set(notInterested.rows.map((r) => toId(r.post_id))),
       reportedPostIds: new Set(reports.rows.map((r) => toId(r.post_id))),
+      suppressedCreatorTags,
       softBlockedUserIds,
       blockedKeywords: userResult.rows[0]?.blocked_keywords || [],
       sensitivityPreference: userResult.rows[0]?.sensitivity_preference || "medium",
@@ -319,6 +332,7 @@ const filterCandidates = (candidates, safetyLists) => {
     mutedCreatorIds = new Set(),
     notInterestedPostIds = new Set(),
     reportedPostIds = new Set(),
+    suppressedCreatorTags = new Set(),
     softBlockedUserIds = new Set(),
     blockedKeywords = [],
     sensitivityPreference = "medium",
@@ -332,7 +346,7 @@ const filterCandidates = (candidates, safetyLists) => {
     }
 
     const postId = toId(post.id);
-    const creatorId = toId(post.creatorId);
+    const creatorId = toId(post.creatorId ?? post.creator_id ?? post.user_id);
 
     // Exclude deleted posts
     if (post.isDeleted === true) {
@@ -380,6 +394,19 @@ const filterCandidates = (candidates, safetyLists) => {
     // Exclude reported posts
     if (reportedPostIds.has(postId)) {
       return false;
+    }
+
+    // Exclude 7-day not-interested creator/tag suppressions
+    if (suppressedCreatorTags.size > 0 && creatorId) {
+      if (suppressedCreatorTags.has(`t6_suppress:${creatorId}`)) {
+        return false;
+      }
+      const postTags = Array.isArray(post.tags) ? post.tags : [];
+      const firstTag = postTags[0] || post.category || "";
+      const normTag = cleanString(String(firstTag).replace(/^#+/, ""));
+      if (normTag && suppressedCreatorTags.has(`t6_suppress:${creatorId}:${normTag}`)) {
+        return false;
+      }
     }
 
     // Exclude protected-account posts unless viewer is owner, approved follower, or admin/moderator
