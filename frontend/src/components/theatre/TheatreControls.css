@@ -1,0 +1,319 @@
+.theatre-controls-root {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.theatre-tap-surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  z-index: 1;
+}
+
+.theatre-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  transition: opacity 180ms ease;
+}
+
+.theatre-chrome--visible {
+  opacity: 1;
+  pointer-events: none;
+}
+
+.theatre-chrome--hidden {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.theatre-chrome--hidden * {
+  pointer-events: none !important;
+}
+
+/* Soft 3D glass chip (approved strictly for Theatre Mode) */
+.theatre-chip {
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: transform 120ms ease, background 150ms ease;
+}
+
+.theatre-chip:active {
+  transform: scale(0.95);
+}
+
+.theatre-icon-chip {
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.theatre-label-chip {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.theatre-play-btn {
+  width: 64px;
+  height: 64px;
+  min-width: 64px;
+  min-height: 64px;
+  padding: 0;
+}
+
+/* Top bar */
+.theatre-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: calc(var(--theatre-safe-top, 0px) + 12px) calc(var(--theatre-safe-right, 0px) + 14px) 8px calc(var(--theatre-safe-left, 0px) + 14px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.theatre-chrome--visible .theatre-top-bar {
+  pointer-events: auto;
+}
+
+.theatre-title {
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(46vw, 420px);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+}
+
+.theatre-top-spacer {
+  flex: 1 1 0%;
+  min-width: 4px;
+}
+
+.theatre-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.theatre-menu-anchor {
+  position: relative;
+}
+
+.theatre-popover-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 132px;
+  background: rgba(18, 18, 21, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 30;
+  pointer-events: auto;
+}
+
+.theatre-menu-item {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.theatre-menu-item:hover,
+.theatre-menu-item:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  outline: none;
+}
+
+.theatre-menu-item--active {
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.theatre-menu-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: #FF073A;
+  flex-shrink: 0;
+}
+
+/* Centre transport */
+.theatre-center-row {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  z-index: 3;
+}
+
+/* Right engagement rail (lower-right) */
+.theatre-right-rail {
+  position: absolute;
+  right: calc(var(--theatre-safe-right, 0px) + 14px);
+  bottom: calc(var(--theatre-safe-bottom, 0px) + 64px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  z-index: 4;
+}
+
+/* Bottom seek bar */
+.theatre-bottom-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 8px calc(var(--theatre-safe-right, 0px) + 16px) calc(var(--theatre-safe-bottom, 0px) + 14px) calc(var(--theatre-safe-left, 0px) + 16px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  z-index: 4;
+}
+
+.theatre-time-text {
+  font-size: 12px;
+  font-weight: 600;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums;
+  min-width: 36px;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
+}
+
+.theatre-seek-hitbox {
+  position: relative;
+  flex: 1 1 0%;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.theatre-seek-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.theatre-seek-buffered {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.38);
+}
+
+.theatre-seek-progress {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  border-radius: 999px;
+  background: #FF073A;
+}
+
+.theatre-seek-thumb {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #FFFFFF;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
+/* Double-tap seek ripples */
+.theatre-ripple {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 72px;
+  height: 72px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 6;
+}
+
+.theatre-ripple--left {
+  left: 16%;
+}
+
+.theatre-ripple--right {
+  right: 16%;
+}
+
+/* Toast */
+.theatre-toast {
+  position: absolute;
+  top: calc(var(--theatre-safe-top, 0px) + 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(18, 18, 21, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #FFFFFF;
+  pointer-events: none;
+  z-index: 25;
+}
