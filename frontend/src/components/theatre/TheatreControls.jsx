@@ -121,6 +121,7 @@ export const TheatreControls = ({
   onClose,
   playing: playingProp = false,
   duration: durationProp = 0,
+  renderAboveSeekBar = null,
 }) => {
   const theatreCtx = useTheatreContext();
   const registerChildExit = theatreCtx?.registerChildExit;
@@ -448,6 +449,7 @@ export const TheatreControls = ({
 
   const effectiveDuration = videoDuration > 0 ? videoDuration : Number(durationProp) || 0;
   const progressPct = effectiveDuration > 0 ? Math.max(0, Math.min(100, (currentTime / effectiveDuration) * 100)) : 0;
+  const nearEnd = effectiveDuration > 0 && currentTime / effectiveDuration >= 0.92;
 
   const seekBy = useCallback(
     (deltaSec) => {
@@ -670,6 +672,10 @@ export const TheatreControls = ({
   };
 
   const displayTitle = creator && title ? `${title} · @${creator}` : title || (creator ? `@${creator}` : '');
+  const aboveSeekNode =
+    typeof renderAboveSeekBar === 'function'
+      ? renderAboveSeekBar({ controlsVisible, nearEnd, progressPct })
+      : null;
 
   return (
     <div className="theatre-controls-root" data-testid="theatre-controls-root">
@@ -874,7 +880,11 @@ export const TheatreControls = ({
         </div>
 
         {/* Lower-right vertical engagement rail */}
-        <div data-testid="theatre-right-rail" className="theatre-right-rail" {...stopAndTrackHover}>
+        <div
+          data-testid="theatre-right-rail"
+          className={`theatre-right-rail${aboveSeekNode ? ' theatre-right-rail--above-rail' : ''}`}
+          {...stopAndTrackHover}
+        >
           <button
             type="button"
             data-testid="theatre-respect-btn"
@@ -978,6 +988,17 @@ export const TheatreControls = ({
           </span>
         </div>
       </div>
+
+      {/* Above-seek slot (e.g. UpNextRail): remains interactive on controls OR nearEnd (>=92%) */}
+      {aboveSeekNode && (
+        <div
+          data-testid="theatre-above-seek-slot"
+          className="theatre-above-seek-slot"
+          {...stopAndTrackHover}
+        >
+          {aboveSeekNode}
+        </div>
+      )}
     </div>
   );
 };

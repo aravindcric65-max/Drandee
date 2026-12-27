@@ -1,7 +1,8 @@
-import React, { useState, useContext, useCallback, useMemo, Suspense } from 'react';
+import React, { useState, useContext, useCallback, useMemo, useRef, useEffect, Suspense } from 'react';
 import FeedModeTabs from '../components/home/FeedModeTabs';
 import { Feed } from '../components/home/Feed';
 import { UserContext } from '../context/UserContext';
+import { useSettings } from '../context/SettingsContext';
 import { Search, Bell, RefreshCw, MapPin } from 'lucide-react';
 import { detectApproximateCityRegion } from '../utils/locationLookup';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -9,8 +10,35 @@ import { AnimatePresence, motion } from 'framer-motion';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useReelsSound } from '../hooks/useReelsSound';
 import { lazyWithRetry, lazyNamedWithRetry } from '../utils/lazyWithRetry';
 import ErrorBoundary from '../components/ErrorBoundary';
+import TheatreMode from '../components/theatre/TheatreMode';
+import TheatreControls from '../components/theatre/TheatreControls';
+import UpNextRail from '../components/theatre/UpNextRail';
+import { resolveMediaUrl } from '../utils/mediaUrl';
+import { trackEvent } from '../utils/analytics';
+
+function buildTheatreSources(post) {
+  if (!post) return [];
+  const rawQualities = post.qualities || post.content?.qualities;
+  const list = [];
+  if (Array.isArray(rawQualities)) {
+    for (const q of rawQualities) {
+      if (!q) continue;
+      const src = resolveMediaUrl(q.src || q.url);
+      if (q.label && src) list.push({ label: String(q.label), src });
+    }
+  } else if (rawQualities && typeof rawQualities === 'object') {
+    for (const [label, url] of Object.entries(rawQualities)) {
+      const src = resolveMediaUrl(url);
+      if (label && src) list.push({ label, src });
+    }
+  }
+  if (list.length > 0) return list;
+  const singleSrc = resolveMediaUrl(post.media_url || post.content?.videoUrl || post.videoUrl || post.video_url);
+  return singleSrc ? [{ label: 'Auto', src: singleSrc }] : [];
+}
 
 const Navbar = lazyWithRetry(() => import('../components/Navbar'));
 const MoreMenu = lazyWithRetry(() => import('../components/home/MoreMenu'));
@@ -77,13 +105,37 @@ const Home = () => {
     }));
   }, [feedMode]);
   const isDesktop = useMediaQuery('(min-width: 1024px)');
-  
-  // Overlays state
+  const prefersReducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const { preferences } = useSettings() || {};
+
+  // Overlays & Theatre state
   const [activeAudioPost, setActiveAudioPost] = useState(null);
+  const [activeTheatrePost, setActiveTheatrePost] = useState(null);
+  const [isTheatreClosing, setIsTheatreClosing] = useState(false);
+  const [watchedTheatreIds, setWatchedTheatreIds] = useState([]);
+  const feedScrollRef = useRef(null);
+  const savedFeedScrollTopRef = useRef(0);
+  const resumeFeedVideoRef = useRef(null);
+  const restoreFocusElRef = useRef(null);
+  const theatreVideoRef = useRef(null);
+  const theatreOpenedAtRef = useRef(0);
+  const theatreCloseTimerRef = useRef(null);
 
   React.useEffect(() => { document.title = 'Feed — Drandee'; }, []);
-  
-  const { giveRespect, savePost, incrementShare, unreadCount, muteCreator, user, updateUser } = useContext(UserContext) || {};
+
+  const { giveRespect, savePost, incrementShare, unreadCount, muteCreator, user, updateUser, markWatched } = useContext(UserContext) || {};
+  const dataSaverMode = Boolean(
+    preferences?.dataSaverMode || user?.data_saver_mode || user?.dataSaverMode
+  );
+  const {
+    onAutoplayBlockedMute: onTheatreBlockedMute,
+    onUnmutedPlaySuccess: onTheatreUnmutedPlaySuccess,
+  } = useReelsSound({
+    activePostId: activeTheatrePost?.id ?? null,
+    activeVideoRef: theatreVideoRef,
+    paused: false,
+    dataSaverMode,
+  });
   const [showLocationPrompt, setShowLocationPrompt] = useState(false);
   const [locationBusy, setLocationBusy] = useState(false);
   const [locationError, setLocationError] = useState('');
@@ -162,9 +214,224 @@ const Home = () => {
     }
   }, [savePost]);
 
+  const recordTheatreWatch = useCallback((post) => {
+    if (!post?.id) return;
+    const elapsedMs = theatreOpenedAtRef.current
+      ? Math.max(0, Date.now() - theatreOpenedAtRef.current)
+      : 0;
+    trackEvent('video_view', { surface: 'theatre', content_type: 'video' });
+    fetch('/api/home/watch-event', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        postId: post.id,
+        event: 'theatre_watch',
+        watchTime: elapsedMs,
+      }),
+    }).catch(() => {});
+  }, []);
+
+  const pauseAllFeedVideos = useCallback(() => {
+    const scope = feedScrollRef.current || document;
+    const videos = scope.querySelectorAll?.('video') || [];
+    videos.forEach((v) => {
+      try {
+        v.pause?.();
+      } catch {
+        // ignore
+      }
+    });
+  }, []);
+
+  const handleOpenTheatre = useCallback(
+    (post, meta = {}) => {
+      if (!post?.id) return;
+      if (theatreCloseTimerRef.current) {
+        clearTimeout(theatreCloseTimerRef.current);
+        theatreCloseTimerRef.current = null;
+      }
+      savedFeedScrollTopRef.current = feedScrollRef.current ? feedScrollRef.current.scrollTop : 0;
+      resumeFeedVideoRef.current = meta.wasPlaying ? meta.videoEl : null;
+      restoreFocusElRef.current =
+        meta.triggerEl || (typeof document !== 'undefined' ? document.activeElement : null);
+
+      pauseAllFeedVideos();
+
+      theatreOpenedAtRef.current = Date.now();
+      setIsTheatreClosing(false);
+      setActiveTheatrePost(post);
+      setWatchedTheatreIds((prev) =>
+        prev.includes(String(post.id)) ? prev : [...prev, String(post.id)]
+      );
+      markWatched?.(post.id, 'home_theatre');
+      trackEvent('video_view', { surface: 'theatre', content_type: 'video' });
+    },
+    [pauseAllFeedVideos, markWatched]
+  );
+
+  const finalizeCloseTheatre = useCallback(() => {
+    setActiveTheatrePost(null);
+    setIsTheatreClosing(false);
+    const savedScroll = savedFeedScrollTopRef.current;
+    const scroller = feedScrollRef.current;
+    if (scroller) {
+      scroller.scrollTop = savedScroll;
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          if (feedScrollRef.current) feedScrollRef.current.scrollTop = savedScroll;
+        });
+      }
+    }
+    const vidToResume = resumeFeedVideoRef.current;
+    resumeFeedVideoRef.current = null;
+    if (vidToResume && typeof vidToResume.play === 'function') {
+      try {
+        Promise.resolve(vidToResume.play()).catch(() => {});
+      } catch {
+        // ignore autoplay resume error
+      }
+    }
+    const focusTarget = restoreFocusElRef.current;
+    restoreFocusElRef.current = null;
+    if (focusTarget && typeof focusTarget.focus === 'function') {
+      setTimeout(() => {
+        try {
+          focusTarget.focus({ preventScroll: true });
+        } catch {
+          focusTarget.focus();
+        }
+        if (feedScrollRef.current) feedScrollRef.current.scrollTop = savedScroll;
+      }, 0);
+    }
+  }, []);
+
+  const handleCloseTheatre = useCallback(() => {
+    if (!activeTheatrePost || isTheatreClosing) return;
+    recordTheatreWatch(activeTheatrePost);
+    if (theatreVideoRef.current) {
+      try {
+        theatreVideoRef.current.pause?.();
+      } catch {
+        // ignore
+      }
+    }
+    if (prefersReducedMotion) {
+      finalizeCloseTheatre();
+      return;
+    }
+    setIsTheatreClosing(true);
+    theatreCloseTimerRef.current = setTimeout(() => {
+      theatreCloseTimerRef.current = null;
+      finalizeCloseTheatre();
+    }, 180);
+  }, [activeTheatrePost, isTheatreClosing, prefersReducedMotion, recordTheatreWatch, finalizeCloseTheatre]);
+
+  const handleSelectUpNext = useCallback(
+    (nextPost) => {
+      if (!nextPost?.id) return;
+      if (activeTheatrePost) {
+        recordTheatreWatch(activeTheatrePost);
+      }
+      if (theatreVideoRef.current) {
+        try {
+          theatreVideoRef.current.pause?.();
+        } catch {
+          // ignore
+        }
+      }
+      theatreOpenedAtRef.current = Date.now();
+      setActiveTheatrePost(nextPost);
+      setWatchedTheatreIds((prev) =>
+        prev.includes(String(nextPost.id)) ? prev : [...prev, String(nextPost.id)]
+      );
+      markWatched?.(nextPost.id, 'home_theatre');
+      trackEvent('video_view', { surface: 'theatre', content_type: 'video' });
+    },
+    [activeTheatrePost, recordTheatreWatch, markWatched]
+  );
+
+  useEffect(() => {
+    return () => {
+      if (theatreCloseTimerRef.current) clearTimeout(theatreCloseTimerRef.current);
+    };
+  }, []);
+
+  // Autoplay theatre video with sound-first policy + NotAllowedError muted fallback
+  useEffect(() => {
+    const v = theatreVideoRef.current;
+    if (!activeTheatrePost || !v || typeof v.play !== 'function') return undefined;
+    let cancelled = false;
+    try {
+      v.muted = dataSaverMode;
+    } catch {
+      // ignore
+    }
+    try {
+      const p = v.play();
+      if (p && typeof p.then === 'function') {
+        p.then(
+          () => {
+            if (!cancelled && !v.muted) onTheatreUnmutedPlaySuccess?.();
+          },
+          (err) => {
+            if (cancelled || err?.name === 'AbortError') return;
+            onTheatreBlockedMute?.();
+            try {
+              v.muted = true;
+              Promise.resolve(v.play()).catch(() => {});
+            } catch {
+              // ignore
+            }
+          }
+        );
+      } else if (!v.muted) {
+        onTheatreUnmutedPlaySuccess?.();
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        onTheatreBlockedMute?.();
+      }
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTheatrePost, dataSaverMode, onTheatreBlockedMute, onTheatreUnmutedPlaySuccess]);
+
+  const currentFeedItems = useMemo(
+    () =>
+      (postsByMode[feedMode] || []).filter(
+        (p) => p && p.id != null && !String(p.type || '').startsWith('module_')
+      ),
+    [postsByMode, feedMode]
+  );
+
+  const upNextPosts = useMemo(() => {
+    if (!activeTheatrePost) return [];
+    const idx = currentFeedItems.findIndex((p) => String(p.id) === String(activeTheatrePost.id));
+    const trailing = idx >= 0 ? currentFeedItems.slice(idx + 1) : currentFeedItems;
+    return trailing
+      .filter(
+        (p) =>
+          String(p.id) !== String(activeTheatrePost.id) &&
+          !watchedTheatreIds.includes(String(p.id))
+      )
+      .slice(0, 6);
+  }, [activeTheatrePost, currentFeedItems, watchedTheatreIds]);
+
+  const theatreSources = useMemo(() => buildTheatreSources(activeTheatrePost), [activeTheatrePost]);
+
+  const resolvedTheatrePost = useMemo(() => {
+    if (!activeTheatrePost) return null;
+    return (
+      currentFeedItems.find((p) => String(p.id) === String(activeTheatrePost.id)) ||
+      activeTheatrePost
+    );
+  }, [currentFeedItems, activeTheatrePost]);
+
   const feedInteractionProps = useMemo(() => ({
     onAudioClick: (post) => setActiveAudioPost(post),
     onTagClick: (tag) => navigate(`/tag/${String(tag).replace(/^#+/, '')}`),
+    onOpenTheatre: handleOpenTheatre,
     onViewsClick: (postId, creatorId) => {
       const matched = (postsByMode[feedMode] || []).find((p) => String(p.id) === String(postId));
       setActiveViewsInfo({
@@ -173,7 +440,7 @@ const Home = () => {
         viewCount: matched?.stats?.views ?? matched?.views ?? matched?.watchCount ?? 0,
       });
     },
-  }), [feedMode, navigate, postsByMode, user?.id]);
+  }), [feedMode, navigate, postsByMode, user?.id, handleOpenTheatre]);
   
   return (
     <>
@@ -281,6 +548,8 @@ const Home = () => {
                 onRequestLocation={handleOpenLocationPrompt}
                 refreshTrigger={refreshTriggerByMode[feedMode] || 0}
                 interactionProps={feedInteractionProps}
+                scrollContainerRef={feedScrollRef}
+                suspendPlayback={Boolean(activeTheatrePost)}
               />
             </div>
           </section>
@@ -461,6 +730,74 @@ const Home = () => {
           />
         </Suspense>
       )}
+
+      <TheatreMode
+        open={Boolean(resolvedTheatrePost)}
+        exiting={isTheatreClosing}
+        onClose={() => {
+          if (activeCommentPostId || activeSharePostId || activeSavePostId) return;
+          handleCloseTheatre();
+        }}
+      >
+        {resolvedTheatrePost && (
+          <div className="relative w-full h-full flex items-center justify-center bg-black">
+            <video
+              key={String(resolvedTheatrePost.id)}
+              ref={theatreVideoRef}
+              data-testid="theatre-player-video"
+              src={theatreSources[0]?.src || ''}
+              poster={resolveMediaUrl(
+                resolvedTheatrePost.content?.thumbnailUrl ||
+                  resolvedTheatrePost.thumbnailUrl ||
+                  resolvedTheatrePost.thumbnail ||
+                  null
+              ) || undefined}
+              playsInline
+              className="w-full h-full object-contain bg-black"
+            />
+            <TheatreControls
+              videoRef={theatreVideoRef}
+              sources={theatreSources}
+              title={resolvedTheatrePost.caption || resolvedTheatrePost.content?.caption || ''}
+              creator={resolvedTheatrePost.creator?.username || resolvedTheatrePost.creatorUsername || ''}
+              respected={Boolean(
+                resolvedTheatrePost.userInteraction?.hasRespected ||
+                  resolvedTheatrePost.hasRespected ||
+                  resolvedTheatrePost.has_respected
+              )}
+              saved={Boolean(
+                resolvedTheatrePost.userInteraction?.hasSaved ||
+                  resolvedTheatrePost.hasSaved ||
+                  resolvedTheatrePost.has_saved ||
+                  user?.savedPosts?.includes(resolvedTheatrePost.id)
+              )}
+              onRespect={() => giveRespect?.(resolvedTheatrePost.id)}
+              onSave={() => {
+                const isCurrentlySaved = Boolean(
+                  resolvedTheatrePost.userInteraction?.hasSaved ||
+                    resolvedTheatrePost.hasSaved ||
+                    resolvedTheatrePost.has_saved ||
+                    user?.savedPosts?.includes(resolvedTheatrePost.id)
+                );
+                handleSave(resolvedTheatrePost.id, isCurrentlySaved);
+              }}
+              onComment={() => handleComment(resolvedTheatrePost.id)}
+              onShare={() => handleShare(resolvedTheatrePost.id)}
+              onClose={handleCloseTheatre}
+              playing={true}
+              duration={resolvedTheatrePost.duration || (resolvedTheatrePost.durationMs ? resolvedTheatrePost.durationMs / 1000 : 0)}
+              renderAboveSeekBar={({ controlsVisible, nearEnd }) => (
+                <UpNextRail
+                  items={upNextPosts}
+                  visible={controlsVisible || nearEnd}
+                  onSelect={handleSelectUpNext}
+                  reducedMotion={prefersReducedMotion}
+                />
+              )}
+            />
+          </div>
+        )}
+      </TheatreMode>
       </ErrorBoundary>
     </>
   );

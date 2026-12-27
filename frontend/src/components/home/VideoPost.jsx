@@ -15,11 +15,17 @@ export function resolveVideoAspectRatio(post, naturalSize = null) {
   return resolveFeedMediaAspectRatio(post, naturalSize);
 }
 
+export function isTheatreEligiblePost(post, naturalSize = null) {
+  const { ratio } = resolveVideoAspectRatio(post, naturalSize);
+  return ratio >= 1.5;
+}
+
 export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const { preferences } = useSettings() || {};
   const autoplayEnabled = preferences?.autoplayVideos !== false;
   const dataSaverMode = !!preferences?.dataSaverMode;
   const videoRef = useRef(null);
+  const videoContainerRef = useRef(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const [progress, setProgress] = useState(0);
@@ -57,12 +63,15 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     [post, naturalSize]
   );
 
+  const isTheatreEligible = !videoError && Boolean(videoUrl) && resolvedAspectRatio >= 1.5;
+  const suspendPlayback = Boolean(interactionProps?.suspendPlayback);
+
   // Autoplay when active and enabled in Feed Preferences (never loop on broken media)
   useEffect(() => {
     const video = videoRef.current;
     if (!video || videoError || !videoUrl || isMediaFailed(videoUrl)) return;
 
-    if (isActive && autoplayEnabled) {
+    if (isActive && autoplayEnabled && !suspendPlayback) {
       const playPromise = video.play();
       if (playPromise !== undefined) {
         playPromise
@@ -77,12 +86,12 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     } else {
       video.pause();
       setIsPlaying(false);
-      if (!isActive) {
+      if (!isActive && !suspendPlayback) {
         video.currentTime = 0;
         firedEvents.current = new Set();
       }
     }
-  }, [isActive, autoplayEnabled, post, videoError, videoUrl]);
+  }, [isActive, autoplayEnabled, suspendPlayback, post, videoError, videoUrl]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -124,13 +133,13 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     }
     
     const now = Date.now();
-    if (now - lastTapRef.current < 500) return; // Debounce duplicate events
+    if (now - lastTapRef.current < 350) return; // Debounce duplicate click/dblclick events
     lastTapRef.current = now;
     
     // Get click coordinates relative to the container
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = (e.clientX ?? rect.left + rect.width / 2) - rect.left;
+    const y = (e.clientY ?? rect.top + rect.height / 2) - rect.top;
     
     const newBurst = { id: Date.now(), x, y };
     setBursts(prev => [...prev, newBurst]);
@@ -255,23 +264,36 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
       {/* Video Content */}
       <div className="mt-1.5 lg:flex lg:flex-row lg:gap-3 lg:items-center">
       <div
+        ref={videoContainerRef}
         data-testid={`video-container-${post.id}`}
         className="relative w-full lg:flex-1 bg-[var(--bg-secondary)] border-y sm:border border-[var(--border)] rounded-none sm:rounded-[20px] overflow-hidden flex items-center justify-center group cursor-pointer focus:outline-none focus:ring-2 focus:ring-[var(--primary)]/50"
         style={{
           aspectRatio: String(resolvedAspectRatio),
         }}
         onDoubleClick={handleDoubleClick}
-        onClick={() => {
-          if (clickTimerRef.current) {
-            // Second click within delay window — this is a double-click
-            clearTimeout(clickTimerRef.current);
-            clickTimerRef.current = null;
+        onClick={(e) => {
+          if (e?.detail >= 2 || clickTimerRef.current) {
+            // Second tap or native multi-click within 260ms — treat as double-tap Respect and cancel single-tap
+            if (clickTimerRef.current) {
+              clearTimeout(clickTimerRef.current);
+              clickTimerRef.current = null;
+            }
+            handleDoubleClick(e);
             return;
           }
+          const targetEl = videoContainerRef.current;
           clickTimerRef.current = setTimeout(() => {
             clickTimerRef.current = null;
-            interactionProps?.onViewPost?.(post.id, post);
-          }, 250);
+            if (isTheatreEligible && typeof interactionProps?.onOpenTheatre === 'function') {
+              interactionProps.onOpenTheatre(post, {
+                triggerEl: targetEl,
+                videoEl: videoRef.current,
+                wasPlaying: Boolean(videoRef.current ? !videoRef.current.paused : isPlaying),
+              });
+            } else {
+              interactionProps?.onViewPost?.(post.id, post);
+            }
+          }, 260);
         }}
         onKeyDown={handleKeyDown}
         tabIndex={0}
@@ -305,6 +327,14 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
               onError={handleVideoError}
               aria-label={post.caption || 'Video content'}
             />
+            {isTheatreEligible && typeof interactionProps?.onOpenTheatre === 'function' && (
+              <div
+                data-testid="video-theatre-hint"
+                className="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full bg-black/65 text-white text-[11px] font-medium pointer-events-none border border-white/15"
+              >
+                Tap for theatre
+              </div>
+            )}
           </>
         ) : (
           <div

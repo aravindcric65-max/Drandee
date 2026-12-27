@@ -36,7 +36,7 @@ export function detectTheatrePlatform(nav = typeof navigator !== 'undefined' ? n
   return { isIOS, isAndroid, isDesktop };
 }
 
-export const TheatreMode = ({ open, onClose, children }) => {
+export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
   const overlayRef = useRef(null);
   const [rotated, setRotated] = useState(false);
   const [hasChildExit, setHasChildExit] = useState(false);
@@ -211,7 +211,7 @@ export const TheatreMode = ({ open, onClose, children }) => {
         role="dialog"
         aria-modal="true"
         aria-label="Theatre mode"
-        className={`theatre-overlay${rotated ? ' theatre-rotated' : ''}`}
+        className={`theatre-overlay${rotated ? ' theatre-rotated' : ''}${exiting ? ' theatre-overlay--exiting' : ''}`}
         onPointerDown={handlePointerDown}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}

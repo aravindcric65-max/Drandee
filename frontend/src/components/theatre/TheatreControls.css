@@ -203,6 +203,19 @@
   z-index: 4;
 }
 
+.theatre-right-rail--above-rail {
+  bottom: calc(var(--theatre-safe-bottom, 0px) + 216px);
+}
+
+.theatre-above-seek-slot {
+  position: absolute;
+  left: calc(var(--theatre-safe-left, 0px) + 16px);
+  right: calc(var(--theatre-safe-right, 0px) + 16px);
+  bottom: calc(var(--theatre-safe-bottom, 0px) + 56px);
+  z-index: 5;
+  pointer-events: none;
+}
+
 /* Bottom seek bar */
 .theatre-bottom-bar {
   position: absolute;

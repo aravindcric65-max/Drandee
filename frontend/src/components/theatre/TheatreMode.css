@@ -9,7 +9,7 @@
   height: 100vh;
   height: 100dvh;
   background: #000000;
-  z-index: 950;
+  z-index: 90;
   overflow: hidden;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -42,6 +42,28 @@
   z-index: 1;
 }
 
+@keyframes theatreStageEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes theatreStageExit {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
 .theatre-stage {
   position: relative;
   width: 100%;
@@ -50,6 +72,20 @@
   align-items: center;
   justify-content: center;
   z-index: 2;
+  animation: theatreStageEnter 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.theatre-overlay--exiting .theatre-stage {
+  animation: theatreStageExit 180ms ease-in forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .theatre-stage,
+  .theatre-overlay--exiting .theatre-stage {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
 }
 
 .theatre-shell-exit-btn {

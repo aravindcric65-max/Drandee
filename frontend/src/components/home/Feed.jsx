@@ -71,6 +71,8 @@ export const Feed = ({
   onPostsLoaded,
   onRequestLocation,
   refreshTrigger = 0,
+  scrollContainerRef = null,
+  suspendPlayback = false,
 }) => {
   const { user } = useContext(UserContext) || {};
   const userId = user?.id ? String(user.id) : null;
@@ -108,6 +110,15 @@ export const Feed = ({
   const isMountedRef = useRef(true);
   const trackedImpressions = useRef(new Set());
   const feedContainerRef = useRef(null);
+  const setFeedContainerNode = useCallback(
+    (node) => {
+      feedContainerRef.current = node;
+      if (scrollContainerRef) {
+        scrollContainerRef.current = node;
+      }
+    },
+    [scrollContainerRef]
+  );
   const abortControllerRef = useRef(null);
   const retryTimerRef = useRef(null);
   const networkLowTimerRef = useRef(null);
@@ -534,7 +545,8 @@ export const Feed = ({
 
   return (
     <div
-      ref={feedContainerRef}
+      ref={setFeedContainerNode}
+      data-testid="feed-scroll-container"
       onScroll={(e) => {
         getCacheEntry(userId, mode).scrollTop = e.target.scrollTop;
       }}
@@ -611,6 +623,7 @@ export const Feed = ({
                   interactionProps={{
                     ...interactionProps,
                     ...(onViewPost ? { onViewPost } : {}),
+                    ...(suspendPlayback ? { suspendPlayback: true } : {}),
                   }}
                 />
               ) : (
