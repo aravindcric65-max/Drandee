@@ -33,11 +33,15 @@ export const UpNextRail = ({
   items = [],
   visible = false,
   onSelect,
+  onCreatorClick,
+  onMoreVideos,
   reducedMotion = false,
 }) => {
-  if (!visible || !Array.isArray(items) || items.length === 0) {
+  if (!visible) {
     return null;
   }
+
+  const list = Array.isArray(items) ? items : [];
 
   return (
     <section
@@ -46,9 +50,37 @@ export const UpNextRail = ({
       className={`up-next-rail${reducedMotion ? ' up-next-rail--reduced' : ''}`}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="up-next-header">Up next</div>
+      <div className="up-next-header-row">
+        <span className="up-next-header">Up next</span>
+        {typeof onMoreVideos === 'function' && (
+          <button
+            type="button"
+            data-testid="up-next-more-videos-btn"
+            className="up-next-more-btn"
+            onClick={() => onMoreVideos()}
+          >
+            More videos
+          </button>
+        )}
+      </div>
+      {list.length === 0 ? (
+        <div className="up-next-empty-row">
+          {typeof onMoreVideos === 'function' ? (
+            <button
+              type="button"
+              data-testid="up-next-empty-trigger"
+              className="up-next-empty-trigger"
+              onClick={() => onMoreVideos()}
+            >
+              Browse More videos
+            </button>
+          ) : (
+            <span className="up-next-empty-text">No suggestions right now</span>
+          )}
+        </div>
+      ) : (
       <div className="up-next-scroller" role="list">
-        {items.map((item, idx) => {
+        {list.map((item, idx) => {
           const thumbSrc = resolveMediaUrl(
             item.content?.thumbnailUrl ||
               item.thumbnailUrl ||
@@ -62,21 +94,30 @@ export const UpNextRail = ({
             item.creator?.avatarUrl || item.creatorAvatarUrl || item.profilePic || null
           );
           const title = item.caption || item.content?.caption || item.content?.text || 'Untitled post';
+          const creatorId = item.creator?.id ?? item.creatorId ?? item.user_id ?? null;
+          const creatorUsername = item.creator?.username || item.creatorUsername || null;
           const rawHandle =
-            item.creator?.username || item.creatorUsername || item.creator?.displayName || 'creator';
+            creatorUsername || item.creator?.displayName || 'creator';
           const handle = `@${String(rawHandle).replace(/^@+/, '')}`;
           const respects = item.stats?.respects ?? item.totalRespects ?? item.respects ?? 0;
           const durationLabel = formatDurationLabel(item);
 
           return (
-            <button
+            <div
               key={String(item.id)}
-              type="button"
               role="listitem"
               data-testid={`up-next-card-${item.id}`}
               className="up-next-card"
               style={reducedMotion ? undefined : { animationDelay: `${idx * 30}ms` }}
               onClick={() => onSelect?.(item, idx)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelect?.(item, idx);
+                }
+              }}
+              tabIndex={0}
+              aria-label={`Play ${title}`}
             >
               <div className="up-next-thumb">
                 <MediaThumb
@@ -96,17 +137,32 @@ export const UpNextRail = ({
               <div className="up-next-meta">
                 <span className="up-next-title">{title}</span>
                 <div className="up-next-sub">
-                  <span className="up-next-creator">{handle}</span>
+                  {typeof onCreatorClick === 'function' && (creatorId || creatorUsername) ? (
+                    <button
+                      type="button"
+                      data-testid={`up-next-creator-link-${item.id}`}
+                      className="up-next-creator up-next-creator-btn"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onCreatorClick({ id: creatorId, username: creatorUsername });
+                      }}
+                    >
+                      {handle}
+                    </button>
+                  ) : (
+                    <span className="up-next-creator">{handle}</span>
+                  )}
                   <span className="up-next-respects">
                     <RespectIcon active={false} filled={true} size={11} />
                     <span>{formatCompactCount(respects)}</span>
                   </span>
                 </div>
               </div>
-            </button>
+            </div>
           );
         })}
       </div>
+      )}
     </section>
   );
 };

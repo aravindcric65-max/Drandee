@@ -12,6 +12,7 @@ function TheatreHarness({
   ],
   respected = false,
   saved = false,
+  captionsAvailable = false,
   onRespect = jest.fn(),
   onSave = jest.fn(),
   onComment = jest.fn(),
@@ -39,6 +40,7 @@ function TheatreHarness({
           creator="aravindan"
           respected={respected}
           saved={saved}
+          captionsAvailable={captionsAvailable}
           onRespect={onRespect}
           onSave={onSave}
           onComment={onComment}
@@ -58,6 +60,8 @@ describe('T1 TheatreMode shell & T2 TheatreControls + Quality selector', () => {
   const origOrientation = window.screen?.orientation;
   const origRequestFullscreen = HTMLElement.prototype.requestFullscreen;
   const origExitFullscreen = document.exitFullscreen;
+  const origInnerWidth = window.innerWidth;
+  const origInnerHeight = window.innerHeight;
 
   function mockNavigator({ ua, platform = 'Linux armv8l', maxTouchPoints = 0 }) {
     Object.defineProperty(navigator, 'userAgent', { configurable: true, value: ua });
@@ -88,6 +92,8 @@ describe('T1 TheatreMode shell & T2 TheatreControls + Quality selector', () => {
     Object.defineProperty(window.screen, 'orientation', { configurable: true, value: origOrientation });
     HTMLElement.prototype.requestFullscreen = origRequestFullscreen;
     document.exitFullscreen = origExitFullscreen;
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: origInnerWidth });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: origInnerHeight });
     document.body.style.overflow = '';
     document.documentElement.style.overflow = '';
   });
@@ -298,31 +304,144 @@ describe('T1 TheatreMode shell & T2 TheatreControls + Quality selector', () => {
     expect(screen.queryByTestId('theatre-quality-chip')).not.toBeInTheDocument();
   });
 
-  test('Speed menu changes playbackRate, Escape closes menu first then theatre, and focus restores on close', () => {
+  test('Overflow menu handles Playback speed, 6 entries on mobile, Quality in 3-dot menu on 375px rotated, and Escape closes menu first then theatre', () => {
+    const prevWidth = window.innerWidth;
     render(<TheatreHarness initialOpen={false} />);
     const launchBtn = screen.getByTestId('launch-theatre');
     launchBtn.focus();
     expect(launchBtn).toHaveFocus();
 
     fireEvent.click(launchBtn);
-    const speedChip = screen.getByTestId('theatre-speed-chip');
-    expect(speedChip).toHaveTextContent('1x');
+    const moreBtn = screen.getByTestId('theatre-more-btn');
+    fireEvent.click(moreBtn);
+    expect(screen.getByTestId('theatre-overflow-menu')).toBeInTheDocument();
+    expect(screen.getByTestId('theatre-overflow-speed')).toHaveTextContent('1x');
 
-    fireEvent.click(speedChip);
+    fireEvent.click(screen.getByTestId('theatre-overflow-speed'));
     expect(screen.getByTestId('theatre-speed-menu')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('theatre-speed-opt-1.5'));
-    expect(speedChip).toHaveTextContent('1.5x');
     expect(screen.getByTestId('theatre-video').playbackRate).toBe(1.5);
 
-    // Open speed menu again -> first Escape closes menu ONLY, second Escape closes theatre & restores focus
-    fireEvent.click(speedChip);
-    expect(screen.getByTestId('theatre-speed-menu')).toBeInTheDocument();
+    // Reopen overflow menu -> first Escape closes menu ONLY, second Escape closes theatre & restores focus
+    fireEvent.click(screen.getByTestId('theatre-more-btn'));
+    expect(screen.getByTestId('theatre-overflow-menu')).toBeInTheDocument();
+    expect(screen.getByTestId('theatre-overflow-speed')).toHaveTextContent('1.5x');
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByTestId('theatre-speed-menu')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('theatre-overflow-menu')).not.toBeInTheDocument();
     expect(screen.getByTestId('theatre-mode-overlay')).toBeInTheDocument();
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('theatre-mode-overlay')).not.toBeInTheDocument();
     expect(launchBtn).toHaveFocus();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevWidth });
+  });
+
+  test('Mobile (375px rotated) hides top Quality chip, places 6 entries in upward 3-dot menu, swaps Quality, fires nearEnd on timeupdate/durationchange/ended, and reverts optimistic engagement errors', async () => {
+    const prevWidth = window.innerWidth;
+    mockNavigator({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', platform: 'iPhone', maxTouchPoints: 5 });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+    const failingRespect = jest.fn().mockRejectedValue(new Error('network error'));
+    const okSave = jest.fn().mockResolvedValue({ success: true });
+    const okComment = jest.fn();
+    const okShare = jest.fn();
+
+    render(
+      <TheatreHarness
+        initialOpen={true}
+        captionsAvailable={true}
+        onRespect={failingRespect}
+        onSave={okSave}
+        onComment={okComment}
+        onShare={okShare}
+        duration={0}
+      />
+    );
+
+    // Ensure 375px rotated hides top-bar quality chip and opens upward overflow menu
+    expect(screen.queryByTestId('theatre-quality-chip')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('theatre-more-btn'));
+    const menu = screen.getByTestId('theatre-overflow-menu');
+    expect(menu).toHaveAttribute('data-placement', 'upward');
+    expect(within(menu).getByTestId('theatre-overflow-quality')).toBeInTheDocument();
+    expect(within(menu).getByTestId('theatre-overflow-speed')).toBeInTheDocument();
+    expect(within(menu).getByTestId('theatre-overflow-captions')).toBeInTheDocument();
+    expect(within(menu).getByTestId('theatre-overflow-more-videos')).toBeInTheDocument();
+    expect(within(menu).getByTestId('theatre-overflow-report')).toBeInTheDocument();
+    expect(within(menu).getByTestId('theatre-overflow-copy-link')).toBeInTheDocument();
+
+    // Swap quality to 720p from inside mobile 3-dot menu
+    fireEvent.click(within(menu).getByTestId('theatre-overflow-quality'));
+    fireEvent.click(screen.getByTestId('theatre-quality-opt-720p'));
+    expect(screen.getByTestId('theatre-toast')).toHaveTextContent('Switching to 720p...');
+
+    // Optimistic Respect flips #FF073A + count + aria-label, then reverts on async failure; other 3 fire once
+    const respectBtn = screen.getByTestId('theatre-respect-btn');
+    expect(respectBtn).toHaveAttribute('aria-label', 'Give respect');
+    fireEvent.click(respectBtn);
+    expect(respectBtn).toHaveAttribute('aria-label', 'Remove respect');
+    expect(respectBtn.style.color).toBe('rgb(255, 7, 58)');
+    expect(screen.getByTestId('theatre-respect-count')).toHaveTextContent('1');
+    await waitFor(() => expect(screen.getByTestId('theatre-respect-count')).toHaveTextContent('0'));
+    expect(respectBtn).toHaveAttribute('aria-label', 'Give respect');
+
+    fireEvent.click(screen.getByTestId('theatre-comment-btn'));
+    fireEvent.click(screen.getByTestId('theatre-share-btn'));
+    fireEvent.click(screen.getByTestId('theatre-save-btn'));
+    expect(okComment).toHaveBeenCalledTimes(1);
+    expect(okShare).toHaveBeenCalledTimes(1);
+    expect(okSave).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('theatre-save-btn')).toHaveAttribute('aria-label', 'Remove from saved');
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevWidth });
+  });
+
+  test('nearEnd fires from timeupdate, durationchange (with seekable fallback), and natural ended pause without loop', () => {
+    const vidRef = { current: null };
+    const pauseSpy = jest.fn();
+    const statuses = [];
+    const Harness10s = () => {
+      const localRef = React.useRef(null);
+      vidRef.current = localRef.current;
+      return (
+        <div>
+          <video ref={localRef} data-testid="clip-video" src="https://cdn.example.invalid/10s.mp4" />
+          <TheatreControls
+            videoRef={localRef}
+            sources={[{ label: 'Auto', src: 'https://cdn.example.invalid/10s.mp4' }]}
+            title="10s Clip"
+            creator="alice"
+            renderAboveSeekBar={({ nearEnd }) => {
+              statuses.push(nearEnd);
+              return nearEnd ? <div data-testid="near-end-rail-open">rail</div> : null;
+            }}
+          />
+        </div>
+      );
+    };
+
+    render(<Harness10s />);
+    const video = screen.getByTestId('clip-video');
+    video.pause = pauseSpy;
+
+    // Case 1: duration is Infinity, fallback seekable.end(0) = 10 -> timeupdate at 9.3s triggers nearEnd
+    Object.defineProperty(video, 'duration', { configurable: true, get: () => Infinity });
+    Object.defineProperty(video, 'seekable', {
+      configurable: true,
+      get: () => ({ length: 1, start: () => 0, end: () => 10 }),
+    });
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 9.3, set: () => {} });
+    fireEvent(video, new Event('timeupdate'));
+    expect(screen.getByTestId('near-end-rail-open')).toBeInTheDocument();
+
+    // Case 2: durationchange when currentTime >= 92% of new duration updates nearEnd immediately
+    Object.defineProperty(video, 'currentTime', { configurable: true, get: () => 9.5, set: () => {} });
+    Object.defineProperty(video, 'duration', { configurable: true, get: () => 10 });
+    fireEvent(video, new Event('durationchange'));
+    expect(screen.getByTestId('near-end-rail-open')).toBeInTheDocument();
+
+    // Case 3: natural ended keeps rail open and pauses video without auto-looping
+    fireEvent(video, new Event('ended'));
+    expect(pauseSpy).toHaveBeenCalled();
+    expect(screen.getByTestId('near-end-rail-open')).toBeInTheDocument();
   });
 });

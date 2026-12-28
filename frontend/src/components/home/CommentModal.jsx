@@ -1,13 +1,32 @@
 import React, { useState, useContext, useEffect, useRef, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { UserContext } from '../../context/UserContext';
 import { SendIcon } from '../reels/ReelsIcons';
 import { useNavigate } from 'react-router-dom';
-import { Pin } from 'lucide-react';
+import { Pin, X } from 'lucide-react';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
+import { useTheatrePanelPlacement } from '../theatre/TheatrePanelHost';
 
-export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = false }) => {
+export const CommentModal = ({
+  isOpen,
+  onClose,
+  postId,
+  postCreatorId,
+  dark = false,
+  theatrePlacement = false,
+  portalTarget = null,
+  isRotated = false,
+  reducedMotion = false,
+}) => {
   const { user, postComments, addComment} = useContext(UserContext) || {};
+  const { targetEl: theatrePortalTarget, isSidePanel } = useTheatrePanelPlacement({
+    enabled: theatrePlacement,
+    isOpen,
+    portalTarget,
+    isRotated,
+  });
+  const isDarkPanel = dark || theatrePlacement;
   const [cmtText, setCmtText] = useState('');
   const [isSending, setIsSending] = useState(false);
   const [replyTo, setReplyTo] = useState(null);
@@ -145,7 +164,143 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
     [hasMoreComments]
   );
 
-  return (
+  const modalContent = theatrePlacement ? (
+    isOpen ? (
+      <div
+        data-testid="comment-modal-overlay"
+        data-theatre-placement={isSidePanel ? 'side-panel' : 'bottom-sheet'}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Comments"
+        className={`theatre-panel-backdrop ${isSidePanel ? 'theatre-panel-backdrop--side' : 'theatre-panel-backdrop--sheet'}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose?.();
+        }}
+      >
+        <div
+          data-testid="comment-modal-sheet"
+          ref={modalRef}
+          onClick={(e) => e.stopPropagation()}
+          className={`${isSidePanel ? 'theatre-side-panel' : 'theatre-bottom-sheet-panel'}${reducedMotion ? ' theatre-panel--reduced' : ''} relative`}
+        >
+          <div className="w-full pt-2.5 pb-3 flex flex-col items-center border-b border-white/10 bg-[#121215] relative shrink-0">
+            {!isSidePanel && (
+              <div
+                data-testid="comment-modal-handle"
+                style={{ width: 36, height: 4 }}
+                className="bg-white/20 rounded-full mb-2.5 cursor-pointer shrink-0"
+                onClick={onClose}
+              />
+            )}
+            <h3 className="text-white font-bold text-base tracking-wide">Comments</h3>
+            <p className="text-[#9CA3AF] text-[11px] mt-1 font-medium">{comments.length} comments</p>
+            <button
+              type="button"
+              data-testid="theatre-panel-close-btn"
+              aria-label="Close comments"
+              className="theatre-panel-close-btn"
+              onClick={onClose}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div ref={commentsListRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 space-y-5">
+            {topLevelComments.length === 0 ? (
+              <div className="w-full h-full flex flex-col items-center justify-center text-white/50 text-sm py-12">
+                <p>No comments yet. Be the first!</p>
+              </div>
+            ) : (
+              <>
+                {visibleTopComments.map((cmt) => (
+                  <div key={cmt.id} className="flex flex-col gap-2">
+                    <div className="flex gap-3 group">
+                      <div onClick={() => handleNavigateToProfile(cmt.userId)} className="w-9 h-9 rounded-full bg-[#FF073A] flex items-center justify-center text-white font-bold text-xs shrink-0 cursor-pointer">
+                        {cmt.user ? cmt.user.charAt(0).toUpperCase() : 'U'}
+                      </div>
+                      <div className="flex flex-col flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span onClick={() => handleNavigateToProfile(cmt.userId)} className="text-[#9CA3AF] text-xs font-semibold cursor-pointer">@{cmt.user}</span>
+                          {cmt.is_pinned && <Pin size={10} className="text-[#FF073A] fill-[#FF073A]" />}
+                        </div>
+                        <span className="text-white text-sm mt-0.5 whitespace-pre-wrap">{cmt.text}</span>
+                        <div className="flex items-center gap-4 mt-1">
+                          <span className="text-[10px] text-white/50 hover:text-white cursor-pointer" onClick={() => { setReplyTo(cmt); inputRef.current?.focus(); }}>Reply</span>
+                          {isPostAuthor && (
+                            <span className="text-[10px] text-white/50 hover:text-white cursor-pointer" onClick={() => handlePinToggle(cmt.id)}>{cmt.is_pinned ? 'Unpin' : 'Pin'}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="pl-12 flex flex-col gap-3 mt-1">
+                      {(repliesByParent.get(cmt.id) || []).map((reply) => (
+                        <div key={reply.id} className="flex gap-3">
+                          <div onClick={() => handleNavigateToProfile(reply.userId)} className="w-7 h-7 rounded-full bg-[#991B1B] flex items-center justify-center text-white font-bold text-[10px] shrink-0 cursor-pointer">
+                            {reply.user ? reply.user.charAt(0).toUpperCase() : 'U'}
+                          </div>
+                          <div className="flex flex-col flex-1 min-w-0">
+                            <span onClick={() => handleNavigateToProfile(reply.userId)} className="text-[#9CA3AF] text-[10px] font-semibold cursor-pointer">@{reply.user}</span>
+                            <span className="text-white text-xs mt-0.5 whitespace-pre-wrap">{reply.text}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {hasMoreComments && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      data-testid="comments-load-more"
+                      onClick={() => setVisibleCount((n) => n + 20)}
+                      className="min-h-[44px] px-4 rounded-full text-xs font-semibold border border-white/15 text-white bg-[#1C1C22]"
+                    >
+                      Load more comments ({topLevelComments.length - visibleCount} remaining)
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="w-full flex flex-col bg-[#121215] border-t border-white/10 shrink-0 pb-[env(safe-area-inset-bottom)]">
+            {replyTo && (
+              <div className="px-4 py-2 bg-[#1C1C22] border-b border-white/10 flex justify-between items-center">
+                <span className="text-xs text-[#9CA3AF]">Replying to @{replyTo.user}</span>
+                <button onClick={() => setReplyTo(null)} className="text-xs text-white">Cancel</button>
+              </div>
+            )}
+            {commentError && (
+              <div
+                role="alert"
+                className="mx-3 mt-2 rounded-lg border border-[#FF073A]/40 bg-[#FF073A]/10 px-3 py-1.5 text-xs font-medium text-white"
+              >
+                {commentError}
+              </div>
+            )}
+            <div className="p-3 flex items-center gap-2">
+              <input
+                ref={inputRef}
+                type="text"
+                aria-label="Add a comment"
+                placeholder="Add a comment..."
+                value={cmtText}
+                onPointerDown={() => setIsTyping(true)}
+                onChange={(e) => { setIsTyping(true); setCmtText(e.target.value); }}
+                onKeyDown={handleKeyDown}
+                disabled={isSending}
+                className="flex-1 bg-[#1C1C22] border border-white/15 text-white placeholder-[#9CA3AF] rounded-full px-4 py-2.5 text-sm focus:outline-none focus:border-[#FF073A]"
+              />
+              <button type="button" onClick={handleSend} disabled={!cmtText.trim() || isSending} aria-label="Send comment" title="Send comment" className="w-11 h-11 rounded-full bg-[#FF073A] flex items-center justify-center text-white disabled:opacity-50 transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF073A]/60">
+                <SendIcon />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    ) : null
+  ) : (
     <AnimatePresence>
       {isOpen && (
         <div
@@ -153,7 +308,7 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
           role="dialog"
           aria-modal="true"
           aria-label="Comments"
-          className={`fixed inset-0 z-[210] flex items-end justify-center sm:px-4 ${dark ? 'bg-black/55' : 'bg-black/45'}`}
+          className={`fixed inset-0 z-[210] flex items-end justify-center sm:px-4 ${isDarkPanel ? 'bg-black/55' : 'bg-black/45'}`}
           onClick={onClose}
         >
           <motion.div
@@ -173,7 +328,7 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
               willChange: isAnimating ? 'transform' : 'auto',
               transition: 'height 180ms cubic-bezier(0.22, 1, 0.36, 1)',
             }}
-            className={`w-full sm:max-w-[540px] ${isTyping || cmtText.length > 0 ? 'h-[70dvh]' : 'h-[50dvh]'} min-h-[320px] max-h-[70dvh] z-[220] ${dark ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t border-[var(--border)] rounded-t-[20px] flex flex-col shadow-2xl overflow-hidden overscroll-contain relative`}
+            className={`w-full sm:max-w-[540px] ${isTyping || cmtText.length > 0 ? 'h-[70dvh]' : 'h-[50dvh]'} min-h-[320px] max-h-[70dvh] z-[220] ${isDarkPanel ? 'bg-[var(--bg-elevated)]' : 'bg-[var(--bg-primary)]'} border-t border-[var(--border)] rounded-t-[20px] flex flex-col shadow-2xl overflow-hidden overscroll-contain relative`}
           >
             <div className={`w-full pt-2.5 pb-3 flex flex-col items-center border-b border-[var(--border)] bg-[var(--bg-secondary)] relative shrink-0`}>
               <div
@@ -182,13 +337,13 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
                 className="bg-white/20 rounded-full mb-2.5 cursor-pointer shrink-0"
                 onClick={onClose}
               />
-              <h3 className={`${dark ? 'text-white' : 'text-[var(--text-primary)]'} font-bold text-base tracking-wide`}>Comments</h3>
-              <p className={`${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-[11px] mt-1 font-medium`}>{comments.length} comments</p>
+              <h3 className={`${isDarkPanel ? 'text-white' : 'text-[var(--text-primary)]'} font-bold text-base tracking-wide`}>Comments</h3>
+              <p className={`${isDarkPanel ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-[11px] mt-1 font-medium`}>{comments.length} comments</p>
             </div>
             
             <div ref={commentsListRef} onScroll={handleListScroll} className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
               {topLevelComments.length === 0 ? (
-                <div className={`w-full h-full flex flex-col items-center justify-center ${dark ? 'text-white/40' : 'text-[var(--text-secondary)]'} text-sm py-12`}>
+                <div className={`w-full h-full flex flex-col items-center justify-center ${isDarkPanel ? 'text-white/40' : 'text-[var(--text-secondary)]'} text-sm py-12`}>
                   <p>No comments yet. Be the first!</p>
                 </div>
               ) : (
@@ -201,14 +356,14 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
                         </div>
                         <div className="flex flex-col flex-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <span onClick={() => handleNavigateToProfile(cmt.userId)} className={`${dark ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-xs font-semibold cursor-pointer`}>@{cmt.user}</span>
+                            <span onClick={() => handleNavigateToProfile(cmt.userId)} className={`${isDarkPanel ? 'text-white/60' : 'text-[var(--text-secondary)]'} text-xs font-semibold cursor-pointer`}>@{cmt.user}</span>
                             {cmt.is_pinned && <Pin size={10} className="text-[var(--primary)] fill-[var(--primary)]" />}
                           </div>
-                          <span className={`${dark ? 'text-white' : 'text-[var(--text-primary)]'} text-sm mt-0.5 whitespace-pre-wrap`}>{cmt.text}</span>
+                          <span className={`${isDarkPanel ? 'text-white' : 'text-[var(--text-primary)]'} text-sm mt-0.5 whitespace-pre-wrap`}>{cmt.text}</span>
                           <div className="flex items-center gap-4 mt-1">
-                            <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => { setReplyTo(cmt); inputRef.current?.focus(); }}>Reply</span>
+                            <span className={`text-[10px] ${isDarkPanel ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => { setReplyTo(cmt); inputRef.current?.focus(); }}>Reply</span>
                             {isPostAuthor && (
-                              <span className={`text-[10px] ${dark ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => handlePinToggle(cmt.id)}>{cmt.is_pinned ? 'Unpin' : 'Pin'}</span>
+                              <span className={`text-[10px] ${isDarkPanel ? 'text-white/40 hover:text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'} cursor-pointer`} onClick={() => handlePinToggle(cmt.id)}>{cmt.is_pinned ? 'Unpin' : 'Pin'}</span>
                             )}
                           </div>
                         </div>
@@ -279,5 +434,10 @@ export const CommentModal = ({ isOpen, onClose, postId, postCreatorId, dark = fa
       )}
     </AnimatePresence>
   );
+
+  if (theatrePlacement && theatrePortalTarget) {
+    return createPortal(modalContent, theatrePortalTarget);
+  }
+  return modalContent;
 };
 export default CommentModal;

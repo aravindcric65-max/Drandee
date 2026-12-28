@@ -3,9 +3,12 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Home, {
   selectUpNextPosts,
+  selectSuggestedVideos,
+  resolveProfilePath,
   evaluateWellbeingThreshold,
   getNotInterestedRemovalIds,
 } from './Home';
+import SuggestSheet from '../components/theatre/SuggestSheet';
 import { applyClientFeedGuard } from '../components/home/Feed';
 import { UserContext } from '../context/UserContext';
 import { SettingsContext } from '../context/SettingsContext';
@@ -114,11 +117,16 @@ describe('T3 Home Feed Theatre integration & T4 UpNextRail', () => {
   let origMatchMedia;
   let origPlay;
   let origPause;
+  let origPointerEvent;
   let playMock;
   let pauseMock;
 
   beforeEach(() => {
     jest.useFakeTimers();
+    origPointerEvent = global.PointerEvent;
+    if (typeof global.PointerEvent === 'undefined') {
+      global.PointerEvent = class PointerEvent extends MouseEvent {};
+    }
     origFetch = global.fetch;
     origIntersectionObserver = window.IntersectionObserver;
     origMatchMedia = window.matchMedia;
@@ -163,6 +171,11 @@ describe('T3 Home Feed Theatre integration & T4 UpNextRail', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+    if (origPointerEvent === undefined) {
+      delete global.PointerEvent;
+    } else {
+      global.PointerEvent = origPointerEvent;
+    }
     global.fetch = origFetch;
     window.IntersectionObserver = origIntersectionObserver;
     window.matchMedia = origMatchMedia;
@@ -465,7 +478,8 @@ describe('T3 Home Feed Theatre integration & T4 UpNextRail', () => {
     // Change quality + speed inside controls -> quality_change & speed_change fire
     fireEvent.click(screen.getByTestId('theatre-quality-chip'));
     fireEvent.click(screen.getByTestId('theatre-quality-opt-720p'));
-    fireEvent.click(screen.getByTestId('theatre-speed-chip'));
+    fireEvent.click(screen.getByTestId('theatre-more-btn'));
+    fireEvent.click(screen.getByTestId('theatre-overflow-speed'));
     fireEvent.click(screen.getByTestId('theatre-speed-opt-1.5'));
 
     const qEv = theatreCalls().find((c) => c.body.event === 'quality_change');
@@ -734,5 +748,93 @@ describe('T3 Home Feed Theatre integration & T4 UpNextRail', () => {
     fireEvent.click(screen.getByTestId('video-container-405'));
     act(() => { jest.advanceTimersByTime(260); });
     expect(screen.queryByTestId('up-next-card-406')).not.toBeInTheDocument();
+  });
+
+  test('SuggestSheet 4+2+2+1+1 composition, swipe up opens SuggestSheet, tap swaps video, skeleton/empty states, YouTube comment panel keeps video playing, and profile links close theatre then navigate', async () => {
+    const now = Date.now();
+    const richFeed = [
+      { id: 700, type: 'video', aspectRatio: '16:9', caption: 'Active post', videoUrl: 'https://cdn.example.invalid/700.mp4', tags: ['cinema'], creatorId: 10, creator: { id: 10, username: 'director10' }, finalScore: 1.0 },
+      { id: 701, type: 'video', aspectRatio: '16:9', caption: 'Same 1', videoUrl: 'https://cdn.example.invalid/701.mp4', tags: ['cinema'], creatorId: 10, creator: { id: 10, username: 'director10' }, finalScore: 0.99 },
+      { id: 702, type: 'video', aspectRatio: '16:9', caption: 'Same 2', videoUrl: 'https://cdn.example.invalid/702.mp4', tags: ['cinema'], creatorId: 11, creator: { id: 11, username: 'u11' }, finalScore: 0.98 },
+      { id: 703, type: 'video', aspectRatio: '16:9', caption: 'Same 3', videoUrl: 'https://cdn.example.invalid/703.mp4', tags: ['cinema'], creatorId: 12, creator: { id: 12, username: 'u12' }, finalScore: 0.97 },
+      { id: 704, type: 'video', aspectRatio: '16:9', caption: 'Same 4', videoUrl: 'https://cdn.example.invalid/704.mp4', tags: ['cinema'], creatorId: 13, creator: { id: 13, username: 'u13' }, finalScore: 0.96 },
+      { id: 705, type: 'video', aspectRatio: '9:16', caption: 'Adj 1', videoUrl: 'https://cdn.example.invalid/705.mp4', tags: ['music'], creatorId: 14, creator: { id: 14, username: 'u14' }, finalScore: 0.95 },
+      { id: 706, type: 'video', aspectRatio: '16:9', caption: 'Adj 2', videoUrl: 'https://cdn.example.invalid/706.mp4', tags: ['music'], creatorId: 15, creator: { id: 15, username: 'u15' }, finalScore: 0.94 },
+      { id: 707, type: 'video', aspectRatio: '16:9', caption: 'Trend 1', videoUrl: 'https://cdn.example.invalid/707.mp4', tags: ['food'], city: 'Chennai', isTrending: true, creatorId: 16, creator: { id: 16, username: 'u16' }, finalScore: 0.93 },
+      { id: 708, type: 'video', aspectRatio: '16:9', caption: 'Trend 2', videoUrl: 'https://cdn.example.invalid/708.mp4', tags: ['tech'], city: 'Chennai', isTrending: true, creatorId: 17, creator: { id: 17, username: 'u17' }, finalScore: 0.92 },
+      { id: 709, type: 'video', aspectRatio: '16:9', caption: 'New <24h', videoUrl: 'https://cdn.example.invalid/709.mp4', tags: ['news'], createdAt: new Date(now - 3600 * 1000).toISOString(), creatorId: 18, creator: { id: 18, username: 'u18' }, finalScore: 0.91 },
+      { id: 710, type: 'video', aspectRatio: '16:9', caption: 'Surprise', videoUrl: 'https://cdn.example.invalid/710.mp4', tags: ['sports'], creatorId: 99, creator: { id: 99, username: 'surfer99' }, finalScore: 0.70 },
+    ];
+
+    const composed = selectSuggestedVideos({
+      activePost: richFeed[0],
+      candidatePosts: richFeed,
+      watchedTags: ['music'],
+      watchedCreators: ['10', '14'],
+      userCity: 'Chennai',
+      nowMs: now,
+    });
+    expect(composed.map((p) => p.id)).toEqual([701, 702, 703, 704, 705, 706, 707, 708, 709, 710]);
+
+    // Profile route preference: id first, fallback username
+    expect(resolveProfilePath({ id: 42, username: 'alice' })).toBe('/profile/42');
+    expect(resolveProfilePath({ id: null, username: '@alice' })).toBe('/u/alice');
+
+    // SuggestSheet loading & empty states
+    const { rerender, unmount } = render(<SuggestSheet open={true} loading={true} items={[]} />);
+    expect(screen.getAllByTestId('suggest-skeleton-row')).toHaveLength(5);
+    rerender(<SuggestSheet open={true} loading={false} items={[]} />);
+    expect(screen.getByTestId('suggest-sheet-empty')).toHaveTextContent('No suggestions right now');
+    unmount();
+
+    // Full integration: swipe up -> SuggestSheet (10 items + Theatre badges), tap swaps, Comments side-panel keeps video playing, profile link navigates
+    global.fetch.mockImplementation(async (url) => {
+      if (String(url).includes('/api/home/feed')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            success: true,
+            data: { mode: 'for_you', hasMore: false, nextCursor: null, items: richFeed },
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ success: true }) };
+    });
+
+    renderHome({ id: 905 });
+    const box700 = await screen.findByTestId('video-container-700');
+    fireEvent.click(box700);
+    act(() => { jest.advanceTimersByTime(260); });
+
+    // Open Comments on 1024px desktop -> right-side panel, video is NOT paused
+    pauseMock.mockClear();
+    fireEvent.click(screen.getByTestId('theatre-comment-btn'));
+    const commentOverlay = await screen.findByTestId('comment-modal-overlay');
+    expect(commentOverlay).toHaveAttribute('data-theatre-placement', 'side-panel');
+    expect(pauseMock).not.toHaveBeenCalled();
+
+    // Escape closes comments panel only, keeping Theatre open
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('comment-modal-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('theatre-mode-overlay')).toBeInTheDocument();
+
+    // Swipe up on theatre overlay -> opens SuggestSheet with 10 suggestions
+    const overlay = screen.getByTestId('theatre-mode-overlay');
+    fireEvent.pointerDown(overlay, { clientX: 400, clientY: 500 });
+    fireEvent.pointerUp(overlay, { clientX: 400, clientY: 360 });
+    const sheet = screen.getByTestId('suggest-sheet');
+    expect(sheet).toHaveTextContent('Suggested for you');
+    expect(within(sheet).getAllByRole('listitem')).toHaveLength(10);
+    expect(within(sheet).getByTestId('suggest-theatre-badge-701')).toHaveTextContent('Theatre');
+
+    // Tapping a suggestion row swaps video and closes SuggestSheet
+    fireEvent.click(screen.getByTestId('suggest-row-706'));
+    expect(screen.queryByTestId('suggest-sheet')).not.toBeInTheDocument();
+    expect(screen.getByTestId('theatre-title')).toHaveTextContent('Adj 2');
+
+    // Tapping creator link closes theatre before navigating
+    fireEvent.click(screen.getByTestId('theatre-creator-link'));
+    expect(screen.queryByTestId('theatre-mode-overlay')).not.toBeInTheDocument();
   });
 });

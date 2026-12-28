@@ -1,14 +1,33 @@
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { X } from 'lucide-react';
 import { WAIcon, IGIcon, XIcon, TGIcon, LinkIcon, CheckCircleIcon } from '../reels/ReelsIcons';
 import { postUrl } from '../../config/seo';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
+import { useTheatrePanelPlacement } from '../theatre/TheatrePanelHost';
 
-export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = false }) => {
+export const ShareModal = ({
+  isOpen,
+  onClose,
+  postId,
+  onShareComplete,
+  dark = false,
+  theatrePlacement = false,
+  portalTarget = null,
+  isRotated = false,
+  reducedMotion = false,
+}) => {
   const [copied, setCopied] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
   const modalRef = useRef(null);
   const firstButtonRef = useRef(null);
+  const { targetEl: theatrePortalTarget, isSidePanel } = useTheatrePanelPlacement({
+    enabled: theatrePlacement,
+    isOpen,
+    portalTarget,
+    isRotated,
+  });
 
   useModalFocusTrap(isOpen, modalRef, { onEscape: onClose, initialFocusRef: firstButtonRef });
 
@@ -112,7 +131,110 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
     }
   };
 
-  return (
+  const shareContent = theatrePlacement ? (
+    isOpen ? (
+      <div
+        data-testid="share-modal-overlay"
+        data-theatre-placement={isSidePanel ? 'side-panel' : 'bottom-sheet'}
+        className={`theatre-panel-backdrop ${isSidePanel ? 'theatre-panel-backdrop--side' : 'theatre-panel-backdrop--sheet'}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onClose?.();
+        }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-modal-title"
+      >
+        <div
+          ref={modalRef}
+          data-testid="share-modal-sheet"
+          onClick={(e) => e.stopPropagation()}
+          className={`${isSidePanel ? 'theatre-side-panel' : 'theatre-bottom-sheet-panel'}${reducedMotion ? ' theatre-panel--reduced' : ''} pb-6 pt-3 relative`}
+        >
+          {!isSidePanel && (
+            <div
+              className="w-12 h-1.5 bg-white/20 rounded-full mx-auto mb-3 mt-1 cursor-pointer"
+              onClick={onClose}
+              aria-label="Close modal"
+              role="button"
+              tabIndex={0}
+            />
+          )}
+
+          <div className="px-4 pb-3 border-b border-white/10 mb-3 relative flex items-center justify-center">
+            <h3 id="share-modal-title" className="text-white font-bold text-center text-base">
+              Share to
+            </h3>
+            <button
+              type="button"
+              data-testid="theatre-share-panel-close-btn"
+              aria-label="Close share"
+              className="theatre-panel-close-btn"
+              style={{ top: -2 }}
+              onClick={onClose}
+            >
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto overscroll-contain">
+            <div className="grid grid-cols-4 gap-2 px-4" role="list" aria-label="Share platforms">
+              {platforms.map((p, index) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  ref={index === 0 ? firstButtonRef : null}
+                  onClick={() => handleShare(p.id)}
+                  onKeyDown={(e) => handleKeyDown(e, () => handleShare(p.id))}
+                  className={`min-h-[44px] min-w-[44px] flex flex-col items-center justify-center gap-2 p-2 rounded-2xl transition-all focus:outline-none focus:ring-2 focus:ring-[#FF073A]/40 ${p.color} ${isSharing ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  role="listitem"
+                  aria-label={`Share to ${p.name}`}
+                  disabled={isSharing}
+                >
+                  <div className={`w-11 h-11 rounded-full border flex items-center justify-center ${p.badgeBg}`}>
+                    {p.icon}
+                  </div>
+                  <span className="text-[11px] font-medium text-[#9CA3AF] text-center">
+                    {p.name}
+                  </span>
+                </button>
+              ))}
+            </div>
+
+            <div className="px-4 pt-3">
+              <button
+                type="button"
+                onClick={() => handleShare('copy')}
+                disabled={isSharing}
+                aria-label="Copy link"
+                className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1C1C22] border border-white/10 flex items-center gap-3 text-left"
+              >
+                <span className="text-[#9CA3AF] flex-shrink-0">
+                  {copied ? <CheckCircleIcon /> : <LinkIcon />}
+                </span>
+                <span className="flex-1 text-[13px] text-[#9CA3AF] truncate">{deepLink}</span>
+                <span className={`text-[13px] font-semibold flex-shrink-0 ${copied ? 'text-white' : 'text-[#FF073A]'}`}>
+                  {copied ? 'Copied!' : 'Copy link'}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <div className="px-4 pt-3 mt-3 border-t border-white/10">
+            <button
+              type="button"
+              onClick={onClose}
+              onKeyDown={(e) => handleKeyDown(e, onClose)}
+              className="w-full min-h-[44px] py-2.5 rounded-full bg-[#1C1C22] border border-white/10 text-white font-semibold text-[13px]"
+              aria-label="Cancel share"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null
+  ) : (
     <AnimatePresence>
       {isOpen && (
         <div 
@@ -210,6 +332,11 @@ export const ShareModal = ({ isOpen, onClose, postId, onShareComplete, dark = fa
       )}
     </AnimatePresence>
   );
+
+  if (theatrePlacement && theatrePortalTarget) {
+    return createPortal(shareContent, theatrePortalTarget);
+  }
+  return shareContent;
 };
 
 export default ShareModal;

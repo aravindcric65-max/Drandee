@@ -15,6 +15,14 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  overflow: visible;
+}
+
+.up-next-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .up-next-header {
@@ -25,15 +33,80 @@
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75);
 }
 
+.up-next-more-btn {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 18, 21, 0.88);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  min-height: 28px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.up-next-more-btn:focus-visible {
+  outline: 2px solid #FF073A;
+  outline-offset: 2px;
+}
+
+.up-next-empty-row {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+}
+
+.up-next-empty-trigger {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(18, 18, 21, 0.92);
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.up-next-empty-text {
+  font-size: 13px;
+  color: #9CA3AF;
+}
+
 .up-next-scroller {
   display: flex;
   gap: 10px;
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: visible;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
   -ms-overflow-style: none;
   padding-bottom: 2px;
+}
+
+@media (max-width: 1023px) {
+  .up-next-scroller {
+    gap: 8px;
+  }
+}
+
+.theatre-rotated .up-next-rail {
+  gap: 3px;
+}
+
+.theatre-rotated .up-next-header {
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.theatre-rotated .up-next-more-btn {
+  font-size: 10px;
+  padding: 2px 8px;
+  min-height: 22px;
+}
+
+.theatre-rotated .up-next-scroller {
+  gap: 8px;
 }
 
 .up-next-scroller::-webkit-scrollbar {
@@ -56,6 +129,31 @@
   color: #FFFFFF;
   animation: upNextCardFadeIn 180ms ease backwards;
   transition: transform 150ms ease, border-color 150ms ease;
+}
+
+@media (max-width: 1023px) {
+  .up-next-card {
+    width: 148px;
+    flex: 0 0 148px;
+  }
+}
+
+.theatre-rotated .up-next-card {
+  width: 148px;
+  flex: 0 0 148px;
+  padding: 4px;
+  gap: 3px;
+}
+
+.theatre-rotated .up-next-title {
+  font-size: 11px;
+  line-height: 13px;
+  -webkit-line-clamp: 1;
+}
+
+.theatre-rotated .up-next-sub {
+  font-size: 10px;
+  line-height: 12px;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -127,6 +225,21 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   min-width: 0;
+}
+
+.up-next-creator-btn {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.up-next-creator-btn:hover {
+  color: #FFFFFF;
+  text-decoration: underline;
 }
 
 .up-next-respects {

@@ -783,17 +783,37 @@ const Reels = () => {
     stepReel(e.deltaY > 0 ? 1 : -1);
   }, [anySheetOpen, stepReel]);
 
-  /* ── Double tap (Respect) / Single tap (Pause) ── */
+  /* ── Double tap (Respect) / Single tap (Pause) — scoped to video hitbox minus right rail width ── */
   const handleViewportClick = useCallback((e) => {
     if (suppressNextClickRef.current) {
       suppressNextClickRef.current = false;
       return;
     }
     if (anySheetOpen) return;
+    if (e.target?.closest?.('button, a, [role="button"], [data-testid="reels-right-action-bar"]')) return;
+
+    const currentPostItem = feed[cur];
+    const activeCard =
+      currentPostItem && reelsViewportRef.current
+        ? reelsViewportRef.current.querySelector(`[data-testid="reel-slide-${currentPostItem.id}"]`)
+        : null;
+    const railEl = activeCard?.querySelector('[data-testid="reels-right-action-bar"]');
     const now = Date.now();
     const tapX = e.clientX;
     const tapY = e.clientY;
-    const rect = e.currentTarget.getBoundingClientRect();
+    const cardRect = (activeCard || e.currentTarget).getBoundingClientRect();
+
+    if (activeCard && cardRect.width > 0 && (tapX !== 0 || tapY !== 0)) {
+      const railWidth = railEl ? railEl.getBoundingClientRect().width : 72;
+      const hitRight = railEl
+        ? Math.min(cardRect.right - railWidth, railEl.getBoundingClientRect().left)
+        : cardRect.right - railWidth;
+      if (tapX < cardRect.left || tapX > hitRight) {
+        return;
+      }
+    }
+
+    const rect = cardRect;
 
     if (now - lastTapRef.current < 260) {
       // Double tap → cancel pending single-tap pause & trigger Respect burst
@@ -988,7 +1008,22 @@ const Reels = () => {
         @keyframes floatUp   { 0% { transform:scale(0) rotate(-15deg); opacity:0; } 20% { transform:scale(1.2) rotate(10deg); opacity:1; } 100% { transform:scale(1) translateY(-120px); opacity:0; } }
         @keyframes badgeGlow { 0%,100% { background-position:0% 50%; } 50% { background-position:100% 50%; } }
         
-        .pause-icon { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 10; animation: fadeInOut 0.3s ease-out; }
+        .pause-icon {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          width: 64px;
+          height: 64px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 999px;
+          background: rgba(0, 0, 0, 0.45);
+          pointer-events: none;
+          z-index: 10;
+          animation: fadeInOut 0.3s ease-out;
+        }
         
         .speed-indicator { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); background: rgba(0, 0, 0, 0.8); padding: 8px 16px; border-radius: 20px; border: 1px solid rgba(255, 7, 58, 0.5); z-index: 300; animation: fadeIn 0.2s; }
         .speed-indicator span { font-size: 13px; color: #FFFFFF; font-weight: 600; }
@@ -1260,8 +1295,8 @@ const Reels = () => {
 
                 {/* Pause icon on tap */}
                 {showPauseIcon && isActive && (
-                  <div className="pause-icon">
-                    <svg width="40" height="40" viewBox="0 0 24 24" fill="white">
+                  <div className="pause-icon" data-testid="reels-pause-indicator">
+                    <svg width="40" height="40" viewBox="0 0 24 24" fill="white" aria-hidden="true">
                       {paused ? (
                         <path d="M8 5v14l11-7z"/>
                       ) : (

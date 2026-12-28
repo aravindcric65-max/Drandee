@@ -116,4 +116,27 @@ describe('Reels one-gesture-one-reel swipe, press-hold pause, keyboard & wheel',
     fireEvent.pointerUp(viewport, { pointerId: 1, clientX: 200, clientY: 400 });
     expect(screen.getByTestId('video-player-101')).toHaveAttribute('data-paused', 'false');
   });
+
+  test('tap hitbox uses card bounds minus right rail width and centers pause indicator on active reel', async () => {
+    renderReels();
+
+    const slides = await screen.findAllByTestId('reel-slide-101');
+    const slide = slides[0];
+    const rail = screen.getAllByTestId('reels-right-action-bar')[0];
+    slide.getBoundingClientRect = () => ({ left: 0, top: 0, width: 375, height: 748, right: 375, bottom: 748 });
+    rail.getBoundingClientRect = () => ({ left: 303, top: 420, width: 72, height: 280, right: 375, bottom: 700 });
+
+    const viewport = screen.getByTestId('reels-viewport');
+    // Tapping over right rail column (x = 340 > 303) must NOT toggle pause
+    fireEvent.click(viewport, { clientX: 340, clientY: 200 });
+    act(() => { jest.advanceTimersByTime(260); });
+    expect(screen.getAllByTestId('video-player-101')[0]).toHaveAttribute('data-paused', 'false');
+    expect(screen.queryByTestId('reels-pause-indicator')).not.toBeInTheDocument();
+
+    // Tapping centered in video area (x = 187 < 303) toggles pause and renders centred indicator
+    fireEvent.click(viewport, { clientX: 187, clientY: 374 });
+    act(() => { jest.advanceTimersByTime(260); });
+    expect(screen.getAllByTestId('video-player-101')[0]).toHaveAttribute('data-paused', 'true');
+    expect(screen.getAllByTestId('reels-pause-indicator')[0]).toBeInTheDocument();
+  });
 });
