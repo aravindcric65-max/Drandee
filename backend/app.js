@@ -69,6 +69,10 @@ const NODE_ENV = process.env.NODE_ENV || 'development';
 const IS_PROD = NODE_ENV === 'production';
 const IS_DEV = !IS_PROD;
 
+if (IS_PROD) {
+  require('./lib/storage').assertStorageConfigured();
+}
+
 app.set('db', pool);
 
 // ============================================
@@ -229,9 +233,25 @@ const metricsMiddleware = require('./middleware/metrics');
 app.use(metricsMiddleware);
 
 // ============================================
-// Static Uploads Serving
+// Static Uploads Serving (non-production only)
 // ============================================
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+if (!IS_PROD) {
+  const uploadsStaticDir = path.join(__dirname, 'uploads');
+  if (!fs.existsSync(uploadsStaticDir)) {
+    fs.mkdirSync(uploadsStaticDir, { recursive: true });
+  }
+  app.use('/uploads', express.static(uploadsStaticDir));
+  app.use(
+    '/media',
+    express.static(uploadsStaticDir, {
+      immutable: true,
+      maxAge: '365d',
+      setHeaders(res) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      },
+    })
+  );
+}
 
 // ============================================
 // Global API Rate Limiter

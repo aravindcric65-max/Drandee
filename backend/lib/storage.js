@@ -1,0 +1,171 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const {
+  createSupabaseStorageAdapter,
+  decodeThumbBuffer,
+  validateSupabaseConfig,
+} = require('./storageSupabase');
+
+const MIME_TO_EXT = {
+  'video/mp4': '.mp4',
+  'video/quicktime': '.mov',
+  'video/mov': '.mov',
+  'video/webm': '.webm',
+};
+
+function resolveVideoExt(mimeType, filePath) {
+  const cleanMime = typeof mimeType === 'string' ? mimeType.split(';')[0].trim().toLowerCase() : '';
+  if (MIME_TO_EXT[cleanMime]) return MIME_TO_EXT[cleanMime];
+  const ext = path.extname(String(filePath || '')).toLowerCase();
+  return ext === '.mp4' || ext === '.mov' || ext === '.webm' ? ext : '.mp4';
+}
+
+function buildLocalPublicUrl(fileName, explicitBaseUrl) {
+  const cleanName = path.basename(String(fileName || ''));
+  const rel = `/media/${cleanName}`;
+  const envBase = (explicitBaseUrl ?? process.env.PUBLIC_MEDIA_BASE_URL ?? '').trim().replace(/\/+$/, '');
+  return envBase ? `${envBase}${rel}` : rel;
+}
+
+/**
+ * Local disk storage adapter for development / offline testing (NODE_ENV !== 'production' only).
+ */
+function createLocalStorageAdapter(options = {}) {
+  if (process.env.NODE_ENV === 'production' && !options.allowInTests) {
+    throw new Error('Local storage adapter cannot be used in production');
+  }
+
+  const uploadDir = options.uploadDir || path.join(__dirname, '../uploads');
+  const publicMediaBase = options.publicMediaBase;
+  const fsModule = options.fsModule || fs;
+
+  async function ensureDir() {
+    await fsModule.promises.mkdir(uploadDir, { recursive: true });
+  }
+
+  async function putVideo(filePath, { mediaUuid, mimeType } = {}) {
+    if (!filePath || !mediaUuid) {
+      throw new Error('filePath and mediaUuid are required');
+    }
+    await ensureDir();
+    const ext = resolveVideoExt(mimeType, filePath);
+    const destName = `${mediaUuid}${ext}`;
+    const destPath = path.join(uploadDir, destName);
+
+    if (path.resolve(filePath) !== path.resolve(destPath)) {
+      try {
+        await fsModule.promises.rename(filePath, destPath);
+      } catch (err) {
+        if (err && err.code === 'EXDEV') {
+          await fsModule.promises.copyFile(filePath, destPath);
+          await fsModule.promises.unlink(filePath).catch(() => {});
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    return {
+      url: buildLocalPublicUrl(destName, publicMediaBase),
+      key: destName,
+    };
+  }
+
+  async function putThumb(bufferOrDataUrl, { mediaUuid } = {}) {
+    if (!mediaUuid) {
+      throw new Error('mediaUuid is required');
+    }
+    await ensureDir();
+    const buf = decodeThumbBuffer(bufferOrDataUrl);
+    const thumbFileName = `${mediaUuid}-thumb.jpg`;
+    const thumbPath = path.join(uploadDir, thumbFileName);
+    await fsModule.promises.writeFile(thumbPath, buf);
+
+    return {
+      url: buildLocalPublicUrl(thumbFileName, publicMediaBase),
+      key: thumbFileName,
+    };
+  }
+
+  async function deleteAsset(key) {
+    if (!key || typeof key !== 'string') return;
+    const targetPath = path.join(uploadDir, path.basename(key));
+    await fsModule.promises.unlink(targetPath).catch(() => {});
+  }
+
+  return {
+    provider: 'local',
+    putVideo,
+    putThumb,
+    deleteAsset,
+  };
+}
+
+function createStorageAdapter(options = {}) {
+  const isProd = process.env.NODE_ENV === 'production';
+  const requested = options.provider || process.env.STORAGE_PROVIDER;
+
+  if (isProd) {
+    return createSupabaseStorageAdapter(options);
+  }
+
+  if (requested === 'supabase') {
+    return createSupabaseStorageAdapter(options);
+  }
+
+  return createLocalStorageAdapter(options);
+}
+
+/**
+ * Validates required storage environment variables at startup in production.
+ */
+function assertStorageConfigured(env = process.env) {
+  if (env.NODE_ENV === 'production') {
+    validateSupabaseConfig(env);
+  }
+}
+
+let cachedDefault = null;
+
+function getStorage(options = {}) {
+  if (Object.keys(options).length > 0) {
+    return createStorageAdapter(options);
+  }
+  if (process.env.NODE_ENV === 'production') {
+    assertStorageConfigured(process.env);
+  }
+  if (!cachedDefault) {
+    cachedDefault = createStorageAdapter();
+  }
+  return cachedDefault;
+}
+
+function resetDefaultStorage() {
+  cachedDefault = null;
+}
+
+async function putVideo(filePath, meta) {
+  return getStorage().putVideo(filePath, meta);
+}
+
+async function putThumb(bufferOrDataUrl, meta) {
+  return getStorage().putThumb(bufferOrDataUrl, meta);
+}
+
+async function deleteAsset(key) {
+  return getStorage().deleteAsset(key);
+}
+
+module.exports = {
+  putVideo,
+  putThumb,
+  deleteAsset,
+  getStorage,
+  resetDefaultStorage,
+  createStorageAdapter,
+  createLocalStorageAdapter,
+  createSupabaseStorageAdapter,
+  assertStorageConfigured,
+};

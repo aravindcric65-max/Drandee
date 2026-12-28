@@ -7,6 +7,7 @@ const path = require('path');
 const fs = require('fs');
 const authMiddleware = require('../middleware/auth');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
+const { createChunkedUploadRouter } = require('./chunkedUpload');
 const {
   isVerifiedImageKitUrl,
   isLegacyOrLocalUploadUrl,
@@ -75,6 +76,8 @@ function detectMimeFromBuffer(buf) {
 }
 
 module.exports = (pool) => {
+router.use(createChunkedUploadRouter(pool));
+
 // ═════════════════════════════════════════════════════════
 // HELPER: Normalize content type to canonical form
 // ═════════════════════════════════════════════════════════

@@ -23,9 +23,10 @@
     "migrate": "node scripts/migrate.js",
     "rollup:studio": "node jobs/studioRollup.js",
     "backfill:studio": "node jobs/studioBackfill.js",
-    "test": "node tests/regression_hashtag_creators_privacy.js && node tests/schema_column_check.js"
+    "test": "node tests/regression_hashtag_creators_privacy.js && node tests/schema_column_check.js && node tests/test_chunked_upload.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^2.4.3",
     "bullmq": "^6.3.2",

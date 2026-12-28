@@ -1,6 +1,7 @@
 import React from "react";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MediaThumb } from "./MediaThumb";
+import { resolveMediaUrl, resolveImage } from "../../utils/mediaUrl";
 
 describe("MediaThumb universal fallback chains", () => {
   test("video fallback chain: src -> fallbackSrc -> video 0.1s frame -> brand placeholder with no broken img", () => {
@@ -84,5 +85,43 @@ describe("MediaThumb universal fallback chains", () => {
 
     rerender(<MediaThumb kind="image" src="" fallbackSrc="" alt="Empty image" />);
     expect(screen.getByTestId("media-thumb-placeholder")).toBeInTheDocument();
+  });
+
+  test("preserves absolute Supabase Storage https URLs without prefixing API base or origin", () => {
+    const supabaseThumbUrl =
+      "https://xyzcompany.supabase.co/storage/v1/object/public/drandee-media/thumbs/user-1/media-1.jpg";
+    const supabaseVideoUrl =
+      "https://xyzcompany.supabase.co/storage/v1/object/public/drandee-media/videos/user-1/media-1.mp4";
+
+    expect(resolveMediaUrl(supabaseThumbUrl)).toBe(supabaseThumbUrl);
+    expect(resolveImage(supabaseThumbUrl, 640)).toBe(supabaseThumbUrl);
+    expect(resolveMediaUrl(supabaseVideoUrl)).toBe(supabaseVideoUrl);
+
+    const { rerender } = render(
+      <MediaThumb
+        kind="video"
+        src={supabaseThumbUrl}
+        videoSrc={supabaseVideoUrl}
+        alt="Supabase thumb"
+      />
+    );
+    expect(screen.getByRole("img", { name: "Supabase thumb" })).toHaveAttribute(
+      "src",
+      supabaseThumbUrl
+    );
+
+    rerender(
+      <MediaThumb
+        kind="video"
+        src=""
+        fallbackSrc=""
+        videoSrc={supabaseVideoUrl}
+        alt="Supabase video"
+      />
+    );
+    expect(screen.getByTestId("media-thumb-video-frame")).toHaveAttribute(
+      "src",
+      supabaseVideoUrl
+    );
   });
 });
