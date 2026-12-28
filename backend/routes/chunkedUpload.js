@@ -6,17 +6,40 @@ const fs = require('fs');
 const path = require('path');
 const defaultAuthMiddleware = require('../middleware/auth');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
+const { createStorageAdapter } = require('../lib/storage');
 
-const MAX_FILE_BYTES = 104857600; // 100 MB
+const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB (Supabase free plan cap)
+const MAX_FILE_BYTES = DEFAULT_MAX_FILE_BYTES;
 const CHUNK_SIZE_BYTES = 5242880; // 5 MB
-const MAX_DURATION_MS = 180000; // 180 s
+const DEFAULT_MAX_DURATION_MS = 90000; // 90 s
+const MAX_DURATION_MS = DEFAULT_MAX_DURATION_MS;
 const MAX_OPEN_SESSIONS = 2;
 const MAX_UPLOADS_PER_MINUTE = 3;
 const MAX_UPLOADS_PER_DAY = 5;
 const MINUTE_WINDOW_MS = 60 * 1000;
 const DAY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
+
+function resolveMaxFileBytes(options = {}) {
+  const fromOpt = Number(options.maxFileBytes);
+  if (Number.isFinite(fromOpt) && fromOpt > 0) return Math.floor(fromOpt);
+  const fromEnv = Number(process.env.UPLOAD_MAX_BYTES);
+  if (Number.isFinite(fromEnv) && fromEnv > 0) return Math.floor(fromEnv);
+  return DEFAULT_MAX_FILE_BYTES;
+}
+
+function resolveMaxDurationMs(options = {}) {
+  const fromOpt = Number(options.maxDurationMs);
+  if (Number.isFinite(fromOpt) && fromOpt > 0) return Math.floor(fromOpt);
+  const fromEnv = Number(process.env.UPLOAD_MAX_DURATION_MS);
+  if (Number.isFinite(fromEnv) && fromEnv > 0) return Math.floor(fromEnv);
+  return DEFAULT_MAX_DURATION_MS;
+}
+
+function formatMbLabel(bytes) {
+  const mb = bytes / (1024 * 1024);
+  return Number.isInteger(mb) ? `${mb}MB` : `${mb.toFixed(1)}MB`;
+}
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -39,8 +62,6 @@ const EXT_TO_MIME_EXT = {
   '.mov': '.mov',
   '.webm': '.webm',
 };
-
-const THUMB_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
 
 /**
  * Converts a user id (numeric users.id or UUID) deterministically to a valid UUID string
@@ -66,13 +87,6 @@ function resolveVideoExtension(mimeType, fileName) {
   if (MIME_TO_EXT[cleanMime]) return MIME_TO_EXT[cleanMime];
   const ext = path.extname(String(fileName || '')).toLowerCase();
   return EXT_TO_MIME_EXT[ext] || '.mp4';
-}
-
-function buildPublicMediaUrl(fileName, explicitBaseUrl) {
-  const cleanName = path.basename(String(fileName || ''));
-  const rel = `/media/${cleanName}`;
-  const envBase = (explicitBaseUrl ?? process.env.PUBLIC_MEDIA_BASE_URL ?? '').trim().replace(/\/+$/, '');
-  return envBase ? `${envBase}${rel}` : rel;
 }
 
 function normalizeReturnedMediaUrl(url) {
@@ -151,26 +165,6 @@ async function streamConcatenateChunks(sessionDir, chunksTotal, destPath) {
   }
 }
 
-async function saveThumbnailFromDataUrl(dataUrl, destBaseNoExt, uploadDir, publicMediaBase) {
-  if (!dataUrl || typeof dataUrl !== 'string') return null;
-  const trimmed = dataUrl.trim();
-  const match = THUMB_DATA_URL_RE.exec(trimmed);
-  if (!match) return null;
-
-  const rawSubtype = match[1].toLowerCase();
-  const ext = rawSubtype === 'jpeg' ? '.jpg' : `.${rawSubtype}`;
-  const b64 = match[2].replace(/\s+/g, '');
-  const buf = Buffer.from(b64, 'base64');
-  if (!buf || buf.length === 0 || buf.length > MAX_THUMBNAIL_BYTES) {
-    return null;
-  }
-
-  const thumbFileName = `${destBaseNoExt}-thumb${ext}`;
-  const thumbPath = path.join(uploadDir, thumbFileName);
-  await fs.promises.writeFile(thumbPath, buf);
-  return buildPublicMediaUrl(thumbFileName, publicMediaBase);
-}
-
 /**
  * In-memory per-user sliding window limiter (no Redis in Phase 1).
  * Tracks accepted upload init timestamps within a 24h window.
@@ -240,6 +234,9 @@ function createChunkedUploadRouter(pool, options = {}) {
   const uploadDir = options.uploadDir || path.join(__dirname, '../uploads');
   const publicMediaBase = options.publicMediaBase;
   const limiter = options.rateLimiter || createInMemoryUploadRateLimiter({ now });
+  const storage = options.storage || createStorageAdapter({ uploadDir, publicMediaBase });
+  const maxFileBytes = resolveMaxFileBytes(options);
+  const maxDurationMs = resolveMaxDurationMs(options);
 
   if (!fs.existsSync(uploadDir)) {
     fs.mkdirSync(uploadDir, { recursive: true });
@@ -317,11 +314,11 @@ function createChunkedUploadRouter(pool, options = {}) {
       });
     }
 
-    if (parsedSize > MAX_FILE_BYTES) {
+    if (parsedSize > maxFileBytes) {
       return res.status(413).json({
         success: false,
         code: 'FILE_TOO_LARGE',
-        error: 'File exceeds 100MB maximum size limit',
+        error: `File exceeds ${formatMbLabel(maxFileBytes)} maximum size limit`,
       });
     }
 
@@ -619,11 +616,11 @@ function createChunkedUploadRouter(pool, options = {}) {
           error: 'durationMs must be a non-negative number',
         });
       }
-      if (parsedDuration > MAX_DURATION_MS) {
+      if (parsedDuration > maxDurationMs) {
         return res.status(422).json({
           success: false,
           code: 'DURATION_TOO_LONG',
-          error: 'Video duration exceeds 180 seconds limit',
+          error: `Video duration exceeds ${Math.round(maxDurationMs / 1000)} seconds limit`,
         });
       }
 
@@ -638,34 +635,66 @@ function createChunkedUploadRouter(pool, options = {}) {
 
       const mediaUuid = crypto.randomUUID();
       const videoExt = resolveVideoExtension(session.media_type, session.file_name);
-      const finalFileName = `${mediaUuid}${videoExt}`;
-      const finalFilePath = path.join(uploadDir, finalFileName);
-
-      await streamConcatenateChunks(sessionDir, chunksTotal, finalFilePath);
-
-      const stat = await fs.promises.stat(finalFilePath);
-      const actualSizeBytes = Number(stat.size || 0);
-      if (actualSizeBytes > MAX_FILE_BYTES) {
-        await fs.promises.unlink(finalFilePath).catch(() => {});
-        return res.status(413).json({
-          success: false,
-          code: 'FILE_TOO_LARGE',
-          error: 'Assembled file exceeds 100MB maximum size limit',
-        });
-      }
-
-      const thumbnailUrl = await saveThumbnailFromDataUrl(
-        thumbnailDataUrl,
-        mediaUuid,
-        uploadDir,
-        publicMediaBase
-      );
-      const videoUrl = buildPublicMediaUrl(finalFileName, publicMediaBase);
-
+      const assembledFilePath = path.join(sessionDir, `assembled-${mediaUuid}${videoExt}`);
       const mediaUserUuid = toMediaUserUuid(userId);
       const cleanChecksum = session.checksum ? String(session.checksum) : null;
       const roundedDurationSec = Math.round(parsedDuration / 1000);
       const mimeForRow = normalizeMimeType(session.media_type) || 'video/mp4';
+
+      await streamConcatenateChunks(sessionDir, chunksTotal, assembledFilePath);
+
+      const stat = await fs.promises.stat(assembledFilePath);
+      const actualSizeBytes = Number(stat.size || 0);
+      if (actualSizeBytes > maxFileBytes) {
+        await fs.promises.unlink(assembledFilePath).catch(() => {});
+        return res.status(413).json({
+          success: false,
+          code: 'FILE_TOO_LARGE',
+          error: `Assembled file exceeds ${formatMbLabel(maxFileBytes)} maximum size limit`,
+        });
+      }
+
+      let videoResult;
+      try {
+        videoResult = await storage.putVideo(assembledFilePath, {
+          userId: mediaUserUuid,
+          mediaUuid,
+          mimeType: mimeForRow,
+        });
+      } catch (storageErr) {
+        console.error('Complete upload video storage error:', storageErr?.message || 'Storage upload failed');
+        await fs.promises.unlink(assembledFilePath).catch(() => {});
+        return res.status(502).json({
+          success: false,
+          code: 'STORAGE_UPLOAD_FAILED',
+          error: 'Failed to store uploaded video',
+        });
+      }
+
+      await fs.promises.unlink(assembledFilePath).catch(() => {});
+
+      const videoUrl = videoResult?.url;
+      if (!videoUrl) {
+        return res.status(502).json({
+          success: false,
+          code: 'STORAGE_UPLOAD_FAILED',
+          error: 'Storage provider did not return video URL',
+        });
+      }
+
+      let thumbnailUrl = null;
+      if (thumbnailDataUrl && typeof thumbnailDataUrl === 'string' && thumbnailDataUrl.trim()) {
+        try {
+          const thumbResult = await storage.putThumb(thumbnailDataUrl, {
+            userId: mediaUserUuid,
+            mediaUuid,
+          });
+          thumbnailUrl = thumbResult?.url || null;
+        } catch (thumbErr) {
+          console.warn('Complete upload thumbnail warning:', thumbErr?.message || 'Thumbnail upload failed');
+          thumbnailUrl = null;
+        }
+      }
 
       const mediaInsertRes = await pool.query(
         `INSERT INTO media
@@ -824,9 +853,13 @@ module.exports = {
   createChunkedUploadRouter,
   createInMemoryUploadRateLimiter,
   toMediaUserUuid,
+  resolveMaxFileBytes,
+  resolveMaxDurationMs,
   MAX_FILE_BYTES,
+  DEFAULT_MAX_FILE_BYTES,
   CHUNK_SIZE_BYTES,
   MAX_DURATION_MS,
+  DEFAULT_MAX_DURATION_MS,
   MAX_OPEN_SESSIONS,
   MAX_UPLOADS_PER_MINUTE,
   MAX_UPLOADS_PER_DAY,

@@ -44,6 +44,21 @@ function validateEnv() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const siteUrl = getSiteUrl();
 
+  if (nodeEnv === 'production') {
+    const missingStorage = [];
+    if (!process.env.SUPABASE_URL || String(process.env.SUPABASE_URL).trim() === '') {
+      missingStorage.push('SUPABASE_URL');
+    }
+    if (!process.env.SUPABASE_SECRET_KEY || String(process.env.SUPABASE_SECRET_KEY).trim() === '') {
+      missingStorage.push('SUPABASE_SECRET_KEY');
+    }
+    if (missingStorage.length > 0) {
+      const storageErr = `FATAL: Missing required Supabase Storage environment variables in production: ${missingStorage.join(', ')}`;
+      logger.fatal({ missing: missingStorage }, storageErr);
+      throw new Error(storageErr);
+    }
+  }
+
   return {
     PORT: Number(process.env.PORT) || 5000,
     NODE_ENV: nodeEnv,

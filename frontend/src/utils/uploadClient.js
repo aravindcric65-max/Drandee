@@ -5,10 +5,10 @@ import {
   saveUploadResume,
 } from './uploadResume';
 
-export const MAX_VIDEO_BYTES = 104857600; // 100 MB
+export const MAX_VIDEO_BYTES = 52428800; // 50 MB
 export const MOBILE_DATA_WARN_BYTES = 25 * 1024 * 1024; // 25 MB
-export const MAX_VIDEO_DURATION_SEC = 180;
-export const MAX_VIDEO_DURATION_MS = 180000;
+export const MAX_VIDEO_DURATION_SEC = 90;
+export const MAX_VIDEO_DURATION_MS = 90000;
 export const SAMPLE_WINDOW_BYTES = 4 * 1024 * 1024; // 4 MB
 export const DEFAULT_CHUNK_SIZE = 5242880; // 5 MB
 export const CHUNK_RETRY_DELAYS_MS = [1000, 3000, 9000];
@@ -207,7 +207,7 @@ export function validateVideoFile(file, durationMs = null) {
     return {
       ok: false,
       code: 'FILE_TOO_LARGE',
-      error: 'Video too large (max 100MB)',
+      error: 'Video too large (max 50MB)',
     };
   }
 
@@ -225,7 +225,7 @@ export function validateVideoFile(file, durationMs = null) {
     return {
       ok: false,
       code: 'DURATION_TOO_LONG',
-      error: 'Max 3 minutes',
+      error: 'Max 90 seconds',
     };
   }
 
@@ -354,7 +354,7 @@ export async function probeVideoAndExtractThumbnail(file) {
     const durationMs = Math.round(durSec * 1000);
 
     if (durationMs > MAX_VIDEO_DURATION_MS) {
-      const err = new Error('Max 3 minutes');
+      const err = new Error('Max 90 seconds');
       err.code = 'DURATION_TOO_LONG';
       throw err;
     }

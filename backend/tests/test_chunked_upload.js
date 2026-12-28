@@ -14,7 +14,10 @@ const {
   toMediaUserUuid,
   CHUNK_SIZE_BYTES,
   MAX_FILE_BYTES,
+  MAX_DURATION_MS,
 } = require('../routes/chunkedUpload');
+const { createSupabaseStorageAdapter } = require('../lib/storageSupabase');
+const { assertStorageConfigured } = require('../lib/storage');
 
 const BACKEND_ROOT = path.resolve(__dirname, '..');
 
@@ -271,8 +274,20 @@ async function runTests() {
         checksum: 'sha-big',
         chunksTotal: 21,
       });
+      assert.strictEqual(MAX_FILE_BYTES, 52428800, 'default max file size must be 50MB');
+      assert.strictEqual(MAX_DURATION_MS, 90000, 'default max duration must be 90s');
       assert.strictEqual(tooBig.status, 413);
       assert.strictEqual(tooBig.body.code, 'FILE_TOO_LARGE');
+
+      const over50mb = await request(app).post('/api/upload/init').send({
+        fileName: 'over50.mp4',
+        sizeBytes: 52428801,
+        mimeType: 'video/mp4',
+        checksum: 'sha-50mb',
+        chunksTotal: 11,
+      });
+      assert.strictEqual(over50mb.status, 413);
+      assert.strictEqual(over50mb.body.code, 'FILE_TOO_LARGE');
 
       const badMime = await request(app).post('/api/upload/init').send({
         fileName: 'doc.pdf',
@@ -291,7 +306,7 @@ async function runTests() {
         chunksTotal: 1,
       });
       assert.strictEqual(badMimeImg.status, 415);
-      console.log('PASS 1: auth guard, >100MB (413 FILE_TOO_LARGE), and unsupported mime (415)');
+      console.log('PASS 1: auth guard, >50MB (413 FILE_TOO_LARGE), and unsupported mime (415)');
     }
 
     // 2. 4th upload in a minute -> 429
@@ -479,10 +494,10 @@ async function runTests() {
       assert.strictEqual(statusRes.body.chunksTotal, 2);
       assert(statusRes.body.expiresAt);
 
-      // Complete with duration > 180s -> 422 DURATION_TOO_LONG
+      // Complete with duration > 90s -> 422 DURATION_TOO_LONG
       const tooLongRes = await request(app)
         .post(`/api/upload/${publicId}/complete`)
-        .send({ durationMs: 180001, width: 1280, height: 720 });
+        .send({ durationMs: 90001, width: 1280, height: 720 });
       assert.strictEqual(tooLongRes.status, 422);
       assert.strictEqual(tooLongRes.body.code, 'DURATION_TOO_LONG');
 
@@ -561,7 +576,7 @@ async function runTests() {
       assert.strictEqual(finalStatus.body.status, 'complete');
       assert.strictEqual(toMediaUserUuid(42), toMediaUserUuid('42'));
 
-      console.log('PASS 5: chunk idempotency, 409 MISSING_CHUNKS, 422 DURATION_TOO_LONG, streaming complete, /media cache headers, dedupe, status');
+      console.log('PASS 5: chunk idempotency, 409 MISSING_CHUNKS, 422 DURATION_TOO_LONG (>90s), streaming complete, /media cache headers, dedupe, status');
     }
 
     // 6. Real backend/app.js mount + real authMiddleware + /media static header + /api/upload/init + cancel check
@@ -673,6 +688,229 @@ async function runTests() {
       }
 
       console.log('PASS 6: real app.js /api/upload mount, /media static Cache-Control, and /cancel cleanup');
+    }
+
+    // 7. Supabase Storage adapter (/complete uploads video stream + thumb, saves public URL, deletes temp dir)
+    {
+      const supaPkgPath = require.resolve('@supabase/supabase-js');
+      const origSupa = require.cache[supaPkgPath];
+
+      const uploadCalls = [];
+      const removeCalls = [];
+      const clientInitCalls = [];
+      const MOCK_BASE = 'https://mockproj.supabase.co/storage/v1/object/public/drandee-media';
+
+      async function consumeStreamOrBuffer(body) {
+        if (Buffer.isBuffer(body)) return Buffer.from(body);
+        if (body && typeof body.on === 'function') {
+          const chunks = [];
+          for await (const chunk of body) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+          return Buffer.concat(chunks);
+        }
+        return Buffer.alloc(0);
+      }
+
+      let failVideoUpload = false;
+      let failThumbUpload = false;
+
+      const fakeSupabaseMod = new Module(supaPkgPath);
+      fakeSupabaseMod.filename = supaPkgPath;
+      fakeSupabaseMod.loaded = true;
+      fakeSupabaseMod.exports = {
+        createClient(url, key, cfg) {
+          clientInitCalls.push({ url, key, cfg });
+          return {
+            storage: {
+              from(bucket) {
+                return {
+                  async upload(objectPath, body, opts) {
+                    const bytes = await consumeStreamOrBuffer(body);
+                    uploadCalls.push({
+                      bucket,
+                      objectPath,
+                      opts,
+                      byteLength: bytes.length,
+                      textPreview: bytes.toString('utf8', 0, Math.min(bytes.length, 32)),
+                    });
+                    if (objectPath.startsWith('videos/') && failVideoUpload) {
+                      return { data: null, error: { message: 'Supabase outage', status: 503 } };
+                    }
+                    if (objectPath.startsWith('thumbs/') && failThumbUpload) {
+                      return { data: null, error: { message: 'Thumb rejected', status: 500 } };
+                    }
+                    return { data: { path: objectPath }, error: null };
+                  },
+                  getPublicUrl(objectPath) {
+                    return { data: { publicUrl: `${MOCK_BASE}/${objectPath}` } };
+                  },
+                  async remove(keys) {
+                    removeCalls.push({ bucket, keys });
+                    return { data: [], error: null };
+                  },
+                };
+              },
+            },
+          };
+        },
+      };
+
+      require.cache[supaPkgPath] = fakeSupabaseMod;
+      try {
+        const storage = createSupabaseStorageAdapter({
+          supabaseUrl: 'https://mockproj.supabase.co',
+          supabaseSecretKey: 'sb_secret_unit_test_only',
+          bucket: 'drandee-media',
+        });
+
+        assert.strictEqual(clientInitCalls.length, 1);
+        assert.strictEqual(clientInitCalls[0].url, 'https://mockproj.supabase.co');
+        assert.deepStrictEqual(clientInitCalls[0].cfg, { auth: { persistSession: false } });
+
+        const pool = createMockDb();
+        const clockRef = { now: 1_700_000_000_000 };
+        const app = express();
+        app.use(express.json({ limit: '1mb' }));
+        app.use(
+          '/api/upload',
+          createChunkedUploadRouter(pool, {
+            uploadDir: tmpDir,
+            storage,
+            now: () => clockRef.now,
+            authMiddleware: (req, res, next) => {
+              req.auth = { userId: 42, role: 'user', accountStatus: 'ACTIVE' };
+              return next();
+            },
+          })
+        );
+
+        const pngBase64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+        // 7a. Success: upload called twice (video stream + thumb), media.video_url equals mocked publicUrl, chunk dir deleted
+        const initOk = await request(app).post('/api/upload/init').send({
+          fileName: 'supa-ok.mp4',
+          sizeBytes: 12,
+          mimeType: 'video/mp4',
+          checksum: 'supa-cs-ok',
+          chunksTotal: 2,
+        });
+        assert.strictEqual(initOk.status, 200);
+        const pubOk = initOk.body.publicId;
+
+        await request(app).put(`/api/upload/${pubOk}/chunk?index=0`).set('Content-Type', 'application/octet-stream').send(Buffer.from('HELLO_'));
+        await request(app).put(`/api/upload/${pubOk}/chunk?index=1`).set('Content-Type', 'application/octet-stream').send(Buffer.from('SUPA!!'));
+
+        const completeOk = await request(app)
+          .post(`/api/upload/${pubOk}/complete`)
+          .send({
+            durationMs: 15000,
+            width: 720,
+            height: 1280,
+            thumbnailDataUrl: `data:image/png;base64,${pngBase64}`,
+          });
+        assert.strictEqual(completeOk.status, 200);
+        assert.strictEqual(uploadCalls.length, 2, 'upload must be called twice (video + thumb)');
+        assert(uploadCalls[0].objectPath.startsWith(`videos/${toMediaUserUuid(42)}/`));
+        assert(uploadCalls[0].objectPath.endsWith('.mp4'));
+        assert.strictEqual(uploadCalls[0].opts.contentType, 'video/mp4');
+        assert.strictEqual(uploadCalls[0].opts.upsert, false);
+        assert.strictEqual(uploadCalls[0].opts.cacheControl, '31536000');
+        assert.strictEqual(uploadCalls[0].textPreview, 'HELLO_SUPA!!');
+        assert(uploadCalls[1].objectPath.startsWith(`thumbs/${toMediaUserUuid(42)}/`));
+        assert(uploadCalls[1].objectPath.endsWith('.jpg'));
+        assert.strictEqual(uploadCalls[1].opts.contentType, 'image/jpeg');
+
+        assert.strictEqual(pool.mediaRows.length, 1);
+        assert.strictEqual(pool.mediaRows[0].video_url, `${MOCK_BASE}/${uploadCalls[0].objectPath}`);
+        assert.strictEqual(completeOk.body.videoUrl, pool.mediaRows[0].video_url);
+        assert.strictEqual(pool.mediaRows[0].thumbnail_url, `${MOCK_BASE}/${uploadCalls[1].objectPath}`);
+        assert.strictEqual(completeOk.body.thumbnailUrl, pool.mediaRows[0].thumbnail_url);
+        assert.strictEqual(fs.existsSync(path.join(tmpDir, pubOk)), false, 'temp chunk dir must be removed after success');
+
+        console.log('PASS 7: Supabase storage uploads video+thumb, saves public URLs, deletes temp chunk dir');
+
+        // 7b. Storage failure on video -> 502 STORAGE_UPLOAD_FAILED, NO media row, chunks retained so retry succeeds
+        uploadCalls.length = 0;
+        const initFail = await request(app).post('/api/upload/init').send({
+          fileName: 'supa-fail.mp4',
+          sizeBytes: 12,
+          mimeType: 'video/mp4',
+          checksum: 'supa-cs-fail',
+          chunksTotal: 2,
+        });
+        assert.strictEqual(initFail.status, 200);
+        const pubFail = initFail.body.publicId;
+        await request(app).put(`/api/upload/${pubFail}/chunk?index=0`).set('Content-Type', 'application/octet-stream').send(Buffer.from('RETRY_'));
+        await request(app).put(`/api/upload/${pubFail}/chunk?index=1`).set('Content-Type', 'application/octet-stream').send(Buffer.from('BYTES!'));
+
+        failVideoUpload = true;
+        const mediaCountBeforeFail = pool.mediaRows.length;
+        const res502 = await request(app).post(`/api/upload/${pubFail}/complete`).send({ durationMs: 10000 });
+        assert.strictEqual(res502.status, 502);
+        assert.strictEqual(res502.body.code, 'STORAGE_UPLOAD_FAILED');
+        assert.strictEqual(pool.mediaRows.length, mediaCountBeforeFail, 'NO media row may be created on storage failure');
+        assert.strictEqual(fs.existsSync(path.join(tmpDir, pubFail, '0.part')), true, 'chunk 0.part must be retained for retry');
+        assert.strictEqual(fs.existsSync(path.join(tmpDir, pubFail, '1.part')), true, 'chunk 1.part must be retained for retry');
+
+        // Retry after storage recovers -> 200 OK
+        failVideoUpload = false;
+        const retryOk = await request(app).post(`/api/upload/${pubFail}/complete`).send({ durationMs: 10000 });
+        assert.strictEqual(retryOk.status, 200);
+        assert.strictEqual(fs.existsSync(path.join(tmpDir, pubFail)), false);
+        console.log('PASS 8: storage failure -> 502 STORAGE_UPLOAD_FAILED, no media row, chunks retained & retry succeeds');
+
+        // 7c. Thumb upload fails -> video upload still succeeds with 200 & thumbnail_url = null
+        const initThumbFail = await request(app).post('/api/upload/init').send({
+          fileName: 'supa-thumb-fail.mp4',
+          sizeBytes: 6,
+          mimeType: 'video/mp4',
+          checksum: 'supa-cs-thumbfail',
+          chunksTotal: 1,
+        });
+        assert.strictEqual(initThumbFail.status, 200);
+        const pubThumbFail = initThumbFail.body.publicId;
+        await request(app).put(`/api/upload/${pubThumbFail}/chunk?index=0`).set('Content-Type', 'application/octet-stream').send(Buffer.from('VID_OK'));
+
+        failThumbUpload = true;
+        const resThumbFallback = await request(app)
+          .post(`/api/upload/${pubThumbFail}/complete`)
+          .send({ durationMs: 10000, thumbnailDataUrl: `data:image/png;base64,${pngBase64}` });
+        assert.strictEqual(resThumbFallback.status, 200);
+        assert.strictEqual(resThumbFallback.body.thumbnailUrl, null);
+        const createdRow = pool.mediaRows.find((r) => r.id === resThumbFallback.body.mediaId);
+        assert.strictEqual(createdRow.thumbnail_url, null);
+        assert(createdRow.video_url.startsWith(MOCK_BASE));
+        console.log('PASS 9: thumb upload failure -> 200 with thumbnail_url null');
+
+        // 7d. Production startup env check throws without leaking secrets + /media disabled in production
+        const prevEnv = {
+          NODE_ENV: process.env.NODE_ENV,
+          SUPABASE_URL: process.env.SUPABASE_URL,
+          SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+        };
+        try {
+          process.env.NODE_ENV = 'production';
+          delete process.env.SUPABASE_URL;
+          delete process.env.SUPABASE_SECRET_KEY;
+          assert.throws(
+            () => assertStorageConfigured(),
+            /Missing required Supabase Storage environment variables: SUPABASE_URL, SUPABASE_SECRET_KEY/
+          );
+
+          process.env.SUPABASE_URL = 'https://mockproj.supabase.co';
+          process.env.SUPABASE_SECRET_KEY = 'sb_secret_never_leak_me';
+          assert.doesNotThrow(() => assertStorageConfigured());
+        } finally {
+          if (prevEnv.NODE_ENV === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv.NODE_ENV;
+          if (prevEnv.SUPABASE_URL === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevEnv.SUPABASE_URL;
+          if (prevEnv.SUPABASE_SECRET_KEY === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = prevEnv.SUPABASE_SECRET_KEY;
+        }
+        console.log('PASS 10: production missing-env throws clear startup error');
+      } finally {
+        if (origSupa) require.cache[supaPkgPath] = origSupa;
+        else delete require.cache[supaPkgPath];
+      }
     }
 
     console.log('\n======================================');

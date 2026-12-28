@@ -170,13 +170,14 @@ describe('uploadClient & uploadResume', () => {
     expect(loadUploadResume({ checksum: 'cap2', sizeBytes: 2000, lastModified: 2, now: now + 120000, storage })).toBeNull();
   });
 
-  test('validateVideoFile enforces 100MB, 3-minute cap, MIME type, and 25MB mobile-data warning', () => {
+  test('validateVideoFile enforces 50MB, 90s cap, MIME type, and 25MB mobile-data warning', () => {
+    expect(MAX_VIDEO_BYTES).toBe(52428800);
     expect(
       validateVideoFile({ size: MAX_VIDEO_BYTES + 1, type: 'video/mp4' })
     ).toEqual({
       ok: false,
       code: 'FILE_TOO_LARGE',
-      error: 'Video too large (max 100MB)',
+      error: 'Video too large (max 50MB)',
     });
 
     expect(
@@ -184,11 +185,11 @@ describe('uploadClient & uploadResume', () => {
     ).toBe(false);
 
     expect(
-      validateVideoFile({ size: 10 * 1024 * 1024, type: 'video/mp4' }, 181000)
+      validateVideoFile({ size: 10 * 1024 * 1024, type: 'video/mp4' }, 90001)
     ).toEqual({
       ok: false,
       code: 'DURATION_TOO_LONG',
-      error: 'Max 3 minutes',
+      error: 'Max 90 seconds',
     });
 
     const largeMobile = validateVideoFile({ size: 40 * 1024 * 1024, type: 'video/mp4' }, 60000);
