@@ -16,9 +16,11 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import TheatreMode from '../components/theatre/TheatreMode';
 import TheatreControls from '../components/theatre/TheatreControls';
 import UpNextRail from '../components/theatre/UpNextRail';
+import SuggestSheet from '../components/theatre/SuggestSheet';
 import WellbeingCard from '../components/home/WellbeingCard';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { trackEvent } from '../utils/analytics';
+import { postUrl } from '../config/seo';
 import { API_URL } from '../api';
 
 function extractPostTags(post) {
@@ -255,6 +257,177 @@ export function selectUpNextPosts({
   return assembled.slice(0, 6);
 }
 
+export function resolveProfilePath({ id, username } = {}) {
+  if (id !== undefined && id !== null && String(id).trim() !== '') {
+    return `/profile/${encodeURIComponent(String(id).trim())}`;
+  }
+  const cleanUser = String(username || '').replace(/^@+/, '').trim();
+  if (cleanUser) {
+    return `/u/${encodeURIComponent(cleanUser)}`;
+  }
+  return null;
+}
+
+/**
+ * Fix 3: 10-item SuggestSheet selector using the Home feed's server rank order:
+ * - 4 same creator/tag
+ * - 2 adjacent niche
+ * - 2 trending in region
+ * - 1 newly posted (<24h)
+ * - 1 surprise (different genre & untouched creator)
+ * Backfills cleanly from eligible candidates up to `limit` (default 10).
+ */
+export function selectSuggestedVideos({
+  activePost,
+  candidatePosts = [],
+  watchedTheatreIds = [],
+  watchedTags = [],
+  watchedCreators = [],
+  blockedCreatorIds = [],
+  mutedCreatorIds = [],
+  demotedCreatorIds = [],
+  suppressedCreatorTags = [],
+  hiddenPostIds = [],
+  userCity = '',
+  userState = '',
+  nowMs = Date.now(),
+  limit = 10,
+} = {}) {
+  if (!activePost || activePost.id == null || !Array.isArray(candidatePosts)) return [];
+
+  const activeId = String(activePost.id);
+  const activeCreator = extractPostCreatorId(activePost);
+  const activeTags = extractPostTags(activePost);
+  const activeTagSet = new Set(activeTags);
+  const activePrimaryTag = activeTags[0] || '';
+
+  const watchedSet = new Set((watchedTheatreIds || []).map(String));
+  const watchedTagSet = new Set(
+    (watchedTags || []).map((t) => String(t).replace(/^#+/, '').trim().toLowerCase()).filter(Boolean)
+  );
+  const watchedCreatorSet = new Set((watchedCreators || []).map(String).filter(Boolean));
+  if (activeCreator) watchedCreatorSet.add(activeCreator);
+
+  const blockedSet = new Set((blockedCreatorIds || []).map(String));
+  const mutedSet = new Set((mutedCreatorIds || []).map(String));
+  const demotedSet = new Set((demotedCreatorIds || []).map(String));
+  const suppressedSet = new Set((suppressedCreatorTags || []).map(String));
+  const hiddenSet = new Set((hiddenPostIds || []).map(String));
+
+  const seenIds = new Set();
+  const eligible = [];
+  for (const post of candidatePosts) {
+    if (!isPublicActivePost(post)) continue;
+    const pid = String(post.id);
+    if (seenIds.has(pid)) continue;
+    seenIds.add(pid);
+    if (pid === activeId) continue;
+    if (watchedSet.has(pid)) continue;
+    if (hiddenSet.has(pid)) continue;
+    const cid = extractPostCreatorId(post);
+    if (cid && (blockedSet.has(cid) || mutedSet.has(cid) || demotedSet.has(cid))) continue;
+    if (cid && suppressedSet.size > 0) {
+      const firstTag = extractPostTags(post)[0] || '';
+      if (suppressedSet.has(`${cid}:${firstTag}`) || suppressedSet.has(`${cid}:`)) continue;
+    }
+    eligible.push(post);
+  }
+
+  if (eligible.length === 0) return [];
+
+  const sorted = [...eligible].sort((a, b) => getCandidateRankScore(b) - getCandidateRankScore(a));
+  const used = new Set();
+  const pickBest = (predicate) => {
+    const match = sorted.find((p) => !used.has(String(p.id)) && predicate(p));
+    if (match) used.add(String(match.id));
+    return match || null;
+  };
+
+  const cityNorm = String(userCity || '').trim().toLowerCase();
+  const stateNorm = String(userState || '').trim().toLowerCase();
+
+  const isSameCreatorOrTag = (p) => {
+    if (activeCreator && extractPostCreatorId(p) === activeCreator) return true;
+    const tags = extractPostTags(p);
+    return activeTags.some((t) => tags.includes(t));
+  };
+
+  const isAdjacentNiche = (p) => {
+    const tags = extractPostTags(p);
+    return tags.some((t) => watchedTagSet.has(t) && !activeTagSet.has(t));
+  };
+
+  const isTrendingInRegion = (p) => {
+    const pCity = String(p?.city ?? p?.location?.city ?? '').trim().toLowerCase();
+    const pState = String(p?.state ?? p?.location?.state ?? '').trim().toLowerCase();
+    const regionMatch =
+      (cityNorm && pCity && pCity === cityNorm) ||
+      (stateNorm && pState && pState === stateNorm) ||
+      Boolean(p?.isTrending || p?.is_trending);
+    return regionMatch;
+  };
+
+  const isNewlyPosted = (p) => {
+    const rawTs = p?.createdAt ?? p?.created_at;
+    if (!rawTs) return false;
+    const parsed = Date.parse(rawTs);
+    return Number.isFinite(parsed) && nowMs - parsed <= 24 * 60 * 60 * 1000 && parsed <= nowMs + 60 * 1000;
+  };
+
+  const isSurprise = (p) => {
+    const cid = extractPostCreatorId(p);
+    if (cid && watchedCreatorSet.has(cid)) return false;
+    const tags = extractPostTags(p);
+    if (tags.some((t) => activeTagSet.has(t))) return false;
+    return true;
+  };
+
+  const assembled = [];
+
+  // 4 same creator/tag
+  for (let i = 0; i < 4; i += 1) {
+    const hit = pickBest(isSameCreatorOrTag);
+    if (hit) assembled.push(hit);
+  }
+
+  // 2 adjacent niche
+  for (let i = 0; i < 2; i += 1) {
+    const hit =
+      pickBest(isAdjacentNiche) ||
+      pickBest((p) => {
+        const tags = extractPostTags(p);
+        return tags.some((t) => t !== activePrimaryTag && !activeTagSet.has(t));
+      });
+    if (hit) assembled.push(hit);
+  }
+
+  // 2 trending in region
+  for (let i = 0; i < 2; i += 1) {
+    const hit =
+      pickBest(isTrendingInRegion) ||
+      pickBest((p) => (Number(p?.stats?.views ?? p?.views ?? p?.watchCount ?? 0) > 0 || Number(p?.stats?.respects ?? p?.totalRespects ?? 0) > 0));
+    if (hit) assembled.push(hit);
+  }
+
+  // 1 newly posted (<24h)
+  const freshHit = pickBest(isNewlyPosted);
+  if (freshHit) assembled.push(freshHit);
+
+  // 1 surprise (different genre)
+  const surpriseHit =
+    pickBest(isSurprise) ||
+    pickBest((p) => !extractPostTags(p).some((t) => activeTagSet.has(t)));
+  if (surpriseHit) assembled.push(surpriseHit);
+
+  while (assembled.length < limit) {
+    const extra = pickBest(() => true);
+    if (!extra) break;
+    assembled.push(extra);
+  }
+
+  return assembled.slice(0, limit);
+}
+
 function buildTheatreSources(post) {
   if (!post) return [];
   const rawQualities = post.qualities || post.content?.qualities;
@@ -351,6 +524,10 @@ const Home = () => {
   const [activeAudioPost, setActiveAudioPost] = useState(null);
   const [activeTheatrePost, setActiveTheatrePost] = useState(null);
   const [isTheatreClosing, setIsTheatreClosing] = useState(false);
+  const [theatreOverlayState, setTheatreOverlayState] = useState({ overlayEl: null, rotated: false });
+  const [isSuggestSheetOpen, setIsSuggestSheetOpen] = useState(false);
+  const [suggestLoading, setSuggestLoading] = useState(false);
+  const [extraSuggestPool, setExtraSuggestPool] = useState([]);
   const [watchedTheatreIds, setWatchedTheatreIds] = useState([]);
   const [watchedSessionTags, setWatchedSessionTags] = useState([]);
   const [watchedSessionCreators, setWatchedSessionCreators] = useState([]);
@@ -687,12 +864,13 @@ const Home = () => {
     [pauseAllFeedVideos, markWatched, recordSessionTasteFromPost, postsByMode, feedMode, sendTheatreEvent]
   );
 
-  const finalizeCloseTheatre = useCallback(() => {
+  const finalizeCloseTheatre = useCallback(({ restoreFocus = true, resumeFeed = true } = {}) => {
+    setIsSuggestSheetOpen(false);
     setActiveTheatrePost(null);
     setIsTheatreClosing(false);
     const savedScroll = savedFeedScrollTopRef.current;
     const scroller = feedScrollRef.current;
-    if (scroller) {
+    if (scroller && restoreFocus) {
       scroller.scrollTop = savedScroll;
       if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(() => {
@@ -702,7 +880,7 @@ const Home = () => {
     }
     const vidToResume = resumeFeedVideoRef.current;
     resumeFeedVideoRef.current = null;
-    if (vidToResume && typeof vidToResume.play === 'function') {
+    if (resumeFeed && vidToResume && typeof vidToResume.play === 'function') {
       try {
         Promise.resolve(vidToResume.play()).catch(() => {});
       } catch {
@@ -711,7 +889,7 @@ const Home = () => {
     }
     const focusTarget = restoreFocusElRef.current;
     restoreFocusElRef.current = null;
-    if (focusTarget && typeof focusTarget.focus === 'function') {
+    if (restoreFocus && focusTarget && typeof focusTarget.focus === 'function') {
       setTimeout(() => {
         try {
           focusTarget.focus({ preventScroll: true });
@@ -970,6 +1148,102 @@ const Home = () => {
       }
     }
   }, [wellbeingPrompt?.type, activeTheatrePost, isTheatreClosing, handleCloseTheatre, pauseAllFeedVideos]);
+
+  const suggestedPool = useMemo(() => {
+    if (!activeTheatrePost) return [];
+    const merged = [...currentFeedItems, ...extraSuggestPool];
+    return selectSuggestedVideos({
+      activePost: activeTheatrePost,
+      candidatePosts: merged,
+      watchedTheatreIds,
+      watchedTags: watchedSessionTags,
+      watchedCreators: watchedSessionCreators,
+      blockedCreatorIds: user?.blockedUsers || [],
+      mutedCreatorIds: [
+        ...(user?.mutedCreators || []),
+        ...(user?.mutedUsers || []),
+        ...(userFeedback?.muted || []),
+      ],
+      demotedCreatorIds,
+      suppressedCreatorTags,
+      hiddenPostIds: [
+        ...removedPostIds,
+        ...(userFeedback?.notInterested || []),
+        ...(userFeedback?.reported || []),
+      ],
+      userCity: user?.city || '',
+      userState: user?.state || '',
+      limit: 10,
+    });
+  }, [
+    activeTheatrePost,
+    currentFeedItems,
+    extraSuggestPool,
+    watchedTheatreIds,
+    watchedSessionTags,
+    watchedSessionCreators,
+    user?.blockedUsers,
+    user?.mutedCreators,
+    user?.mutedUsers,
+    user?.city,
+    user?.state,
+    userFeedback?.muted,
+    userFeedback?.notInterested,
+    userFeedback?.reported,
+    demotedCreatorIds,
+    suppressedCreatorTags,
+    removedPostIds,
+  ]);
+
+  const handleOpenSuggestions = useCallback(async () => {
+    setIsSuggestSheetOpen(true);
+    if (suggestedPool.length >= 10) return;
+    setSuggestLoading(true);
+    try {
+      const res = await fetch(`${API_URL}/api/home/feed?mode=for_you&limit=25`);
+      if (res.ok) {
+        const json = await res.json();
+        const extra = json?.data?.items || json?.posts || [];
+        if (Array.isArray(extra) && extra.length > 0) {
+          setExtraSuggestPool(extra);
+        }
+      }
+    } catch {
+      // Keep local candidates cleanly
+    } finally {
+      setSuggestLoading(false);
+    }
+  }, [suggestedPool.length]);
+
+  const handleTheatreCreatorClick = useCallback(
+    (creatorInfo) => {
+      const path = resolveProfilePath(creatorInfo);
+      if (!path) return;
+      if (theatreCloseTimerRef.current) {
+        clearTimeout(theatreCloseTimerRef.current);
+        theatreCloseTimerRef.current = null;
+      }
+      if (activeTheatrePost) {
+        emitTheatreCloseSignals(activeTheatrePost, 'button');
+        recordTheatreWatch(activeTheatrePost);
+      }
+      if (theatreVideoRef.current) {
+        try {
+          theatreVideoRef.current.pause?.();
+        } catch {
+          // ignore
+        }
+      }
+      setActiveCommentPostId(null);
+      setActiveSharePostId(null);
+      setActiveSavePostId(null);
+      setActiveReportPostId(null);
+      setIsSuggestSheetOpen(false);
+      finalizeCloseTheatre({ restoreFocus: false, resumeFeed: false });
+      navigate(path);
+    },
+    [activeTheatrePost, emitTheatreCloseSignals, recordTheatreWatch, finalizeCloseTheatre, navigate]
+  );
 
   const upNextPosts = useMemo(() => {
     if (!activeTheatrePost) return [];
@@ -1244,6 +1518,10 @@ const Home = () => {
             isOpen={!!activeCommentPostId}
             onClose={() => setActiveCommentPostId(null)}
             postId={activeCommentPostId}
+            theatrePlacement={Boolean(resolvedTheatrePost)}
+            portalTarget={theatreOverlayState.overlayEl}
+            isRotated={theatreOverlayState.rotated}
+            reducedMotion={prefersReducedMotion}
           />
         </Suspense>
       )}
@@ -1255,6 +1533,7 @@ const Home = () => {
             onClose={() => setActiveReportPostId(null)}
             onSubmitted={handleReportOrHide}
             postId={activeReportPostId}
+            portalTarget={resolvedTheatrePost ? theatreOverlayState.overlayEl : null}
           />
         </Suspense>
       )}
@@ -1277,6 +1556,10 @@ const Home = () => {
             isOpen={!!activeSavePostId}
             onClose={() => setActiveSavePostId(null)}
             postId={activeSavePostId}
+            theatrePlacement={Boolean(resolvedTheatrePost)}
+            portalTarget={theatreOverlayState.overlayEl}
+            isRotated={theatreOverlayState.rotated}
+            reducedMotion={prefersReducedMotion}
           />
         </Suspense>
       )}
@@ -1287,6 +1570,10 @@ const Home = () => {
             isOpen={!!activeSharePostId}
             onClose={() => setActiveSharePostId(null)}
             postId={activeSharePostId}
+            theatrePlacement={Boolean(resolvedTheatrePost)}
+            portalTarget={theatreOverlayState.overlayEl}
+            isRotated={theatreOverlayState.rotated}
+            reducedMotion={prefersReducedMotion}
             onShareComplete={() => {
               if (incrementShare && activeSharePostId) incrementShare(activeSharePostId);
             }}
@@ -1332,8 +1619,12 @@ const Home = () => {
       <TheatreMode
         open={Boolean(resolvedTheatrePost)}
         exiting={isTheatreClosing}
+        onSwipeUp={handleOpenSuggestions}
+        onOverlayStateChange={setTheatreOverlayState}
         onClose={(exitMethod) => {
-          if (activeCommentPostId || activeSharePostId || activeSavePostId) return;
+          if (activeCommentPostId || activeSharePostId || activeSavePostId || activeReportPostId || isSuggestSheetOpen) {
+            return;
+          }
           handleCloseTheatre(exitMethod || 'escape');
         }}
       >
@@ -1382,29 +1673,47 @@ const Home = () => {
               sources={theatreSources}
               title={resolvedTheatrePost.caption || resolvedTheatrePost.content?.caption || ''}
               creator={resolvedTheatrePost.creator?.username || resolvedTheatrePost.creatorUsername || ''}
+              creatorId={resolvedTheatrePost.creator?.id ?? resolvedTheatrePost.creatorId ?? resolvedTheatrePost.user_id ?? null}
+              creatorAvatar={resolveMediaUrl(resolvedTheatrePost.creator?.avatarUrl || resolvedTheatrePost.creatorAvatarUrl || null) || ''}
               respected={Boolean(
                 resolvedTheatrePost.userInteraction?.hasRespected ||
                   resolvedTheatrePost.hasRespected ||
-                  resolvedTheatrePost.has_respected
+                  resolvedTheatrePost.has_respected ||
+                  user?.respectedVideos?.some((id) => String(id) === String(resolvedTheatrePost.id))
               )}
               saved={Boolean(
                 resolvedTheatrePost.userInteraction?.hasSaved ||
                   resolvedTheatrePost.hasSaved ||
                   resolvedTheatrePost.has_saved ||
-                  user?.savedPosts?.includes(resolvedTheatrePost.id)
+                  user?.savedPosts?.some((id) => String(id) === String(resolvedTheatrePost.id))
               )}
-              onRespect={() => giveRespect?.(resolvedTheatrePost.id)}
+              respectsCount={resolvedTheatrePost.stats?.respects ?? resolvedTheatrePost.totalRespects ?? resolvedTheatrePost.respects ?? 0}
+              commentsCount={resolvedTheatrePost.stats?.comments ?? resolvedTheatrePost.comments ?? 0}
+              sharesCount={resolvedTheatrePost.stats?.shares ?? resolvedTheatrePost.shares ?? 0}
+              savesCount={resolvedTheatrePost.saves ?? resolvedTheatrePost.stats?.saves ?? 0}
+              saveUsesPicker={Boolean(savePost)}
+              captionsAvailable={Boolean(
+                resolvedTheatrePost.captions ||
+                  resolvedTheatrePost.subtitles ||
+                  resolvedTheatrePost.captionUrl ||
+                  resolvedTheatrePost.tracks?.length
+              )}
+              shareUrl={postUrl(resolvedTheatrePost.id)}
+              onRespect={() => giveRespect?.(resolvedTheatrePost.id, false, 'theatre')}
               onSave={() => {
                 const isCurrentlySaved = Boolean(
                   resolvedTheatrePost.userInteraction?.hasSaved ||
                     resolvedTheatrePost.hasSaved ||
                     resolvedTheatrePost.has_saved ||
-                    user?.savedPosts?.includes(resolvedTheatrePost.id)
+                    user?.savedPosts?.some((id) => String(id) === String(resolvedTheatrePost.id))
                 );
-                handleSave(resolvedTheatrePost.id, isCurrentlySaved);
+                return handleSave(resolvedTheatrePost.id, isCurrentlySaved);
               }}
               onComment={() => handleComment(resolvedTheatrePost.id)}
               onShare={() => handleShare(resolvedTheatrePost.id)}
+              onReport={() => setActiveReportPostId(resolvedTheatrePost.id)}
+              onOpenSuggestions={handleOpenSuggestions}
+              onCreatorClick={handleTheatreCreatorClick}
               onClose={(exitMethod) => handleCloseTheatre(exitMethod || 'button')}
               onQualityChange={({ from, to }) =>
                 sendTheatreEvent({
@@ -1428,6 +1737,8 @@ const Home = () => {
                   items={upNextPosts}
                   visible={controlsVisible || nearEnd}
                   onSelect={handleSelectUpNext}
+                  onCreatorClick={handleTheatreCreatorClick}
+                  onMoreVideos={handleOpenSuggestions}
                   reducedMotion={prefersReducedMotion}
                 />
               )}
@@ -1435,6 +1746,17 @@ const Home = () => {
           </div>
         )}
       </TheatreMode>
+
+      <SuggestSheet
+        open={Boolean(resolvedTheatrePost) && isSuggestSheetOpen}
+        items={suggestedPool}
+        loading={suggestLoading}
+        onSelect={handleSelectUpNext}
+        onCreatorClick={handleTheatreCreatorClick}
+        onClose={() => setIsSuggestSheetOpen(false)}
+        portalTarget={theatreOverlayState.overlayEl}
+        reducedMotion={prefersReducedMotion}
+      />
 
       <WellbeingCard
         open={Boolean(wellbeingPrompt)}

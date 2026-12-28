@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MoreVertical, Captions, ChevronLeft, Flag, Film, Gauge, Link2, SlidersHorizontal } from 'lucide-react';
 import {
   BookmarkIcon,
   CommentIcon,
@@ -22,6 +23,37 @@ function formatClock(sec) {
     return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
   return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
+function formatCompactCount(n) {
+  const num = Number(n) || 0;
+  if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1)}M`;
+  if (num >= 1_000) return `${(num / 1_000).toFixed(1)}k`;
+  return String(num);
+}
+
+/**
+ * Resolves effective video duration, falling back to video.seekable.end(0)
+ * when video.duration is 0, NaN, or Infinity (streams/unsettled metadata).
+ */
+export function resolveVideoDuration(video, fallbackDuration = 0) {
+  if (video) {
+    if (Number.isFinite(video.duration) && video.duration > 0) {
+      return video.duration;
+    }
+    try {
+      if (video.seekable && video.seekable.length > 0) {
+        const seekEnd = video.seekable.end(0);
+        if (Number.isFinite(seekEnd) && seekEnd > 0) {
+          return seekEnd;
+        }
+      }
+    } catch {
+      // Ignore seekable read errors
+    }
+  }
+  const fb = Number(fallbackDuration);
+  return Number.isFinite(fb) && fb > 0 ? fb : 0;
 }
 
 const Rewind10Icon = () => (
@@ -112,12 +144,25 @@ export const TheatreControls = ({
   sources = [],
   title = '',
   creator = '',
+  creatorId = null,
+  creatorAvatar = '',
   respected = false,
   saved = false,
+  respectsCount = 0,
+  commentsCount = 0,
+  sharesCount = 0,
+  savesCount = 0,
+  saveUsesPicker = false,
+  captionsAvailable = false,
+  shareUrl = '',
   onRespect,
   onSave,
   onComment,
   onShare,
+  onReport,
+  onOpenSuggestions,
+  onCreatorClick,
+  onCopyLink,
   onClose,
   onQualityChange,
   onSpeedChange,
@@ -129,6 +174,20 @@ export const TheatreControls = ({
   const registerChildExit = theatreCtx?.registerChildExit;
   const registerMenuCloseHandler = theatreCtx?.registerMenuCloseHandler;
   const rotated = Boolean(theatreCtx?.rotated);
+
+  const [viewportWidth, setViewportWidth] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1024
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const syncWidth = () => setViewportWidth(window.innerWidth);
+    syncWidth();
+    window.addEventListener('resize', syncWidth);
+    return () => window.removeEventListener('resize', syncWidth);
+  }, []);
+
+  const isDesktopBar = viewportWidth >= 1024 && !rotated;
 
   const normalizedSources = useMemo(() => {
     if (!Array.isArray(sources)) return [];
@@ -143,18 +202,47 @@ export const TheatreControls = ({
   const showQualityChip = normalizedSources.length > 1;
 
   const [controlsVisible, setControlsVisible] = useState(true);
-  const [openMenu, setOpenMenu] = useState(null); // 'quality' | 'speed' | null
+  // openMenu: null | 'quality' (desktop chip) | 'overflow' (three-dot menu)
+  const [openMenu, setOpenMenu] = useState(null);
+  // overflowView: 'root' | 'quality' | 'speed'
+  const [overflowView, setOverflowView] = useState('root');
   const [selectedQuality, setSelectedQuality] = useState('Auto');
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [captionsOn, setCaptionsOn] = useState(false);
+  const [hasTrackCaptions, setHasTrackCaptions] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const [isPlaying, setIsPlaying] = useState(Boolean(playingProp));
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(Number(durationProp) || 0);
   const [bufferedPct, setBufferedPct] = useState(0);
+  const [hasEnded, setHasEnded] = useState(false);
+  const [nearEndFlag, setNearEndFlag] = useState(false);
   const [toastMsg, setToastMsg] = useState('');
-  const [rippleSide, setRippleSide] = useState(null); // 'left' | 'right' | null
+  const [rippleSide, setRippleSide] = useState(null);
   const [isHoveringControl, setIsHoveringControl] = useState(false);
   const [isDraggingSeek, setIsDraggingSeek] = useState(false);
+
+  // Optimistic local engagement mirrors synced with props
+  const [optRespected, setOptRespected] = useState(Boolean(respected));
+  const [optRespectCount, setOptRespectCount] = useState(Number(respectsCount) || 0);
+  const [optSaved, setOptSaved] = useState(Boolean(saved));
+  const [optSaveCount, setOptSaveCount] = useState(Number(savesCount) || 0);
+
+  useEffect(() => {
+    setOptRespected(Boolean(respected));
+  }, [respected]);
+
+  useEffect(() => {
+    setOptRespectCount(Number(respectsCount) || 0);
+  }, [respectsCount]);
+
+  useEffect(() => {
+    setOptSaved(Boolean(saved));
+  }, [saved]);
+
+  useEffect(() => {
+    setOptSaveCount(Number(savesCount) || 0);
+  }, [savesCount]);
 
   const hideTimerRef = useRef(null);
   const toastTimerRef = useRef(null);
@@ -164,9 +252,13 @@ export const TheatreControls = ({
   const lastSurfaceTapRef = useRef({ time: 0, wasVisibleBeforeFirstTap: true });
   const seekBarRef = useRef(null);
   const qualityTriggerRef = useRef(null);
-  const speedTriggerRef = useRef(null);
+  const moreTriggerRef = useRef(null);
   const qualityMenuRef = useRef(null);
-  const speedMenuRef = useRef(null);
+  const overflowMenuRef = useRef(null);
+  const respectBusyRef = useRef(false);
+  const saveBusyRef = useRef(false);
+
+  const hasCaptions = Boolean(captionsAvailable || hasTrackCaptions);
 
   const clearHideTimer = useCallback(() => {
     if (hideTimerRef.current) {
@@ -177,12 +269,12 @@ export const TheatreControls = ({
 
   const scheduleHideTimer = useCallback(() => {
     clearHideTimer();
-    if (openMenu || isHoveringControl || isDraggingSeek) return;
+    if (openMenu || isHoveringControl || isDraggingSeek || hasEnded) return;
     hideTimerRef.current = setTimeout(() => {
       setControlsVisible(false);
       hideTimerRef.current = null;
     }, AUTO_HIDE_MS);
-  }, [clearHideTimer, openMenu, isHoveringControl, isDraggingSeek]);
+  }, [clearHideTimer, openMenu, isHoveringControl, isDraggingSeek, hasEnded]);
 
   const showToast = useCallback((msg) => {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
@@ -207,9 +299,10 @@ export const TheatreControls = ({
     if (!openMenu) return false;
     const prevMenu = openMenu;
     setOpenMenu(null);
+    setOverflowView('root');
     setTimeout(() => {
       if (prevMenu === 'quality') qualityTriggerRef.current?.focus();
-      else if (prevMenu === 'speed') speedTriggerRef.current?.focus();
+      else moreTriggerRef.current?.focus();
     }, 0);
     return true;
   }, [openMenu]);
@@ -219,27 +312,44 @@ export const TheatreControls = ({
     return registerMenuCloseHandler(dismissOpenMenu);
   }, [registerMenuCloseHandler, dismissOpenMenu]);
 
-  // Standalone fallback if TheatreControls is mounted without TheatreMode
+  // Standalone fallback Escape + outside click close for open menu
   useEffect(() => {
-    if (registerMenuCloseHandler || !openMenu) return undefined;
+    if (!openMenu) return undefined;
     const onKey = (e) => {
-      if (e.key === 'Escape') {
+      if (!registerMenuCloseHandler && e.key === 'Escape') {
         dismissOpenMenu();
       }
     };
+    const onDocPointerDown = (e) => {
+      const target = e.target;
+      if (
+        qualityTriggerRef.current?.contains(target) ||
+        qualityMenuRef.current?.contains(target) ||
+        moreTriggerRef.current?.contains(target) ||
+        overflowMenuRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setOpenMenu(null);
+      setOverflowView('root');
+    };
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onDocPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onDocPointerDown);
+    };
   }, [registerMenuCloseHandler, openMenu, dismissOpenMenu]);
 
   // Manage 3000ms auto-hide timer lifecycle
   useEffect(() => {
-    if (controlsVisible && !openMenu && !isHoveringControl && !isDraggingSeek) {
+    if (controlsVisible && !openMenu && !isHoveringControl && !isDraggingSeek && !hasEnded) {
       scheduleHideTimer();
     } else {
       clearHideTimer();
     }
     return clearHideTimer;
-  }, [controlsVisible, openMenu, isHoveringControl, isDraggingSeek, scheduleHideTimer, clearHideTimer]);
+  }, [controlsVisible, openMenu, isHoveringControl, isDraggingSeek, hasEnded, scheduleHideTimer, clearHideTimer]);
 
   useEffect(() => {
     return () => {
@@ -261,7 +371,22 @@ export const TheatreControls = ({
     }
   }, [durationProp]);
 
-  // Sync live state & events from parent-owned <video>
+  // Reset source tracking when video sources change
+  useEffect(() => {
+    const video = videoRef?.current;
+    const explicitAuto = normalizedSources.find((s) => s.label.toLowerCase() === 'auto')?.src;
+    autoSrcRef.current =
+      explicitAuto ||
+      video?.currentSrc ||
+      video?.src ||
+      normalizedSources[0]?.src ||
+      '';
+    setHasEnded(false);
+    setNearEndFlag(false);
+    setCurrentTime(0);
+  }, [normalizedSources, videoRef]);
+
+  // Sync live state & events from parent-owned <video> (Fix 2: timeupdate + ended + durationchange)
   useEffect(() => {
     const video = videoRef?.current;
     if (!video) return undefined;
@@ -272,28 +397,66 @@ export const TheatreControls = ({
     }
 
     const syncFromVideo = () => {
-      setCurrentTime(Number.isFinite(video.currentTime) ? video.currentTime : 0);
-      if (Number.isFinite(video.duration) && video.duration > 0) {
-        setVideoDuration(video.duration);
+      const resolvedDur = resolveVideoDuration(video, durationProp);
+      if (resolvedDur > 0) {
+        setVideoDuration(resolvedDur);
       }
+
+      const rawCur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+      const endedNow = Boolean(video.ended);
+      setCurrentTime(endedNow && resolvedDur > 0 ? Math.max(rawCur, resolvedDur) : rawCur);
       setIsMuted(Boolean(video.muted));
       setPlaybackSpeed(Number.isFinite(video.playbackRate) && video.playbackRate > 0 ? video.playbackRate : 1);
       if (typeof video.paused === 'boolean') {
-        setIsPlaying(!video.paused);
+        setIsPlaying(!video.paused && !endedNow);
       }
+      if (endedNow) {
+        setHasEnded(true);
+        setNearEndFlag(true);
+      } else if (resolvedDur > 0) {
+        const nextNearEnd = rawCur / resolvedDur >= 0.92;
+        setNearEndFlag(nextNearEnd);
+        if (!nextNearEnd) setHasEnded(false);
+      }
+
       try {
-        if (video.buffered && video.buffered.length > 0 && video.duration > 0) {
+        setHasTrackCaptions(Boolean(video.textTracks && video.textTracks.length > 0));
+      } catch {
+        setHasTrackCaptions(false);
+      }
+
+      try {
+        if (video.buffered && video.buffered.length > 0 && resolvedDur > 0) {
           const end = video.buffered.end(video.buffered.length - 1);
-          setBufferedPct(Math.max(0, Math.min(100, (end / video.duration) * 100)));
+          setBufferedPct(Math.max(0, Math.min(100, (end / resolvedDur) * 100)));
         }
       } catch {
         // Ignore buffered read errors
       }
     };
 
+    const handleEnded = () => {
+      setHasEnded(true);
+      setNearEndFlag(true);
+      setIsPlaying(false);
+      try {
+        video.pause?.();
+      } catch {
+        // Ignore synthetic pause errors
+      }
+      const resolvedDur = resolveVideoDuration(video, durationProp);
+      if (resolvedDur > 0) {
+        setVideoDuration(resolvedDur);
+        setCurrentTime(resolvedDur);
+      }
+    };
+
     syncFromVideo();
     video.addEventListener('timeupdate', syncFromVideo);
+    video.addEventListener('durationchange', syncFromVideo);
+    video.addEventListener('ended', handleEnded);
     video.addEventListener('loadedmetadata', syncFromVideo);
+    video.addEventListener('seeked', syncFromVideo);
     video.addEventListener('progress', syncFromVideo);
     video.addEventListener('play', syncFromVideo);
     video.addEventListener('pause', syncFromVideo);
@@ -302,14 +465,17 @@ export const TheatreControls = ({
 
     return () => {
       video.removeEventListener('timeupdate', syncFromVideo);
+      video.removeEventListener('durationchange', syncFromVideo);
+      video.removeEventListener('ended', handleEnded);
       video.removeEventListener('loadedmetadata', syncFromVideo);
+      video.removeEventListener('seeked', syncFromVideo);
       video.removeEventListener('progress', syncFromVideo);
       video.removeEventListener('play', syncFromVideo);
       video.removeEventListener('pause', syncFromVideo);
       video.removeEventListener('volumechange', syncFromVideo);
       video.removeEventListener('ratechange', syncFromVideo);
     };
-  }, [videoRef, normalizedSources]);
+  }, [videoRef, normalizedSources, durationProp]);
 
   const applyQualityLevel = useCallback(
     (label, { silent = false, persist = true } = {}) => {
@@ -432,7 +598,6 @@ export const TheatreControls = ({
       } catch {
         // Ignore load failure in synthetic environments
       }
-      // Preserve immediately as well so synchronous checks see preserved rate/mute/time
       restorePlaybackState();
     },
     [videoRef, normalizedSources, playbackSpeed, selectedQuality, isPlaying, showToast, onQualityChange]
@@ -453,19 +618,30 @@ export const TheatreControls = ({
     }
   }, [normalizedSources, applyQualityLevel]);
 
-  const effectiveDuration = videoDuration > 0 ? videoDuration : Number(durationProp) || 0;
+  const liveVideoDuration = resolveVideoDuration(videoRef?.current, durationProp);
+  const effectiveDuration = videoDuration > 0 ? videoDuration : liveVideoDuration;
   const progressPct = effectiveDuration > 0 ? Math.max(0, Math.min(100, (currentTime / effectiveDuration) * 100)) : 0;
-  const nearEnd = effectiveDuration > 0 && currentTime / effectiveDuration >= 0.92;
+  const nearEnd = Boolean(
+    hasEnded ||
+      nearEndFlag ||
+      (effectiveDuration > 0 && currentTime / effectiveDuration >= 0.92)
+  );
 
   const seekBy = useCallback(
     (deltaSec) => {
       const video = videoRef?.current;
       if (!video) return;
       const cur = Number.isFinite(video.currentTime) ? video.currentTime : 0;
-      const maxTime = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : effectiveDuration || Infinity;
+      const dur = resolveVideoDuration(video, effectiveDuration);
+      const maxTime = dur > 0 ? dur : Infinity;
       const next = Math.max(0, Math.min(maxTime, cur + deltaSec));
       video.currentTime = next;
       setCurrentTime(next);
+      if (dur > 0) {
+        const nextNear = next / dur >= 0.92;
+        setNearEndFlag(nextNear);
+        if (!nextNear) setHasEnded(false);
+      }
       revealAndResetTimer();
     },
     [videoRef, effectiveDuration, revealAndResetTimer]
@@ -491,6 +667,7 @@ export const TheatreControls = ({
         video.pause?.();
         setIsPlaying(false);
       } else {
+        setHasEnded(false);
         Promise.resolve(video.play?.()).catch(() => {});
         setIsPlaying(true);
       }
@@ -523,11 +700,50 @@ export const TheatreControls = ({
         onSpeedChange?.({ from: prevRate, to: rate });
       }
       setOpenMenu(null);
+      setOverflowView('root');
       revealAndResetTimer();
-      speedTriggerRef.current?.focus();
+      moreTriggerRef.current?.focus();
     },
     [videoRef, playbackSpeed, onSpeedChange, revealAndResetTimer]
   );
+
+  const toggleCaptions = useCallback(() => {
+    const video = videoRef?.current;
+    const next = !captionsOn;
+    setCaptionsOn(next);
+    if (video?.textTracks) {
+      try {
+        for (let i = 0; i < video.textTracks.length; i += 1) {
+          video.textTracks[i].mode = next ? 'showing' : 'disabled';
+        }
+      } catch {
+        // Ignore textTracks mutation errors
+      }
+    }
+    showToast(next ? 'Captions on' : 'Captions off');
+    setOpenMenu(null);
+    setOverflowView('root');
+    revealAndResetTimer();
+  }, [captionsOn, videoRef, showToast, revealAndResetTimer]);
+
+  const handleCopyLink = useCallback(async () => {
+    const urlToCopy =
+      shareUrl ||
+      (typeof window !== 'undefined' ? window.location.href : '');
+    if (typeof onCopyLink === 'function') {
+      onCopyLink(urlToCopy);
+    } else if (urlToCopy && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      try {
+        await navigator.clipboard.writeText(urlToCopy);
+      } catch {
+        // Ignore clipboard denial in non-secure test contexts
+      }
+    }
+    showToast('Link copied');
+    setOpenMenu(null);
+    setOverflowView('root');
+    revealAndResetTimer();
+  }, [shareUrl, onCopyLink, showToast, revealAndResetTimer]);
 
   // Surface tap vs double-tap left/right
   const resolveTapSide = useCallback(
@@ -549,6 +765,7 @@ export const TheatreControls = ({
     (e) => {
       if (openMenu) {
         setOpenMenu(null);
+        setOverflowView('root');
         revealAndResetTimer();
         return;
       }
@@ -597,6 +814,9 @@ export const TheatreControls = ({
       const targetTime = clamped * effectiveDuration;
       video.currentTime = targetTime;
       setCurrentTime(targetTime);
+      const nextNear = clamped >= 0.92;
+      setNearEndFlag(nextNear);
+      if (!nextNear) setHasEnded(false);
     },
     [videoRef, effectiveDuration, rotated]
   );
@@ -661,7 +881,7 @@ export const TheatreControls = ({
   );
 
   useEffect(() => {
-    const activeRef = openMenu === 'quality' ? qualityMenuRef : openMenu === 'speed' ? speedMenuRef : null;
+    const activeRef = openMenu === 'quality' ? qualityMenuRef : openMenu === 'overflow' ? overflowMenuRef : null;
     if (!activeRef?.current) return undefined;
     const t = setTimeout(() => {
       const checked =
@@ -670,7 +890,61 @@ export const TheatreControls = ({
       checked?.focus();
     }, 0);
     return () => clearTimeout(t);
-  }, [openMenu]);
+  }, [openMenu, overflowView]);
+
+  const handleRespectClick = useCallback(async () => {
+    if (respectBusyRef.current) return;
+    respectBusyRef.current = true;
+    const prevRespected = optRespected;
+    const prevCount = optRespectCount;
+    const nextRespected = !prevRespected;
+    const nextCount = Math.max(0, prevCount + (nextRespected ? 1 : -1));
+    setOptRespected(nextRespected);
+    setOptRespectCount(nextCount);
+    revealAndResetTimer();
+    try {
+      const res = await onRespect?.();
+      if (res && res.success === false) {
+        setOptRespected(prevRespected);
+        setOptRespectCount(prevCount);
+      } else if (res && typeof res.totalRespects === 'number') {
+        setOptRespectCount(res.totalRespects);
+      }
+    } catch {
+      setOptRespected(prevRespected);
+      setOptRespectCount(prevCount);
+    } finally {
+      respectBusyRef.current = false;
+    }
+  }, [optRespected, optRespectCount, onRespect, revealAndResetTimer]);
+
+  const handleSaveClick = useCallback(async () => {
+    if (saveBusyRef.current) return;
+    saveBusyRef.current = true;
+    const prevSaved = optSaved;
+    const prevCount = optSaveCount;
+    const shouldOptimisticToggle = prevSaved || !saveUsesPicker;
+    if (shouldOptimisticToggle) {
+      const nextSaved = !prevSaved;
+      setOptSaved(nextSaved);
+      setOptSaveCount(Math.max(0, prevCount + (nextSaved ? 1 : -1)));
+    }
+    revealAndResetTimer();
+    try {
+      const res = await onSave?.();
+      if (shouldOptimisticToggle && res && res.success === false) {
+        setOptSaved(prevSaved);
+        setOptSaveCount(prevCount);
+      }
+    } catch {
+      if (shouldOptimisticToggle) {
+        setOptSaved(prevSaved);
+        setOptSaveCount(prevCount);
+      }
+    } finally {
+      saveBusyRef.current = false;
+    }
+  }, [optSaved, optSaveCount, saveUsesPicker, onSave, revealAndResetTimer]);
 
   const stopAndTrackHover = {
     onPointerEnter: () => setIsHoveringControl(true),
@@ -681,11 +955,14 @@ export const TheatreControls = ({
     onClick: (e) => e.stopPropagation(),
   };
 
-  const displayTitle = creator && title ? `${title} · @${creator}` : title || (creator ? `@${creator}` : '');
+  const creatorHandle = creator ? `@${String(creator).replace(/^@+/, '')}` : '';
+  const hasCreatorTarget = Boolean(creatorId || creatorHandle);
   const aboveSeekNode =
     typeof renderAboveSeekBar === 'function'
       ? renderAboveSeekBar({ controlsVisible, nearEnd, progressPct })
       : null;
+
+  const menuPlacement = rotated || !isDesktopBar ? 'upward' : 'downward';
 
   return (
     <div className="theatre-controls-root" data-testid="theatre-controls-root">
@@ -722,7 +999,7 @@ export const TheatreControls = ({
         aria-hidden={!controlsVisible || undefined}
         className={`theatre-chrome${controlsVisible ? ' theatre-chrome--visible' : ' theatre-chrome--hidden'}`}
       >
-        {/* Top bar: Exit, title, spacer, Quality, Speed, Mute */}
+        {/* Top bar: Exit, title/creator, spacer, [Quality desktop only], Mute, ⋮ overflow */}
         <div className="theatre-top-bar" {...stopAndTrackHover}>
           <button
             type="button"
@@ -734,16 +1011,37 @@ export const TheatreControls = ({
             <ExitMinimizeIcon />
           </button>
 
-          {displayTitle && (
-            <div data-testid="theatre-title" className="theatre-title" title={displayTitle}>
-              {displayTitle}
+          {(title || creatorHandle) && (
+            <div className="theatre-title-block">
+              {title && (
+                <div data-testid="theatre-title" className="theatre-title" title={title}>
+                  {title}
+                </div>
+              )}
+              {hasCreatorTarget && (
+                <button
+                  type="button"
+                  data-testid="theatre-creator-link"
+                  className="theatre-creator-link"
+                  onClick={() => onCreatorClick?.({ id: creatorId, username: creator })}
+                >
+                  {creatorAvatar && (
+                    <img
+                      src={creatorAvatar}
+                      alt={creatorHandle || 'Creator'}
+                      className="theatre-creator-avatar"
+                    />
+                  )}
+                  <span>{creatorHandle || 'Creator profile'}</span>
+                </button>
+              )}
             </div>
           )}
 
           <div className="theatre-top-spacer" />
 
           <div className="theatre-top-actions">
-            {showQualityChip && (
+            {showQualityChip && isDesktopBar && (
               <div className="theatre-menu-anchor">
                 <button
                   ref={qualityTriggerRef}
@@ -766,7 +1064,7 @@ export const TheatreControls = ({
                     data-testid="theatre-quality-menu"
                     role="menu"
                     aria-label="Select video quality"
-                    className="theatre-popover-menu"
+                    className="theatre-popover-menu theatre-popover-menu--downward"
                     onKeyDown={handleMenuKeyDown(qualityMenuRef)}
                   >
                     {qualityOptions.map((opt) => {
@@ -796,52 +1094,6 @@ export const TheatreControls = ({
               </div>
             )}
 
-            <div className="theatre-menu-anchor">
-              <button
-                ref={speedTriggerRef}
-                type="button"
-                data-testid="theatre-speed-chip"
-                aria-label="Playback speed"
-                aria-haspopup="menu"
-                aria-expanded={openMenu === 'speed'}
-                className="theatre-chip theatre-label-chip"
-                onClick={() => {
-                  setOpenMenu((m) => (m === 'speed' ? null : 'speed'));
-                  setControlsVisible(true);
-                }}
-              >
-                {playbackSpeed}x
-              </button>
-              {openMenu === 'speed' && (
-                <div
-                  ref={speedMenuRef}
-                  data-testid="theatre-speed-menu"
-                  role="menu"
-                  aria-label="Select playback speed"
-                  className="theatre-popover-menu"
-                  onKeyDown={handleMenuKeyDown(speedMenuRef)}
-                >
-                  {THEATRE_SPEED_OPTIONS.map((rate) => {
-                    const active = playbackSpeed === rate;
-                    return (
-                      <button
-                        key={rate}
-                        type="button"
-                        role="menuitemradio"
-                        aria-checked={active}
-                        data-testid={`theatre-speed-opt-${rate}`}
-                        className={`theatre-menu-item${active ? ' theatre-menu-item--active' : ''}`}
-                        onClick={() => selectSpeed(rate)}
-                      >
-                        <span>{rate}x</span>
-                        {active && <span aria-hidden="true" className="theatre-menu-dot" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-
             <button
               type="button"
               data-testid="theatre-mute-btn"
@@ -852,8 +1104,208 @@ export const TheatreControls = ({
             >
               <SoundStateIcon muted={isMuted} size={24} />
             </button>
+
+            <div className="theatre-menu-anchor">
+              <button
+                ref={moreTriggerRef}
+                type="button"
+                data-testid="theatre-more-btn"
+                aria-label="More options"
+                aria-haspopup="menu"
+                aria-expanded={openMenu === 'overflow'}
+                className="theatre-chip theatre-icon-chip"
+                onClick={() => {
+                  setOpenMenu((m) => (m === 'overflow' ? null : 'overflow'));
+                  setOverflowView('root');
+                  setControlsVisible(true);
+                }}
+              >
+                <MoreVertical size={20} aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
+
+        {/* Overflow menu (downward on desktop, upward above seek bar on mobile/rotated) */}
+        {openMenu === 'overflow' && (
+          <div
+            ref={overflowMenuRef}
+            data-testid="theatre-overflow-menu"
+            data-placement={menuPlacement}
+            role="menu"
+            aria-label="Theatre options"
+            className={`theatre-popover-menu theatre-overflow-popover theatre-popover-menu--${menuPlacement}`}
+            onKeyDown={handleMenuKeyDown(overflowMenuRef)}
+            {...stopAndTrackHover}
+          >
+            {overflowView === 'quality' && showQualityChip ? (
+              <div data-testid="theatre-quality-menu" className="theatre-submenu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="theatre-submenu-back"
+                  className="theatre-menu-item theatre-menu-item--back"
+                  onClick={() => setOverflowView('root')}
+                >
+                  <span className="theatre-menu-left">
+                    <ChevronLeft size={16} aria-hidden="true" />
+                    <span>Quality</span>
+                  </span>
+                </button>
+                {qualityOptions.map((opt) => {
+                  const active = selectedQuality === opt.label;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      data-testid={`theatre-quality-opt-${opt.label}`}
+                      className={`theatre-menu-item${active ? ' theatre-menu-item--active' : ''}`}
+                      onClick={() => {
+                        applyQualityLevel(opt.label);
+                        setOpenMenu(null);
+                        setOverflowView('root');
+                        revealAndResetTimer();
+                        moreTriggerRef.current?.focus();
+                      }}
+                    >
+                      <span>{opt.label}</span>
+                      {active && <span aria-hidden="true" className="theatre-menu-dot" />}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : overflowView === 'speed' ? (
+              <div data-testid="theatre-speed-menu" className="theatre-submenu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="theatre-submenu-back"
+                  className="theatre-menu-item theatre-menu-item--back"
+                  onClick={() => setOverflowView('root')}
+                >
+                  <span className="theatre-menu-left">
+                    <ChevronLeft size={16} aria-hidden="true" />
+                    <span>Playback speed</span>
+                  </span>
+                </button>
+                {THEATRE_SPEED_OPTIONS.map((rate) => {
+                  const active = playbackSpeed === rate;
+                  return (
+                    <button
+                      key={rate}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={active}
+                      data-testid={`theatre-speed-opt-${rate}`}
+                      className={`theatre-menu-item${active ? ' theatre-menu-item--active' : ''}`}
+                      onClick={() => selectSpeed(rate)}
+                    >
+                      <span>{rate}x</span>
+                      {active && <span aria-hidden="true" className="theatre-menu-dot" />}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <>
+                {showQualityChip && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="theatre-overflow-quality"
+                    className="theatre-menu-item"
+                    onClick={() => setOverflowView('quality')}
+                  >
+                    <span className="theatre-menu-left">
+                      <SlidersHorizontal size={15} aria-hidden="true" />
+                      <span>Quality</span>
+                    </span>
+                    <span className="theatre-menu-value">{selectedQuality}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="theatre-overflow-speed"
+                  className="theatre-menu-item"
+                  onClick={() => setOverflowView('speed')}
+                >
+                  <span className="theatre-menu-left">
+                    <Gauge size={15} aria-hidden="true" />
+                    <span>Playback speed</span>
+                  </span>
+                  <span className="theatre-menu-value">{playbackSpeed}x</span>
+                </button>
+
+                {hasCaptions && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid="theatre-overflow-captions"
+                    className="theatre-menu-item"
+                    onClick={toggleCaptions}
+                  >
+                    <span className="theatre-menu-left">
+                      <Captions size={15} aria-hidden="true" />
+                      <span>Captions</span>
+                    </span>
+                    <span className="theatre-menu-value">{captionsOn ? 'On' : 'Off'}</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="theatre-overflow-more-videos"
+                  className="theatre-menu-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setOverflowView('root');
+                    onOpenSuggestions?.();
+                  }}
+                >
+                  <span className="theatre-menu-left">
+                    <Film size={15} aria-hidden="true" />
+                    <span>More videos</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="theatre-overflow-report"
+                  className="theatre-menu-item"
+                  onClick={() => {
+                    setOpenMenu(null);
+                    setOverflowView('root');
+                    onReport?.();
+                  }}
+                >
+                  <span className="theatre-menu-left">
+                    <Flag size={15} aria-hidden="true" />
+                    <span>Report</span>
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  data-testid="theatre-overflow-copy-link"
+                  className="theatre-menu-item"
+                  onClick={handleCopyLink}
+                >
+                  <span className="theatre-menu-left">
+                    <Link2 size={15} aria-hidden="true" />
+                    <span>Copy link</span>
+                  </span>
+                </button>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Centre transport: -10s, Play/Pause (64px), +10s */}
         <div className="theatre-center-row" {...stopAndTrackHover}>
@@ -895,63 +1347,77 @@ export const TheatreControls = ({
           className={`theatre-right-rail${aboveSeekNode ? ' theatre-right-rail--above-rail' : ''}`}
           {...stopAndTrackHover}
         >
-          <button
-            type="button"
-            data-testid="theatre-respect-btn"
-            aria-label={respected ? 'Remove respect' : 'Give respect'}
-            aria-pressed={Boolean(respected)}
-            className="theatre-chip theatre-icon-chip"
-            style={{ color: respected ? '#FF073A' : '#FFFFFF' }}
-            onClick={() => {
-              onRespect?.();
-              revealAndResetTimer();
-            }}
-          >
-            <RespectIcon active={Boolean(respected)} filled={true} size={24} />
-          </button>
+          <div className="theatre-rail-item">
+            <button
+              type="button"
+              data-testid="theatre-respect-btn"
+              aria-label={optRespected ? 'Remove respect' : 'Give respect'}
+              aria-pressed={Boolean(optRespected)}
+              className="theatre-chip theatre-icon-chip"
+              style={{ color: optRespected ? '#FF073A' : '#FFFFFF' }}
+              onClick={handleRespectClick}
+            >
+              <RespectIcon active={Boolean(optRespected)} filled={true} size={22} />
+            </button>
+            <span data-testid="theatre-respect-count" className="theatre-rail-count">
+              {formatCompactCount(optRespectCount)}
+            </span>
+          </div>
 
-          <button
-            type="button"
-            data-testid="theatre-comment-btn"
-            aria-label="Comment"
-            className="theatre-chip theatre-icon-chip"
-            style={{ color: '#FFFFFF' }}
-            onClick={() => {
-              onComment?.();
-              revealAndResetTimer();
-            }}
-          >
-            <CommentIcon filled={false} strokeWidth={2.2} size={24} />
-          </button>
+          <div className="theatre-rail-item">
+            <button
+              type="button"
+              data-testid="theatre-comment-btn"
+              aria-label="Comment"
+              className="theatre-chip theatre-icon-chip"
+              style={{ color: '#FFFFFF' }}
+              onClick={() => {
+                onComment?.();
+                revealAndResetTimer();
+              }}
+            >
+              <CommentIcon filled={false} strokeWidth={2.2} size={22} />
+            </button>
+            <span data-testid="theatre-comment-count" className="theatre-rail-count">
+              {formatCompactCount(commentsCount)}
+            </span>
+          </div>
 
-          <button
-            type="button"
-            data-testid="theatre-share-btn"
-            aria-label="Share"
-            className="theatre-chip theatre-icon-chip"
-            style={{ color: '#FFFFFF' }}
-            onClick={() => {
-              onShare?.();
-              revealAndResetTimer();
-            }}
-          >
-            <ShareIcon filled={false} strokeWidth={2.2} size={24} />
-          </button>
+          <div className="theatre-rail-item">
+            <button
+              type="button"
+              data-testid="theatre-share-btn"
+              aria-label="Share"
+              className="theatre-chip theatre-icon-chip"
+              style={{ color: '#FFFFFF' }}
+              onClick={() => {
+                onShare?.();
+                revealAndResetTimer();
+              }}
+            >
+              <ShareIcon filled={false} strokeWidth={2.2} size={22} />
+            </button>
+            <span data-testid="theatre-share-count" className="theatre-rail-count">
+              {formatCompactCount(sharesCount)}
+            </span>
+          </div>
 
-          <button
-            type="button"
-            data-testid="theatre-save-btn"
-            aria-label={saved ? 'Remove from saved' : 'Save'}
-            aria-pressed={Boolean(saved)}
-            className="theatre-chip theatre-icon-chip"
-            style={{ color: saved ? '#FF073A' : '#FFFFFF' }}
-            onClick={() => {
-              onSave?.();
-              revealAndResetTimer();
-            }}
-          >
-            <BookmarkIcon active={Boolean(saved)} filled={true} size={24} />
-          </button>
+          <div className="theatre-rail-item">
+            <button
+              type="button"
+              data-testid="theatre-save-btn"
+              aria-label={optSaved ? 'Remove from saved' : 'Save'}
+              aria-pressed={Boolean(optSaved)}
+              className="theatre-chip theatre-icon-chip"
+              style={{ color: optSaved ? '#FF073A' : '#FFFFFF' }}
+              onClick={handleSaveClick}
+            >
+              <BookmarkIcon active={Boolean(optSaved)} filled={true} size={22} />
+            </button>
+            <span data-testid="theatre-save-count" className="theatre-rail-count">
+              {formatCompactCount(optSaveCount)}
+            </span>
+          </div>
         </div>
 
         {/* Bottom seek bar with buffered fill & current/total clock */}

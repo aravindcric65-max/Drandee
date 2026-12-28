@@ -1,9 +1,18 @@
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ShieldAlert, X } from 'lucide-react';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
+import { resolveActivePortalTarget } from '../theatre/TheatrePanelHost';
 
-export const ReportModal = ({ isOpen, onClose, onSubmitted, postId, dark = false }) => {
+export const ReportModal = ({
+  isOpen,
+  onClose,
+  onSubmitted,
+  postId,
+  dark = false,
+  portalTarget = null,
+}) => {
   const [selectedReason, setSelectedReason] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const modalRef = useRef(null);
@@ -98,7 +107,7 @@ export const ReportModal = ({ isOpen, onClose, onSubmitted, postId, dark = false
     }
   };
 
-  return (
+  const content = (
     <AnimatePresence>
       {isOpen && (
         <div 
@@ -247,6 +256,12 @@ export const ReportModal = ({ isOpen, onClose, onSubmitted, postId, dark = false
       )}
     </AnimatePresence>
   );
+
+  const activeTarget = portalTarget ? resolveActivePortalTarget(portalTarget) : null;
+  if (activeTarget) {
+    return createPortal(content, activeTarget);
+  }
+  return content;
 };
 
 export default ReportModal;

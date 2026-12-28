@@ -1,8 +1,11 @@
 import React, { useState, useContext, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { X } from 'lucide-react';
 import { UserContext } from '../../context/UserContext';
 import { BookmarkSolidIcon, BookmarkSmIcon, ChevSmIcon } from '../reels/ReelsIcons';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
+import { useTheatrePanelPlacement } from '../theatre/TheatrePanelHost';
 
 const modalVariants = {
   hidden: { y: '100%', opacity: 0 },
@@ -10,13 +13,27 @@ const modalVariants = {
   exit: { y: '100%', opacity: 0, transition: { duration: 0.2 } }
 };
 
-export const SaveModal = ({ isOpen, onClose, postId }) => {
+export const SaveModal = ({
+  isOpen,
+  onClose,
+  postId,
+  theatrePlacement = false,
+  portalTarget = null,
+  isRotated = false,
+  reducedMotion = false,
+}) => {
   const { savePost } = useContext(UserContext) || {};
   const [collectionName, setCollectionName] = useState('');
   const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
   const modalRef = useRef(null);
   const inputRef = useRef(null);
+  const { targetEl: theatrePortalTarget, isSidePanel } = useTheatrePanelPlacement({
+    enabled: theatrePlacement,
+    isOpen,
+    portalTarget,
+    isRotated,
+  });
 
   useEffect(() => {
     if (isOpen) {
@@ -47,27 +64,49 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
     }
   };
 
-  return (
+  const content = (
     <AnimatePresence>
       {isOpen && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Save post"
-          className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20"
+          className={
+            theatrePlacement
+              ? `theatre-panel-backdrop ${isSidePanel ? 'theatre-panel-backdrop--side' : 'theatre-panel-backdrop--sheet'}`
+              : 'fixed inset-0 z-[200] flex items-end sm:items-center justify-center sm:p-4 bg-black/20'
+          }
           onClick={onClose}
         >
           <motion.div 
             ref={modalRef}
-            variants={modalVariants} initial="hidden" animate="visible" exit="exit" onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-[420px] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative"
+            variants={theatrePlacement ? undefined : modalVariants}
+            initial={theatrePlacement ? false : 'hidden'}
+            animate={theatrePlacement ? undefined : 'visible'}
+            exit={theatrePlacement ? undefined : 'exit'}
+            onClick={(e) => e.stopPropagation()}
+            className={
+              theatrePlacement
+                ? `${isSidePanel ? 'theatre-side-panel' : 'theatre-bottom-sheet-panel'}${reducedMotion ? ' theatre-panel--reduced' : ''} relative`
+                : 'w-full sm:max-w-[420px] bg-[var(--bg-elevated,var(--bg-primary))] border-t sm:border border-[var(--border)] rounded-t-[28px] sm:rounded-2xl flex flex-col shadow-2xl overflow-hidden relative'
+            }
           >
             <div className="w-full pt-4 pb-3 flex flex-col items-center border-b border-[var(--border)] relative shrink-0 bg-[var(--bg-secondary)]">
               <div className="w-10 h-1.5 bg-[var(--border)] rounded-full mb-3 sm:hidden cursor-pointer" onClick={onClose} />
               <h3 className="text-[var(--text-primary)] font-bold text-base tracking-wide">Save post</h3>
+              {theatrePlacement && (
+                <button
+                  type="button"
+                  aria-label="Close save"
+                  className="theatre-panel-close-btn"
+                  onClick={onClose}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              )}
             </div>
             
-            <div className="flex-1 overflow-y-auto px-5 py-6 flex flex-col gap-5">
+            <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-6 flex flex-col gap-5">
               {saveError && (
                 <div
                   role="alert"
@@ -142,6 +181,11 @@ export const SaveModal = ({ isOpen, onClose, postId }) => {
       )}
     </AnimatePresence>
   );
+
+  if (theatrePlacement && theatrePortalTarget) {
+    return createPortal(content, theatrePortalTarget);
+  }
+  return content;
 };
 
 export default SaveModal;

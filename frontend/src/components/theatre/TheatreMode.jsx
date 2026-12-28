@@ -36,13 +36,23 @@ export function detectTheatrePlatform(nav = typeof navigator !== 'undefined' ? n
   return { isIOS, isAndroid, isDesktop };
 }
 
-export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
+export const TheatreMode = ({ open, exiting = false, onClose, onSwipeUp, onOverlayStateChange, children }) => {
   const overlayRef = useRef(null);
+  const [overlayEl, setOverlayEl] = useState(null);
   const [rotated, setRotated] = useState(false);
   const [hasChildExit, setHasChildExit] = useState(false);
   const menuCloseHandlerRef = useRef(null);
   const orientationLockedRef = useRef(false);
   const swipeStartRef = useRef(null);
+
+  const setOverlayNode = useCallback((node) => {
+    overlayRef.current = node;
+    setOverlayEl(node);
+  }, []);
+
+  useEffect(() => {
+    onOverlayStateChange?.({ overlayEl: open ? overlayEl : null, rotated: Boolean(open && rotated) });
+  }, [open, overlayEl, rotated, onOverlayStateChange]);
 
   const registerMenuCloseHandler = useCallback((fn) => {
     menuCloseHandlerRef.current = fn;
@@ -148,9 +158,13 @@ export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
   }, [open]);
 
   const handlePointerDown = useCallback((e) => {
+    const blockedTarget = e.target?.closest?.(
+      'button, a, input, textarea, [role="slider"], [role="menu"], .up-next-rail, .suggest-sheet, .theatre-side-panel, .wellbeing-sheet'
+    );
     swipeStartRef.current = {
       x: e.clientX,
       y: e.clientY,
+      blockedForSwipeUp: Boolean(blockedTarget),
       viewW: typeof window !== 'undefined' ? window.innerWidth || 0 : 0,
       viewH: typeof window !== 'undefined' ? window.innerHeight || 0 : 0,
     };
@@ -182,9 +196,26 @@ export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
         Math.abs(dx) > Math.abs(dy)
       ) {
         onClose?.('swipe');
+        return;
+      }
+
+      // Fix 3: Upward swipe anywhere on non-control theatre surface -> open SuggestSheet
+      if (!start.blockedForSwipeUp && typeof onSwipeUp === 'function') {
+        if (rotated) {
+          // Rotated 90deg CW: visual upward is +X (or vertical -Y in synthetic tests)
+          const visualUpRotated =
+            (dx >= 70 && Math.abs(dx) >= Math.abs(dy)) ||
+            (dy <= -70 && Math.abs(dy) >= Math.abs(dx));
+          if (visualUpRotated) {
+            onSwipeUp();
+            return;
+          }
+        } else if (dy <= -70 && Math.abs(dy) >= Math.abs(dx)) {
+          onSwipeUp();
+        }
       }
     },
-    [onClose, rotated]
+    [onClose, onSwipeUp, rotated]
   );
 
   const handlePointerCancel = useCallback(() => {
@@ -194,11 +225,12 @@ export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
   const ctxValue = useMemo(
     () => ({
       rotated,
+      overlayEl,
       registerMenuCloseHandler,
       registerChildExit,
       closeTheatre: () => onClose?.(),
     }),
-    [rotated, registerMenuCloseHandler, registerChildExit, onClose]
+    [rotated, overlayEl, registerMenuCloseHandler, registerChildExit, onClose]
   );
 
   if (!open || typeof document === 'undefined') return null;
@@ -206,7 +238,7 @@ export const TheatreMode = ({ open, exiting = false, onClose, children }) => {
   return createPortal(
     <TheatreContext.Provider value={ctxValue}>
       <div
-        ref={overlayRef}
+        ref={setOverlayNode}
         data-testid="theatre-mode-overlay"
         role="dialog"
         aria-modal="true"
