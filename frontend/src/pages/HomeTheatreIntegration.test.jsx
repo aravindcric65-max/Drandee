@@ -252,7 +252,11 @@ describe('T3 Home Feed Theatre integration & T4 UpNextRail', () => {
 
     const theatreOverlay = screen.getByTestId('theatre-mode-overlay');
     expect(theatreOverlay).toBeInTheDocument();
-    expect(screen.queryByTestId('theatre-quality-chip')).not.toBeInTheDocument();
+    expect(screen.getByTestId('theatre-quality-chip')).toHaveTextContent('Auto');
+    const theatreVideo = screen.getByTestId('theatre-player-video');
+    expect(theatreVideo).toHaveAttribute('poster', 'https://cdn.example.invalid/101.jpg');
+    fireEvent.loadedData(theatreVideo);
+    expect(theatreVideo).not.toHaveAttribute('poster');
     expect(markWatched).toHaveBeenCalledWith(101, 'home_theatre');
     expect(trackEvent).toHaveBeenCalledWith('video_view', { surface: 'theatre', content_type: 'video' });
 

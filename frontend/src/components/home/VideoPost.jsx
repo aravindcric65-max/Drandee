@@ -5,7 +5,8 @@ import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { motion, AnimatePresence } from 'framer-motion';
 import { resolveImage, resolveMediaUrl, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
-import { SafeImage } from '../common/SafeImage';
+import { getPostThumbSources } from '../../utils/media';
+import { MediaThumb } from '../common/MediaThumb';
 import { useSettings } from '../../context/SettingsContext';
 import { feedMediaRatio, resolveFeedMediaAspectRatio } from '../../utils/feedMediaRatio';
 
@@ -36,22 +37,20 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   const clickTimerRef = useRef(null);
   const burstTimersRef = useRef([]);
 
+  const {
+    src: rawThumbSrc,
+    fallbackSrc: thumbFallbackSrc,
+    videoSrc: resolvedThumbVideoSrc,
+  } = useMemo(() => getPostThumbSources(post), [post]);
+
   const videoUrl = useMemo(() => {
-    return resolveMediaUrl(post.content?.videoUrl || post.videoUrl);
-  }, [post.content, post.videoUrl]);
+    return resolvedThumbVideoSrc || resolveMediaUrl(post.content?.videoUrl || post.videoUrl || post.video_url);
+  }, [resolvedThumbVideoSrc, post.content, post.videoUrl, post.video_url]);
 
   const thumbnailUrl = useMemo(() => {
-    const imgFallback =
-      post.imageUrl && !/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(post.imageUrl)
-        ? post.imageUrl
-        : null;
-    let url = post.content?.thumbnailUrl || post.thumbnailUrl || post.thumbnail || imgFallback;
-    if (url && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(url)) return null;
-    if (url && url.includes('via.placeholder.com')) {
-      url = url.replace('via.placeholder.com', 'placehold.co');
-    }
-    return resolveImage(url, 640);
-  }, [post.content, post.thumbnailUrl, post.thumbnail, post.imageUrl]);
+    if (!rawThumbSrc || isMediaFailed(rawThumbSrc)) return null;
+    return resolveImage(rawThumbSrc, 640) || rawThumbSrc;
+  }, [rawThumbSrc]);
 
   const [videoDuration, setVideoDuration] = useState(0);
   const [videoError, setVideoError] = useState(() => !videoUrl || isMediaFailed(videoUrl));
@@ -311,7 +310,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             <video
               ref={videoRef}
               src={videoUrl}
-              poster={thumbnailUrl && !isMediaFailed(thumbnailUrl) ? thumbnailUrl : undefined}
+              poster={!videoReady && thumbnailUrl && !isMediaFailed(thumbnailUrl) ? thumbnailUrl : undefined}
               preload={dataSaverMode ? "none" : "metadata"}
               playsInline
               width={400}
@@ -341,20 +340,17 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             className="absolute inset-0 flex flex-col items-center justify-center bg-[var(--bg-secondary)] text-[var(--text-muted)] gap-2 p-6 text-center"
             data-testid="media-unavailable-tile"
           >
-            {thumbnailUrl && !isMediaFailed(thumbnailUrl) ? (
-              <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <SafeImage
-                  src={thumbnailUrl}
-                  alt="Thumbnail"
-                  width={400}
-                  height={500}
-                  transformWidth={640}
+            {(rawThumbSrc || thumbFallbackSrc) ? (
+              <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-35">
+                <MediaThumb
+                  kind="post"
+                  src={rawThumbSrc}
+                  fallbackSrc={thumbFallbackSrc}
+                  videoSrc={null}
+                  alt=""
                   loading="lazy"
-                  decoding="async"
-                  showSkeleton={false}
-                  fallback="none"
-                  containerClassName="w-full h-full"
-                  className="w-full h-full object-cover opacity-35"
+                  className="w-full h-full"
+                  style={{ aspectRatio: 'auto' }}
                 />
               </div>
             ) : null}

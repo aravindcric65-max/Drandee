@@ -2,8 +2,10 @@ import React, { useMemo, useCallback } from 'react';
 import { Play, Layers, Heart, MessageCircle } from 'lucide-react';
 import { determineContentType, getPostMediaUrl } from '../../utils/contentType';
 import { normalizeEngagement } from '../../utils/normalizePost';
+import { getPostThumbSources } from '../../utils/media';
 import { useRelativeTime } from '../../hooks/useRelativeTime';
 import { SafeImage } from '../common/SafeImage';
+import { MediaThumb } from '../common/MediaThumb';
 
 const TextPostCard = ({ post, onPostClick }) => {
   const engagement = normalizeEngagement(post);
@@ -104,24 +106,30 @@ export const PostGrid = ({ posts, tab, onPostClick }) => {
             aria-label={`Open post ${post.id}`}
           >
             {isVideo ? (
-              <>
-                <SafeImage
-                  src={post.content?.thumbnailUrl || post.thumbnailUrl || mediaUrl}
-                  transformWidth={480}
-                  className="w-full h-full object-cover"
-                  alt="Video thumbnail"
-                  loading="lazy"
-                  showSkeleton={false}
-                  fallbackText="Media not available"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
-                <div className="absolute bottom-2 left-2 flex items-center gap-1 text-white">
-                  <Play size={14} fill="#fff" />
-                  {engagement.viewCount > 0 && (
-                    <span className="text-[12px] font-semibold">{engagement.viewCount}</span>
-                  )}
-                </div>
-              </>
+              (() => {
+                const { src: thumbSrc, fallbackSrc: thumbFallback, videoSrc: thumbVideo } = getPostThumbSources(post);
+                return (
+                  <>
+                    <MediaThumb
+                      kind="post"
+                      src={thumbSrc}
+                      fallbackSrc={thumbFallback}
+                      videoSrc={thumbVideo || mediaUrl}
+                      alt=""
+                      loading="lazy"
+                      className="w-full h-full"
+                      style={{ aspectRatio: 'auto' }}
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/50 via-transparent to-transparent pointer-events-none" />
+                    <div className="absolute bottom-2 left-2 flex items-center gap-1 text-white">
+                      <Play size={14} fill="#fff" />
+                      {engagement.viewCount > 0 && (
+                        <span className="text-[12px] font-semibold">{engagement.viewCount}</span>
+                      )}
+                    </div>
+                  </>
+                );
+              })()
             ) : (
               <>
                 <SafeImage

@@ -69,6 +69,8 @@ module.exports = (pool) => {
           p.content,
           p.media_url,
           p.video_url,
+          p.thumbnail_url,
+          p.image_url,
           p.total_respects,
           p.comment_count,
           p.share_count,

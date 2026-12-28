@@ -4,7 +4,8 @@ import { ArrowLeft, Hash, Eye, Heart, Video, Image as ImageIcon, Music, RefreshC
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import DefaultAvatar from '../components/DefaultAvatar';
 import { SafeImage } from '../components/common/SafeImage';
-import { resolveMediaUrl, isMediaFailed, markMediaFailed } from '../utils/mediaUrl';
+import { MediaThumb } from '../components/common/MediaThumb';
+import { getPostThumbSources } from '../utils/media';
 import { UserContext } from '../context/UserContext';
 import { applySeoHead } from '../utils/seoHead';
 import { SITE_URL } from '../config/seo';
@@ -46,7 +47,6 @@ export const HashtagPage = () => {
   const [offset, setOffset] = useState(0);
   const [openPostIndex, setOpenPostIndex] = useState(null);
   const [followedMap, setFollowedMap] = useState({});
-  const [failedVideos, setFailedVideos] = useState({});
 
   const fetchSummary = useCallback(async (signal) => {
     if (!tagStr) return;
@@ -165,20 +165,6 @@ export const HashtagPage = () => {
       setFollowedMap(prev => ({ ...prev, [userId]: isCurrentlyFollowing }));
     }
   }, [followUser, unfollowUser]);
-
-  const getThumbImage = (post) => {
-    const firstCarousel = post.content?.images?.[0] || post.images?.[0];
-    const carouselImg = typeof firstCarousel === 'string' ? firstCarousel : (firstCarousel?.url || firstCarousel?.imageUrl);
-    const candidate =
-      post.content?.thumbnailUrl ||
-      post.thumbnailUrl ||
-      post.content?.imageUrl ||
-      post.imageUrl ||
-      carouselImg ||
-      null;
-    if (!candidate || /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(candidate)) return null;
-    return resolveMediaUrl(candidate);
-  };
 
   const isContentTab = !['accounts', 'audio'].includes(activeTab);
 
@@ -331,8 +317,7 @@ export const HashtagPage = () => {
               <>
                 <div className="grid grid-cols-3 gap-1">
                   {posts.map((post, idx) => {
-                    const thumbImg = getThumbImage(post);
-                    const vidUrl = resolveMediaUrl(post.content?.videoUrl || post.videoUrl);
+                    const { src: thumbImg, fallbackSrc: thumbFallback, videoSrc: vidUrl } = getPostThumbSources(post);
                     const isText = post.type === 'text' || post.content_type === 'text';
                     const isVid = post.type === 'video' || post.content_type === 'video';
                     return (
@@ -348,6 +333,17 @@ export const HashtagPage = () => {
                               {post.caption || post.content?.text || ''}
                             </p>
                           </div>
+                        ) : isVid ? (
+                          <MediaThumb
+                            kind="post"
+                            src={thumbImg}
+                            fallbackSrc={thumbFallback}
+                            videoSrc={vidUrl}
+                            alt=""
+                            loading="lazy"
+                            className="w-full h-full"
+                            style={{ aspectRatio: 'auto' }}
+                          />
                         ) : thumbImg ? (
                           <SafeImage
                             src={thumbImg}
@@ -357,30 +353,14 @@ export const HashtagPage = () => {
                             showSkeleton={false}
                             fallback={
                               <div className="w-full h-full bg-[var(--bg-elevated)] flex items-center justify-center">
-                                {isVid
-                                  ? <Video size={24} className="text-[var(--text-muted)]" />
-                                  : <ImageIcon size={24} className="text-[var(--text-muted)]" />}
+                                <ImageIcon size={24} className="text-[var(--text-muted)]" />
                               </div>
                             }
                             className="w-full h-full object-cover"
                           />
-                        ) : isVid && vidUrl && !failedVideos[post.id] && !isMediaFailed(vidUrl) ? (
-                          <video
-                            src={vidUrl}
-                            muted
-                            playsInline
-                            preload="metadata"
-                            onError={() => {
-                              markMediaFailed(vidUrl);
-                              setFailedVideos((prev) => ({ ...prev, [post.id]: true }));
-                            }}
-                            className="w-full h-full object-cover"
-                          />
                         ) : (
                           <div className="w-full h-full bg-[var(--bg-elevated)] flex items-center justify-center">
-                            {isVid
-                              ? <Video size={24} className="text-[var(--text-muted)]" />
-                              : <ImageIcon size={24} className="text-[var(--text-muted)]" />}
+                            <ImageIcon size={24} className="text-[var(--text-muted)]" />
                           </div>
                         )}
                         {isVid && (

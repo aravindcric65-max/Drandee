@@ -75,9 +75,15 @@ export function normalizePost(post) {
       isVerified: Boolean(post.creator?.isVerified || post.isVerified || post.is_verified),
     },
     content: {
-      videoUrl: resolveMediaUrl(post.content?.videoUrl || post.videoUrl),
-      imageUrl: resolveMediaUrl(post.content?.imageUrl || post.imageUrl),
-      thumbnailUrl: resolveMediaUrl(post.content?.thumbnailUrl || post.thumbnailUrl),
+      videoUrl: resolveMediaUrl(post.content?.videoUrl || post.videoUrl || post.video_url),
+      imageUrl: resolveMediaUrl(post.content?.imageUrl || post.imageUrl || post.image_url),
+      thumbnailUrl: resolveMediaUrl(
+        post.content?.thumbnailUrl ||
+          post.content?.thumbnail_url ||
+          post.thumbnailUrl ||
+          post.thumbnail_url ||
+          post.thumbnail
+      ),
       caption: post.content?.caption || post.caption,
       text: post.content?.text || post.text_content || post.text,
       media: Array.isArray(post.content?.media || post.content?.images || post.images || post.media)
@@ -96,7 +102,20 @@ export function normalizePost(post) {
         : (post.content?.images || post.images),
       audio: post.content?.audio || post.audio,
     },
-    thumbnailUrl: resolveMediaUrl(post.thumbnailUrl || post.content?.thumbnailUrl),
+    thumbnailUrl: resolveMediaUrl(
+      post.thumbnailUrl ||
+        post.thumbnail_url ||
+        post.thumbnail ||
+        post.content?.thumbnailUrl ||
+        post.content?.thumbnail_url
+    ),
+    thumbnail_url: resolveMediaUrl(
+      post.thumbnail_url ||
+        post.thumbnailUrl ||
+        post.thumbnail ||
+        post.content?.thumbnailUrl ||
+        post.content?.thumbnail_url
+    ),
     engagement,
     privacy,
     totalRespects: engagement.respectCount,

@@ -1,5 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MoreVertical, Captions, ChevronLeft, Flag, Film, Gauge, Link2, SlidersHorizontal } from 'lucide-react';
+import {
+  MoreVertical,
+  Captions,
+  ChevronLeft,
+  Flag,
+  Film,
+  Gauge,
+  Link2,
+  RotateCcw,
+  SlidersHorizontal,
+} from 'lucide-react';
 import {
   BookmarkIcon,
   CommentIcon,
@@ -7,12 +17,26 @@ import {
   ShareIcon,
   SoundStateIcon,
 } from '../reels/ReelsIcons';
+import { MediaThumb } from '../common/MediaThumb';
+import { getPostThumbSources } from '../../utils/media';
 import { useTheatreContext } from './TheatreMode';
 import './TheatreControls.css';
 
 export const THEATRE_QUALITY_STORAGE_KEY = 'drandee_theatre_quality';
 export const THEATRE_SPEED_OPTIONS = [0.75, 1, 1.25, 1.5, 2];
 const AUTO_HIDE_MS = 3000;
+
+export function heightToQualityLabel(height) {
+  const n = Number(height) || 0;
+  if (n >= 2160) return '2160p';
+  if (n >= 1440) return '1440p';
+  if (n >= 1080) return '1080p';
+  if (n >= 720) return '720p';
+  if (n >= 480) return '480p';
+  if (n >= 360) return '360p';
+  if (n > 0) return '240p';
+  return 'Standard';
+}
 
 function formatClock(sec) {
   const safe = Number.isFinite(sec) && sec > 0 ? Math.floor(sec) : 0;
@@ -168,6 +192,8 @@ export const TheatreControls = ({
   onSpeedChange,
   playing: playingProp = false,
   duration: durationProp = 0,
+  upNextItems = [],
+  onSelectUpNext = null,
   renderAboveSeekBar = null,
 }) => {
   const theatreCtx = useTheatreContext();
@@ -189,17 +215,33 @@ export const TheatreControls = ({
 
   const isDesktopBar = viewportWidth >= 1024 && !rotated;
 
+  const [detectedVideoSrc, setDetectedVideoSrc] = useState('');
+  const [detectedVideoHeight, setDetectedVideoHeight] = useState(0);
+
   const normalizedSources = useMemo(() => {
     if (!Array.isArray(sources)) return [];
     return sources.filter((s) => s && typeof s.label === 'string' && typeof s.src === 'string' && s.src);
   }, [sources]);
 
+  const playableSingleSrc =
+    normalizedSources[0]?.src || detectedVideoSrc || videoRef?.current?.currentSrc || videoRef?.current?.src || '';
+
   const qualityOptions = useMemo(() => {
     const rest = normalizedSources.filter((s) => s.label.toLowerCase() !== 'auto');
-    return [{ label: 'Auto', isAuto: true }, ...rest];
-  }, [normalizedSources]);
+    if (rest.length > 0) {
+      return [{ label: 'Auto', isAuto: true }, ...rest];
+    }
+    if (playableSingleSrc) {
+      const detectedTier = heightToQualityLabel(detectedVideoHeight);
+      return [
+        { label: 'Auto', isAuto: true, src: playableSingleSrc },
+        { label: detectedTier, isAuto: false, src: playableSingleSrc },
+      ];
+    }
+    return [];
+  }, [normalizedSources, playableSingleSrc, detectedVideoHeight]);
 
-  const showQualityChip = normalizedSources.length > 1;
+  const showQualityChip = qualityOptions.length > 0;
 
   const [controlsVisible, setControlsVisible] = useState(true);
   // openMenu: null | 'quality' (desktop chip) | 'overflow' (three-dot menu)
@@ -211,7 +253,9 @@ export const TheatreControls = ({
   const [captionsOn, setCaptionsOn] = useState(false);
   const [hasTrackCaptions, setHasTrackCaptions] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
   const [isPlaying, setIsPlaying] = useState(Boolean(playingProp));
+  const [isBuffering, setIsBuffering] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [videoDuration, setVideoDuration] = useState(Number(durationProp) || 0);
   const [bufferedPct, setBufferedPct] = useState(0);
@@ -406,6 +450,14 @@ export const TheatreControls = ({
       const endedNow = Boolean(video.ended);
       setCurrentTime(endedNow && resolvedDur > 0 ? Math.max(rawCur, resolvedDur) : rawCur);
       setIsMuted(Boolean(video.muted));
+      if (Number.isFinite(video.volume)) {
+        setVolume(Math.max(0, Math.min(1, video.volume)));
+      }
+      const liveSrc = video.currentSrc || video.src || '';
+      if (liveSrc) setDetectedVideoSrc(liveSrc);
+      if (Number(video.videoHeight) > 0) {
+        setDetectedVideoHeight(Number(video.videoHeight));
+      }
       setPlaybackSpeed(Number.isFinite(video.playbackRate) && video.playbackRate > 0 ? video.playbackRate : 1);
       if (typeof video.paused === 'boolean') {
         setIsPlaying(!video.paused && !endedNow);
@@ -439,6 +491,7 @@ export const TheatreControls = ({
       setHasEnded(true);
       setNearEndFlag(true);
       setIsPlaying(false);
+      setIsBuffering(false);
       try {
         video.pause?.();
       } catch {
@@ -451,29 +504,48 @@ export const TheatreControls = ({
       }
     };
 
+    const handleWaiting = () => setIsBuffering(true);
+    const handleBufferClear = () => setIsBuffering(false);
+
     syncFromVideo();
     video.addEventListener('timeupdate', syncFromVideo);
     video.addEventListener('durationchange', syncFromVideo);
     video.addEventListener('ended', handleEnded);
     video.addEventListener('loadedmetadata', syncFromVideo);
+    video.addEventListener('loadeddata', syncFromVideo);
+    video.addEventListener('loadeddata', handleBufferClear);
     video.addEventListener('seeked', syncFromVideo);
     video.addEventListener('progress', syncFromVideo);
     video.addEventListener('play', syncFromVideo);
     video.addEventListener('pause', syncFromVideo);
     video.addEventListener('volumechange', syncFromVideo);
     video.addEventListener('ratechange', syncFromVideo);
+    video.addEventListener('waiting', handleWaiting);
+    video.addEventListener('stalled', handleWaiting);
+    video.addEventListener('playing', handleBufferClear);
+    video.addEventListener('canplay', handleBufferClear);
+    video.addEventListener('canplaythrough', handleBufferClear);
+    video.addEventListener('error', handleBufferClear);
 
     return () => {
       video.removeEventListener('timeupdate', syncFromVideo);
       video.removeEventListener('durationchange', syncFromVideo);
       video.removeEventListener('ended', handleEnded);
       video.removeEventListener('loadedmetadata', syncFromVideo);
+      video.removeEventListener('loadeddata', syncFromVideo);
+      video.removeEventListener('loadeddata', handleBufferClear);
       video.removeEventListener('seeked', syncFromVideo);
       video.removeEventListener('progress', syncFromVideo);
       video.removeEventListener('play', syncFromVideo);
       video.removeEventListener('pause', syncFromVideo);
       video.removeEventListener('volumechange', syncFromVideo);
       video.removeEventListener('ratechange', syncFromVideo);
+      video.removeEventListener('waiting', handleWaiting);
+      video.removeEventListener('stalled', handleWaiting);
+      video.removeEventListener('playing', handleBufferClear);
+      video.removeEventListener('canplay', handleBufferClear);
+      video.removeEventListener('canplaythrough', handleBufferClear);
+      video.removeEventListener('error', handleBufferClear);
     };
   }, [videoRef, normalizedSources, durationProp]);
 
@@ -481,8 +553,12 @@ export const TheatreControls = ({
     (label, { silent = false, persist = true } = {}) => {
       const video = videoRef?.current;
       const targetIsAuto = label.toLowerCase() === 'auto';
-      const match = normalizedSources.find((s) => s.label === label);
-      const targetSrc = targetIsAuto ? autoSrcRef.current : match?.src;
+      const match =
+        qualityOptions.find((s) => s.label === label) ||
+        normalizedSources.find((s) => s.label === label);
+      const targetSrc = targetIsAuto
+        ? (autoSrcRef.current || playableSingleSrc)
+        : (match?.src || playableSingleSrc);
 
       if (!video || !targetSrc) {
         if (targetIsAuto) {
@@ -498,13 +574,10 @@ export const TheatreControls = ({
         return;
       }
 
-      if (qualitySwitchCleanupRef.current) {
-        qualitySwitchCleanupRef.current();
-      }
-
       const savedTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
       const savedMuted = Boolean(video.muted);
-      const savedRate = Number.isFinite(video.playbackRate) && video.playbackRate > 0 ? video.playbackRate : playbackSpeed;
+      const savedRate =
+        Number.isFinite(video.playbackRate) && video.playbackRate > 0 ? video.playbackRate : playbackSpeed;
       const wasPlaying = typeof video.paused === 'boolean' ? !video.paused : isPlaying;
 
       const prevQuality = selectedQuality;
@@ -520,12 +593,17 @@ export const TheatreControls = ({
         }
       }
       if (!silent) {
+        userChangedQualityRef.current = true;
         showToast(`Switching to ${label}...`);
       }
 
       const currentActualSrc = video.getAttribute?.('src') || video.src || '';
       if (currentActualSrc === targetSrc) {
         return;
+      }
+
+      if (qualitySwitchCleanupRef.current) {
+        qualitySwitchCleanupRef.current();
       }
 
       let settled = false;
@@ -600,23 +678,27 @@ export const TheatreControls = ({
       }
       restorePlaybackState();
     },
-    [videoRef, normalizedSources, playbackSpeed, selectedQuality, isPlaying, showToast, onQualityChange]
+    [videoRef, qualityOptions, normalizedSources, playableSingleSrc, playbackSpeed, selectedQuality, isPlaying, showToast, onQualityChange]
   );
 
-  // Restore persisted quality preference on open when matching source exists
   const appliedStoredQualityRef = useRef(false);
+  const userChangedQualityRef = useRef(false);
   useEffect(() => {
-    if (appliedStoredQualityRef.current || normalizedSources.length <= 1) return;
-    appliedStoredQualityRef.current = true;
+    if (appliedStoredQualityRef.current || userChangedQualityRef.current || qualityOptions.length === 0) return;
     try {
       const savedPref = localStorage.getItem(THEATRE_QUALITY_STORAGE_KEY);
-      if (savedPref && savedPref !== 'Auto' && normalizedSources.some((s) => s.label === savedPref)) {
+      if (!savedPref || savedPref === 'Auto') {
+        appliedStoredQualityRef.current = true;
+        return;
+      }
+      if (qualityOptions.some((s) => s.label === savedPref)) {
+        appliedStoredQualityRef.current = true;
         applyQualityLevel(savedPref, { silent: true, persist: false });
       }
     } catch {
       // Ignore storage errors
     }
-  }, [normalizedSources, applyQualityLevel]);
+  }, [qualityOptions, applyQualityLevel]);
 
   const liveVideoDuration = resolveVideoDuration(videoRef?.current, durationProp);
   const effectiveDuration = videoDuration > 0 ? videoDuration : liveVideoDuration;
@@ -680,11 +762,58 @@ export const TheatreControls = ({
   const toggleMute = useCallback(() => {
     const video = videoRef?.current;
     if (video) {
-      video.muted = !video.muted;
-      setIsMuted(Boolean(video.muted));
+      const nextMuted = !video.muted;
+      video.muted = nextMuted;
+      if (!nextMuted && (Number(video.volume) === 0 || !Number.isFinite(video.volume))) {
+        video.volume = 1;
+        setVolume(1);
+      }
+      setIsMuted(nextMuted);
+      showToast(nextMuted ? 'Muted' : 'Unmuted');
     } else {
-      setIsMuted((m) => !m);
+      setIsMuted((m) => {
+        showToast(!m ? 'Muted' : 'Unmuted');
+        return !m;
+      });
     }
+    revealAndResetTimer();
+  }, [videoRef, revealAndResetTimer, showToast]);
+
+  const handleVolumeChange = useCallback(
+    (rawVal, { withToast = false } = {}) => {
+      const clamped = Math.max(0, Math.min(1, Number(rawVal) || 0));
+      const video = videoRef?.current;
+      const nextMuted = clamped === 0;
+      if (video) {
+        video.volume = clamped;
+        video.muted = nextMuted;
+      }
+      setVolume(clamped);
+      setIsMuted(nextMuted);
+      if (withToast) {
+        showToast(`Volume ${Math.round(clamped * 100)}%`);
+      }
+      revealAndResetTimer();
+    },
+    [videoRef, revealAndResetTimer, showToast]
+  );
+
+  const handleWatchAgain = useCallback(() => {
+    const video = videoRef?.current;
+    setHasEnded(false);
+    setNearEndFlag(false);
+    setCurrentTime(0);
+    if (video) {
+      try {
+        video.currentTime = 0;
+      } catch {
+        // ignore seek failure
+      }
+      if (typeof video.play === 'function') {
+        Promise.resolve(video.play()).catch(() => {});
+      }
+    }
+    setIsPlaying(true);
     revealAndResetTimer();
   }, [videoRef, revealAndResetTimer]);
 
@@ -855,14 +984,189 @@ export const TheatreControls = ({
     (e) => {
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
+        e.stopPropagation();
         seekBy(-5);
+        showToast('-5s');
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
+        e.stopPropagation();
         seekBy(5);
+        showToast('+5s');
       }
     },
-    [seekBy]
+    [seekBy, showToast]
   );
+
+  // Desktop keyboard shortcuts inside Theatre
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const onGlobalKeyDown = (e) => {
+      if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target;
+      const tag = target?.tagName;
+      if (
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        (tag === 'INPUT' && target.type !== 'range') ||
+        target?.isContentEditable ||
+        target?.closest?.(
+          '.suggest-sheet, [data-testid="comment-modal"], [data-testid="share-modal"], [data-testid="save-modal"], [data-testid="report-modal"]'
+        )
+      ) {
+        return;
+      }
+
+      const key = e.key;
+      const lower = typeof key === 'string' ? key.toLowerCase() : '';
+
+      if (key === ' ' || lower === 'k') {
+        e.preventDefault();
+        const video = videoRef?.current;
+        const willPause = video ? video.paused === false || isPlaying : isPlaying;
+        togglePlayPause();
+        showToast(willPause ? 'Paused' : 'Playing');
+        return;
+      }
+
+      if (lower === 'j') {
+        e.preventDefault();
+        triggerRippleSeek('left');
+        showToast('-10s');
+        return;
+      }
+
+      if (lower === 'l') {
+        e.preventDefault();
+        triggerRippleSeek('right');
+        showToast('+10s');
+        return;
+      }
+
+      if (key === 'ArrowLeft') {
+        e.preventDefault();
+        seekBy(-5);
+        showToast('-5s');
+        return;
+      }
+
+      if (key === 'ArrowRight') {
+        e.preventDefault();
+        seekBy(5);
+        showToast('+5s');
+        return;
+      }
+
+      if (key === 'ArrowUp') {
+        e.preventDefault();
+        const currentVol = isMuted ? 0 : (Number.isFinite(volume) ? volume : 1);
+        handleVolumeChange(Math.round(Math.min(1, currentVol + 0.1) * 100) / 100, { withToast: true });
+        return;
+      }
+
+      if (key === 'ArrowDown') {
+        e.preventDefault();
+        const currentVol = isMuted ? 0 : (Number.isFinite(volume) ? volume : 1);
+        handleVolumeChange(Math.round(Math.max(0, currentVol - 0.1) * 100) / 100, { withToast: true });
+        return;
+      }
+
+      if (lower === 'm') {
+        e.preventDefault();
+        toggleMute();
+        return;
+      }
+
+      if (lower === 'f') {
+        e.preventDefault();
+        const fsTarget = theatreCtx?.overlayEl;
+        try {
+          if (document.fullscreenElement) {
+            Promise.resolve(document.exitFullscreen?.()).catch(() => {});
+            showToast('Exit fullscreen');
+          } else if (fsTarget) {
+            const reqFs =
+              fsTarget.requestFullscreen ||
+              fsTarget.webkitRequestFullscreen ||
+              fsTarget.mozRequestFullScreen ||
+              fsTarget.msRequestFullscreen;
+            if (typeof reqFs === 'function') {
+              Promise.resolve(reqFs.call(fsTarget)).catch(() => {});
+            }
+            showToast('Fullscreen');
+          }
+        } catch {
+          // ignore fullscreen errors
+        }
+        return;
+      }
+
+      if (lower === 'c' && hasCaptions) {
+        e.preventDefault();
+        toggleCaptions();
+        return;
+      }
+
+      if (key === '>' || (e.shiftKey && key === '.')) {
+        e.preventDefault();
+        const curIdx = THEATRE_SPEED_OPTIONS.indexOf(playbackSpeed);
+        const nextRate =
+          curIdx >= 0
+            ? THEATRE_SPEED_OPTIONS[Math.min(THEATRE_SPEED_OPTIONS.length - 1, curIdx + 1)]
+            : 1.25;
+        selectSpeed(nextRate);
+        showToast(`${nextRate}x`);
+        return;
+      }
+
+      if (key === '<' || (e.shiftKey && key === ',')) {
+        e.preventDefault();
+        const curIdx = THEATRE_SPEED_OPTIONS.indexOf(playbackSpeed);
+        const nextRate =
+          curIdx >= 0 ? THEATRE_SPEED_OPTIONS[Math.max(0, curIdx - 1)] : 0.75;
+        selectSpeed(nextRate);
+        showToast(`${nextRate}x`);
+        return;
+      }
+
+      if (/^[0-9]$/.test(key)) {
+        e.preventDefault();
+        const pctDigit = Number(key);
+        const video = videoRef?.current;
+        const dur = resolveVideoDuration(video, effectiveDuration);
+        if (video && dur > 0) {
+          const targetTime = (pctDigit / 10) * dur;
+          video.currentTime = targetTime;
+          setCurrentTime(targetTime);
+          const nextNear = pctDigit / 10 >= 0.92;
+          setNearEndFlag(nextNear);
+          if (!nextNear) setHasEnded(false);
+        }
+        showToast(`${pctDigit * 10}%`);
+        revealAndResetTimer();
+      }
+    };
+
+    document.addEventListener('keydown', onGlobalKeyDown);
+    return () => document.removeEventListener('keydown', onGlobalKeyDown);
+  }, [
+    videoRef,
+    isPlaying,
+    togglePlayPause,
+    triggerRippleSeek,
+    seekBy,
+    isMuted,
+    volume,
+    handleVolumeChange,
+    toggleMute,
+    theatreCtx,
+    hasCaptions,
+    toggleCaptions,
+    playbackSpeed,
+    selectSpeed,
+    effectiveDuration,
+    revealAndResetTimer,
+    showToast,
+  ]);
 
   const handleMenuKeyDown = useCallback(
     (menuRef) => (e) => {
@@ -959,7 +1263,7 @@ export const TheatreControls = ({
   const hasCreatorTarget = Boolean(creatorId || creatorHandle);
   const aboveSeekNode =
     typeof renderAboveSeekBar === 'function'
-      ? renderAboveSeekBar({ controlsVisible, nearEnd, progressPct })
+      ? renderAboveSeekBar({ controlsVisible, nearEnd, progressPct, hasEnded })
       : null;
 
   const menuPlacement = rotated || !isDesktopBar ? 'upward' : 'downward';
@@ -983,6 +1287,130 @@ export const TheatreControls = ({
         >
           <span>{rippleSide === 'left' ? '-10s' : '+10s'}</span>
         </div>
+      )}
+
+      {/* Buffering spinner on waiting/stalled */}
+      {isBuffering && !hasEnded && (
+        <div
+          data-testid="theatre-buffering-spinner"
+          role="status"
+          aria-label="Buffering video"
+          className="theatre-buffering"
+        >
+          <span className="theatre-spinner" aria-hidden="true" />
+        </div>
+      )}
+
+      {/* YouTube-style End Card when video finishes */}
+      {hasEnded && (
+        <section
+          data-testid="theatre-end-card"
+          aria-label="Video ended"
+          className="theatre-end-card-backdrop"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="theatre-end-card">
+            <div className="theatre-end-header">
+              <div className="theatre-end-creator-row">
+                <div className="theatre-end-avatar-wrap">
+                  <MediaThumb
+                    kind="avatar"
+                    src={creatorAvatar}
+                    username={creator || creatorHandle}
+                    alt={creatorHandle || 'Creator'}
+                    loading="eager"
+                  />
+                </div>
+                <div className="theatre-end-meta">
+                  {title && <div className="theatre-end-video-title">{title}</div>}
+                  {hasCreatorTarget ? (
+                    <button
+                      type="button"
+                      data-testid="theatre-end-creator-link"
+                      className="theatre-end-creator-btn"
+                      onClick={() => onCreatorClick?.({ id: creatorId, username: creator })}
+                    >
+                      {creatorHandle || 'Creator profile'}
+                    </button>
+                  ) : (
+                    <span className="theatre-end-creator-handle">{creatorHandle}</span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                data-testid="theatre-watch-again-btn"
+                className="theatre-watch-again-btn"
+                onClick={handleWatchAgain}
+              >
+                <RotateCcw size={16} aria-hidden="true" />
+                <span>Watch again</span>
+              </button>
+            </div>
+
+            {Array.isArray(upNextItems) && upNextItems.length > 0 && (
+              <div data-testid="theatre-end-upnext-list" className="theatre-end-upnext-grid">
+                {upNextItems.slice(0, 3).map((item, idx) => {
+                  const { src: itemThumb, fallbackSrc: itemFallback, videoSrc: itemVid } =
+                    getPostThumbSources(item);
+                  const itemTitle =
+                    item.caption || item.content?.caption || item.content?.text || 'Untitled video';
+                  const rawUser = item.creator?.username || item.creatorUsername || 'creator';
+                  const itemHandle = `@${String(rawUser).replace(/^@+/, '')}`;
+                  return (
+                    <button
+                      key={String(item.id)}
+                      type="button"
+                      data-testid={`theatre-end-upnext-${item.id}`}
+                      className="theatre-end-upnext-card"
+                      onClick={() => (onSelectUpNext || onOpenSuggestions)?.(item, idx)}
+                    >
+                      <div className="theatre-end-upnext-thumb">
+                        <MediaThumb
+                          kind="post"
+                          src={itemThumb}
+                          fallbackSrc={itemFallback}
+                          videoSrc={itemVid}
+                          alt=""
+                          loading="lazy"
+                          style={{ aspectRatio: 'auto' }}
+                        />
+                      </div>
+                      <span className="theatre-end-upnext-title">{itemTitle}</span>
+                      <span className="theatre-end-upnext-handle">{itemHandle}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="theatre-end-actions">
+              <button
+                type="button"
+                data-testid="theatre-end-save-btn"
+                className={`theatre-end-action-btn${optSaved ? ' theatre-end-action-btn--active' : ''}`}
+                onClick={handleSaveClick}
+              >
+                <BookmarkIcon active={Boolean(optSaved)} filled={true} size={18} />
+                <span>{optSaved ? 'Saved' : 'Watch later'}</span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="theatre-end-share-btn"
+                className="theatre-end-action-btn"
+                onClick={() => {
+                  onShare?.();
+                  revealAndResetTimer();
+                }}
+              >
+                <ShareIcon filled={false} strokeWidth={2.2} size={18} />
+                <span>Share</span>
+              </button>
+            </div>
+          </div>
+        </section>
       )}
 
       {/* Quality / feedback toast */}
@@ -1092,6 +1520,20 @@ export const TheatreControls = ({
                   </div>
                 )}
               </div>
+            )}
+
+            {isDesktopBar && (
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={isMuted ? 0 : volume}
+                data-testid="theatre-volume-slider"
+                aria-label="Volume"
+                className="theatre-volume-slider"
+                onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+              />
             )}
 
             <button
@@ -1307,39 +1749,41 @@ export const TheatreControls = ({
           </div>
         )}
 
-        {/* Centre transport: -10s, Play/Pause (64px), +10s */}
-        <div className="theatre-center-row" {...stopAndTrackHover}>
-          <button
-            type="button"
-            data-testid="theatre-rewind-btn"
-            aria-label="Rewind 10 seconds"
-            className="theatre-chip theatre-icon-chip"
-            onClick={() => triggerRippleSeek('left')}
-          >
-            <Rewind10Icon />
-          </button>
+        {/* Centre transport: -10s, Play/Pause (64px), +10s (yields to buffering spinner) */}
+        {!hasEnded && !isBuffering && (
+          <div className="theatre-center-row" {...stopAndTrackHover}>
+            <button
+              type="button"
+              data-testid="theatre-rewind-btn"
+              aria-label="Rewind 10 seconds"
+              className="theatre-chip theatre-icon-chip"
+              onClick={() => triggerRippleSeek('left')}
+            >
+              <Rewind10Icon />
+            </button>
 
-          <button
-            type="button"
-            data-testid="theatre-play-pause-btn"
-            aria-label={isPlaying ? 'Pause' : 'Play'}
-            aria-pressed={isPlaying}
-            className="theatre-chip theatre-play-btn"
-            onClick={togglePlayPause}
-          >
-            <PlayPauseSvg playing={isPlaying} />
-          </button>
+            <button
+              type="button"
+              data-testid="theatre-play-pause-btn"
+              aria-label={isPlaying ? 'Pause' : 'Play'}
+              aria-pressed={isPlaying}
+              className="theatre-chip theatre-play-btn"
+              onClick={togglePlayPause}
+            >
+              <PlayPauseSvg playing={isPlaying} />
+            </button>
 
-          <button
-            type="button"
-            data-testid="theatre-forward-btn"
-            aria-label="Forward 10 seconds"
-            className="theatre-chip theatre-icon-chip"
-            onClick={() => triggerRippleSeek('right')}
-          >
-            <Forward10Icon />
-          </button>
-        </div>
+            <button
+              type="button"
+              data-testid="theatre-forward-btn"
+              aria-label="Forward 10 seconds"
+              className="theatre-chip theatre-icon-chip"
+              onClick={() => triggerRippleSeek('right')}
+            >
+              <Forward10Icon />
+            </button>
+          </div>
+        )}
 
         {/* Lower-right vertical engagement rail */}
         <div
