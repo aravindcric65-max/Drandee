@@ -231,7 +231,21 @@ app.use(metricsMiddleware);
 // ============================================
 // Static Uploads Serving
 // ============================================
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+const uploadsStaticDir = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsStaticDir)) {
+  fs.mkdirSync(uploadsStaticDir, { recursive: true });
+}
+app.use('/uploads', express.static(uploadsStaticDir));
+app.use(
+  '/media',
+  express.static(uploadsStaticDir, {
+    immutable: true,
+    maxAge: '365d',
+    setHeaders(res) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  })
+);
 
 // ============================================
 // Global API Rate Limiter
