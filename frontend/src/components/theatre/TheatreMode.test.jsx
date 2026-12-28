@@ -13,10 +13,12 @@ function TheatreHarness({
   respected = false,
   saved = false,
   captionsAvailable = false,
+  upNextItems = [],
   onRespect = jest.fn(),
   onSave = jest.fn(),
   onComment = jest.fn(),
   onShare = jest.fn(),
+  onSelectUpNext = jest.fn(),
   duration = 120,
 }) {
   const [open, setOpen] = useState(initialOpen);
@@ -31,16 +33,19 @@ function TheatreHarness({
         <video
           ref={videoRef}
           data-testid="theatre-video"
-          src="https://cdn.example.invalid/default.mp4"
+          src={sources === null ? undefined : 'https://cdn.example.invalid/default.mp4'}
         />
         <TheatreControls
           videoRef={videoRef}
-          sources={sources}
+          sources={sources || []}
           title="Golden Hour Skate Session"
           creator="aravindan"
+          creatorAvatar="https://cdn.example.invalid/creator-avatar.jpg"
           respected={respected}
           saved={saved}
           captionsAvailable={captionsAvailable}
+          upNextItems={upNextItems}
+          onSelectUpNext={onSelectUpNext}
           onRespect={onRespect}
           onSave={onSave}
           onComment={onComment}
@@ -250,7 +255,7 @@ describe('T1 TheatreMode shell & T2 TheatreControls + Quality selector', () => {
     expect(screen.getByTestId('theatre-share-btn').style.color).toBe('rgb(255, 255, 255)');
   });
 
-  test('Quality selector lists sources, preserves currentTime & playbackRate, persists to localStorage, falls back to Auto on error, and hides when <= 1 source', () => {
+  test('Quality selector lists sources, preserves currentTime & playbackRate, persists to localStorage, falls back to Auto on error, and synthesizes Auto + detected height tier for single source', () => {
     const playMock = jest.fn().mockResolvedValue(undefined);
     const loadMock = jest.fn();
     HTMLMediaElement.prototype.play = playMock;
@@ -298,9 +303,28 @@ describe('T1 TheatreMode shell & T2 TheatreControls + Quality selector', () => {
     expect(screen.getByTestId('theatre-quality-chip')).toHaveTextContent('1080p');
     expect(screen.getByTestId('theatre-video').src).toBe('https://cdn.example.invalid/1080.mp4');
 
-    // Single source hides Quality chip completely
+    // Single source STILL renders Quality chip with Auto + videoHeight tier (hides ONLY when 0 sources exist)
     view.unmount();
-    render(<TheatreHarness initialOpen={true} sources={[{ label: 'Auto', src: 'https://cdn.example.invalid/only.mp4' }]} />);
+    localStorage.clear();
+    const { unmount: unmountSingle } = render(
+      <TheatreHarness
+        initialOpen={true}
+        sources={[{ label: 'Auto', src: 'https://cdn.example.invalid/only.mp4' }]}
+      />
+    );
+    const singleChip = screen.getByTestId('theatre-quality-chip');
+    expect(singleChip).toBeInTheDocument();
+    const singleVid = screen.getByTestId('theatre-video');
+    Object.defineProperty(singleVid, 'videoHeight', { configurable: true, value: 720 });
+    fireEvent.loadedMetadata(singleVid);
+    fireEvent.click(singleChip);
+    const singleMenu = screen.getByTestId('theatre-quality-menu');
+    expect(within(singleMenu).getByTestId('theatre-quality-opt-Auto')).toBeInTheDocument();
+    expect(within(singleMenu).getByTestId('theatre-quality-opt-720p')).toBeInTheDocument();
+
+    // Zero playable sources hides Quality chip
+    unmountSingle();
+    render(<TheatreHarness initialOpen={true} sources={null} />);
     expect(screen.queryByTestId('theatre-quality-chip')).not.toBeInTheDocument();
   });
 
@@ -443,5 +467,135 @@ describe('T1 TheatreMode shell & T2 TheatreControls + Quality selector', () => {
     fireEvent(video, new Event('ended'));
     expect(pauseSpy).toHaveBeenCalled();
     expect(screen.getByTestId('near-end-rail-open')).toBeInTheDocument();
+  });
+
+  test('Mobile (375px rotated) renders Quality in 3-dot menu even for single-source feed videos and synthesizes videoHeight tier', () => {
+    const prevWidth = window.innerWidth;
+    mockNavigator({ ua: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)', platform: 'iPhone', maxTouchPoints: 5 });
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 });
+
+    render(
+      <TheatreHarness
+        initialOpen={true}
+        sources={[{ label: 'Auto', src: 'https://cdn.example.invalid/feed-only.mp4' }]}
+      />
+    );
+    const video = screen.getByTestId('theatre-video');
+    Object.defineProperty(video, 'videoHeight', { configurable: true, value: 1080 });
+    fireEvent.loadedMetadata(video);
+
+    expect(screen.queryByTestId('theatre-quality-chip')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('theatre-volume-slider')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('theatre-more-btn'));
+    const overflow = screen.getByTestId('theatre-overflow-menu');
+    expect(within(overflow).getByTestId('theatre-overflow-quality')).toBeInTheDocument();
+
+    fireEvent.click(within(overflow).getByTestId('theatre-overflow-quality'));
+    const qMenu = screen.getByTestId('theatre-quality-menu');
+    expect(within(qMenu).getByTestId('theatre-quality-opt-Auto')).toBeInTheDocument();
+    expect(within(qMenu).getByTestId('theatre-quality-opt-1080p')).toBeInTheDocument();
+    fireEvent.click(within(qMenu).getByTestId('theatre-quality-opt-1080p'));
+    expect(localStorage.getItem(THEATRE_QUALITY_STORAGE_KEY)).toBe('1080p');
+
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: prevWidth });
+  });
+
+  test('Desktop YouTube parity: keyboard shortcuts with toasts, buffering spinner, volume slider, and end-of-video card', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    const playMock = jest.fn().mockResolvedValue(undefined);
+    const pauseMock = jest.fn();
+    HTMLMediaElement.prototype.play = playMock;
+    HTMLMediaElement.prototype.pause = pauseMock;
+
+    const upNext = [
+      { id: 1, caption: 'Next Clip 1', videoUrl: 'https://cdn.example.invalid/n1.mp4', creator: { username: 'u1', avatarUrl: 'https://cdn.example.invalid/av1.jpg' } },
+      { id: 2, caption: 'Next Clip 2', thumbnailUrl: 'https://cdn.example.invalid/n2.jpg', videoUrl: 'https://cdn.example.invalid/n2.mp4', creator: { username: 'u2' } },
+      { id: 3, caption: 'Next Clip 3', videoUrl: 'https://cdn.example.invalid/n3.mp4', creator: { username: 'u3' } },
+    ];
+    const onSelectUpNext = jest.fn();
+    const onShare = jest.fn();
+    const onSave = jest.fn().mockResolvedValue({ success: true });
+
+    render(
+      <TheatreHarness
+        initialOpen={true}
+        captionsAvailable={true}
+        upNextItems={upNext}
+        onSelectUpNext={onSelectUpNext}
+        onShare={onShare}
+        onSave={onSave}
+        duration={100}
+      />
+    );
+
+    const video = screen.getByTestId('theatre-video');
+    Object.defineProperty(video, 'duration', { configurable: true, get: () => 100 });
+    let cur = 20;
+    Object.defineProperty(video, 'currentTime', {
+      configurable: true,
+      get: () => cur,
+      set: (v) => { cur = v; },
+    });
+
+    // Volume slider visible on desktop >=1024px & synced with mute
+    const slider = screen.getByTestId('theatre-volume-slider');
+    fireEvent.change(slider, { target: { value: '0.4' } });
+    expect(video.volume).toBeCloseTo(0.4, 2);
+    expect(video.muted).toBe(false);
+
+    // Keyboard shortcuts
+    fireEvent.keyDown(document, { key: 'l' });
+    expect(cur).toBe(30);
+    expect(screen.getByTestId('theatre-toast')).toHaveTextContent('+10s');
+
+    fireEvent.keyDown(document, { key: 'j' });
+    expect(cur).toBe(20);
+    expect(screen.getByTestId('theatre-toast')).toHaveTextContent('-10s');
+
+    fireEvent.keyDown(document, { key: 'ArrowRight' });
+    expect(cur).toBe(25);
+    expect(screen.getByTestId('theatre-toast')).toHaveTextContent('+5s');
+
+    fireEvent.keyDown(document, { key: '5' });
+    expect(cur).toBe(50);
+    expect(screen.getByTestId('theatre-toast')).toHaveTextContent('50%');
+
+    fireEvent.keyDown(document, { key: '>', shiftKey: true });
+    expect(video.playbackRate).toBe(1.25);
+    expect(screen.getByTestId('theatre-toast')).toHaveTextContent('1.25x');
+
+    fireEvent.keyDown(document, { key: 'm' });
+    expect(video.muted).toBe(true);
+
+    fireEvent.keyDown(document, { key: 'c' });
+    expect(screen.getByTestId('theatre-toast')).toHaveTextContent('Captions on');
+
+    // Buffering spinner shows on waiting, clears on playing
+    fireEvent(video, new Event('waiting'));
+    expect(screen.getByTestId('theatre-buffering-spinner')).toBeInTheDocument();
+    fireEvent(video, new Event('playing'));
+    expect(screen.queryByTestId('theatre-buffering-spinner')).not.toBeInTheDocument();
+
+    // Ended shows YouTube-style end card with Watch again, 3 Up Next items, Watch later & Share
+    fireEvent(video, new Event('ended'));
+    const endCard = screen.getByTestId('theatre-end-card');
+    expect(endCard).toBeInTheDocument();
+    expect(within(endCard).getByText('@aravindan')).toBeInTheDocument();
+    expect(within(endCard).getByTestId('theatre-end-upnext-1')).toBeInTheDocument();
+    expect(within(endCard).getByTestId('theatre-end-upnext-2')).toBeInTheDocument();
+    expect(within(endCard).getByTestId('theatre-end-upnext-3')).toBeInTheDocument();
+    // Up Next card #1 had no post thumb -> must use videoSrc, never av1.jpg
+    const endUpNextList = within(endCard).getByTestId('theatre-end-upnext-list');
+    const upNextImgs = within(endUpNextList).queryAllByRole('img');
+    expect(upNextImgs.some((img) => /av1\.jpg/i.test(img.getAttribute('src') || ''))).toBe(false);
+
+    fireEvent.click(within(endCard).getByTestId('theatre-end-share-btn'));
+    expect(onShare).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(endCard).getByTestId('theatre-watch-again-btn'));
+    expect(screen.queryByTestId('theatre-end-card')).not.toBeInTheDocument();
+    expect(cur).toBe(0);
+    expect(playMock).toHaveBeenCalled();
   });
 });

@@ -15,8 +15,10 @@ import { QRCodeSVG } from 'qrcode.react';
 import { motion } from 'framer-motion';
 import { applyEngagementEventToPosts } from '../utils/engagementSync';
 import { SITE_URL, SITE_HOST, profileUrl } from '../config/seo';
-import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '../utils/mediaUrl';
+import { resolveMediaUrl, resolveImage } from '../utils/mediaUrl';
+import { getPostThumbSources } from '../utils/media';
 import { SafeImage } from '../components/common/SafeImage';
+import { MediaThumb } from '../components/common/MediaThumb';
 import { applySeoHead } from '../utils/seoHead';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
 import { lazyWithRetry, lazyNamedWithRetry } from '../utils/lazyWithRetry';
@@ -497,7 +499,6 @@ const Profile = () => {
 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [gridTab, setGridTab]   = useState("posts");
-  const [failedVideoThumb, setFailedVideoThumb] = useState({});
   const lpTimer                  = useRef(null);
   const shareBusy                = useRef(false);
   const [copied, setCopied]     = useState(false);
@@ -1103,14 +1104,8 @@ const Profile = () => {
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-secondary)', marginBottom: 8, display: 'block' }}>Featured</span>
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8 }}>
               {crPosts.filter(p => displayUser.featuredPosts.includes(p.id)).map((fp) => {
-                const isVidUrl = (u) => typeof u === 'string' && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
-                const featCarousel =
-                  (Array.isArray(fp.images) && (fp.images[0]?.url || fp.images[0])) ||
-                  (Array.isArray(fp.content?.images) && (fp.content.images[0]?.url || fp.content.images[0])) ||
-                  null;
-                const featImg = [fp.thumbnailUrl, fp.content?.thumbnailUrl, fp.imageUrl, fp.content?.imageUrl, featCarousel]
-                  .find((u) => typeof u === 'string' && u.trim() && !isVidUrl(u));
-                const featVid = fp.videoUrl || fp.content?.videoUrl;
+                const { src: thumbSrc, fallbackSrc: thumbFallback, videoSrc: featVid } = getPostThumbSources(fp);
+                const ctFeat = fp.content_type || determineContentType(fp);
 
                 return (
                   <div
@@ -1121,9 +1116,20 @@ const Profile = () => {
                     }}
                     style={{ width: 120, height: 160, borderRadius: 12, flexShrink: 0, overflow: 'hidden', position: 'relative', cursor: 'pointer', background: 'var(--bg-elevated, var(--bg-primary))' }}
                   >
-                    {featImg ? (
+                    {ctFeat === 'video' || featVid ? (
+                      <MediaThumb
+                        kind="post"
+                        src={thumbSrc}
+                        fallbackSrc={thumbFallback}
+                        videoSrc={featVid}
+                        alt=""
+                        loading="lazy"
+                        className="w-full h-full"
+                        style={{ aspectRatio: 'auto' }}
+                      />
+                    ) : thumbSrc ? (
                       <SafeImage
-                        src={featImg}
+                        src={thumbSrc}
                         alt={fp.caption || ''}
                         transformWidth={240}
                         loading="lazy"
@@ -1131,21 +1137,8 @@ const Profile = () => {
                         fallback={<div style={S.cellBg}><ImgIco /></div>}
                         style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                       />
-                    ) : featVid && !isMediaFailed(resolveMediaUrl(featVid)) && !failedVideoThumb[`feat-${fp.id}`] ? (
-                      <video
-                        src={resolveMediaUrl(featVid)}
-                        muted
-                        playsInline
-                        preload="metadata"
-                        onError={() => {
-                          const resolved = resolveMediaUrl(featVid);
-                          if (resolved) markMediaFailed(resolved);
-                          setFailedVideoThumb(prev => ({ ...prev, [`feat-${fp.id}`]: true }));
-                        }}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                      />
                     ) : (
-                      <div style={S.cellBg}><PlayIco /></div>
+                      <div style={S.cellBg}><ImgIco /></div>
                     )}
                     <div style={{ position: 'absolute', bottom: 6, left: 6, display: 'flex', alignItems: 'center', gap: 4, background: 'rgba(0,0,0,0.6)', padding: '2px 6px', borderRadius: 8 }}>
                       <PlayIco width={10} height={10} />
@@ -1215,51 +1208,24 @@ const Profile = () => {
             ) : (
               gridData.map((post, i) => {
                 const ct = post.content_type || determineContentType(post);
-                const isVidUrl = (u) => typeof u === 'string' && /\.(mp4|webm|mov|m3u8)(\?|$)/i.test(u);
-                const carouselFirst =
-                  (Array.isArray(post.images) && (post.images[0]?.url || post.images[0])) ||
-                  (Array.isArray(post.content?.images) && (post.content.images[0]?.url || post.content.images[0])) ||
-                  null;
-                const nonVideoPoster = [post.thumbnailUrl, post.content?.thumbnailUrl]
-                  .find((u) => typeof u === 'string' && u.trim() && !isVidUrl(u));
-                const cellImg = [post.imageUrl, post.content?.imageUrl, post.thumbnailUrl, post.content?.thumbnailUrl, carouselFirst]
-                  .find((u) => typeof u === 'string' && u.trim() && !isVidUrl(u));
-                const videoSrc = resolveMediaUrl(post.videoUrl || post.content?.videoUrl);
+                const { src: thumbSrc, fallbackSrc: thumbFallback, videoSrc } = getPostThumbSources(post);
 
                 return (
                   <div key={post.id} style={S.cell} onClick={() => setViewingPostIndex(post.id)}>
                     {ct === 'video' ? (
-                      videoSrc && !isMediaFailed(videoSrc) && !failedVideoThumb[post.id] ? (
-                        <video
-                          src={videoSrc}
-                          style={S.cellMedia}
-                          muted
-                          playsInline
-                          preload="metadata"
-                          poster={nonVideoPoster ? resolveImage(nonVideoPoster, 400) : undefined}
-                          onError={() => {
-                            if (videoSrc) markMediaFailed(videoSrc);
-                            setFailedVideoThumb(prev => ({ ...prev, [post.id]: true }));
-                          }}
-                        />
-                      ) : nonVideoPoster ? (
-                        <SafeImage
-                          src={nonVideoPoster}
-                          alt={post.caption || ''}
-                          transformWidth={400}
-                          loading="lazy"
-                          showSkeleton={false}
-                          fallback={<div style={{ ...S.cellBg, background: CELL_BG[i % CELL_BG.length] }}><PlayIco /></div>}
-                          style={S.cellMedia}
-                        />
-                      ) : (
-                        <div style={{ ...S.cellBg, background: CELL_BG[i % CELL_BG.length] }}>
-                          <PlayIco />
-                        </div>
-                      )
-                    ) : (ct === 'image' || ct === 'carousel' || ct === 'photo') && cellImg ? (
+                      <MediaThumb
+                        kind="post"
+                        src={thumbSrc}
+                        fallbackSrc={thumbFallback}
+                        videoSrc={videoSrc}
+                        alt=""
+                        loading="lazy"
+                        className="w-full h-full"
+                        style={{ aspectRatio: 'auto' }}
+                      />
+                    ) : (ct === 'image' || ct === 'carousel' || ct === 'photo') && thumbSrc ? (
                       <SafeImage
-                        src={cellImg}
+                        src={thumbSrc}
                         alt={post.caption || ''}
                         transformWidth={400}
                         loading="lazy"

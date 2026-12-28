@@ -18,7 +18,7 @@ import { UserContext } from "../context/UserContext";
 import { API_URL } from "../api";
 import { MediaThumb } from "../components/common/MediaThumb";
 import Navbar from "../components/Navbar";
-import { resolveMediaUrl } from "../utils/mediaUrl";
+import { getPostThumbSources } from "../utils/media";
 import { HighlightText } from "../utils/highlightText";
 import { SearchReelsModal } from "../components/search/SearchReelsModal";
 import "./Search.css";
@@ -74,9 +74,7 @@ const isDesktopFinePointer = () =>
   window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
 const VideoTile = ({ item, index = 0, onTap }) => {
-  const thumbSrc = item.thumbnail_url || item.thumbnailUrl || item.thumbnail;
-  const fallbackImg = item.image_url || item.imageUrl || item.media_url || item.mediaUrl;
-  const videoUrl = resolveMediaUrl(item.video_url || item.videoUrl || item.media_url || item.mediaUrl);
+  const { src: thumbSrc, fallbackSrc: fallbackImg, videoSrc: videoUrl } = getPostThumbSources(item);
   const durationLabel = formatDurationMs(item.durationMs ?? item.duration_ms);
   const [hoverPlaying, setHoverPlaying] = useState(false);
   const hoverTimerRef = useRef(null);
@@ -138,11 +136,11 @@ const VideoTile = ({ item, index = 0, onTap }) => {
         />
       ) : (
         <MediaThumb
-          kind="video"
+          kind="post"
           src={thumbSrc}
           fallbackSrc={fallbackImg}
           videoSrc={videoUrl}
-          alt={item.caption || "Video thumbnail"}
+          alt={item.caption || ""}
           loading="lazy"
           testId={`search-video-thumb-${item.id}`}
           className="w-full h-full"

@@ -36,7 +36,15 @@ export function detectTheatrePlatform(nav = typeof navigator !== 'undefined' ? n
   return { isIOS, isAndroid, isDesktop };
 }
 
-export const TheatreMode = ({ open, exiting = false, onClose, onSwipeUp, onOverlayStateChange, children }) => {
+export const TheatreMode = ({
+  open,
+  exiting = false,
+  originRect = null,
+  onClose,
+  onSwipeUp,
+  onOverlayStateChange,
+  children,
+}) => {
   const overlayRef = useRef(null);
   const [overlayEl, setOverlayEl] = useState(null);
   const [rotated, setRotated] = useState(false);
@@ -44,6 +52,25 @@ export const TheatreMode = ({ open, exiting = false, onClose, onSwipeUp, onOverl
   const menuCloseHandlerRef = useRef(null);
   const orientationLockedRef = useRef(false);
   const swipeStartRef = useRef(null);
+
+  const stageOriginStyle = useMemo(() => {
+    if (!originRect || typeof window === 'undefined') return undefined;
+    const vw = window.innerWidth || 0;
+    const vh = window.innerHeight || 0;
+    const rectW = Number(originRect.width) || 0;
+    const rectH = Number(originRect.height) || 0;
+    if (vw <= 0 || vh <= 0 || rectW <= 0 || rectH <= 0) return undefined;
+    const rectCenterX = Number(originRect.left || 0) + rectW / 2;
+    const rectCenterY = Number(originRect.top || 0) + rectH / 2;
+    const dx = Math.round(rectCenterX - vw / 2);
+    const dy = Math.round(rectCenterY - vh / 2);
+    const scale = Math.max(0.35, Math.min(0.96, rectW / vw));
+    return {
+      '--theatre-origin-x': `${dx}px`,
+      '--theatre-origin-y': `${dy}px`,
+      '--theatre-origin-scale': scale.toFixed(3),
+    };
+  }, [originRect]);
 
   const setOverlayNode = useCallback((node) => {
     overlayRef.current = node;
@@ -249,7 +276,7 @@ export const TheatreMode = ({ open, exiting = false, onClose, onSwipeUp, onOverl
         onPointerCancel={handlePointerCancel}
       >
         <div className="theatre-vignette" aria-hidden="true" />
-        <div className="theatre-stage">
+        <div className="theatre-stage" style={stageOriginStyle}>
           {!hasChildExit && (
             <button
               type="button"

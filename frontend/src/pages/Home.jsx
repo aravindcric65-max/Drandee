@@ -19,6 +19,7 @@ import UpNextRail from '../components/theatre/UpNextRail';
 import SuggestSheet from '../components/theatre/SuggestSheet';
 import WellbeingCard from '../components/home/WellbeingCard';
 import { resolveMediaUrl } from '../utils/mediaUrl';
+import { getPostThumbSources } from '../utils/media';
 import { trackEvent } from '../utils/analytics';
 import { postUrl } from '../config/seo';
 import { API_URL } from '../api';
@@ -523,6 +524,8 @@ const Home = () => {
   // Overlays & Theatre state
   const [activeAudioPost, setActiveAudioPost] = useState(null);
   const [activeTheatrePost, setActiveTheatrePost] = useState(null);
+  const [theatreOriginRect, setTheatreOriginRect] = useState(null);
+  const [theatreVideoLoadedData, setTheatreVideoLoadedData] = useState(false);
   const [isTheatreClosing, setIsTheatreClosing] = useState(false);
   const [theatreOverlayState, setTheatreOverlayState] = useState({ overlayEl: null, rotated: false });
   const [isSuggestSheetOpen, setIsSuggestSheetOpen] = useState(false);
@@ -838,6 +841,17 @@ const Home = () => {
       theatreOpenedAtRef.current = Date.now();
       theatreCompletedSentRef.current = false;
       theatreEndedOnceRef.current = false;
+      let originRect = null;
+      try {
+        const rect = meta.triggerEl?.getBoundingClientRect?.();
+        if (rect && (rect.width > 0 || rect.height > 0)) {
+          originRect = { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+        }
+      } catch {
+        originRect = null;
+      }
+      setTheatreOriginRect(originRect);
+      setTheatreVideoLoadedData(false);
       setIsTheatreClosing(false);
       setActiveTheatrePost(post);
       setWatchedTheatreIds((prev) =>
@@ -867,6 +881,8 @@ const Home = () => {
   const finalizeCloseTheatre = useCallback(({ restoreFocus = true, resumeFeed = true } = {}) => {
     setIsSuggestSheetOpen(false);
     setActiveTheatrePost(null);
+    setTheatreOriginRect(null);
+    setTheatreVideoLoadedData(false);
     setIsTheatreClosing(false);
     const savedScroll = savedFeedScrollTopRef.current;
     const scroller = feedScrollRef.current;
@@ -954,6 +970,8 @@ const Home = () => {
       theatreOpenedAtRef.current = Date.now();
       theatreCompletedSentRef.current = false;
       theatreEndedOnceRef.current = false;
+      setTheatreOriginRect(null);
+      setTheatreVideoLoadedData(false);
       setActiveTheatrePost(nextPost);
       setWatchedTheatreIds((prev) =>
         prev.includes(String(nextPost.id)) ? prev : [...prev, String(nextPost.id)]
@@ -1296,6 +1314,11 @@ const Home = () => {
     );
   }, [currentFeedItems, activeTheatrePost]);
 
+  const theatreThumb = useMemo(
+    () => getPostThumbSources(resolvedTheatrePost),
+    [resolvedTheatrePost]
+  );
+
   const feedInteractionProps = useMemo(() => ({
     onAudioClick: (post) => setActiveAudioPost(post),
     onTagClick: (tag) => navigate(`/tag/${String(tag).replace(/^#+/, '')}`),
@@ -1619,6 +1642,7 @@ const Home = () => {
       <TheatreMode
         open={Boolean(resolvedTheatrePost)}
         exiting={isTheatreClosing}
+        originRect={theatreOriginRect}
         onSwipeUp={handleOpenSuggestions}
         onOverlayStateChange={setTheatreOverlayState}
         onClose={(exitMethod) => {
@@ -1634,14 +1658,10 @@ const Home = () => {
               key={String(resolvedTheatrePost.id)}
               ref={theatreVideoRef}
               data-testid="theatre-player-video"
-              src={theatreSources[0]?.src || ''}
-              poster={resolveMediaUrl(
-                resolvedTheatrePost.content?.thumbnailUrl ||
-                  resolvedTheatrePost.thumbnailUrl ||
-                  resolvedTheatrePost.thumbnail ||
-                  null
-              ) || undefined}
+              src={theatreSources[0]?.src || undefined}
+              poster={!theatreVideoLoadedData ? theatreThumb.src || undefined : undefined}
               playsInline
+              onLoadedData={() => setTheatreVideoLoadedData(true)}
               onEnded={() => {
                 const video = theatreVideoRef.current;
                 const dur = video && Number.isFinite(video.duration) ? video.duration : 0;
@@ -1732,10 +1752,12 @@ const Home = () => {
               }
               playing={true}
               duration={resolvedTheatrePost.duration || (resolvedTheatrePost.durationMs ? resolvedTheatrePost.durationMs / 1000 : 0)}
-              renderAboveSeekBar={({ controlsVisible, nearEnd }) => (
+              upNextItems={upNextPosts.slice(0, 3)}
+              onSelectUpNext={handleSelectUpNext}
+              renderAboveSeekBar={({ controlsVisible, nearEnd, hasEnded }) => (
                 <UpNextRail
                   items={upNextPosts}
-                  visible={controlsVisible || nearEnd}
+                  visible={(controlsVisible || nearEnd) && !hasEnded}
                   onSelect={handleSelectUpNext}
                   onCreatorClick={handleTheatreCreatorClick}
                   onMoreVideos={handleOpenSuggestions}

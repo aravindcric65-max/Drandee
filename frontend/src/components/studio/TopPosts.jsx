@@ -1,8 +1,8 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Heart, Eye, Sparkles } from 'lucide-react';
-import { SafeImage } from '../common/SafeImage';
-import { resolveMediaUrl } from '../../utils/mediaUrl';
+import { MediaThumb } from '../common/MediaThumb';
+import { getPostThumbSources } from '../../utils/media';
 
 const TopPosts = ({ posts }) => {
   const navigate = useNavigate();
@@ -43,7 +43,7 @@ const TopPosts = ({ posts }) => {
             ? Number(post.id ?? post.post_id)
             : (post.id ?? post.post_id);
           const title = post.title || post.caption;
-          const thumbUrl = resolveMediaUrl(post.thumbnail_url || post.thumbnailUrl || '');
+          const { src: thumbUrl, fallbackSrc: thumbFallback, videoSrc: thumbVideo } = getPostThumbSources(post);
           const views = Number(post.views) || 0;
           const respects = Number(post.respects) || 0;
           const ratio =
@@ -72,14 +72,15 @@ const TopPosts = ({ posts }) => {
               </span>
 
               <div className="w-12 h-14 rounded-lg overflow-hidden bg-[var(--bg,var(--bg-primary))] border border-[var(--border)] shrink-0">
-                <SafeImage
+                <MediaThumb
+                  kind="post"
                   src={thumbUrl}
+                  fallbackSrc={thumbFallback}
+                  videoSrc={thumbVideo}
                   alt={truncateTitle(title, 32)}
                   loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover"
-                  showSkeleton={false}
-                  fallbackText="Post"
+                  className="w-full h-full"
+                  style={{ aspectRatio: 'auto' }}
                 />
               </div>
 

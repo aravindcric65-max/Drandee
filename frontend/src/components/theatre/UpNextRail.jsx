@@ -1,7 +1,7 @@
 import React from 'react';
 import { MediaThumb } from '../common/MediaThumb';
 import { RespectIcon } from '../reels/ReelsIcons';
-import { resolveMediaUrl } from '../../utils/mediaUrl';
+import { getPostThumbSources } from '../../utils/media';
 import './UpNextRail.css';
 
 function formatCompactCount(n) {
@@ -81,18 +81,7 @@ export const UpNextRail = ({
       ) : (
       <div className="up-next-scroller" role="list">
         {list.map((item, idx) => {
-          const thumbSrc = resolveMediaUrl(
-            item.content?.thumbnailUrl ||
-              item.thumbnailUrl ||
-              item.thumbnail ||
-              item.content?.imageUrl ||
-              item.imageUrl ||
-              null
-          );
-          const videoSrc = resolveMediaUrl(item.content?.videoUrl || item.videoUrl || null);
-          const fallbackSrc = resolveMediaUrl(
-            item.creator?.avatarUrl || item.creatorAvatarUrl || item.profilePic || null
-          );
+          const { src: thumbSrc, fallbackSrc, videoSrc } = getPostThumbSources(item);
           const title = item.caption || item.content?.caption || item.content?.text || 'Untitled post';
           const creatorId = item.creator?.id ?? item.creatorId ?? item.user_id ?? null;
           const creatorUsername = item.creator?.username || item.creatorUsername || null;

@@ -120,7 +120,9 @@ const formatPost = (row) => {
       ? normalizedImages[0]
       : normalizedImages[0]?.url || null;
   const resolvedImageUrl = normalizeMediaUrl(row.image_url) || firstCarouselImage;
-  const resolvedThumbnailUrl = normalizeMediaUrl(row.thumbnail_url) || (contentType === "image" || contentType === "carousel" ? resolvedImageUrl : null);
+  const resolvedThumbnailUrl =
+    normalizeMediaUrl(row.thumbnail_url || row.content?.thumbnailUrl || row.content?.thumbnail_url) ||
+    (contentType === "image" || contentType === "carousel" ? resolvedImageUrl : null);
 
   const respectCount = safeInteger(row.total_respects ?? row.respects, 0);
   const commentCount = safeInteger(row.comment_count ?? row.comments, 0);
@@ -142,6 +144,7 @@ const formatPost = (row) => {
     videoUrl: normalizeMediaUrl(row.video_url),
     imageUrl: resolvedImageUrl,
     thumbnailUrl: resolvedThumbnailUrl,
+    thumbnail_url: resolvedThumbnailUrl,
     images: normalizedImages.length > 0 ? normalizedImages : undefined,
 
     // Canonical nested schema for unified Home/Profile/Upload

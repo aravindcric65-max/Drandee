@@ -445,6 +445,7 @@ module.exports = (pool) => {
         id: row.id,
         type: 'video',
         thumbnailUrl: normalizeMediaUrl(row.thumbnail_url),
+        thumbnail_url: normalizeMediaUrl(row.thumbnail_url),
         imageUrl: normalizeMediaUrl(row.image_url),
         thumbnail: normalizeMediaUrl(row.thumbnail_url || row.image_url),
         videoUrl: normalizeMediaUrl(row.video_url),
