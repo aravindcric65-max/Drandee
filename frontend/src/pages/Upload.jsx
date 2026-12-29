@@ -1,9 +1,10 @@
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Volume2, VolumeX } from 'lucide-react';
 import { API_URL } from '../api';
 import { UserContext } from '../context/UserContext';
-import CameraStage from '../components/upload/CameraStage';
+import { publishToast } from '../context/PublishToastContext';
+import { dispatchNewPostPublished } from '../utils/engagementSync';
 import PostSettingsSheet from '../components/upload/PostSettingsSheet';
 import { formatSpeed } from '../components/upload/UploadProgress';
 import { useChunkedUpload } from '../hooks/useChunkedUpload';
@@ -26,6 +27,110 @@ import {
   saveUploadDraft,
 } from '../utils/uploadDraft';
 import './Upload.css';
+
+const CameraStage = lazy(() => import('../components/upload/CameraStage'));
+
+const StickyUploadBarProgress = React.memo(function StickyUploadBarProgress({
+  subscribeProgress,
+  initialProgressRef,
+  isCreating,
+  paused,
+  onCancel,
+}) {
+  const [progress, setProgress] = useState(
+    () => initialProgressRef?.current || { percent: 0, bytesPerSec: 0 }
+  );
+
+  useEffect(() => {
+    if (typeof subscribeProgress !== 'function') return undefined;
+    return subscribeProgress((nextVal) => {
+      if (nextVal) setProgress(nextVal);
+    });
+  }, [subscribeProgress]);
+
+  const compactPercent = isCreating ? 95 : Math.round(progress?.percent || 0);
+
+  return (
+    <>
+      <div className="upload-sticky-bar__progress-row">
+        <span>
+          {isCreating
+            ? 'Publishing...'
+            : paused
+            ? 'Paused'
+            : `Uploading (${compactPercent}%) · ${formatSpeed(progress?.bytesPerSec)}`}
+        </span>
+        <button
+          type="button"
+          className="upload-btn upload-btn--secondary"
+          onClick={onCancel}
+        >
+          Cancel
+        </button>
+      </div>
+      <div
+        className="upload-sticky-bar__track"
+        role="progressbar"
+        aria-label="Upload progress"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={compactPercent}
+      >
+        <div
+          className="upload-sticky-bar__fill"
+          style={{ width: `${compactPercent}%` }}
+        />
+      </div>
+    </>
+  );
+});
+
+const DetailsCaptionCard = React.memo(function DetailsCaptionCard({
+  externalCaption,
+  captionRef,
+  onDebouncedCaptionChange,
+}) {
+  const [localCaption, setLocalCaption] = useState(externalCaption || '');
+  const timerRef = useRef(null);
+
+  useEffect(() => {
+    setLocalCaption(externalCaption || '');
+    if (captionRef) captionRef.current = externalCaption || '';
+  }, [externalCaption, captionRef]);
+
+  useEffect(() => () => {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+  }, []);
+
+  const handleChange = (e) => {
+    const next = e.target.value.slice(0, 2200);
+    setLocalCaption(next);
+    if (captionRef) captionRef.current = next;
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      onDebouncedCaptionChange(next);
+    }, 250);
+  };
+
+  return (
+    <section className="upload-details__section">
+      <div className="upload-details__label-row">
+        <label htmlFor="details-caption" className="upload-details__label">
+          Caption
+        </label>
+        <span className="upload-details__meta">{localCaption.length} / 2200</span>
+      </div>
+      <textarea
+        id="details-caption"
+        maxLength={2200}
+        value={localCaption}
+        onChange={handleChange}
+        placeholder="Write a caption and add #hashtags..."
+        className="upload-details__textarea"
+      />
+    </section>
+  );
+});
 
 const DEFAULT_ADJUSTMENTS = { brightness: 100, contrast: 100, saturation: 100 };
 
@@ -208,6 +313,12 @@ export default function Upload({
   const [isCreatingPost, setIsCreatingPost] = useState(false);
   const [uploadedMediaResult, setUploadedMediaResult] = useState(null);
   const [publishedPost, setPublishedPost] = useState(null);
+  const [publishTimedOut, setPublishTimedOut] = useState(false);
+  const [isRetryingPublish, setIsRetryingPublish] = useState(false);
+
+  const framesCacheRef = useRef(new Map());
+  const toastFiredForPostRef = useRef(new Set());
+  const captionRef = useRef('');
 
   const [categories, setCategories] = useState(() => propCategories || DEFAULT_UPLOAD_CATEGORIES);
   const tagSuggestions = useMemo(() => {
@@ -296,13 +407,148 @@ export default function Upload({
     thumbnailDataUrl: composedThumbUrl || baseSelectedFrameUrl,
   };
 
+  const notifyPostLive = useCallback(
+    (postObj, kind = 'video') => {
+      if (!postObj) return;
+      const key = postObj.id != null ? String(postObj.id) : `local-${Date.now()}`;
+      if (toastFiredForPostRef.current.has(key)) return;
+      toastFiredForPostRef.current.add(key);
+      dispatchNewPostPublished(postObj);
+      publishToast.show({
+        type: 'success',
+        title:
+          kind === 'photo'
+            ? 'Posted · Your photo is live'
+            : kind === 'text'
+            ? 'Posted · Your post is live'
+            : 'Posted · Your video is live',
+        postId: postObj.id ?? null,
+        action: {
+          label: 'View',
+          onClick: () => navigate(postObj.id ? `/post/${postObj.id}` : '/feed'),
+        },
+      });
+    },
+    [navigate]
+  );
+
+  const handleRetryPublishedPost = useCallback(async (postIdToRetry) => {
+    if (!postIdToRetry || isRetryingPublish) return;
+    setIsRetryingPublish(true);
+    try {
+      const res = await window.fetch(`${API_URL}/api/posts/${encodeURIComponent(postIdToRetry)}/retry`, {
+        method: 'POST',
+      });
+      const data = await res?.json?.();
+      if (res?.ok && data?.post) {
+        setPublishTimedOut(false);
+        setPublishedPost(data.post);
+      }
+    } catch {
+      publishToast.show({
+        type: 'error',
+        title: "Couldn't publish. Tap to retry.",
+        action: { onClick: () => handleRetryPublishedPost(postIdToRetry) },
+      });
+    } finally {
+      setIsRetryingPublish(false);
+    }
+  }, [isRetryingPublish]);
+
+  useEffect(() => {
+    const postId = publishedPost?.id;
+    const status = String(publishedPost?.status || 'ready').toLowerCase();
+    if (!postId || status !== 'processing') {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const startedAt = Date.now();
+    let pollInterval = null;
+    let timeoutTimer = null;
+
+    const stopTimers = () => {
+      if (pollInterval) {
+        window.clearInterval(pollInterval);
+        pollInterval = null;
+      }
+      if (timeoutTimer) {
+        window.clearTimeout(timeoutTimer);
+        timeoutTimer = null;
+      }
+    };
+
+    const runPoll = async () => {
+      if (cancelled) return;
+      if (Date.now() - startedAt >= 30000) {
+        stopTimers();
+        if (!cancelled) setPublishTimedOut(true);
+        return;
+      }
+      try {
+        const res = await window.fetch(`${API_URL}/api/posts/${encodeURIComponent(postId)}`);
+        if (!res?.ok) return;
+        const data = await res.json();
+        const fresh = data?.post;
+        if (cancelled || !fresh) return;
+        const nextStatus = String(fresh.status || 'ready').toLowerCase();
+        if (nextStatus === 'ready' || nextStatus === 'scheduled') {
+          stopTimers();
+          setPublishTimedOut(false);
+          setPublishedPost(fresh);
+          notifyPostLive(fresh, mediaMode);
+        } else if (nextStatus === 'failed') {
+          stopTimers();
+          setPublishTimedOut(false);
+          setPublishedPost(fresh);
+          publishToast.show({
+            type: 'error',
+            title: "Couldn't publish. Tap to retry.",
+            action: { onClick: () => handleRetryPublishedPost(fresh.id) },
+          });
+        }
+      } catch {
+        // transient network error; continue until 30s timeout
+      }
+    };
+
+    pollInterval = window.setInterval(runPoll, 4000);
+    timeoutTimer = window.setTimeout(() => {
+      stopTimers();
+      if (!cancelled) setPublishTimedOut(true);
+    }, 30000);
+
+    return () => {
+      cancelled = true;
+      stopTimers();
+    };
+  }, [handleRetryPublishedPost, mediaMode, notifyPostLive, publishedPost?.id, publishedPost?.status]);
+
+  // Body scroll enabled ONLY on Details route when no modal sheet is open
+  useEffect(() => {
+    if (typeof document === 'undefined' || !document.body) return undefined;
+    const isCameraOrModal =
+      step === 'camera' || showSettingsSheet || Boolean(pendingWarningMessage);
+    if (isCameraOrModal) {
+      document.body.classList.add('upload-camera-locked');
+      document.body.classList.remove('upload-scroll-enabled');
+    } else {
+      document.body.classList.add('upload-scroll-enabled');
+      document.body.classList.remove('upload-camera-locked');
+    }
+    return () => {
+      document.body.classList.remove('upload-scroll-enabled');
+      document.body.classList.remove('upload-camera-locked');
+    };
+  }, [step, showSettingsSheet, pendingWarningMessage]);
+
   const handleChunkUploadSuccess = useCallback(
     async (uploadResp) => {
       setUploadedMediaResult(uploadResp);
       setPostError(null);
       setIsCreatingPost(true);
       try {
-        const cleanCaption = caption.trim() || null;
+        const cleanCaption = (captionRef.current || caption).trim() || null;
         const normalizedTags = mergeNormalizedTags(tags, cleanCaption);
         const postType = isPortraitVideo && shareToReels ? 'reel' : 'video';
         const created = await createPostFn({
@@ -332,9 +578,18 @@ export default function Upload({
           shareToReels: isPortraitVideo ? shareToReels : false,
         });
         if (checksum) removeUploadDraft(checksum);
+        setPublishTimedOut(false);
         setPublishedPost(created);
+        if (!created?.status || created.status === 'ready' || created.status === 'scheduled') {
+          notifyPostLive(created, 'video');
+        }
       } catch (err) {
-        setPostError(mapUploadErrorMessage(err));
+        const msg = mapUploadErrorMessage(err);
+        setPostError(msg);
+        publishToast.show({
+          type: 'error',
+          title: "Couldn't publish. Tap to retry.",
+        });
       } finally {
         setIsCreatingPost(false);
       }
@@ -351,6 +606,7 @@ export default function Upload({
       hideLikeCount,
       isPortraitVideo,
       location,
+      notifyPostLive,
       portfolio,
       replyPolicy,
       scheduledAt,
@@ -363,6 +619,7 @@ export default function Upload({
   );
 
   const chunkUpload = useChunkedUpload({
+    emitProgressState: false,
     ...uploadHookOptions,
     checksumFn: async () => checksum || checksumFn(selectedFile),
     probeFn: async () => latestProbeMetaRef.current,
@@ -371,7 +628,7 @@ export default function Upload({
 
   const buildDraftPayload = useCallback(
     () => ({
-      caption,
+      caption: captionRef.current || caption,
       visibility,
       selectedFrameIndex,
       trimRange,
@@ -384,13 +641,16 @@ export default function Upload({
     [allowComments, allowReuse, caption, category, coverText, selectedFrameIndex, tags, trimRange, visibility]
   );
 
+  const latestDraftPayloadRef = useRef(buildDraftPayload());
+  latestDraftPayloadRef.current = buildDraftPayload();
+
   useEffect(() => {
     if (step !== 'details' || !checksum) return undefined;
     const id = window.setInterval(() => {
-      saveUploadDraft(checksum, buildDraftPayload());
+      saveUploadDraft(checksum, latestDraftPayloadRef.current);
     }, 10000);
     return () => window.clearInterval(id);
-  }, [step, checksum, buildDraftPayload]);
+  }, [step, checksum]);
 
   const isUploadingBusy =
     chunkUpload.state === 'uploading' ||
@@ -457,10 +717,15 @@ export default function Upload({
       }
 
       const fileChecksum = await checksumFn(file);
-      const extracted = await extractFramesFn(file, meta?.durationMs ?? 0, {
-        frameCount: 6,
-        fallbackThumb: meta?.thumbnailDataUrl || null,
-      });
+      const frameCacheKey = `${file.name || 'video'}:${file.size || 0}:${file.lastModified || 0}:${fileChecksum}`;
+      let extracted = framesCacheRef.current.get(frameCacheKey);
+      if (!extracted) {
+        extracted = await extractFramesFn(file, meta?.durationMs ?? 0, {
+          frameCount: 6,
+          fallbackThumb: meta?.thumbnailDataUrl || null,
+        });
+        framesCacheRef.current.set(frameCacheKey, extracted);
+      }
 
       const w = Number(meta?.width || 720);
       const h = Number(meta?.height || 1280);
@@ -610,7 +875,7 @@ export default function Upload({
       setPhotoUploading(true);
       try {
         const finalPhotoDataUrl = composedThumbUrl || videoMeta.thumbnailDataUrl || previewUrl;
-        const cleanCaption = caption.trim() || null;
+        const cleanCaption = (captionRef.current || caption).trim() || null;
         const normalizedTags = mergeNormalizedTags(tags, cleanCaption);
         const multiUrls = photoPreviews.length > 1
           ? [finalPhotoDataUrl, ...photoPreviews.slice(1)]
@@ -642,9 +907,17 @@ export default function Upload({
         });
         if (checksum) removeUploadDraft(checksum);
         setUploadedMediaResult({ thumbnailUrl: finalPhotoDataUrl });
+        setPublishTimedOut(false);
         setPublishedPost(created);
+        if (!created?.status || created.status === 'ready' || created.status === 'scheduled') {
+          notifyPostLive(created, 'photo');
+        }
       } catch (err) {
         setPostError(mapUploadErrorMessage(err));
+        publishToast.show({
+          type: 'error',
+          title: "Couldn't publish. Tap to retry.",
+        });
       } finally {
         setPhotoUploading(false);
       }
@@ -680,6 +953,7 @@ export default function Upload({
     setAdjustments(DEFAULT_ADJUSTMENTS);
     setSelectedAudio(null);
     setCaption('');
+    captionRef.current = '';
     setTags([]);
     setTagInput('');
     setVisibility('public');
@@ -715,7 +989,7 @@ export default function Upload({
     if (isSuggestingTags) return;
     setIsSuggestingTags(true);
     try {
-      const keywords = caption.trim() || tags.join(' ') || category || 'drandee creative video';
+      const keywords = (captionRef.current || caption).trim() || tags.join(' ') || category || 'drandee creative video';
       const res = await window.fetch(`${API_URL}/api/ai-caption/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -758,14 +1032,29 @@ export default function Upload({
   const filterCss = `brightness(${adjustments.brightness}%) contrast(${adjustments.contrast}%) saturate(${adjustments.saturation}%)`;
   const authorLabel = user?.username ? `@${user.username}` : user?.name || '@creator';
 
-  // POSTED SUCCESS SCREEN
+  // POSTED SUCCESS / PROCESSING SCREEN
   if (publishedPost) {
     const shareCover = uploadedMediaResult?.thumbnailUrl || composedThumbUrl || baseSelectedFrameUrl;
+    const pubStatus = String(publishedPost.status || 'ready').toLowerCase();
+    const isProcessingState = pubStatus === 'processing';
+    const isFailedState = pubStatus === 'failed';
+    const publishedOwnerId =
+      publishedPost.creatorId ?? publishedPost.user_id ?? publishedPost.creator?.id ?? null;
+    const isPublishedOwner = Boolean(
+      user?.id && (!publishedOwnerId || String(user.id) === String(publishedOwnerId))
+    );
+
     return (
       <main className="upload-posted-page" aria-label="Post published">
         <section className="upload-posted-card">
           <h1 style={{ margin: 0, textAlign: 'center', fontSize: 22, fontWeight: 700 }}>
-            Posted
+            {isProcessingState
+              ? publishTimedOut
+                ? "Still processing — we'll notify you when it's live"
+                : 'Processing…'
+              : isFailedState
+              ? "Couldn't publish"
+              : 'Posted'}
           </h1>
           <div className="upload-share-card" data-testid="upload-share-card">
             {shareCover && (
@@ -776,21 +1065,50 @@ export default function Upload({
               {caption && <span style={{ fontSize: 12, color: '#9ca3af' }}>{caption}</span>}
             </div>
           </div>
+          {isFailedState && (
+            <p role="alert" style={{ margin: 0, textAlign: 'center', color: '#ff073a', fontSize: 13 }}>
+              {publishedPost.publish_error || "Couldn't publish. Tap to retry."}
+            </p>
+          )}
           <div style={{ display: 'flex', gap: 10 }}>
-            <button
-              type="button"
-              className="upload-btn upload-btn--secondary"
-              onClick={handleResetToCamera}
-            >
-              Upload another
-            </button>
-            <button
-              type="button"
-              className="upload-btn upload-btn--primary"
-              onClick={() => navigate('/feed')}
-            >
-              See in feed
-            </button>
+            {(isProcessingState || isFailedState) ? (
+              <>
+                <button
+                  type="button"
+                  className="upload-btn upload-btn--secondary"
+                  onClick={() => navigate('/feed')}
+                >
+                  Go home
+                </button>
+                {(publishTimedOut || isFailedState) && isPublishedOwner && (
+                  <button
+                    type="button"
+                    className="upload-btn upload-btn--primary"
+                    disabled={isRetryingPublish}
+                    onClick={() => handleRetryPublishedPost(publishedPost.id)}
+                  >
+                    {isRetryingPublish ? 'Retrying…' : 'Retry'}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="upload-btn upload-btn--secondary"
+                  onClick={handleResetToCamera}
+                >
+                  Upload another
+                </button>
+                <button
+                  type="button"
+                  className="upload-btn upload-btn--primary"
+                  onClick={() => navigate('/feed')}
+                >
+                  See in feed
+                </button>
+              </>
+            )}
           </div>
         </section>
       </main>
@@ -803,31 +1121,32 @@ export default function Upload({
     photoUploading ||
     isCreatingPost;
   const stickyError = postError || (chunkUpload.state === 'failed' ? chunkUpload.error : null);
-  const compactPercent = photoUploading || isCreatingPost ? 95 : Math.round(chunkUpload.progress?.percent || 0);
 
   return (
     <>
-      {/* STEP 1: FULL-SCREEN CAMERA */}
+      {/* STEP 1: FULL-SCREEN CAMERA (lazy-loaded) */}
       {step === 'camera' && (
-        <CameraStage
-          adjustments={adjustments}
-          onAdjustmentsChange={setAdjustments}
-          coverText={coverText}
-          onCoverTextChange={setCoverText}
-          selectedAudio={selectedAudio}
-          onSelectAudio={setSelectedAudio}
-          resumableSession={resumableSessions[0] || null}
-          onResumeSessionClick={handleResumeClick}
-          onDiscardSessionClick={handleDiscardResume}
-          galleryItems={galleryItems}
-          onClose={() => navigate(-1)}
-          onCaptureComplete={(file) => handleIncomingFile(file)}
-          onSelectGalleryItem={handleSelectGalleryItem}
-          onPickGalleryFiles={handlePickGalleryFiles}
-          uploadHookOptions={uploadHookOptions}
-          onTextPostPublished={() => navigate('/feed')}
-          cameraErrorNotice={cameraErrorNotice}
-        />
+        <Suspense fallback={<div className="upload-camera-skeleton" aria-busy="true" />}>
+          <CameraStage
+            adjustments={adjustments}
+            onAdjustmentsChange={setAdjustments}
+            coverText={coverText}
+            onCoverTextChange={setCoverText}
+            selectedAudio={selectedAudio}
+            onSelectAudio={setSelectedAudio}
+            resumableSession={resumableSessions[0] || null}
+            onResumeSessionClick={handleResumeClick}
+            onDiscardSessionClick={handleDiscardResume}
+            galleryItems={galleryItems}
+            onClose={() => navigate(-1)}
+            onCaptureComplete={(file) => handleIncomingFile(file)}
+            onSelectGalleryItem={handleSelectGalleryItem}
+            onPickGalleryFiles={handlePickGalleryFiles}
+            uploadHookOptions={uploadHookOptions}
+            onTextPostPublished={() => navigate('/feed')}
+            cameraErrorNotice={cameraErrorNotice}
+          />
+        </Suspense>
       )}
 
       {/* STEP 2: DETAILS (Single scrollable screen) */}
@@ -947,22 +1266,11 @@ export default function Upload({
             {/* BOTTOM 45%: CALM SCROLLABLE ROWS */}
             <div className="upload-details__rows" data-testid="details-scroll-rows">
               {/* Row 1: Caption */}
-              <section className="upload-details__section">
-                <div className="upload-details__label-row">
-                  <label htmlFor="details-caption" className="upload-details__label">
-                    Caption
-                  </label>
-                  <span className="upload-details__meta">{caption.length} / 2200</span>
-                </div>
-                <textarea
-                  id="details-caption"
-                  maxLength={2200}
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value.slice(0, 2200))}
-                  placeholder="Write a caption and add #hashtags..."
-                  className="upload-details__textarea"
-                />
-              </section>
+              <DetailsCaptionCard
+                externalCaption={caption}
+                captionRef={captionRef}
+                onDebouncedCaptionChange={setCaption}
+              />
 
               {/* Row 2: Tags + AI suggest */}
               <section className="upload-details__section">
@@ -1287,40 +1595,16 @@ export default function Upload({
           <footer className="upload-sticky-bar" data-testid="details-sticky-bar">
             <div className="upload-sticky-bar__inner">
               {showCompactProgress ? (
-                <>
-                  <div className="upload-sticky-bar__progress-row">
-                    <span>
-                      {photoUploading || isCreatingPost
-                        ? 'Publishing...'
-                        : chunkUpload.paused
-                        ? 'Paused'
-                        : `Uploading (${compactPercent}%) · ${formatSpeed(chunkUpload.progress?.bytesPerSec)}`}
-                    </span>
-                    <button
-                      type="button"
-                      className="upload-btn upload-btn--secondary"
-                      onClick={() => {
-                        chunkUpload.cancelUpload();
-                        setPhotoUploading(false);
-                      }}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                  <div
-                    className="upload-sticky-bar__track"
-                    role="progressbar"
-                    aria-label="Upload progress"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={compactPercent}
-                  >
-                    <div
-                      className="upload-sticky-bar__fill"
-                      style={{ width: `${compactPercent}%` }}
-                    />
-                  </div>
-                </>
+                <StickyUploadBarProgress
+                  subscribeProgress={chunkUpload.subscribeProgress}
+                  initialProgressRef={chunkUpload.progressRef}
+                  isCreating={photoUploading || isCreatingPost}
+                  paused={chunkUpload.paused}
+                  onCancel={() => {
+                    chunkUpload.cancelUpload();
+                    setPhotoUploading(false);
+                  }}
+                />
               ) : stickyError ? (
                 <>
                   <div role="alert" style={{ color: '#ff073a', fontSize: 13, fontWeight: 600 }}>

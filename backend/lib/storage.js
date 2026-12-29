@@ -143,14 +143,11 @@ function createLocalStorageAdapter(options = {}) {
   return {
     provider: 'local',
     bucket: 'local-uploads',
-    DEFAULT_BUCKET,
-  resolveStorageConfig,
-  mapPutFailureReason,
-  runRawHttpProbe,
-  putVideo,
+    putVideo,
     putThumb,
     deleteAsset,
     assetExists,
+    exists: assetExists,
     runDiagnostics,
   };
 }
@@ -285,6 +282,7 @@ module.exports = {
   putThumb,
   deleteAsset,
   assetExists,
+  exists: assetExists,
   getStorage,
   getStoredStorage,
   resetDefaultStorage,

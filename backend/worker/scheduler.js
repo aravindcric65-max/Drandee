@@ -6,8 +6,10 @@ const sLog = schedulerLogger();
 
 let intervalId;
 let scheduledPostIntervalId;
+let stuckProcessingIntervalId;
 const LOCK_KEY = 'scheduler_lock';
 const SCHEDULED_POST_LOCK_KEY = 'scheduled_post_scheduler_lock';
+const STUCK_POST_LOCK_KEY = 'stuck_processing_watchdog_lock';
 const LOCK_TTL = 60; // 60 seconds
 
 // Safe Lua script to release lock only if the token matches
@@ -117,19 +119,80 @@ async function checkScheduledPosts(connection) {
   }
 }
 
+async function checkStuckProcessingPosts(connection, deps = {}) {
+  const token = crypto.randomUUID();
+  let lockAcquired = false;
+  const targetPool = deps.pool || pool;
+
+  try {
+    if (connection && typeof connection.set === 'function') {
+      const result = await connection.set(STUCK_POST_LOCK_KEY, token, 'NX', 'EX', 55);
+      if (result !== 'OK') return [];
+      lockAcquired = true;
+    }
+
+    const stuckRes = await targetPool.query(
+      `SELECT id, user_id, creator_id, post_type, content_type, video_url, image_url, media_keys
+       FROM posts
+       WHERE status = 'processing'
+         AND is_deleted = false
+         AND created_at <= NOW() - INTERVAL '2 minutes'
+       ORDER BY created_at ASC
+       LIMIT 50`
+    );
+
+    const rows = stuckRes?.rows || [];
+    if (rows.length === 0) return [];
+
+    const processed = [];
+    for (const row of rows) {
+      if (deps.requeue && typeof deps.enqueuePublishPost === 'function') {
+        await deps.enqueuePublishPost({ postId: row.id });
+        processed.push({ id: row.id, action: 'requeued' });
+      } else {
+        await targetPool.query(
+          `UPDATE posts
+           SET status = 'failed',
+               publish_error = 'PUBLISH_TIMEOUT'
+           WHERE id = $1
+             AND status = 'processing'`,
+          [row.id]
+        );
+        sLog.warn({ postId: row.id }, 'Marked stuck processing post as failed (PUBLISH_TIMEOUT)');
+        processed.push({ id: row.id, action: 'failed', reason: 'PUBLISH_TIMEOUT' });
+      }
+    }
+    return processed;
+  } catch (err) {
+    sLog.error({ err }, 'Error in stuck processing posts watchdog');
+    return [];
+  } finally {
+    if (lockAcquired && connection && typeof connection.eval === 'function') {
+      try {
+        await connection.eval(releaseLockScript, 1, STUCK_POST_LOCK_KEY, token);
+      } catch (releaseErr) {
+        sLog.error({ err: releaseErr }, 'Failed to release stuck processing watchdog lock');
+      }
+    }
+  }
+}
+
 function start(connection) {
-  sLog.info('Scheduler started — checking pending deletions (5m) and scheduled posts (1m)');
+  sLog.info('Scheduler started — checking pending deletions (5m), scheduled posts (1m), stuck processing posts (1m)');
   // Check immediately
   checkPendingDeletions(connection);
   checkScheduledPosts(connection);
-  // Then every 5 minutes for deletions and every 1 minute for scheduled posts
+  checkStuckProcessingPosts(connection);
+  // Then every 5 minutes for deletions and every 1 minute for scheduled posts + stuck processing watchdog
   intervalId = setInterval(() => checkPendingDeletions(connection), 5 * 60 * 1000);
   scheduledPostIntervalId = setInterval(() => checkScheduledPosts(connection), 60 * 1000);
+  stuckProcessingIntervalId = setInterval(() => checkStuckProcessingPosts(connection), 60 * 1000);
 }
 
 function stop() {
   if (intervalId) clearInterval(intervalId);
   if (scheduledPostIntervalId) clearInterval(scheduledPostIntervalId);
+  if (stuckProcessingIntervalId) clearInterval(stuckProcessingIntervalId);
 }
 
-module.exports = { start, stop, checkPendingDeletions, checkScheduledPosts };
+module.exports = { start, stop, checkPendingDeletions, checkScheduledPosts, checkStuckProcessingPosts };

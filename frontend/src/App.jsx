@@ -6,6 +6,8 @@ import { UploadProvider } from './context/UploadContext';
 import { AuthProvider } from './context/AuthContext';
 import { UserProvider } from './context/UserContext';
 import { SettingsProvider } from './context/SettingsContext';
+import { PublishToastProvider } from './context/PublishToastContext';
+import PublishToast from './components/common/PublishToast';
 import GlobalUploadToast from './components/studio/GlobalUploadToast';
 import PushNotification from './components/notifications/PushNotification';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -62,13 +64,16 @@ function App() {
           <UserProvider>
             <SettingsProvider>
               <UploadProvider>
-                <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-                  <OfflineBanner />
-                  <AppRoutes />
-                  <AnalyticsConsentBanner />
-                  <GlobalUploadToast />
-                  <PushNotification />
-                </Router>
+                <PublishToastProvider>
+                  <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <OfflineBanner />
+                    <PublishToast />
+                    <AppRoutes />
+                    <AnalyticsConsentBanner />
+                    <GlobalUploadToast />
+                    <PushNotification />
+                  </Router>
+                </PublishToastProvider>
               </UploadProvider>
             </SettingsProvider>
           </UserProvider>

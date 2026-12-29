@@ -1,5 +1,32 @@
-.upload-details-page {
+/* Toggle body/root scroll strictly when Upload Details is active without modals */
+body.upload-scroll-enabled {
+  overflow-y: auto !important;
+}
+
+body.upload-scroll-enabled #root {
+  height: auto !important;
   min-height: 100dvh;
+  overflow: visible !important;
+}
+
+body.upload-camera-locked {
+  overflow: hidden !important;
+}
+
+.upload-camera-skeleton {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  background: #000000;
+}
+
+.upload-details-page {
+  position: relative;
+  min-height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   background: #080808;
   color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
@@ -33,7 +60,7 @@
   width: 100%;
   max-width: 560px;
   margin: 0 auto;
-  padding: 16px 16px 24px;
+  padding: 16px 16px calc(env(safe-area-inset-bottom) + 96px);
   display: flex;
   flex-direction: column;
   gap: 16px;

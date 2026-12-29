@@ -129,210 +129,318 @@ const formatPost = (row, options = {}) => {
     return null;
   }
 
-  const viewerId = options && typeof options === "object" && !Array.isArray(options)
-    ? (options.viewerId ?? null)
-    : null;
-  const ownerId = row.user_id ?? row.creator_id ?? null;
-  const isOwner = viewerId !== null && ownerId !== null && String(viewerId) === String(ownerId);
-
-  const contentType = determineContentType(row);
-  const normalizedImages = safeImages(row.images || row.content?.images);
-  const firstCarouselImage =
-    typeof normalizedImages[0] === "string"
-      ? normalizedImages[0]
-      : normalizedImages[0]?.url || null;
-  const resolvedImageUrl = normalizeMediaUrl(row.image_url) || firstCarouselImage;
-  const resolvedThumbnailUrl =
-    normalizeMediaUrl(row.thumbnail_url || row.content?.thumbnailUrl || row.content?.thumbnail_url) ||
-    (contentType === "image" || contentType === "carousel" ? resolvedImageUrl : null);
-
-  const parsedPoll = parseJsonField(row.poll_data);
-  const viewerVoteRaw = row.viewer_vote ?? row.user_vote ?? parsedPoll?.userVote ?? null;
-  const viewerVote =
-    viewerVoteRaw !== null && viewerVoteRaw !== undefined && Number.isInteger(Number(viewerVoteRaw))
-      ? Number(viewerVoteRaw)
+  let currentField = 'init';
+  try {
+    currentField = 'viewer';
+    const viewerId = options && typeof options === "object" && !Array.isArray(options)
+      ? (options.viewerId ?? null)
       : null;
-  const normalizedPoll = parsedPoll
-    ? {
-        ...parsedPoll,
-        expiresAt: row.poll_expires_at || parsedPoll.expiresAt || null,
-        userVote: viewerVote,
-      }
-    : null;
-  const parsedLinkPreview = parseJsonField(row.link_preview);
-  const resolvedTextBody = row.text_body ?? row.textBody ?? null;
-  const commentsOffAt = row.comments_off_at || row.commentsOffAt || null;
-  const commentsAutoClosed = Boolean(
-    commentsOffAt && Number.isFinite(new Date(commentsOffAt).getTime()) && new Date(commentsOffAt).getTime() <= Date.now()
-  );
-  const rawAllowComments =
-    row.allow_comments !== undefined && row.allow_comments !== null
-      ? safeBoolean(row.allow_comments)
-      : row.allowComments !== undefined && row.allowComments !== null
-      ? safeBoolean(row.allowComments)
-      : row.comments_enabled === undefined || row.comments_enabled === null
-      ? true
-      : safeBoolean(row.comments_enabled);
-  const effectiveAllowComments = rawAllowComments && !commentsAutoClosed && String(row.reply_policy || "").toLowerCase() !== "no_one";
-  const resolvedReplyPolicy = effectiveAllowComments
-    ? row.reply_policy || row.replyPolicy || "everyone"
-    : "no_one";
-  const resolvedPostType = row.post_type || row.type || contentType;
+    const ownerId = row.user_id ?? row.creator_id ?? null;
+    const isOwner = viewerId !== null && ownerId !== null && String(viewerId) === String(ownerId);
 
-  const hideLikeCount = safeBoolean(
-    row.hide_like_count ?? row.hideLikeCount ?? row.hide_respect_count ?? row.hideRespectCount ?? false
-  );
-  const hideShareCount = safeBoolean(row.hide_share_count ?? row.hideShareCount ?? false);
-  const allowReuse =
-    row.allow_reuse !== undefined && row.allow_reuse !== null
-      ? safeBoolean(row.allow_reuse)
-      : row.allowReuse !== undefined && row.allowReuse !== null
-      ? safeBoolean(row.allowReuse)
-      : row.reuse_enabled === undefined || row.reuse_enabled === null
-      ? true
-      : safeBoolean(row.reuse_enabled);
+    currentField = 'media';
+    const hasMediaRef = Boolean(
+      row.media_id ||
+      row.media_width !== undefined && row.media_width !== null ||
+      row.media_height !== undefined && row.media_height !== null ||
+      row.video_url ||
+      row.image_url ||
+      row.media_url
+    );
+    const media = hasMediaRef
+      ? {
+          id: row.media_id ?? null,
+          width: row.media_width ?? row.width ?? row.content?.width ?? null,
+          height: row.media_height ?? row.height ?? row.content?.height ?? null,
+          url: normalizeMediaUrl(row.video_url || row.image_url || row.media_url) || null,
+          thumbnail: normalizeMediaUrl(row.media_thumbnail_url || row.thumbnail_url || row.content?.thumbnailUrl || row.content?.thumbnail_url) || null,
+        }
+      : null;
 
-  const respectCount = safeInteger(row.total_respects ?? row.respects, 0);
-  const commentCount = safeInteger(row.comment_count ?? row.comments, 0);
-  const shareCount = safeInteger(row.share_count ?? row.shares, 0);
-  const saveCount = safeInteger(row.save_count ?? row.saves, 0);
-  const viewCount = safeInteger(row.watch_count ?? row.view_count ?? row.views, 0);
-  const omitRespectCount = hideLikeCount && !isOwner;
+    currentField = 'content_type';
+    const contentType = determineContentType(row);
+    const normalizedImages = safeImages(row.images || row.content?.images);
+    const firstCarouselImage =
+      typeof normalizedImages[0] === "string"
+        ? normalizedImages[0]
+        : normalizedImages[0]?.url || null;
+    const resolvedVideoUrl = normalizeMediaUrl(row.video_url || row.content?.videoUrl) || null;
+    const resolvedImageUrl = normalizeMediaUrl(row.image_url || row.content?.imageUrl) || firstCarouselImage || null;
+    const resolvedThumbnailUrl =
+      normalizeMediaUrl(row.thumbnail_url || row.content?.thumbnailUrl || row.content?.thumbnail_url) ||
+      media?.thumbnail ||
+      (contentType === "image" || contentType === "carousel" ? resolvedImageUrl : null) ||
+      null;
 
-  const resolvedWidth = row.width ?? row.media_width ?? row.content?.width ?? null;
-  const resolvedHeight = row.height ?? row.media_height ?? row.content?.height ?? null;
-  const numericRatio =
-    Number(resolvedWidth) > 0 && Number(resolvedHeight) > 0
-      ? Number((Number(resolvedWidth) / Number(resolvedHeight)).toFixed(4))
-      : row.aspectRatio ?? row.aspect_ratio ?? row.content?.aspectRatio ?? null;
+    currentField = 'poll_data';
+    const parsedPollRaw = parseJsonField(row.poll_data);
+    const parsedPoll = parsedPollRaw && typeof parsedPollRaw === 'object' ? parsedPollRaw : null;
+    const viewerVoteRaw = row.viewer_vote ?? row.user_vote ?? parsedPoll?.userVote ?? null;
+    const viewerVote =
+      viewerVoteRaw !== null && viewerVoteRaw !== undefined && Number.isInteger(Number(viewerVoteRaw))
+        ? Number(viewerVoteRaw)
+        : null;
+    const normalizedPoll = parsedPoll
+      ? {
+          ...parsedPoll,
+          options: Array.isArray(parsedPoll.options) ? parsedPoll.options : [],
+          expiresAt: row.poll_expires_at || parsedPoll.expiresAt || null,
+          userVote: viewerVote,
+        }
+      : null;
 
-  const statsObj = {
-    ...(omitRespectCount ? {} : { respects: respectCount }),
-    comments: commentCount,
-    shares: shareCount,
-    saves: saveCount,
-    views: viewCount,
-    totalWatchTime: safeInteger(row.total_watch_time, 0),
-  };
+    currentField = 'link_preview';
+    const parsedLinkPreviewRaw = parseJsonField(row.link_preview);
+    const parsedLinkPreview =
+      parsedLinkPreviewRaw && typeof parsedLinkPreviewRaw === 'object' ? parsedLinkPreviewRaw : null;
 
-  return {
-    id: row.id,
-    type: contentType,
-    post_type: resolvedPostType,
-    content_type: contentType,
-    text_body: resolvedTextBody,
-    poll_data: normalizedPoll,
-    poll_expires_at: row.poll_expires_at || normalizedPoll?.expiresAt || null,
-    link_preview: parsedLinkPreview,
-    reply_policy: resolvedReplyPolicy,
-    width: resolvedWidth !== null ? safeInteger(resolvedWidth, null) : null,
-    height: resolvedHeight !== null ? safeInteger(resolvedHeight, null) : null,
-    aspectRatio: numericRatio,
-    aspect_ratio: row.aspect_ratio ?? numericRatio,
-    
-    // Legacy flat fields for backward compatibility
-    creatorId: ownerId,
-    creatorName: row.creator_display_name || row.creator_name || "",
-    creatorUsername: row.creator_username || row.username || "",
-    creatorAvatarUrl: normalizeMediaUrl(row.creator_avatar || row.profile_pic),
-    videoUrl: normalizeMediaUrl(row.video_url),
-    imageUrl: resolvedImageUrl,
-    thumbnailUrl: resolvedThumbnailUrl,
-    thumbnail_url: resolvedThumbnailUrl,
-    images: normalizedImages.length > 0 ? normalizedImages : undefined,
+    currentField = 'text_body';
+    const rawTextBodyVal = row.text_body ?? row.textBody ?? null;
+    const resolvedTextBody =
+      rawTextBodyVal === null || rawTextBodyVal === undefined
+        ? null
+        : typeof rawTextBodyVal === 'string'
+        ? rawTextBodyVal
+        : String(rawTextBodyVal);
 
-    // Canonical nested schema for unified Home/Profile/Upload
-    content: {
-      videoUrl: normalizeMediaUrl(row.video_url),
+    currentField = 'privacy';
+    const commentsOffAt = row.comments_off_at || row.commentsOffAt || null;
+    const commentsAutoClosed = Boolean(
+      commentsOffAt && Number.isFinite(new Date(commentsOffAt).getTime()) && new Date(commentsOffAt).getTime() <= Date.now()
+    );
+    const rawAllowComments =
+      row.allow_comments !== undefined && row.allow_comments !== null
+        ? safeBoolean(row.allow_comments)
+        : row.allowComments !== undefined && row.allowComments !== null
+        ? safeBoolean(row.allowComments)
+        : row.comments_enabled === undefined || row.comments_enabled === null
+        ? true
+        : safeBoolean(row.comments_enabled);
+    const effectiveAllowComments = rawAllowComments && !commentsAutoClosed && String(row.reply_policy || "").toLowerCase() !== "no_one";
+    const resolvedReplyPolicy = effectiveAllowComments
+      ? row.reply_policy || row.replyPolicy || "everyone"
+      : "no_one";
+    const resolvedPostType = row.post_type || row.type || contentType;
+
+    const hideLikeCount = safeBoolean(
+      row.hide_like_count ?? row.hideLikeCount ?? row.hide_respect_count ?? row.hideRespectCount ?? false
+    );
+    const hideShareCount = safeBoolean(row.hide_share_count ?? row.hideShareCount ?? false);
+    const allowReuse =
+      row.allow_reuse !== undefined && row.allow_reuse !== null
+        ? safeBoolean(row.allow_reuse)
+        : row.allowReuse !== undefined && row.allowReuse !== null
+        ? safeBoolean(row.allowReuse)
+        : row.reuse_enabled === undefined || row.reuse_enabled === null
+        ? true
+        : safeBoolean(row.reuse_enabled);
+
+    currentField = 'stats';
+    const respectCount = safeInteger(row.total_respects ?? row.respects, 0);
+    const commentCount = safeInteger(row.comment_count ?? row.comments, 0);
+    const shareCount = safeInteger(row.share_count ?? row.shares, 0);
+    const saveCount = safeInteger(row.save_count ?? row.saves, 0);
+    const viewCount = safeInteger(row.watch_count ?? row.view_count ?? row.views, 0);
+    const omitRespectCount = hideLikeCount && !isOwner;
+
+    currentField = 'dimensions';
+    const resolvedWidth = media?.width ?? row.width ?? row.media_width ?? row.content?.width ?? null;
+    const resolvedHeight = media?.height ?? row.height ?? row.media_height ?? row.content?.height ?? null;
+    const numericRatio =
+      Number(resolvedWidth) > 0 && Number(resolvedHeight) > 0
+        ? Number((Number(resolvedWidth) / Number(resolvedHeight)).toFixed(4))
+        : row.aspectRatio ?? row.aspect_ratio ?? row.content?.aspectRatio ?? null;
+
+    currentField = 'creator';
+    const creatorDisplayName = row.creator_display_name || row.creator_name || row.name || "";
+    const creatorUsername = row.creator_username || row.username || "";
+    const creatorAvatar = normalizeMediaUrl(row.creator_avatar || row.profile_pic) || null;
+
+    const statsObj = {
+      ...(omitRespectCount ? {} : { respects: respectCount }),
+      comments: commentCount,
+      shares: shareCount,
+      saves: saveCount,
+      views: viewCount,
+      totalWatchTime: safeInteger(row.total_watch_time, 0),
+    };
+
+    currentField = 'build';
+    return {
+      id: row.id,
+      type: contentType,
+      post_type: resolvedPostType,
+      content_type: contentType,
+      text_body: resolvedTextBody,
+      poll_data: normalizedPoll,
+      poll_expires_at: row.poll_expires_at || normalizedPoll?.expiresAt || null,
+      link_preview: parsedLinkPreview,
+      reply_policy: resolvedReplyPolicy,
+      width: resolvedWidth !== null && resolvedWidth !== undefined ? safeInteger(resolvedWidth, null) : null,
+      height: resolvedHeight !== null && resolvedHeight !== undefined ? safeInteger(resolvedHeight, null) : null,
+      aspectRatio: numericRatio,
+      aspect_ratio: row.aspect_ratio ?? numericRatio,
+      url: resolvedVideoUrl || resolvedImageUrl || media?.url || null,
+      thumbnail: resolvedThumbnailUrl,
+      
+      // Legacy flat fields for backward compatibility
+      creatorId: ownerId,
+      creatorName: creatorDisplayName,
+      creatorUsername,
+      creatorAvatarUrl: creatorAvatar,
+      videoUrl: resolvedVideoUrl,
       imageUrl: resolvedImageUrl,
       thumbnailUrl: resolvedThumbnailUrl,
+      thumbnail_url: resolvedThumbnailUrl,
       images: normalizedImages.length > 0 ? normalizedImages : undefined,
-      width: resolvedWidth !== null ? safeInteger(resolvedWidth, null) : null,
-      height: resolvedHeight !== null ? safeInteger(resolvedHeight, null) : null,
-      aspectRatio: numericRatio,
-      caption: row.caption || resolvedTextBody || "",
-      text: resolvedTextBody || row.overlay_text || row.caption || "",
-    },
-    
-    creator: {
-      id: ownerId,
-      username: row.creator_username || row.username || "",
-      displayName: row.creator_display_name || row.creator_name || "",
-      avatarUrl: normalizeMediaUrl(row.creator_avatar || row.profile_pic),
-      isVerified: row.creator_identity_level === 'Icon' || row.creator_identity_level === 'Legend',
-      followerCount: 0
-    },
 
-    stats: statsObj,
+      // Canonical nested schema for unified Home/Profile/Upload
+      content: {
+        videoUrl: resolvedVideoUrl,
+        imageUrl: resolvedImageUrl,
+        thumbnailUrl: resolvedThumbnailUrl,
+        images: normalizedImages.length > 0 ? normalizedImages : undefined,
+        width: resolvedWidth !== null && resolvedWidth !== undefined ? safeInteger(resolvedWidth, null) : null,
+        height: resolvedHeight !== null && resolvedHeight !== undefined ? safeInteger(resolvedHeight, null) : null,
+        aspectRatio: numericRatio,
+        caption: row.caption || resolvedTextBody || "",
+        text: resolvedTextBody || row.overlay_text || row.caption || "",
+      },
+      
+      creator: {
+        id: ownerId,
+        username: creatorUsername,
+        displayName: creatorDisplayName,
+        avatarUrl: creatorAvatar,
+        isVerified: row.creator_identity_level === 'Icon' || row.creator_identity_level === 'Legend',
+        followerCount: 0
+      },
 
-    // Flat engagement fields for backward compatibility with feedRanker & UI readers
-    ...(omitRespectCount ? {} : { totalRespects: respectCount, likeCount: respectCount }),
-    comments: commentCount,
-    commentCount,
-    shares: shareCount,
-    saves: saveCount,
-    views: viewCount,
-    watchCount: viewCount,
+      stats: statsObj,
 
-    caption: row.caption || "",
-    tags: safeTags(row.tags),
-    hashtags: safeTags(row.tags),
-    category: row.category || null,
-    language: row.language || null,
-    visibility: row.visibility || (row.is_private ? "private" : "public"),
-    location: row.location || null,
-    portfolio: safeBoolean(row.portfolio),
-    status: row.status || "ready",
-    publish_error: isOwner ? (row.publish_error || null) : null,
-    scheduled_at: row.scheduled_at || null,
-    comments_off_at: commentsOffAt,
-    allow_comments: effectiveAllowComments,
-    allowComments: effectiveAllowComments,
-    allow_reuse: allowReuse,
-    allowReuse,
-    hide_like_count: hideLikeCount,
-    hideLikeCount,
-    media_keys: parseJsonField(row.media_keys),
+      // Flat engagement fields for backward compatibility with feedRanker & UI readers
+      ...(omitRespectCount ? {} : { totalRespects: respectCount, likeCount: respectCount }),
+      comments: commentCount,
+      commentCount,
+      shares: shareCount,
+      saves: saveCount,
+      views: viewCount,
+      watchCount: viewCount,
 
-    overlayText: row.overlay_text || null,
-    textPosition: row.text_position || "center",
-    audioId: row.audio_id || row.audio?.id || null,
-    audioName:
-      row.audio_name ||
-      row.audio_title ||
-      row.music_name ||
-      row.audio?.title ||
-      row.audio?.name ||
-      null,
-    audioCreator:
-      row.audio_creator ||
-      row.audio_artist ||
-      row.audio?.artist ||
-      row.creator_username ||
-      row.creator_display_name ||
-      row.creator_name ||
-      null,
-    audioUrl: normalizeMediaUrl(row.audio_url || row.audio?.audioUrl || row.audio?.url),
-    startTime: safeFloat(row.start_time, 0),
-    endTime: row.end_time === null || row.end_time === undefined ? null : safeFloat(row.end_time, 0),
-    duration: safeInteger(row.duration, 0),
-    avgCompletionRate: safeFloat(row.avg_completion_rate, 0),
-
-    createdAt: row.created_at,
-    hasRespected: Boolean(row.has_respected),
-    hasSaved: Boolean(row.has_saved),
-    isFollowingCreator: Boolean(row.is_following_creator),
-    
-    privacy: {
-      hideRespectCount: hideLikeCount,
-      hideLikeCount,
-      hideShareCount,
-      commentsEnabled: effectiveAllowComments,
+      caption: row.caption || "",
+      tags: safeTags(row.tags),
+      hashtags: safeTags(row.tags),
+      category: row.category || null,
+      language: row.language || null,
+      visibility: row.visibility || (row.is_private ? "private" : "public"),
+      location: row.location || null,
+      portfolio: safeBoolean(row.portfolio),
+      status: row.status || "ready",
+      publish_error: isOwner ? (row.publish_error || null) : null,
+      scheduled_at: row.scheduled_at || null,
+      comments_off_at: commentsOffAt,
+      allow_comments: effectiveAllowComments,
       allowComments: effectiveAllowComments,
-      reuseEnabled: allowReuse,
+      allow_reuse: allowReuse,
       allowReuse,
-    }
-  };
+      hide_like_count: hideLikeCount,
+      hideLikeCount,
+      media_keys: parseJsonField(row.media_keys),
+
+      overlayText: row.overlay_text || null,
+      textPosition: row.text_position || "center",
+      audioId: row.audio_id || row.audio?.id || null,
+      audioName:
+        row.audio_name ||
+        row.audio_title ||
+        row.music_name ||
+        row.audio?.title ||
+        row.audio?.name ||
+        null,
+      audioCreator:
+        row.audio_creator ||
+        row.audio_artist ||
+        row.audio?.artist ||
+        creatorUsername ||
+        creatorDisplayName ||
+        null,
+      audioUrl: normalizeMediaUrl(row.audio_url || row.audio?.audioUrl || row.audio?.url),
+      startTime: safeFloat(row.start_time, 0),
+      endTime: row.end_time === null || row.end_time === undefined ? null : safeFloat(row.end_time, 0),
+      duration: safeInteger(row.duration, 0),
+      avgCompletionRate: safeFloat(row.avg_completion_rate, 0),
+
+      createdAt: row.created_at ?? null,
+      hasRespected: Boolean(row.has_respected),
+      hasSaved: Boolean(row.has_saved),
+      isFollowingCreator: Boolean(row.is_following_creator),
+      
+      privacy: {
+        hideRespectCount: hideLikeCount,
+        hideLikeCount,
+        hideShareCount,
+        commentsEnabled: effectiveAllowComments,
+        allowComments: effectiveAllowComments,
+        reuseEnabled: allowReuse,
+        allowReuse,
+      }
+    };
+  } catch (err) {
+    console.error('[formatPost] failed', {
+      post_id: row?.id ?? null,
+      field: currentField,
+      error: err?.message || String(err),
+    });
+    const fallbackOwnerId = row?.user_id ?? row?.creator_id ?? null;
+    return {
+      id: row?.id ?? null,
+      type: 'text',
+      post_type: row?.post_type || 'text',
+      content_type: 'text',
+      text_body: typeof row?.text_body === 'string' ? row.text_body : null,
+      poll_data: null,
+      poll_expires_at: null,
+      link_preview: null,
+      width: null,
+      height: null,
+      aspectRatio: null,
+      url: null,
+      thumbnail: null,
+      thumbnail_url: null,
+      thumbnailUrl: null,
+      videoUrl: null,
+      imageUrl: null,
+      creatorId: fallbackOwnerId,
+      creatorName: '',
+      creatorUsername: '',
+      creatorAvatarUrl: null,
+      creator: {
+        id: fallbackOwnerId,
+        username: '',
+        displayName: '',
+        avatarUrl: null,
+        isVerified: false,
+        followerCount: 0,
+      },
+      content: {
+        videoUrl: null,
+        imageUrl: null,
+        thumbnailUrl: null,
+        width: null,
+        height: null,
+        aspectRatio: null,
+        caption: typeof row?.caption === 'string' ? row.caption : '',
+        text: typeof row?.text_body === 'string' ? row.text_body : '',
+      },
+      stats: { respects: 0, comments: 0, shares: 0, saves: 0, views: 0, totalWatchTime: 0 },
+      caption: typeof row?.caption === 'string' ? row.caption : '',
+      tags: [],
+      hashtags: [],
+      status: row?.status || 'ready',
+      createdAt: row?.created_at ?? null,
+      privacy: {},
+    };
+  }
 };
 
 
@@ -400,12 +508,12 @@ const feedSelect = `
       SELECT 1
       FROM follows f
       WHERE f.follower_id = $1
-        AND f.following_id = p.user_id
+        AND f.following_id = COALESCE(p.user_id, p.creator_id)
     ) AS is_following_creator
 
 
   FROM posts p
-  LEFT JOIN users u ON p.user_id = u.id
+  LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
 `;
 
 
@@ -593,9 +701,9 @@ const getPostsByCreator = async (
           SELECT 1
           FROM follows f
           WHERE f.follower_id = $2
-            AND f.following_id = p.user_id
+            AND f.following_id = COALESCE(p.user_id, p.creator_id)
         )
-      END AS is_following_creator
+      END AS is_following_creator,
 
 
       CASE
@@ -703,9 +811,9 @@ const getPostById = async (
           SELECT 1
           FROM follows f
           WHERE f.follower_id = $2
-            AND f.following_id = p.user_id
+            AND f.following_id = COALESCE(p.user_id, p.creator_id)
         )
-      END AS is_following_creator
+      END AS is_following_creator,
 
 
       CASE

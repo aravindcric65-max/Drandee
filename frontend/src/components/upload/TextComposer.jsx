@@ -3,6 +3,7 @@ import { BarChart2, Film, Image as ImageIcon, Link2, X } from 'lucide-react';
 import { useChunkedUpload } from '../../hooks/useChunkedUpload';
 import { extractHashtags, extractUrls } from '../../utils/textFormat';
 import { dispatchNewPostPublished } from '../../utils/engagementSync';
+import { publishToast } from '../../context/PublishToastContext';
 import { computeSampledChecksum } from '../../utils/uploadClient';
 import { API_URL } from '../../api';
 import './TextComposer.css';
@@ -271,9 +272,24 @@ export default function TextComposer({
       }
 
       dispatchNewPostPublished(data.post);
+      publishToast.show({
+        type: 'success',
+        title: 'Posted · Your post is live',
+        postId: data.post?.id ?? null,
+        action: {
+          label: 'View',
+          to: data.post?.id ? `/post/${data.post.id}` : '/feed',
+        },
+      });
       onPublished?.(data.post);
     } catch (err) {
-      setErrorMsg(err?.message || 'Could not publish post');
+      const msg = err?.message || 'Could not publish post';
+      setErrorMsg(msg);
+      publishToast.show({
+        type: 'error',
+        title: "Couldn't publish. Tap to retry.",
+        action: { onClick: handleSubmit },
+      });
     } finally {
       setIsPosting(false);
     }
