@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ExternalLink, MoreHorizontal } from 'lucide-react';
 import DefaultAvatar from '../DefaultAvatar';
 import { PostActions } from '../home/PostActions';
+import { UserContext } from '../../context/UserContext';
 import { useRelativeTime } from '../../hooks/useRelativeTime';
 import { renderMarkdownLiteBody } from '../../utils/textFormat';
 import { resolveMediaUrl } from '../../utils/mediaUrl';
@@ -43,13 +44,33 @@ export function TextPostCard({
   onPollUpdated,
 }) {
   const navigate = useNavigate();
+  const { user: currentUser } = useContext(UserContext) || {};
   const [expanded, setExpanded] = useState(false);
   const [pollState, setPollState] = useState(() => post?.poll_data || post?.pollData || null);
   const [voting, setVoting] = useState(false);
 
   const creator = post?.creator || {};
-  const creatorName = creator.displayName || post?.creatorName || creator.username || post?.creatorUsername || 'Creator';
-  const creatorHandle = creator.username || post?.creatorUsername || 'creator';
+  const resolvedCreatorId = creator.id ?? post?.creatorId ?? post?.user_id ?? post?.creator_id ?? null;
+  const isSelfAuthor = Boolean(
+    currentUser?.id && resolvedCreatorId && String(currentUser.id) === String(resolvedCreatorId)
+  );
+  const creatorName =
+    creator.displayName ||
+    post?.creatorName ||
+    creator.username ||
+    post?.creatorUsername ||
+    (isSelfAuthor ? currentUser?.name || currentUser?.username : '') ||
+    'Creator';
+  const creatorHandle =
+    creator.username ||
+    post?.creatorUsername ||
+    (isSelfAuthor ? currentUser?.username : '') ||
+    String(creatorName || 'creator').toLowerCase().replace(/[^a-z0-9_]+/g, '') ||
+    'creator';
+  const creatorAvatarSrc =
+    creator.avatarUrl ||
+    post?.creatorAvatarUrl ||
+    (isSelfAuthor ? currentUser?.profile_pic || currentUser?.avatarUrl : null);
   const relativeTime = useRelativeTime(post?.created_at || post?.createdAt);
 
   const fullText = useMemo(() => resolvePostText(post), [post]);
@@ -163,9 +184,11 @@ export function TextPostCard({
           >
             <DefaultAvatar
               size={28}
-              src={resolveMediaUrl(creator.avatarUrl || post?.creatorAvatarUrl)}
-              creatorId={creator.id}
+              src={resolveMediaUrl(creatorAvatarSrc)}
+              creatorId={resolvedCreatorId}
               creatorName={creatorName}
+              fallbackBg="rgba(255, 7, 58, 0.15)"
+              fallbackColor="#FF073A"
               className="flex-shrink-0"
             />
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">

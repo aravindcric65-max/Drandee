@@ -750,6 +750,7 @@ if (!client) {
     putThumb,
     deleteAsset,
     assetExists,
+    exists: assetExists,
     runDiagnostics,
   };
 }

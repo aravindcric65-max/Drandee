@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Upload from './Upload';
 import Feed from '../components/home/Feed';
@@ -218,6 +218,14 @@ describe('Text Posts (Composer, Validation, TextPostCard, Feed, /post/:id)', () 
       expect(newCard).toBeInTheDocument();
       // 3px #FF073A accent bar is on TextPostCard
       expect(screen.getAllByTestId('text-post-accent-bar').length).toBeGreaterThanOrEqual(1);
+      // Author name, @handle, and initials fallback circle with #FF073A 15% tint are rendered
+      const cardScope = within(newCard);
+      expect(newCard).toHaveTextContent('Aarav');
+      expect(newCard).toHaveTextContent('@aarav');
+      const avatarFallback = cardScope.getByTitle('Aarav');
+      expect(avatarFallback).toHaveStyle({ backgroundColor: 'rgba(255, 7, 58, 0.15)' });
+      // Respect action button is present and accessible
+      expect(cardScope.getByRole('button', { name: 'Give respect' })).toBeInTheDocument();
       // "See more" shown ONLY on the >280 char card (id 202), NOT on short post (id 999)
       const seeMoreButtons = screen.getAllByRole('button', { name: 'See more' });
       expect(seeMoreButtons).toHaveLength(1);

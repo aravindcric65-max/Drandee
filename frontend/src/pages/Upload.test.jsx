@@ -3,6 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Upload from './Upload';
 import FeedItem from '../components/home/FeedItem';
+import PublishToast from '../components/common/PublishToast';
+import { PublishToastProvider, publishToast } from '../context/PublishToastContext';
 import { UserContext } from '../context/UserContext';
 import { mapUploadErrorMessage, MAX_VIDEO_BYTES } from '../utils/uploadClient';
 import { getDraftStorageKey } from '../utils/uploadDraft';
@@ -606,5 +608,118 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
       </MemoryRouter>
     );
     expect(screen.queryByTestId('post-failed-badge-777')).not.toBeInTheDocument();
+  });
+
+  test('Details enables body scroll, caches 6 cover frames, and 30s processing timeout shows Retry for owner', async () => {
+    jest.useFakeTimers();
+    const extractFramesFn = jest.fn().mockResolvedValue(SAMPLE_FRAMES);
+    const videoFile = makeFakeFile({ name: 'scroll-check.mp4', type: 'video/mp4' });
+    const createPostFn = jest.fn(async () => ({ id: 888, status: 'processing', creatorId: 10 }));
+
+    const origFetch = window.fetch;
+    window.fetch = jest.fn(async (url) => {
+      if (String(url).includes('/api/posts/888')) {
+        return { ok: true, status: 200, json: async () => ({ success: true, post: { id: 888, status: 'processing', creatorId: 10 } }) };
+      }
+      if (String(url).endsWith('/api/upload/init')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dedupe: true,
+            mediaId: 'm888',
+            videoUrl: 'https://cdn.example.com/v888.mp4',
+            thumbnailUrl: 'https://cdn.example.com/t888.jpg',
+          }),
+        };
+      }
+      return { ok: true, status: 200, json: async () => ({ niches: [] }) };
+    });
+
+    try {
+      renderUploadPage({
+        extractFramesFn,
+        createPostFn,
+        initialGalleryItems: [{ id: 'v888', kind: 'video', name: 'Clip 888', durationSec: 12, file: videoFile }],
+        uploadHookOptions: { fetchImpl: window.fetch, apiBase: 'https://api.example.com', retryDelaysMs: [], sleepImpl: async () => {} },
+      });
+
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(document.body.classList.contains('upload-camera-locked')).toBe(true);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+      fireEvent.click(screen.getByTestId('gallery-item-v888'));
+      expect(await screen.findByLabelText('Caption')).toBeInTheDocument();
+      expect(document.body.classList.contains('upload-scroll-enabled')).toBe(true);
+      expect(extractFramesFn).toHaveBeenCalledTimes(1);
+
+      // Opening settings locks body scroll while modal is open
+      fireEvent.click(screen.getByTestId('open-post-settings'));
+      await waitFor(() => {
+        expect(document.body.classList.contains('upload-camera-locked')).toBe(true);
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+      await waitFor(() => {
+        expect(document.body.classList.contains('upload-scroll-enabled')).toBe(true);
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+      expect(await screen.findByText('Processing…')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Go home' })).toBeInTheDocument();
+
+      await act(async () => {
+        jest.advanceTimersByTime(30000);
+        await Promise.resolve();
+      });
+
+      expect(await screen.findByText("Still processing — we'll notify you when it's live")).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    } finally {
+      window.fetch = origFetch;
+      jest.useRealTimers();
+    }
+  });
+
+  test('PublishToast displays success/error states, dispatches notification event, and auto-dismisses at 4s', () => {
+    jest.useFakeTimers();
+    const notifEvents = [];
+    const listener = (e) => notifEvents.push(e.detail);
+    window.addEventListener('publish_notification', listener);
+    try {
+      render(
+        <MemoryRouter>
+          <PublishToastProvider>
+            <PublishToast />
+          </PublishToastProvider>
+        </MemoryRouter>
+      );
+
+      act(() => {
+        publishToast.show({ type: 'success', title: 'Posted · Your video is live', postId: 501 });
+      });
+      expect(screen.getByTestId('publish-toast-success')).toHaveTextContent('Posted · Your video is live');
+      expect(screen.getByRole('button', { name: 'View' })).toBeInTheDocument();
+      expect(notifEvents).toHaveLength(1);
+
+      act(() => {
+        jest.advanceTimersByTime(4000);
+      });
+      expect(screen.queryByTestId('publish-toast-success')).not.toBeInTheDocument();
+
+      const retrySpy = jest.fn();
+      act(() => {
+        publishToast.show({ type: 'error', title: "Couldn't publish. Tap to retry.", action: { onClick: retrySpy } });
+      });
+      const errToast = screen.getByTestId('publish-toast-error');
+      expect(errToast).toHaveTextContent("Couldn't publish. Tap to retry.");
+      fireEvent.click(errToast);
+      expect(retrySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('publish_notification', listener);
+      jest.useRealTimers();
+    }
   });
 });

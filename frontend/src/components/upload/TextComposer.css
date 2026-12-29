@@ -29,8 +29,14 @@
 }
 
 @keyframes text-composer-slide-up {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
+  from {
+    will-change: transform;
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+    will-change: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

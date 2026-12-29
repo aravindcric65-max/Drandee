@@ -32,7 +32,7 @@ function SilhouetteIcon({ size }) {
   );
 }
 
-const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style = {}, onClick = null, creatorId = null, creatorName = "" }) => {
+const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style = {}, onClick = null, creatorId = null, creatorName = "", fallbackBg = null, fallbackColor = null }) => {
   const resolvedSrc = resolveMediaUrl(src);
   const [imgError, setImgError] = useState(() => !resolvedSrc || isMediaFailed(resolvedSrc));
 
@@ -55,7 +55,7 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
   // Seed hue from the more stable creatorId, falling back to name
   const hueSeed = String(creatorId || '') || creatorName || '';
   const hue = stringToHue(hueSeed);
-  const bgColor = `hsl(${hue}, 42%, 40%)`;
+  const bgColor = (!showImage && fallbackBg) ? fallbackBg : `hsl(${hue}, 42%, 40%)`;
   const cleanLabel = String(creatorName || alt || '').replace(/^@+/, '').trim();
   const initialLetter = cleanLabel ? cleanLabel.charAt(0).toUpperCase() : '';
 
@@ -92,7 +92,7 @@ const DefaultAvatar = ({ size = 36, src = null, alt = "", className = "", style 
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          color: '#FFFFFF',
+          color: (!showImage && fallbackColor) ? fallbackColor : '#FFFFFF',
           fontWeight: 700,
           fontSize: Math.max(12, Math.round(size * 0.42)),
           lineHeight: 1,

@@ -395,7 +395,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
             + 0.20 * CASE
                 WHEN EXISTS (
                   SELECT 1 FROM follows f_rel
-                  WHERE f_rel.follower_id = $1 AND f_rel.following_id = p.user_id
+                  WHERE f_rel.follower_id = $1 AND f_rel.following_id = COALESCE(p.user_id, p.creator_id)
                 ) THEN 1.0
                 ELSE 0.25
               END
@@ -419,7 +419,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
             - 0.25 * LEAST(COALESCE(ts.early_exits, 0)::double precision, 3.0) / 3.0
           )::double precision AS theatre_bonus
         FROM posts p
-        JOIN users u ON p.user_id = u.id
+        LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
         LEFT JOIN theatre_post_stats ts ON ts.post_id = p.id
         LEFT JOIN creator_theatre_stats cts ON cts.creator_id = COALESCE(p.user_id, p.creator_id)
         ${candidateWhere}

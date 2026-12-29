@@ -244,6 +244,27 @@ export const UserProvider = ({ children }) => {
     };
     window.addEventListener('post_deleted', handlePostDeleted);
 
+    const handlePublishNotification = (e) => {
+      const detail = e?.detail || {};
+      const notifId = detail.id || `pub-${Date.now()}`;
+      setNotifications((prev) => {
+        if (prev.some((n) => String(n.id) === String(notifId))) return prev;
+        return [
+          {
+            id: notifId,
+            type: 'system',
+            actorName: 'Drandee',
+            message: detail.title || 'Posted · Your video is live',
+            postId: detail.postId ?? null,
+            read: false,
+            createdAt: new Date().toISOString(),
+          },
+          ...prev,
+        ];
+      });
+    };
+    window.addEventListener('publish_notification', handlePublishNotification);
+
     let vInterval = null;
     let nInterval = null;
     if (user?.id) {
@@ -260,6 +281,7 @@ export const UserProvider = ({ children }) => {
       if (nInterval) clearInterval(nInterval);
       window.removeEventListener('user_updated', handleUserUpdate);
       window.removeEventListener('post_deleted', handlePostDeleted);
+      window.removeEventListener('publish_notification', handlePublishNotification);
     };
   }, [user.id]);
 

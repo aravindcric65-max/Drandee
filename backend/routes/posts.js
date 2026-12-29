@@ -6,7 +6,7 @@ const { createPrivacyAudit } = require("../middleware/audit");
 const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
 const { getStoredStorage } = require("../lib/storage");
 const { toMediaUserUuid } = require("./chunkedUpload");
-const { enqueuePublishPost } = require("../worker/jobs/publishPost");
+const { enqueuePublishPost, publishPost } = require("../worker/jobs/publishPost");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -641,11 +641,58 @@ module.exports = (pool, options = {}) => {
         aspectRatio: computedRatio,
       });
 
-      await enqueuePublish({
-        postId: post.id,
-        width: numericWidth,
-        height: numericHeight,
-      });
+      const redisEnabled = process.env.REDIS_ENABLED === "true" && Boolean(process.env.REDIS_URL);
+      const shouldSyncPublish =
+        (!options.enqueuePublish && (!redisEnabled || process.env.PUBLISH_SYNC === "true")) ||
+        options.publishSync === true;
+
+      if (shouldSyncPublish) {
+        const syncPromise = publishPost(
+          {
+            postId: post.id,
+            width: numericWidth,
+            height: numericHeight,
+          },
+          {
+            pool,
+            ...(options.storage ? { storage: options.storage } : {}),
+          }
+        );
+
+        const raceOutcome = await Promise.race([
+          syncPromise.then((result) => ({ timedOut: false, result })),
+          new Promise((resolve) => setTimeout(() => resolve({ timedOut: true }), 1000)),
+        ]).catch((err) => ({ timedOut: false, error: err }));
+
+        if (raceOutcome?.timedOut) {
+          syncPromise.catch((err) => {
+            console.error("[posts] background publish fallback error:", err?.message || err);
+          });
+        } else {
+          const freshPost = await getPostById(pool, post.id, userId).catch(() => null);
+          if (freshPost) {
+            return res.status(201).json({ success: true, post: freshPost });
+          }
+          if (raceOutcome?.result?.status) {
+            post.status = raceOutcome.result.status;
+            if (raceOutcome.result.error) {
+              post.publish_error = raceOutcome.result.error;
+            }
+          }
+        }
+      } else {
+        await enqueuePublish(
+          {
+            postId: post.id,
+            width: numericWidth,
+            height: numericHeight,
+          },
+          {
+            pool,
+            ...(options.storage ? { storage: options.storage } : {}),
+          }
+        );
+      }
 
       return res.status(201).json({ success: true, post });
     } catch (err) {

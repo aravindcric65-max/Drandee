@@ -31,10 +31,13 @@ export function useChunkedUpload(options = {}) {
     checksumFn,
     onSuccess,
     onError,
+    emitProgressState = true,
   } = options;
 
   const [state, setState] = useState('idle');
   const [progress, setProgress] = useState(INITIAL_PROGRESS);
+  const progressRef = useRef(INITIAL_PROGRESS);
+  const progressListenersRef = useRef(new Set());
   const [paused, setPaused] = useState(false);
   const [warning, setWarning] = useState(null);
   const [resumedFromPercent, setResumedFromPercent] = useState(null);
@@ -50,6 +53,31 @@ export function useChunkedUpload(options = {}) {
   const sessionRef = useRef(null);
   const maxPercentRef = useRef(0);
   const mountedRef = useRef(true);
+
+  const publishProgress = useCallback(
+    (nextValOrUpdater) => {
+      const prevVal = progressRef.current;
+      const nextVal =
+        typeof nextValOrUpdater === 'function' ? nextValOrUpdater(prevVal) : nextValOrUpdater;
+      progressRef.current = nextVal;
+      for (const listener of progressListenersRef.current) {
+        listener(nextVal);
+      }
+      if (emitProgressState !== false) {
+        setProgress(nextVal);
+      }
+    },
+    [emitProgressState]
+  );
+
+  const subscribeProgress = useCallback((listener) => {
+    if (typeof listener !== 'function') return () => {};
+    progressListenersRef.current.add(listener);
+    listener(progressRef.current);
+    return () => {
+      progressListenersRef.current.delete(listener);
+    };
+  }, []);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -110,7 +138,7 @@ export function useChunkedUpload(options = {}) {
               Math.min(100, Number(nextProgress.percent || 0))
             );
             maxPercentRef.current = monotonicPercent;
-            setProgress((prev) => ({
+            publishProgress((prev) => ({
               uploadedBytes: Math.max(prev.uploadedBytes, Number(nextProgress.uploadedBytes || 0)),
               totalBytes: Number(nextProgress.totalBytes || prev.totalBytes || 0),
               percent: monotonicPercent,
@@ -167,6 +195,7 @@ export function useChunkedUpload(options = {}) {
       onError,
       onSuccess,
       probeFn,
+      publishProgress,
       retryDelaysMs,
       sleepImpl,
       storage,
@@ -193,7 +222,7 @@ export function useChunkedUpload(options = {}) {
         fileName: file.name || 'video.mp4',
         sizeBytes: Number(file.size || 0),
       });
-      setProgress({
+      publishProgress({
         uploadedBytes: 0,
         totalBytes: Number(file.size || 0),
         percent: 0,
@@ -216,7 +245,7 @@ export function useChunkedUpload(options = {}) {
 
       return executeUpload(file);
     },
-    [executeUpload]
+    [executeUpload, publishProgress]
   );
 
   const confirmWarningAndUpload = useCallback(async () => {
@@ -277,9 +306,9 @@ export function useChunkedUpload(options = {}) {
       setResult(null);
       setSession(null);
       setFileMeta(null);
-      setProgress(INITIAL_PROGRESS);
+      publishProgress(INITIAL_PROGRESS);
     }
-  }, [apiBase, fetchImpl, storage]);
+  }, [apiBase, fetchImpl, publishProgress, storage]);
 
   const reset = useCallback(() => {
     canceledRef.current = true;
@@ -298,12 +327,14 @@ export function useChunkedUpload(options = {}) {
     setResult(null);
     setSession(null);
     setFileMeta(null);
-    setProgress(INITIAL_PROGRESS);
-  }, []);
+    publishProgress(INITIAL_PROGRESS);
+  }, [publishProgress]);
 
   return {
     state,
     progress,
+    progressRef,
+    subscribeProgress,
     paused,
     warning,
     resumedFromPercent,

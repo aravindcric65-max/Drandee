@@ -1,9 +1,11 @@
 .camera-stage {
-  position: relative;
+  position: fixed;
+  inset: 0;
   width: 100%;
   height: 100dvh;
   max-height: 100dvh;
   overflow: hidden;
+  z-index: 20;
   background: #000000;
   color: #ffffff;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
