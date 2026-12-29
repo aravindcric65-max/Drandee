@@ -1,14 +1,16 @@
 /* Toggle body/root scroll strictly when Upload Details is active without modals */
-body.upload-scroll-enabled {
+body.upload-scroll-enabled:not(.scroll-lock-active) {
   overflow-y: auto !important;
+  touch-action: pan-y;
 }
 
-body.upload-scroll-enabled #root {
+body.upload-scroll-enabled:not(.scroll-lock-active) #root {
   height: auto !important;
   min-height: 100dvh;
   overflow: visible !important;
 }
 
+body.scroll-lock-active,
 body.upload-camera-locked {
   overflow: hidden !important;
 }

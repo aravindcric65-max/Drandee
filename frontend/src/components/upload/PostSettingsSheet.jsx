@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { lockScroll, unlockScroll } from '../../utils/scrollLock';
 import './PostSettingsSheet.css';
 
 export default function PostSettingsSheet({
@@ -31,6 +32,17 @@ export default function PostSettingsSheet({
   onPortfolioChange,
   onSaveDraft,
 }) {
+  useEffect(() => {
+    if (!isOpen) {
+      unlockScroll('post-settings-sheet');
+      return undefined;
+    }
+    lockScroll('post-settings-sheet');
+    return () => {
+      unlockScroll('post-settings-sheet');
+    };
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   return (

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCcw, Timer, X, Zap } from 'lucide-react';
 import GallerySheet from './GallerySheet';
 import TextComposer from './TextComposer';
+import { lockScroll, unlockScroll } from '../../utils/scrollLock';
 import { API_URL } from '../../api';
 import './CameraStage.css';
 
@@ -82,6 +83,13 @@ export default function CameraStage({
     setHintMessage(msg);
     if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
     hintTimerRef.current = setTimeout(() => setHintMessage(''), 2400);
+  }, []);
+
+  useEffect(() => {
+    lockScroll('camera-stage');
+    return () => {
+      unlockScroll('camera-stage');
+    };
   }, []);
 
   const stopCameraTracks = useCallback(() => {

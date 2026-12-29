@@ -32,16 +32,20 @@ export const PostActions = ({
 
   // Sync respect/hasSaved state when external engagement events update the parent
   React.useEffect(() => {
-    setHasRespected(userInteraction.hasRespected ?? false);
-  }, [userInteraction.hasRespected]);
+    setHasRespected(
+      userInteraction.hasRespected ?? post.has_respected ?? post.hasRespected ?? post.userInteraction?.hasRespected ?? false
+    );
+  }, [userInteraction.hasRespected, post.has_respected, post.hasRespected, post.userInteraction?.hasRespected, post.id]);
 
   React.useEffect(() => {
     setRespects(stats.respects ?? post.totalRespects ?? post.respects ?? 0);
   }, [stats.respects, post.totalRespects, post.respects, post.id]);
 
   React.useEffect(() => {
-    setHasSaved(userInteraction.hasSaved ?? false);
-  }, [userInteraction.hasSaved]);
+    setHasSaved(
+      userInteraction.hasSaved ?? post.has_saved ?? post.hasSaved ?? post.userInteraction?.hasSaved ?? false
+    );
+  }, [userInteraction.hasSaved, post.has_saved, post.hasSaved, post.userInteraction?.hasSaved, post.id]);
 
   // Sync saves count separately — driven ONLY by post.saves changing on the post object.
   // This fires when Feed.jsx processes engagement_updated and updates the post in its state.

@@ -5,7 +5,14 @@ import FeedSkeleton from './FeedSkeleton';
 import FeedError from './FeedError';
 import FeedEmpty from './FeedEmpty';
 import FeedEnd from './FeedEnd';
-import { applyEngagementEventToPosts, getRecentPublishedPosts } from '../../utils/engagementSync';
+import {
+  applyEngagementEventToPosts,
+  applyPollEventToPosts,
+  getRecentPublishedPosts,
+  overlayCachedPost,
+  refreshStalePost,
+  upsertCachedPosts,
+} from '../../utils/engagementSync';
 import { UserContext } from '../../context/UserContext';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
 import { API_URL } from '../../api';
@@ -373,10 +380,12 @@ export const Feed = ({
           return;
         }
         const incomingItems = Array.isArray(data.data?.items) ? data.data.items : [];
+        upsertCachedPosts(incomingItems);
+        const hydratedIncoming = incomingItems.map((item) => overlayCachedPost(item));
         const entry = getCacheEntry(reqUserId, reqMode);
 
         setPosts((prev) => {
-          const filteredIncoming = incomingItems.filter(
+          const filteredIncoming = hydratedIncoming.filter(
             (item) => item && !removedPostsRef.current.has(String(item.id))
           );
           const guardedIncoming = isLoadMore
@@ -466,7 +475,7 @@ export const Feed = ({
   useEffect(() => {
     const cached = getCacheEntry(userId, mode);
     if (cached && cached.posts !== null) {
-      setPosts(dedupePostsById(cached.posts));
+      setPosts(dedupePostsById(cached.posts).map((item) => overlayCachedPost(item)));
       setCursor(cached.cursor);
       setHasMore(cached.hasMore);
       setEmptyReason(cached.emptyReason || null);
@@ -616,9 +625,29 @@ export const Feed = ({
       });
     };
 
+    const handlePollUpdated = (e) => {
+      setPosts((prev) => {
+        const newPosts = applyPollEventToPosts(prev, e.detail);
+        getCacheEntry(userId, mode).posts = newPosts;
+        return newPosts;
+      });
+    };
+
+    const handleFocusRefresh = () => {
+      if (document.visibilityState === 'hidden') return;
+      const list = stateRef.current.posts || [];
+      const firstId = list[0]?.id;
+      if (firstId) {
+        refreshStalePost(firstId);
+      }
+    };
+
     window.addEventListener('new_post_published', handleNewPost);
     window.addEventListener('post_deleted', handlePostDeleted);
     window.addEventListener('engagement_updated', handleEngagement);
+    window.addEventListener('poll_updated', handlePollUpdated);
+    window.addEventListener('focus', handleFocusRefresh);
+    document.addEventListener('visibilitychange', handleFocusRefresh);
 
     return () => {
       if (observerRef.current) {
@@ -627,6 +656,9 @@ export const Feed = ({
       window.removeEventListener('new_post_published', handleNewPost);
       window.removeEventListener('post_deleted', handlePostDeleted);
       window.removeEventListener('engagement_updated', handleEngagement);
+      window.removeEventListener('poll_updated', handlePollUpdated);
+      window.removeEventListener('focus', handleFocusRefresh);
+      document.removeEventListener('visibilitychange', handleFocusRefresh);
     };
   }, [mode, userId, fetchFeed, user?.following, onPostImpression]);
 

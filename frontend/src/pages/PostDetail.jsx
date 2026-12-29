@@ -1,10 +1,19 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import TextPostCard from '../components/feed/TextPostCard';
 import { ShareModal } from '../components/home/ShareModal';
 import { UserContext } from '../context/UserContext';
 import { normalizePost } from '../utils/normalizePost';
+import {
+  applyEngagementEventToPosts,
+  applyPollEventToPosts,
+  dispatchEngagementUpdated,
+  getCachedPost,
+  overlayCachedPost,
+  upsertCachedPost,
+  usePostFocusSync,
+} from '../utils/engagementSync';
 import { API_URL } from '../api';
 
 export default function PostDetail() {
@@ -12,11 +21,16 @@ export default function PostDetail() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, giveRespect, savePost, incrementShare } = useContext(UserContext) || {};
+  const replyInputRef = useRef(null);
 
   const [post, setPost] = useState(() => {
     const passed = location.state?.post;
-    return passed && String(passed.id) === String(id) ? normalizePost(passed) || passed : null;
+    const base = passed && String(passed.id) === String(id) ? normalizePost(passed) || passed : null;
+    const cached = getCachedPost(id);
+    if (base) return overlayCachedPost(base);
+    return cached ? normalizePost(cached) || cached : null;
   });
+  usePostFocusSync(id);
   const [loading, setLoading] = useState(!post);
   const [error, setError] = useState('');
 
@@ -49,7 +63,8 @@ export default function PostDetail() {
         }
         const data = await res.json();
         if (!cancelled && data?.success && data.post) {
-          setPost(normalizePost(data.post) || data.post);
+          const hydrated = upsertCachedPost(normalizePost(data.post) || data.post);
+          setPost(hydrated);
           setError('');
         }
       } catch (err) {
@@ -62,8 +77,21 @@ export default function PostDetail() {
     }
     loadPost();
     loadComments(id);
+
+    const onEng = (e) => {
+      if (String(e.detail?.postId) !== String(id)) return;
+      setPost((prev) => (prev ? applyEngagementEventToPosts([prev], e.detail)[0] : prev));
+    };
+    const onPoll = (e) => {
+      if (String(e.detail?.postId) !== String(id)) return;
+      setPost((prev) => (prev ? applyPollEventToPosts([prev], e.detail)[0] : prev));
+    };
+    window.addEventListener('engagement_updated', onEng);
+    window.addEventListener('poll_updated', onPoll);
     return () => {
       cancelled = true;
+      window.removeEventListener('engagement_updated', onEng);
+      window.removeEventListener('poll_updated', onPoll);
     };
   }, [id, loadComments]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -94,6 +122,10 @@ export default function PostDetail() {
         created_at: new Date().toISOString(),
       };
       setComments((prev) => [...prev, added]);
+      const nextCommentCount = Number(
+        post?.engagement?.commentCount ?? post?.comments ?? post?.commentCount ?? comments.length
+      ) + 1;
+      dispatchEngagementUpdated(post.id, { commentCount: nextCommentCount });
       setReplyText('');
     } catch (err) {
       setReplyError(err?.message || 'Could not post reply');
@@ -141,7 +173,7 @@ export default function PostDetail() {
                 onRespect: (pid) => giveRespect?.(pid),
                 onSave: (pid) => savePost?.(pid),
                 onShare: () => setShareOpen(true),
-                onComment: () => {},
+                onComment: () => replyInputRef.current?.focus(),
               }}
               onPollUpdated={(nextPoll) => setPost((p) => (p ? { ...p, poll_data: nextPoll } : p))}
             />
@@ -163,6 +195,7 @@ export default function PostDetail() {
               ) : (
                 <form onSubmit={handleSendReply} className="flex gap-2">
                   <input
+                    ref={replyInputRef}
                     type="text"
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}

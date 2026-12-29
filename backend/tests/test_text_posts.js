@@ -188,7 +188,10 @@ function makeMockPool() {
       const post_id = Number(params[0]);
       const user_id = Number(params[1]);
       const option_index = Number(params[2]);
-      if (!state.votes.some((v) => v.post_id === post_id && v.user_id === user_id)) {
+      const existing = state.votes.find((v) => v.post_id === post_id && v.user_id === user_id);
+      if (existing) {
+        existing.option_index = option_index;
+      } else {
         state.votes.push({ post_id, user_id, option_index });
       }
       return { rows: [], rowCount: 1 };
@@ -383,7 +386,7 @@ function makeMockPool() {
     assert.strictEqual(okPrev.data.site, 'Example');
     console.log('PASS 5: link preview blocks SSRF (localhost, 10.0.0.1, DNS rebind) and parses safe OG metadata');
 
-    // 6. Poll post creation + idempotent voting
+    // 6. Poll post creation + multi-user voting + vote switching + expiry 409
     const rPoll = await reqJson(baseUrl, 'POST', '/api/posts', {
       post_type: 'poll',
       text_body: 'Next drop format?',
@@ -393,18 +396,90 @@ function makeMockPool() {
     assert.strictEqual(rPoll.data.post.post_type, 'poll');
     const pollPostId = rPoll.data.post.id;
 
+    // User A (42) votes option 0
     const v1 = await reqJson(baseUrl, 'POST', `/api/posts/${pollPostId}/vote`, { optionIndex: 0 });
     assert.strictEqual(v1.status, 200);
-    assert.strictEqual(v1.data.poll_data.totalVotes, 1);
-    assert.strictEqual(v1.data.userVote, 0);
+    assert.strictEqual(v1.data.totalVotes, 1);
+    assert.strictEqual(v1.data.viewerVote, 0);
+    assert.strictEqual(v1.data.options[0].votes, 1);
 
-    // Same user voting again does NOT increment count (1 vote per user per post)
+    // User B (99) votes option 1 -> total becomes 2, both options have 1 vote
+    mockPool.state.users.push({
+      id: 99,
+      name: 'Rohan Mehta',
+      username: 'rohan_m',
+      profile_pic: null,
+      identity_level: 'Creator',
+      account_status: 'ACTIVE',
+      is_protected: false,
+      respected_videos: [],
+      saved_posts: [],
+      following: [],
+      watched_posts: [],
+      favorite_tags: {},
+      favorite_creators: {},
+      favorite_categories: {},
+      watch_signals: [],
+    });
+    userIdRef.current = 99;
+    feedUserRef.current = 99;
     const v2 = await reqJson(baseUrl, 'POST', `/api/posts/${pollPostId}/vote`, { optionIndex: 1 });
     assert.strictEqual(v2.status, 200);
-    assert.strictEqual(v2.data.alreadyVoted, true);
-    assert.strictEqual(v2.data.poll_data.totalVotes, 1);
-    assert.strictEqual(v2.data.userVote, 0);
-    console.log('PASS 6: poll vote stored idempotently (1 vote per user per post)');
+    assert.strictEqual(v2.data.totalVotes, 2);
+    assert.strictEqual(v2.data.viewerVote, 1);
+    assert.strictEqual(v2.data.options[0].votes, 1);
+    assert.strictEqual(v2.data.options[1].votes, 1);
+
+    // User B switches vote to option 0 -> total stays 2, option 0 becomes 2, option 1 becomes 0
+    const v3 = await reqJson(baseUrl, 'POST', `/api/posts/${pollPostId}/vote`, { optionIndex: 0 });
+    assert.strictEqual(v3.status, 200);
+    assert.strictEqual(v3.data.totalVotes, 2);
+    assert.strictEqual(v3.data.viewerVote, 0);
+    assert.strictEqual(v3.data.options[0].votes, 2);
+    assert.strictEqual(v3.data.options[1].votes, 0);
+
+    // Unvoted user (105) fetches GET /api/posts/:id and /api/feed -> sees same totals, viewerVote: null
+    mockPool.state.users.push({
+      id: 105,
+      name: 'Ananya Verma',
+      username: 'ananya_v',
+      profile_pic: null,
+      identity_level: 'Viewer',
+      account_status: 'ACTIVE',
+      is_protected: false,
+      respected_videos: [],
+      saved_posts: [],
+      following: [],
+      watched_posts: [],
+      favorite_tags: {},
+      favorite_creators: {},
+      favorite_categories: {},
+      watch_signals: [],
+    });
+    userIdRef.current = 105;
+    feedUserRef.current = 105;
+    const detailOther = await reqJson(baseUrl, 'GET', `/api/posts/${pollPostId}`);
+    assert.strictEqual(detailOther.status, 200);
+    assert.strictEqual(detailOther.data.post.poll_data.totalVotes, 2);
+    assert.strictEqual(detailOther.data.post.poll_data.options[0].votes, 2);
+    assert.strictEqual(detailOther.data.post.poll_data.options[1].votes, 0);
+    assert.strictEqual(detailOther.data.post.poll_data.viewerVote, null);
+
+    // Invalid option -> 400
+    const vInvalid = await reqJson(baseUrl, 'POST', `/api/posts/${pollPostId}/vote`, { optionIndex: 99 });
+    assert.strictEqual(vInvalid.status, 400);
+
+    // Expired poll -> 409 POLL_CLOSED
+    const targetPollRow = mockPool.state.posts.find((p) => p.id === pollPostId);
+    targetPollRow.poll_expires_at = new Date(Date.now() - 60_000).toISOString();
+    const vClosed = await reqJson(baseUrl, 'POST', `/api/posts/${pollPostId}/vote`, { optionIndex: 0 });
+    assert.strictEqual(vClosed.status, 409);
+    assert.strictEqual(vClosed.data.code, 'POLL_CLOSED');
+
+    // Restore user 42 for feed parity assertion
+    userIdRef.current = 42;
+    feedUserRef.current = 42;
+    console.log('PASS 6: poll multi-user votes, vote switching, viewerVote isolation, 400/409 verified');
 
     // 7. Real HTTP GET /api/feed shape parity between video and text posts
     const feedRes = await reqJson(baseUrl, 'GET', '/api/feed?limit=20&offset=0');
