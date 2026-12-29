@@ -12,6 +12,8 @@ const {
   decodeSupabaseKeyRole,
   isValidServiceKey,
   runStorageDoctor,
+  resolveStorageConfig,
+  formatDoctorBox,
   cleanEnvString,
 } = require('../lib/storageSupabase');
 const { getStoredStorage, resetDefaultStorage } = require('../lib/storage');
@@ -146,6 +148,7 @@ async function runTests() {
       process.env.JWT_SECRET = 'jwt-test-secret';
       process.env.SUPABASE_URL = 'https://proj.supabase.co';
       process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_publishable_abc';
+      process.env.SUPABASE_BUCKET = 'drandee_media';
       validateEnv();
 
       // Clear require cache for app.js so we verify loading full app.js in production with sb_publishable_abc succeeds
@@ -162,6 +165,12 @@ async function runTests() {
       assert.deepStrictEqual(storageDisabledRes.body, {
         storage: 'disabled',
         keyRole: 'anon',
+        bucket: 'drandee_media',
+        urlOrigin: 'https://proj.supabase.co',
+        urlPath: '',
+        putStatus: null,
+        getStatus: null,
+        detectedReason: 'WRONG_KEY_ROLE',
       });
 
       // Also verify /api/health/storage returns ready/error with a mocked adapter
@@ -171,14 +180,32 @@ async function runTests() {
         healthRoutes(null, null, {
           getStorage: () => ({
             provider: 'supabase',
-            runDiagnostics: async () => ({ configured: true, keyRole: 'service_role', detectedReason: 'NONE' }),
+            runDiagnostics: async () => ({
+              configured: true,
+              keyRole: 'service_role',
+              bucket: 'drandee_media',
+              urlOrigin: 'https://proj.supabase.co',
+              urlPath: '',
+              putStatus: 200,
+              getStatus: 200,
+              detectedReason: 'NONE',
+            }),
           }),
         })
       );
       process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_abc';
       const storageReadyRes = await request(probeApp).get('/api/health/storage');
       assert.strictEqual(storageReadyRes.status, 200);
-      assert.deepStrictEqual(storageReadyRes.body, { storage: 'ready', keyRole: 'service_role' });
+      assert.deepStrictEqual(storageReadyRes.body, {
+        storage: 'ready',
+        keyRole: 'service_role',
+        bucket: 'drandee_media',
+        urlOrigin: 'https://proj.supabase.co',
+        urlPath: '',
+        putStatus: 200,
+        getStatus: 200,
+        detectedReason: 'NONE',
+      });
 
       // Verify /api/upload/:publicId/complete returns 503 STORAGE_NOT_READY when key is publishable
       process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_publishable_abc';
@@ -240,6 +267,209 @@ async function runTests() {
       assert.strictEqual(compR.status, 503);
       assert.strictEqual(compR.body.code, 'STORAGE_NOT_READY');
       console.log('PASS 5: real app.js boots in prod with wrong key, /api/health returns 200, /api/health/storage reports status cleanly, /complete returns 503');
+    }
+
+    // 6. SUPABASE_URL with /storage/v1 path -> resolves origin + warns + self-heals client & probes bare origin
+    {
+      restoreEnv();
+      delete process.env.SUPABASE_BUCKET;
+      const logs = [];
+      const warns = [];
+      const errs = [];
+      const testLogger = {
+        log: (...a) => logs.push(a.join(' ')),
+        warn: (...a) => warns.push(a.join(' ')),
+        error: (...a) => errs.push(a.join(' ')),
+      };
+
+      const cfgWithPath = resolveStorageConfig({
+        SUPABASE_URL: ' "https://abc.supabase.co/storage/v1" ',
+        SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test_heal_123456',
+        logger: testLogger,
+      });
+      assert.strictEqual(cfgWithPath.origin, 'https://abc.supabase.co');
+      assert.strictEqual(cfgWithPath.urlPath, '/storage/v1');
+      assert.strictEqual(cfgWithPath.bucket, 'drandee_media');
+      assert(warns.some((w) => w.includes("⚠️ SUPABASE_URL has a path '/storage/v1'")));
+
+      const cfgClean = resolveStorageConfig({
+        SUPABASE_URL: 'https://abc.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'sb_secret_test_heal_123456',
+        logger: testLogger,
+      });
+      assert.strictEqual(cfgClean.origin, 'https://abc.supabase.co');
+      assert.strictEqual(cfgClean.urlPath, '');
+
+      const probeUrls = [];
+      const clientCalls = [];
+      const mockCreateClient = (url, key, cfg) => {
+        clientCalls.push({ url, key, cfg });
+        return {
+          storage: {
+            from: () => ({
+              list: async () => ({ data: [], error: null }),
+              upload: async () => ({ data: { path: 'health/check.txt' }, error: null }),
+              getPublicUrl: (k) => ({ data: { publicUrl: `${url}/storage/v1/object/public/drandee_media/${k}` } }),
+            }),
+          },
+        };
+      };
+
+      const healedDiag = await runStorageDoctor({
+        supabaseUrl: 'https://abc.supabase.co/storage/v1',
+        supabaseServiceRoleKey: 'sb_secret_test_heal_123456',
+        bucket: 'drandee_media',
+        logger: testLogger,
+        createClientFn: mockCreateClient,
+        fetchImpl: async (url, opts) => {
+          probeUrls.push({ method: opts?.method || 'GET', url });
+          if (url.includes('/storage/v1/storage/v1/')) {
+            return {
+              status: 400,
+              ok: false,
+              text: async () => JSON.stringify({ statusCode: '400', error: 'Invalid path', message: 'Invalid path specified in request URL' }),
+            };
+          }
+          return {
+            status: 200,
+            ok: true,
+            text: async () => 'ok',
+          };
+        },
+      });
+
+      assert.strictEqual(healedDiag.urlOrigin, 'https://abc.supabase.co');
+      assert.strictEqual(healedDiag.urlPath, '/storage/v1');
+      assert.strictEqual(healedDiag.putStatus, 200);
+      assert.strictEqual(healedDiag.getStatus, 200);
+      assert.strictEqual(healedDiag.detectedReason, 'NONE');
+      assert.strictEqual(healedDiag.healed, true);
+      assert(logs.some((l) => l.includes('✅ healed SUPABASE_URL path')));
+      assert(clientCalls.every((c) => c.url === 'https://abc.supabase.co'));
+      assert(probeUrls.some((p) => p.method === 'PUT' && p.url === 'https://abc.supabase.co/storage/v1/object/drandee_media/health/check.txt'));
+      const box = formatDoctorBox(healedDiag);
+      assert(box.includes('origin: https://abc.supabase.co'));
+      assert(box.includes('urlPath: /storage/v1'));
+      assert(box.includes('bucket: drandee_media'));
+      assert(box.includes('PUT status: 200'));
+      assert(box.includes('GET status: 200'));
+      console.log('PASS 6: SUPABASE_URL=/storage/v1 warns, heals client to bare origin, retries raw probe -> NONE');
+    }
+
+    // 7. Mock 400 'Invalid path' on clean origin -> BAD_URL_OR_BUCKET + clear 3-cause guidance + /api/health/storage = error
+    {
+      restoreEnv();
+      const logs = [];
+      const errs = [];
+      const testLogger = {
+        log: (...a) => logs.push(a.join(' ')),
+        warn: (...a) => logs.push(a.join(' ')),
+        error: (...a) => errs.push(a.join(' ')),
+      };
+      const secretForTest = 'sb_secret_clean_origin_secret_xyz';
+      const diagInvalidPath = await runStorageDoctor({
+        supabaseUrl: 'https://abc.supabase.co',
+        supabaseServiceRoleKey: secretForTest,
+        bucket: 'drandee_media',
+        logger: testLogger,
+        createClientFn: () => ({
+          storage: {
+            from: () => ({
+              list: async () => ({ data: null, error: { message: 'Invalid path', statusCode: 400 } }),
+              upload: async () => ({ data: null, error: { message: 'Invalid path', statusCode: 400 } }),
+              getPublicUrl: () => ({ data: { publicUrl: 'https://abc.supabase.co/storage/v1/object/public/drandee_media/health/check.txt' } }),
+            }),
+          },
+        }),
+        fetchImpl: async (_url, opts) => {
+          if (opts?.method === 'PUT') {
+            return {
+              status: 400,
+              ok: false,
+              text: async () => 'Invalid path specified in request URL',
+            };
+          }
+          return { status: 400, ok: false, text: async () => 'Invalid path' };
+        },
+      });
+
+      assert.strictEqual(diagInvalidPath.urlPath, '');
+      assert.strictEqual(diagInvalidPath.putStatus, 400);
+      assert.strictEqual(diagInvalidPath.detectedReason, 'BAD_URL_OR_BUCKET');
+      assert(errs.some((e) => e.includes('❌ Storage API rejects a clean origin. Possible causes:')));
+      assert.strictEqual(errs.some((e) => e.includes(secretForTest)), false);
+      assert(formatDoctorBox(diagInvalidPath).includes('400 Invalid path specified in request URL'));
+
+      // Verify /api/health/storage returns storage: 'error' & never leaks key & enforces rate limit
+      process.env.NODE_ENV = 'production';
+      process.env.SUPABASE_URL = 'https://abc.supabase.co';
+      process.env.SUPABASE_SERVICE_ROLE_KEY = secretForTest;
+      process.env.SUPABASE_BUCKET = 'drandee_media';
+      const { createLimiter } = require('../utils/rateLimiters');
+      const errApp = express();
+      errApp.use(
+        '/api/health',
+        healthRoutes(null, null, {
+          runStorageDoctor: async () => diagInvalidPath,
+          storageLimiter: createLimiter({
+            windowMs: 60 * 1000,
+            limit: 30,
+            keyPrefix: 'test_hs_' + Date.now(),
+            perUser: false,
+          }),
+        })
+      );
+      const errRes = await request(errApp).get('/api/health/storage');
+      assert.strictEqual(errRes.status, 200);
+      assert.deepStrictEqual(errRes.body, {
+        storage: 'error',
+        keyRole: 'service_role',
+        bucket: 'drandee_media',
+        urlOrigin: 'https://abc.supabase.co',
+        urlPath: '',
+        putStatus: 400,
+        getStatus: 400,
+        detectedReason: 'BAD_URL_OR_BUCKET',
+      });
+      assert.strictEqual(JSON.stringify(errRes.body).includes(secretForTest), false);
+
+      for (let i = 0; i < 29; i += 1) {
+        const r = await request(errApp).get('/api/health/storage');
+        assert.strictEqual(r.status, 200);
+      }
+      const rateLimited = await request(errApp).get('/api/health/storage');
+      assert.strictEqual(rateLimited.status, 429);
+      console.log('PASS 7: 400 Invalid path -> BAD_URL_OR_BUCKET, 3-cause log, /api/health/storage=error, 30/min rate limit');
+    }
+
+    // 8. Mock 400 'Bucket not found' -> BUCKET_NOT_FOUND
+    {
+      restoreEnv();
+      const errs = [];
+      const diagBucketMissing = await runStorageDoctor({
+        supabaseUrl: 'https://abc.supabase.co',
+        supabaseServiceRoleKey: 'sb_secret_bucket_missing_xyz',
+        bucket: 'drandee_media',
+        logger: { log: () => {}, warn: () => {}, error: (...a) => errs.push(a.join(' ')) },
+        createClientFn: () => ({
+          storage: {
+            from: () => ({
+              list: async () => ({ data: null, error: { message: 'Bucket not found', statusCode: 400 } }),
+              upload: async () => ({ data: null, error: { message: 'Bucket not found', statusCode: 400 } }),
+              getPublicUrl: () => ({ data: { publicUrl: 'https://abc.supabase.co/storage/v1/object/public/drandee_media/health/check.txt' } }),
+            }),
+          },
+        }),
+        fetchImpl: async () => ({
+          status: 400,
+          ok: false,
+          text: async () => '{"statusCode":"404","error":"Bucket not found","message":"Bucket not found"}',
+        }),
+      });
+      assert.strictEqual(diagBucketMissing.putStatus, 400);
+      assert.strictEqual(diagBucketMissing.detectedReason, 'BUCKET_NOT_FOUND');
+      assert(errs.some((e) => e.includes('Bucket not found')));
+      console.log('PASS 8: mock 400 Bucket not found -> BUCKET_NOT_FOUND');
     }
 
     console.log('\n======================================');

@@ -50,6 +50,8 @@ function sanitizeErrorMessage(rawMessage, secretKey) {
   return msg;
 }
 
+const DEFAULT_BUCKET = 'drandee_media';
+
 function cleanEnvString(rawValue) {
   let s = String(rawValue ?? '').replace(/[\r\n]+/g, '').trim();
   if (
@@ -59,6 +61,65 @@ function cleanEnvString(rawValue) {
     s = s.slice(1, -1).trim();
   }
   return s;
+}
+
+function resolveStorageConfig(envOrOptions = {}) {
+  const rawUrlInput =
+    envOrOptions.supabaseUrl ?? envOrOptions.SUPABASE_URL ?? process.env.SUPABASE_URL ?? '';
+  const strippedUrl = cleanEnvString(rawUrlInput);
+  const rawBucketInput =
+    envOrOptions.bucket ?? envOrOptions.SUPABASE_BUCKET ?? process.env.SUPABASE_BUCKET ?? '';
+  const bucket = cleanEnvString(rawBucketInput) || DEFAULT_BUCKET;
+  const rawKeyInput =
+    envOrOptions.supabaseServiceRoleKey ??
+    envOrOptions.supabaseSecretKey ??
+    envOrOptions.SUPABASE_SERVICE_ROLE_KEY ??
+    process.env.SUPABASE_SERVICE_ROLE_KEY ??
+    '';
+  const cleanedKey = cleanEnvString(rawKeyInput);
+
+  if (!strippedUrl) {
+    const err = new Error('Missing SUPABASE_URL');
+    err.reason = 'INVALID_URL';
+    throw err;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(strippedUrl);
+  } catch {
+    const err = new Error('Invalid SUPABASE_URL');
+    err.reason = 'INVALID_URL';
+    throw err;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    const err = new Error('Invalid SUPABASE_URL protocol');
+    err.reason = 'INVALID_URL';
+    throw err;
+  }
+
+  const urlPath = parsed.pathname.replace(/\/+$/, '');
+  const origin = parsed.origin;
+  const logger = envOrOptions.logger || console;
+  const warnFn =
+    typeof logger.warn === 'function'
+      ? (...args) => logger.warn(...args)
+      : typeof logger.log === 'function'
+      ? (...args) => logger.log(...args)
+      : (...args) => console.warn(...args);
+
+  if (urlPath && urlPath !== '' && urlPath !== '/') {
+    warnFn(`⚠️ SUPABASE_URL has a path '${urlPath}'.`);
+    warnFn('   Use only https://<ref>.supabase.co');
+  }
+
+  return {
+    origin,
+    urlPath,
+    bucket,
+    key: cleanedKey,
+  };
 }
 
 function formatKeyPrefix(rawKey) {
@@ -183,12 +244,12 @@ function decodeThumbBuffer(bufferOrDataUrl) {
 }
 
 function validateSupabaseConfig(env = process.env) {
-  const supabaseUrl = cleanEnvString(env.SUPABASE_URL).replace(/\/+$/, '');
+  const rawUrl = cleanEnvString(env.SUPABASE_URL);
   const supabaseServiceRoleKey = cleanEnvString(env.SUPABASE_SERVICE_ROLE_KEY);
-  const bucket = cleanEnvString(env.SUPABASE_BUCKET) || 'drandee-media';
+  const bucket = cleanEnvString(env.SUPABASE_BUCKET) || DEFAULT_BUCKET;
 
   const missing = [];
-  if (!supabaseUrl) missing.push('SUPABASE_URL');
+  if (!rawUrl) missing.push('SUPABASE_URL');
   if (!supabaseServiceRoleKey) missing.push('SUPABASE_SERVICE_ROLE_KEY');
 
   if (missing.length > 0) {
@@ -199,19 +260,28 @@ function validateSupabaseConfig(env = process.env) {
     throw err;
   }
 
-  const keyRole = decodeSupabaseKeyRole(supabaseServiceRoleKey);
-  if (!isValidServiceKey(supabaseServiceRoleKey)) {
+  const resolved = resolveStorageConfig({
+    SUPABASE_URL: rawUrl,
+    SUPABASE_SERVICE_ROLE_KEY: supabaseServiceRoleKey,
+    SUPABASE_BUCKET: bucket,
+    logger: env.logger,
+  });
+
+  const keyRole = decodeSupabaseKeyRole(resolved.key);
+  if (!isValidServiceKey(resolved.key)) {
     const err = new Error(`⚠️ Supabase key role is ${keyRole}. Storage is disabled.`);
     err.reason = keyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY';
     throw err;
   }
 
   return {
-    supabaseUrl,
-    supabaseServiceRoleKey,
-    supabaseSecretKey: supabaseServiceRoleKey,
+    supabaseUrl: resolved.origin,
+    origin: resolved.origin,
+    urlPath: resolved.urlPath,
+    supabaseServiceRoleKey: resolved.key,
+    supabaseSecretKey: resolved.key,
     keyRole,
-    bucket,
+    bucket: resolved.bucket,
   };
 }
 
@@ -465,31 +535,32 @@ function createSupabaseStorageAdapter(options = {}) {
   const fetchImpl = options.fetchImpl || global.fetch;
 
   const providedKey = options.supabaseServiceRoleKey ?? options.supabaseSecretKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const envConfig = options.client
-    ? {
-        supabaseUrl: cleanEnvString(options.supabaseUrl || process.env.SUPABASE_URL).replace(/\/+$/, ''),
-        supabaseServiceRoleKey: cleanEnvString(providedKey),
-        keyRole: decodeSupabaseKeyRole(providedKey),
-        bucket: cleanEnvString(options.bucket || process.env.SUPABASE_BUCKET) || 'drandee-media',
-      }
-    : validateSupabaseConfig({
-        SUPABASE_URL: options.supabaseUrl ?? process.env.SUPABASE_URL,
-        SUPABASE_SERVICE_ROLE_KEY: providedKey,
-        SUPABASE_BUCKET: options.bucket ?? process.env.SUPABASE_BUCKET ?? 'drandee-media',
-      });
-
-  const bucket = envConfig.bucket;
-  const supabaseUrl = envConfig.supabaseUrl;
-  const supabaseSecretKey = envConfig.supabaseServiceRoleKey;
-  const keyRole = envConfig.keyRole;
-
-  let client = options.client || null;
-  if (!client) {
-    const createClientFn = options.createClientFn || require('@supabase/supabase-js').createClient;
-    client = createClientFn(supabaseUrl, supabaseSecretKey, {
-      auth: { persistSession: false },
+const resolvedForAdapter = options.client
+  ? {
+      supabaseUrl: cleanEnvString(options.supabaseUrl || process.env.SUPABASE_URL).replace(/\/+$/, ''),
+      urlPath: '',
+      supabaseServiceRoleKey: cleanEnvString(providedKey),
+      keyRole: decodeSupabaseKeyRole(providedKey),
+      bucket: cleanEnvString(options.bucket || process.env.SUPABASE_BUCKET) || DEFAULT_BUCKET,
+    }
+  : validateSupabaseConfig({
+      SUPABASE_URL: options.supabaseUrl ?? process.env.SUPABASE_URL,
+      SUPABASE_SERVICE_ROLE_KEY: providedKey,
+      SUPABASE_BUCKET: options.bucket ?? process.env.SUPABASE_BUCKET ?? DEFAULT_BUCKET,
     });
-  }
+
+const bucket = resolvedForAdapter.bucket;
+const supabaseUrl = resolvedForAdapter.supabaseUrl;
+const supabaseSecretKey = resolvedForAdapter.supabaseServiceRoleKey;
+const keyRole = resolvedForAdapter.keyRole;
+
+let client = options.client || null;
+if (!client) {
+  const createClientFn = options.createClientFn || require('@supabase/supabase-js').createClient;
+  client = createClientFn(supabaseUrl, supabaseSecretKey, {
+    auth: { persistSession: false },
+  });
+}
 
   function resolvePublicUrl(objectKey) {
     const pub = client.storage.from(bucket).getPublicUrl(objectKey);
@@ -684,6 +755,9 @@ function createSupabaseStorageAdapter(options = {}) {
 }
 
 const FIX_HINTS = {
+  INVALID_URL: 'Fix hint: Set SUPABASE_URL to only https://<project-ref>.supabase.co (no path or quotes).',
+  BAD_URL_OR_BUCKET: 'Fix hint: Verify SUPABASE_URL is the project API URL (not DB/pooler) and key/bucket belong to the same project.',
+  ENDPOINT_NOT_FOUND: 'Fix hint: Remove any extra path from SUPABASE_URL so it is https://<project-ref>.supabase.co.',
   WRONG_KEY_ROLE: 'Fix hint: Paste the service_role or sb_secret_ key in SUPABASE_SERVICE_ROLE_KEY on Render.',
   STORAGE_NOT_READY: 'Fix hint: Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (sb_secret_... or service_role JWT) on Render.',
   BUCKET_NOT_FOUND: 'Fix hint: Create public bucket in Supabase Dashboard -> Storage matching SUPABASE_BUCKET.',
@@ -692,12 +766,148 @@ const FIX_HINTS = {
   NETWORK: 'Fix hint: Check SUPABASE_URL DNS and outbound network connectivity from the server.',
 };
 
+function mapPutFailureReason(status, bodyText = '') {
+  const code = Number(status || 0);
+  const body = String(bodyText || '');
+
+  if (code === 400) {
+    if (/invalid\s*path/i.test(body)) return 'BAD_URL_OR_BUCKET';
+    if (/bucket\s*not\s*found/i.test(body)) return 'BUCKET_NOT_FOUND';
+    return 'BAD_URL_OR_BUCKET';
+  }
+  if (code === 401 || code === 403) {
+    return 'PERMISSION_DENIED';
+  }
+  if (code === 404) {
+    if (/bucket\s*not\s*found/i.test(body)) return 'BUCKET_NOT_FOUND';
+    return 'ENDPOINT_NOT_FOUND';
+  }
+  if (/bucket\s*not\s*found/i.test(body)) return 'BUCKET_NOT_FOUND';
+  if (/invalid\s*path/i.test(body)) return 'BAD_URL_OR_BUCKET';
+  if (/permission|forbidden|unauthorized|rls|row-level security|jwt/i.test(body)) {
+    return 'PERMISSION_DENIED';
+  }
+  return 'STORAGE_UPLOAD_FAILED';
+}
+
+async function runRawHttpProbe({
+  baseUrl,
+  origin,
+  bucket,
+  key,
+  fetchImpl = global.fetch,
+  logger = console,
+} = {}) {
+  const errFn =
+    typeof logger?.error === 'function'
+      ? (...args) => logger.error(...args)
+      : (...args) => console.error(...args);
+  const targetBase = cleanEnvString(baseUrl || origin).replace(/\/+$/, '');
+  const putUrl = `${targetBase}/storage/v1/object/${bucket}/health/check.txt`;
+  const getUrl = `${targetBase}/storage/v1/object/public/${bucket}/health/check.txt`;
+
+  let putStatus = null;
+  let getStatus = null;
+  let putBodySnippet = '';
+  let getBodySnippet = '';
+  let writeError = null;
+  let networkFailed = false;
+
+  if (typeof fetchImpl !== 'function') {
+    return {
+      putStatus: null,
+      getStatus: null,
+      putOk: false,
+      getOk: false,
+      putBodySnippet: '',
+      getBodySnippet: '',
+      writeError: 'fetch is unavailable',
+      detectedReason: 'NETWORK',
+      publicUrlSample: getUrl,
+    };
+  }
+
+  try {
+    const putRes = await fetchImpl(putUrl, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${key}`,
+        'Content-Type': 'text/plain',
+        'x-upsert': 'true',
+      },
+      body: 'ok',
+    });
+    putStatus = Number(putRes?.status || 0);
+    const rawPutBody = typeof putRes?.text === 'function' ? await putRes.text().catch(() => '') : '';
+    putBodySnippet = sanitizeErrorMessage(rawPutBody, key).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (putStatus >= 400 && putStatus < 500 && putBodySnippet) {
+      errFn(`[storage] raw PUT ${putStatus} response: ${putBodySnippet}`);
+    }
+    if (putStatus < 200 || putStatus >= 300) {
+      writeError = putBodySnippet || `HTTP ${putStatus}`;
+    }
+  } catch (err) {
+    putStatus = 0;
+    networkFailed = true;
+    writeError = sanitizeErrorMessage(err?.message || 'Raw PUT failed', key);
+  }
+
+  try {
+    const getRes = await fetchImpl(getUrl, { method: 'GET' });
+    getStatus = Number(getRes?.status || 0);
+    const rawGetBody = typeof getRes?.text === 'function' ? await getRes.text().catch(() => '') : '';
+    getBodySnippet = sanitizeErrorMessage(rawGetBody, key).replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (getStatus >= 400 && getStatus < 500 && getBodySnippet) {
+      errFn(`[storage] raw GET ${getStatus} response: ${getBodySnippet}`);
+    }
+  } catch {
+    getStatus = 0;
+    networkFailed = true;
+  }
+
+  const putOk = putStatus >= 200 && putStatus < 300;
+  const getOk = getStatus >= 200 && getStatus < 300;
+
+  let detectedReason = 'NONE';
+  if (networkFailed && !putStatus) {
+    detectedReason = 'NETWORK';
+  } else if (!putOk) {
+    detectedReason = mapPutFailureReason(putStatus, putBodySnippet);
+  } else if (!getOk) {
+    detectedReason = 'BUCKET_PRIVATE';
+  }
+
+  return {
+    putStatus,
+    getStatus,
+    putOk,
+    getOk,
+    putBodySnippet,
+    getBodySnippet,
+    writeError,
+    detectedReason,
+    publicUrlSample: getUrl,
+  };
+}
+
+function formatDoctorStatus(status, bodySnippet = '') {
+  if (status === null || status === undefined) return 'none';
+  if (status === 0) return 'network_error';
+  if (status >= 400 && bodySnippet) return `${status} ${bodySnippet}`;
+  return String(status);
+}
+
 function formatDoctorBox(diag) {
   const lines = [
     '── STORAGE DOCTOR ──',
-    `bucket: ${diag.bucket || 'drandee-media'}`,
+    `origin: ${diag.origin || diag.urlOrigin || '(none)'}`,
+    `urlPath: ${diag.urlPath ? diag.urlPath : '(none)'}`,
+    `bucket: ${diag.bucket || DEFAULT_BUCKET}`,
+    `keyPrefix: ${diag.keyPrefix || 'none'}`,
     `configured: ${diag.configured ? '✅' : '❌'}`,
     `keyRole: ${diag.keyRole || 'unknown'}`,
+    `PUT status: ${formatDoctorStatus(diag.putStatus, diag.putBodySnippet)}`,
+    `GET status: ${formatDoctorStatus(diag.getStatus)}`,
     `canWrite: ${diag.canWrite ? '✅' : '❌'}`,
     `publicRead: ${diag.publicUrlOk ? '✅' : '❌'}`,
     `detectedReason: ${diag.detectedReason || 'NONE'}`,
@@ -711,79 +921,212 @@ function formatDoctorBox(diag) {
 
 /**
  * Non-blocking startup Storage Doctor check for Supabase storage + bucket publicity.
+ * Uses raw HTTP probes (bypassing SDK) and heals extra path segments on SUPABASE_URL.
  * Logs box summary clearly without crashing boot or leaking secrets.
  */
 async function runStorageDoctor(options = {}) {
   const logger = options.logger || console;
-  const bucket = cleanEnvString(options.bucket || process.env.SUPABASE_BUCKET) || 'drandee-media';
+  const logFn = typeof logger.log === 'function' ? (...a) => logger.log(...a) : (...a) => console.log(...a);
+  const errFn = typeof logger.error === 'function' ? (...a) => logger.error(...a) : (...a) => console.error(...a);
+  const fetchImpl = options.fetchImpl || global.fetch;
+
+  const bucket = cleanEnvString(options.bucket ?? process.env.SUPABASE_BUCKET) || DEFAULT_BUCKET;
   const rawKey = cleanEnvString(
     options.supabaseServiceRoleKey ?? options.supabaseSecretKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY
   );
   const keyRole = decodeSupabaseKeyRole(rawKey);
+  const keyPrefix = formatKeyPrefix(rawKey);
   const rawUrl = cleanEnvString(options.supabaseUrl ?? process.env.SUPABASE_URL);
 
-  let adapter = null;
+  let resolved;
   try {
-    adapter = createSupabaseStorageAdapter(options);
-  } catch (err) {
-    const diag = {
+    resolved = resolveStorageConfig({
+      supabaseUrl: rawUrl,
+      supabaseServiceRoleKey: rawKey,
       bucket,
-      configured: Boolean(rawUrl && isValidServiceKey(rawKey)),
-      keyRole,
-      canWrite: false,
-      canRead: false,
-      publicUrlOk: false,
-      detectedReason: keyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY',
-      publicUrlSample: null,
-      listOk: false,
-      listError: err?.message || 'Missing configuration',
-      writeError: err?.message || 'Missing configuration',
-      publicHttpStatus: null,
-    };
-    logger.error('❌ Supabase storage FAILED', err?.message || 'Missing configuration');
-    logger.log(formatDoctorBox(diag));
-    return diag;
-  }
-
-  try {
-    const diag = await adapter.runDiagnostics();
-
-    if (diag.listOk && diag.detectedReason === 'NONE') {
-      logger.log('✅ Supabase storage OK');
-    } else if (!diag.listOk) {
-      logger.error('❌ Supabase storage FAILED', diag.listError || 'list check failed');
-    }
-
-    if (diag.canWrite && !diag.canRead) {
-      logger.error(`❌ Bucket is private — set ${adapter.bucket} to Public`);
-    }
-
-    logger.log(formatDoctorBox(diag));
-    return diag;
+      logger,
+    });
   } catch (err) {
     const diag = {
-      bucket: adapter.bucket || bucket,
-      configured: true,
+      origin: null,
+      urlOrigin: null,
+      urlPath: '',
+      bucket,
+      keyPrefix,
+      configured: false,
       keyRole,
       canWrite: false,
       canRead: false,
       publicUrlOk: false,
-      detectedReason: 'NETWORK',
+      putStatus: null,
+      getStatus: null,
+      putBodySnippet: '',
+      detectedReason: rawUrl
+        ? err?.reason || 'INVALID_URL'
+        : keyRole === 'anon'
+        ? 'WRONG_KEY_ROLE'
+        : 'STORAGE_NOT_READY',
       publicUrlSample: null,
       listOk: false,
-      listError: err?.message || 'Startup self-check failed',
-      writeError: err?.message || 'Startup self-check failed',
+      listError: err?.message || 'Missing or invalid SUPABASE_URL',
+      writeError: err?.message || 'Missing or invalid SUPABASE_URL',
       publicHttpStatus: null,
+      healed: false,
     };
-    logger.error('❌ Supabase storage FAILED', err?.message || 'Startup self-check failed');
-    logger.log(formatDoctorBox(diag));
+    errFn('❌ Supabase storage FAILED', err?.message || 'Missing or invalid SUPABASE_URL');
+    logFn(formatDoctorBox(diag));
     return diag;
   }
+
+  if (!isValidServiceKey(resolved.key)) {
+    const detectedReason = keyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY';
+    const msg = `⚠️ Supabase key role is ${keyRole}. Storage is disabled.`;
+    const diag = {
+      origin: resolved.origin,
+      urlOrigin: resolved.origin,
+      urlPath: resolved.urlPath,
+      bucket: resolved.bucket,
+      keyPrefix,
+      configured: false,
+      keyRole,
+      canWrite: false,
+      canRead: false,
+      publicUrlOk: false,
+      putStatus: null,
+      getStatus: null,
+      putBodySnippet: '',
+      detectedReason,
+      publicUrlSample: null,
+      listOk: false,
+      listError: msg,
+      writeError: msg,
+      publicHttpStatus: null,
+      healed: false,
+    };
+    errFn('❌ Supabase storage FAILED', msg);
+    logFn(formatDoctorBox(diag));
+    return diag;
+  }
+
+  const attempt1Base = resolved.urlPath ? `${resolved.origin}${resolved.urlPath}` : resolved.origin;
+  let probe = await runRawHttpProbe({
+    baseUrl: attempt1Base,
+    origin: resolved.origin,
+    bucket: resolved.bucket,
+    key: resolved.key,
+    fetchImpl,
+    logger,
+  });
+
+  let healed = false;
+  let healedClient = null;
+  if (resolved.urlPath) {
+    if (!options.supabaseUrl && process.env.SUPABASE_URL) {
+      process.env.SUPABASE_URL = resolved.origin;
+    }
+    try {
+      const createClientFn = options.createClientFn || require('@supabase/supabase-js').createClient;
+      healedClient = createClientFn(resolved.origin, resolved.key, {
+        auth: { persistSession: false },
+      });
+    } catch {
+      healedClient = null;
+    }
+    probe = await runRawHttpProbe({
+      baseUrl: resolved.origin,
+      origin: resolved.origin,
+      bucket: resolved.bucket,
+      key: resolved.key,
+      fetchImpl,
+      logger,
+    });
+    if (probe.putOk && probe.getOk) {
+      probe.detectedReason = 'NONE';
+      healed = true;
+      logFn('✅ healed SUPABASE_URL path');
+    }
+  }
+
+  let sdkDiag = null;
+  try {
+    const adapter = createSupabaseStorageAdapter({
+      ...options,
+      ...(healedClient ? { client: healedClient } : {}),
+      supabaseUrl: resolved.origin,
+      supabaseServiceRoleKey: resolved.key,
+      bucket: resolved.bucket,
+    });
+    sdkDiag = await adapter.runDiagnostics();
+  } catch {
+    sdkDiag = null;
+  }
+
+  const canWrite = probe.putOk || Boolean(sdkDiag?.canWrite);
+  const canRead = probe.getOk;
+  const listOk = sdkDiag ? sdkDiag.listOk : probe.putOk;
+  let detectedReason = probe.detectedReason;
+
+  if (healed && probe.putOk && probe.getOk) {
+    detectedReason = 'NONE';
+  } else if (!probe.putOk && sdkDiag?.canWrite && !canRead) {
+    detectedReason = 'BUCKET_PRIVATE';
+  } else if (!probe.putOk && !sdkDiag?.canWrite && probe.putStatus > 0) {
+    detectedReason = probe.detectedReason;
+  } else if (sdkDiag && sdkDiag.detectedReason && sdkDiag.detectedReason !== 'NONE' && probe.putOk) {
+    detectedReason = sdkDiag.detectedReason;
+  }
+
+  if (detectedReason === 'BAD_URL_OR_BUCKET' && probe.putStatus === 400) {
+    errFn('❌ Storage API rejects a clean origin. Possible causes:');
+    errFn('  1) SUPABASE_URL is a DB/pooler URL, not the project URL');
+    errFn('  2) The secret key belongs to a DIFFERENT project');
+    errFn('  3) The bucket belongs to a different project');
+  }
+
+  if (listOk && detectedReason === 'NONE') {
+    logFn('✅ Supabase storage OK');
+  } else if (!probe.putOk || !listOk) {
+    errFn('❌ Supabase storage FAILED', probe.writeError || sdkDiag?.listError || `HTTP ${probe.putStatus}`);
+  }
+
+  if (canWrite && !canRead) {
+    errFn(`❌ Bucket is private — set ${resolved.bucket} to Public`);
+  }
+
+  const diag = {
+    origin: resolved.origin,
+    urlOrigin: resolved.origin,
+    urlPath: resolved.urlPath,
+    bucket: resolved.bucket,
+    keyPrefix,
+    configured: true,
+    keyRole,
+    canWrite,
+    canRead,
+    publicUrlOk: canRead,
+    putStatus: probe.putStatus,
+    getStatus: probe.getStatus,
+    putBodySnippet: probe.putBodySnippet,
+    detectedReason,
+    publicUrlSample: probe.publicUrlSample,
+    listOk,
+    listError: sdkDiag?.listError || null,
+    writeError: probe.writeError,
+    publicHttpStatus: probe.getStatus,
+    healed,
+  };
+
+  logFn(formatDoctorBox(diag));
+  return diag;
 }
 
 const runStartupStorageCheck = runStorageDoctor;
 
 module.exports = {
+  DEFAULT_BUCKET,
+  resolveStorageConfig,
+  mapPutFailureReason,
+  runRawHttpProbe,
   createSupabaseStorageAdapter,
   validateSupabaseConfig,
   cleanEnvString,

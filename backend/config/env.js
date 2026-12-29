@@ -8,6 +8,7 @@ const {
   decodeSupabaseKeyRole,
   formatKeyPrefix,
   isValidServiceKey,
+  resolveStorageConfig,
 } = require('../lib/storageSupabase');
 
 const REQUIRED_VARS = [
@@ -80,6 +81,19 @@ function validateEnv() {
   const rawServiceKey = cleanEnvString(process.env.SUPABASE_SERVICE_ROLE_KEY);
   const keyRole = decodeSupabaseKeyRole(rawServiceKey);
   const keyPrefix = formatKeyPrefix(rawServiceKey);
+
+  if (rawSupabaseUrl) {
+    try {
+      resolveStorageConfig({
+        SUPABASE_URL: rawSupabaseUrl,
+        SUPABASE_SERVICE_ROLE_KEY: rawServiceKey,
+        SUPABASE_BUCKET: process.env.SUPABASE_BUCKET,
+      });
+    } catch (err) {
+      console.warn(`⚠️ Invalid SUPABASE_URL (${err?.message || 'INVALID_URL'}). Storage will be disabled.`);
+      logger.warn({ reason: err?.reason || 'INVALID_URL' }, 'Invalid SUPABASE_URL');
+    }
+  }
 
   if (rawServiceKey && !isValidServiceKey(rawServiceKey)) {
     console.warn(`⚠️ Supabase key role is ${keyRole}. Storage will be disabled.`);

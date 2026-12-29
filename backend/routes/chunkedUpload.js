@@ -717,7 +717,7 @@ function createChunkedUploadRouter(pool, options = {}) {
           reason,
           statusCode: 503,
           message: 'Storage is disabled or not ready',
-          bucket: cleanEnvString(process.env.SUPABASE_BUCKET) || 'drandee-media',
+          bucket: cleanEnvString(process.env.SUPABASE_BUCKET) || 'drandee_media',
           key: `videos/${mediaUserUuid}/${mediaUuid}${videoExt}`,
           bytes: actualSizeBytes,
           mime: mimeForRow,

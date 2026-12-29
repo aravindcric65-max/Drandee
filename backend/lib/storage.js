@@ -3,6 +3,10 @@
 const fs = require('fs');
 const path = require('path');
 const {
+  DEFAULT_BUCKET,
+  resolveStorageConfig,
+  mapPutFailureReason,
+  runRawHttpProbe,
   createSupabaseStorageAdapter,
   decodeThumbBuffer,
   validateSupabaseConfig,
@@ -139,7 +143,11 @@ function createLocalStorageAdapter(options = {}) {
   return {
     provider: 'local',
     bucket: 'local-uploads',
-    putVideo,
+    DEFAULT_BUCKET,
+  resolveStorageConfig,
+  mapPutFailureReason,
+  runRawHttpProbe,
+  putVideo,
     putThumb,
     deleteAsset,
     assetExists,
@@ -190,11 +198,23 @@ function getStoredStorage(options = {}) {
   if (usesSupabase) {
     const rawUrl = cleanEnvString(options.supabaseUrl ?? process.env.SUPABASE_URL);
     const rawKey = cleanEnvString(options.supabaseServiceRoleKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY);
-    const rawBucket = cleanEnvString(options.bucket ?? process.env.SUPABASE_BUCKET) || 'drandee-media';
+    const rawBucket = cleanEnvString(options.bucket ?? process.env.SUPABASE_BUCKET) || DEFAULT_BUCKET;
     if (!rawUrl || !isValidServiceKey(rawKey)) {
       return null;
     }
-    const sig = `${rawUrl}|${rawKey}|${rawBucket}`;
+    let resolvedOrigin = rawUrl;
+    try {
+      const resolved = resolveStorageConfig({
+        supabaseUrl: rawUrl,
+        supabaseServiceRoleKey: rawKey,
+        bucket: rawBucket,
+        logger: { warn: () => {} },
+      });
+      resolvedOrigin = resolved.origin;
+    } catch {
+      return null;
+    }
+    const sig = `${resolvedOrigin}|${rawKey}|${rawBucket}`;
     if (!cachedDefault || cachedSignature !== sig) {
       try {
         cachedDefault = createSupabaseStorageAdapter(options);
@@ -257,6 +277,10 @@ async function assetExists(keyOrUrl) {
 }
 
 module.exports = {
+  DEFAULT_BUCKET,
+  resolveStorageConfig,
+  mapPutFailureReason,
+  runRawHttpProbe,
   putVideo,
   putThumb,
   deleteAsset,
