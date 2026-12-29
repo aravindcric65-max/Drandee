@@ -23,7 +23,7 @@
     "migrate": "node scripts/migrate.js",
     "rollup:studio": "node jobs/studioRollup.js",
     "backfill:studio": "node jobs/studioBackfill.js",
-    "test": "node tests/regression_hashtag_creators_privacy.js && node tests/schema_column_check.js && node tests/test_chunked_upload.js && node tests/test_text_posts.js && node tests/test_upload_v3.js && node tests/test_supabase_key_hotfix.js && node tests/test_post_publish_bugs.js"
+    "test": "node tests/regression_hashtag_creators_privacy.js && node tests/schema_column_check.js && node tests/test_chunked_upload.js && node tests/test_text_posts.js && node tests/test_upload_v3.js && node tests/test_supabase_key_hotfix.js && node tests/test_post_publish_bugs.js && node tests/test_feed_content_type_rules.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

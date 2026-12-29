@@ -70,6 +70,7 @@ const determineContentType = (row) => {
   const hasVideo = row.type === 'video' || 
                    row.post_type === 'video' || 
                    row.type === 'reel' ||
+                   row.type === 'long_form' ||
                    (mediaUrl && mediaUrl.match(/\.(mp4|mov|webm)$/i));
   
   const hasText = row.type === 'text' || 
@@ -387,7 +388,14 @@ const formatPost = (row, options = {}) => {
       audioUrl: normalizeMediaUrl(row.audio_url || row.audio?.audioUrl || row.audio?.url),
       startTime: safeFloat(row.start_time, 0),
       endTime: row.end_time === null || row.end_time === undefined ? null : safeFloat(row.end_time, 0),
-      duration: safeInteger(row.duration, 0),
+      duration: safeInteger(
+        row.duration ?? (row.media_duration_ms ? Math.round(Number(row.media_duration_ms) / 1000) : 0),
+        0
+      ),
+      durationMs: safeInteger(
+        row.duration_ms ?? row.media_duration_ms ?? (row.duration ? Number(row.duration) * 1000 : 0),
+        0
+      ),
       avgCompletionRate: safeFloat(row.avg_completion_rate, 0),
 
       createdAt: row.created_at ?? null,
@@ -988,6 +996,7 @@ const createPost = async (pool, data = {}) => {
     width,
     height,
     aspectRatio,
+    duration,
   } = data;
 
   if (!creatorId) {
@@ -1088,7 +1097,8 @@ const createPost = async (pool, data = {}) => {
       location,
       portfolio,
       status,
-      media_keys
+      media_keys,
+      duration
     )
     VALUES (
       $1,
@@ -1128,7 +1138,8 @@ const createPost = async (pool, data = {}) => {
       $34,
       $35,
       $36,
-      $37
+      $37,
+      $38
     )
     RETURNING *
     `,
@@ -1173,6 +1184,9 @@ const createPost = async (pool, data = {}) => {
       Boolean(portfolio),
       resolvedStatus,
       mediaKeys ? JSON.stringify(mediaKeys) : null,
+      duration !== undefined && duration !== null && Number.isFinite(Number(duration))
+        ? Math.round(Number(duration))
+        : null,
     ]
   );
 
@@ -1182,6 +1196,7 @@ const createPost = async (pool, data = {}) => {
       width: width ?? null,
       height: height ?? null,
       aspect_ratio: aspectRatio ?? null,
+      duration: result.rows[0]?.duration ?? duration ?? null,
       viewer_vote: null,
       has_respected: false,
       is_following_creator: false,

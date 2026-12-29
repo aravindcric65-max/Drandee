@@ -17,6 +17,10 @@ export function resolveVideoAspectRatio(post, naturalSize = null) {
 }
 
 export function isTheatreEligiblePost(post, naturalSize = null) {
+  const storedCt = String(post?.content_type || '').toLowerCase();
+  if (storedCt === 'long_form') return true;
+  if (storedCt === 'reel') return false;
+  if (storedCt === 'video' && String(post?.type || '').toLowerCase() === 'home') return false;
   const { ratio } = resolveVideoAspectRatio(post, naturalSize);
   return ratio >= 1.5;
 }
@@ -62,7 +66,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     [post, naturalSize]
   );
 
-  const isTheatreEligible = !videoError && Boolean(videoUrl) && resolvedAspectRatio >= 1.5;
+  const isTheatreEligible = !videoError && Boolean(videoUrl) && isTheatreEligiblePost(post, naturalSize);
   const suspendPlayback = Boolean(interactionProps?.suspendPlayback);
 
   // Autoplay when active and enabled in Feed Preferences (never loop on broken media)

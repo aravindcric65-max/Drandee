@@ -32,7 +32,7 @@ function hasImageMedia(post) {
 function normalizeTypeValue(value) {
   if (!value) return null;
   const ct = String(value).toLowerCase();
-  if (ct === 'video' || ct === 'reel') return 'video';
+  if (ct === 'video' || ct === 'reel' || ct === 'long_form') return 'video';
   if (ct === 'text' || ct === 'discussion') return 'text';
   if (ct === 'carousel') return 'carousel';
   if (ct === 'photo' || ct === 'image') return 'image';

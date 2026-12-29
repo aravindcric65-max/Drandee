@@ -358,6 +358,9 @@ router.get('/feed', authMiddleware, async (req, res) => {
       base_candidates AS (
         SELECT 
           p.*,
+          med.media_width,
+          med.media_height,
+          med.media_duration_ms,
           u.username AS creator_username,
           u.name AS creator_display_name,
           u.profile_pic AS creator_avatar,
@@ -420,6 +423,13 @@ router.get('/feed', authMiddleware, async (req, res) => {
           )::double precision AS theatre_bonus
         FROM posts p
         LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+        LEFT JOIN LATERAL (
+          SELECT m.width AS media_width, m.height AS media_height, m.duration_ms AS media_duration_ms
+          FROM media m
+          WHERE m.video_url = p.video_url AND p.video_url IS NOT NULL
+          ORDER BY m.created_at DESC
+          LIMIT 1
+        ) med ON TRUE
         LEFT JOIN theatre_post_stats ts ON ts.post_id = p.id
         LEFT JOIN creator_theatre_stats cts ON cts.creator_id = COALESCE(p.user_id, p.creator_id)
         ${candidateWhere}
