@@ -1,14 +1,32 @@
 const express = require("express");
+const crypto = require("crypto");
 const authMiddleware = require("../middleware/auth");
 const { createPost, getPostById, getPostsByCreator } = require("../models/postModel");
 const { createPrivacyAudit } = require("../middleware/audit");
 const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
+const { createStorageAdapter } = require("../lib/storage");
+const { toMediaUserUuid } = require("./chunkedUpload");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
   resolveOptionalViewer,
   canViewerSeeUser,
 } = require("../utils/visibility");
+
+function isVerifiedSupabaseUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string" || !process.env.SUPABASE_URL) return false;
+  try {
+    const parsedUrl = new URL(rawUrl.trim());
+    const parsedSupa = new URL(process.env.SUPABASE_URL.trim());
+    return (
+      parsedUrl.protocol === "https:" &&
+      parsedUrl.origin === parsedSupa.origin &&
+      parsedUrl.pathname.startsWith("/storage/v1/object/public/")
+    );
+  } catch {
+    return false;
+  }
+}
 
 const ALLOWED_REGIONS = new Set([
   "local",
@@ -34,6 +52,13 @@ module.exports = (pool) => {
       const userId = req.auth.userId;
       const {
         videoUrl,
+        video_url,
+        imageUrl,
+        image_url,
+        imageDataUrl,
+        thumbnailUrl,
+        thumbnail_url,
+        type,
         caption,
         tags,
         overlayText,
@@ -41,30 +66,58 @@ module.exports = (pool) => {
         startTime,
         endTime,
         region,
+        visibility,
+        category,
+        allowComments,
+        commentsEnabled,
+        allowReuse,
+        reuseEnabled,
+        width,
+        height,
+        aspectRatio,
+        shareToReels,
       } = req.body;
 
-      if (!videoUrl || typeof videoUrl !== "string") {
+      let resolvedVideoUrl = typeof (videoUrl || video_url) === "string" ? (videoUrl || video_url).trim() : null;
+      let resolvedImageUrl = typeof (imageUrl || image_url) === "string" ? (imageUrl || image_url).trim() : null;
+      const resolvedThumbUrl = typeof (thumbnailUrl || thumbnail_url) === "string" ? (thumbnailUrl || thumbnail_url).trim() : null;
+
+      if (!resolvedVideoUrl && !resolvedImageUrl && typeof imageDataUrl === "string" && imageDataUrl.trim()) {
+        const storage = createStorageAdapter();
+        const uploadedPhoto = await storage.putThumb(imageDataUrl, {
+          userId: toMediaUserUuid(userId),
+          mediaUuid: crypto.randomUUID(),
+        });
+        resolvedImageUrl = uploadedPhoto?.url || null;
+      }
+
+      if (!resolvedVideoUrl && !resolvedImageUrl) {
         return res.status(400).json({
           success: false,
-          error: "videoUrl is required",
+          error: "videoUrl or imageUrl is required",
         });
       }
 
-      if (!isValidHttpUrl(videoUrl.trim())) {
+      const primaryMediaUrl = resolvedVideoUrl || resolvedImageUrl;
+      const isRelativeLocalDev = process.env.NODE_ENV !== "production" && primaryMediaUrl.startsWith("/media/");
+
+      if (!isRelativeLocalDev && !isValidHttpUrl(primaryMediaUrl)) {
         return res.status(400).json({
           success: false,
-          error: "videoUrl must be a valid http or https URL",
+          error: "Media URL must be a valid http or https URL",
         });
       }
 
       if (
         process.env.NODE_ENV === "production" &&
-        (isLegacyOrLocalUploadUrl(videoUrl.trim()) ||
-          (process.env.IMAGEKIT_URL_ENDPOINT && !isVerifiedImageKitUrl(videoUrl.trim())))
+        (isLegacyOrLocalUploadUrl(primaryMediaUrl) ||
+          (process.env.IMAGEKIT_URL_ENDPOINT &&
+            !isVerifiedImageKitUrl(primaryMediaUrl) &&
+            !isVerifiedSupabaseUrl(primaryMediaUrl)))
       ) {
         return res.status(400).json({
           success: false,
-          error: "videoUrl must be a verified ImageKit media URL",
+          error: "Media URL must be stored on verified cloud storage",
         });
       }
 
@@ -89,10 +142,31 @@ module.exports = (pool) => {
         });
       }
 
+      const numericWidth = Number(width) > 0 ? Math.round(Number(width)) : null;
+      const numericHeight = Number(height) > 0 ? Math.round(Number(height)) : null;
+      const computedRatio =
+        numericWidth && numericHeight
+          ? Number((numericWidth / numericHeight).toFixed(4))
+          : Number.isFinite(Number(aspectRatio)) && Number(aspectRatio) > 0
+          ? Number(aspectRatio)
+          : null;
+
+      const isPhoto = !resolvedVideoUrl && Boolean(resolvedImageUrl);
+      const isPortraitVideo = !isPhoto && computedRatio !== null && computedRatio <= 0.8;
+      const resolvedPostType = isPhoto
+        ? "image"
+        : type === "reel" || (isPortraitVideo && shareToReels !== false)
+        ? "reel"
+        : "video";
+
       const post = await createPost(pool, {
         creatorId: userId,
         creatorName: userResult.rows[0].name,
-        videoUrl: videoUrl.trim(),
+        videoUrl: resolvedVideoUrl,
+        imageUrl: resolvedImageUrl,
+        thumbnailUrl: resolvedThumbUrl || (isPhoto ? resolvedImageUrl : null),
+        type: resolvedPostType,
+        contentType: isPhoto ? "image" : "video",
         caption: safeCaption,
         tags: Array.isArray(tags) ? tags : [],
         overlayText,
@@ -100,6 +174,13 @@ module.exports = (pool) => {
         startTime,
         endTime,
         region: safeRegion,
+        visibility,
+        category,
+        commentsEnabled: commentsEnabled ?? allowComments ?? true,
+        reuseEnabled: reuseEnabled ?? allowReuse ?? true,
+        width: numericWidth,
+        height: numericHeight,
+        aspectRatio: computedRatio,
       });
 
       return res.status(201).json({ success: true, post });

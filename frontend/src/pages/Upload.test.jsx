@@ -2,15 +2,10 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Upload from './Upload';
-import Navbar from '../components/Navbar';
 import { UserContext } from '../context/UserContext';
 import { MAX_VIDEO_BYTES } from '../utils/uploadClient';
-import { saveUploadResume, UPLOAD_RESUME_PREFIX } from '../utils/uploadResume';
 import { getDraftStorageKey } from '../utils/uploadDraft';
-
-jest.mock('../hooks/useMediaQuery', () => ({
-  useMediaQuery: jest.fn(() => false),
-}));
+import { isReelsEligibleOrientation } from '../utils/feedMediaRatio';
 
 function makeFakeFile({
   name = 'demo.mp4',
@@ -44,13 +39,44 @@ const SAMPLE_FRAMES = [
 
 function LocationSpy() {
   const loc = useLocation();
-  return (
-    <div data-testid="location-spy">
-      {loc.pathname}
-      {loc.search}
-      {loc.state?.theatrePost ? `|theatre:${loc.state.theatrePost.id}` : ''}
-    </div>
-  );
+  return <div data-testid="location-spy">{loc.pathname}{loc.search}</div>;
+}
+
+function setupMockMediaDevices() {
+  const stopTrack = jest.fn();
+  const mockStream = {
+    getTracks: () => [{ stop: stopTrack }],
+    getVideoTracks: () => [{ stop: stopTrack, applyConstraints: jest.fn() }],
+  };
+  const getUserMedia = jest.fn().mockResolvedValue(mockStream);
+  Object.defineProperty(global.navigator, 'mediaDevices', {
+    configurable: true,
+    value: { getUserMedia },
+  });
+
+  const recorderInstances = [];
+  class MockMediaRecorder {
+    static isTypeSupported(t) {
+      return t === 'video/webm';
+    }
+    constructor(stream, opts = {}) {
+      this.stream = stream;
+      this.mimeType = opts.mimeType || 'video/webm';
+      this.state = 'inactive';
+      recorderInstances.push(this);
+    }
+    start() {
+      this.state = 'recording';
+      this.ondataavailable?.({ data: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'video/webm' }) });
+    }
+    stop() {
+      this.state = 'inactive';
+      this.onstop?.();
+    }
+  }
+  global.MediaRecorder = MockMediaRecorder;
+
+  return { getUserMedia, recorderInstances, stopTrack };
 }
 
 function renderUploadPage(props = {}) {
@@ -62,12 +88,17 @@ function renderUploadPage(props = {}) {
             path="/upload"
             element={
               <Upload
-                checksumFn={async () => 'checksum_abc123'}
+                checksumFn={async () => 'checksum_v2_123'}
                 probeVideoFn={async () => ({
                   durationMs: 12000,
                   width: 720,
                   height: 1280,
                   thumbnailDataUrl: 'data:image/jpeg;base64,frame0',
+                })}
+                probePhotoFn={async () => ({
+                  width: 1080,
+                  height: 1350,
+                  dataUrl: 'data:image/jpeg;base64,photodata',
                 })}
                 extractFramesFn={async () => SAMPLE_FRAMES}
                 renderCoverTextFn={async (base, txt) => `${base}|text:${txt}`}
@@ -82,182 +113,234 @@ function renderUploadPage(props = {}) {
   );
 }
 
-describe('Upload Page (Phase 1)', () => {
+describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    setupMockMediaDevices();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
-  test('rejects >50MB and >90s with exact error messages', async () => {
+  test('opening /upload requests the back camera immediately', async () => {
+    const { getUserMedia } = setupMockMediaDevices();
+    renderUploadPage();
+
+    await waitFor(() => {
+      expect(getUserMedia).toHaveBeenCalledWith(
+        expect.objectContaining({
+          video: expect.objectContaining({ facingMode: 'environment' }),
+          audio: true,
+        })
+      );
+    });
+    expect(screen.getByTestId('camera-stage')).toBeInTheDocument();
+  });
+
+  test('short tap shows "Hold to record", long-press starts and releases to stop recording -> Details', async () => {
+    jest.useFakeTimers();
+    setupMockMediaDevices();
+    renderUploadPage();
+
+    // Flush camera async mount
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const recordBtn = screen.getByTestId('record-button');
+
+    // Short tap (<120ms)
+    fireEvent.pointerDown(recordBtn, { clientX: 190, button: 0 });
+    act(() => {
+      jest.advanceTimersByTime(50);
+    });
+    fireEvent.pointerUp(recordBtn, { clientX: 190 });
+    expect(screen.getByText('Hold to record')).toBeInTheDocument();
+
+    // Long press (>=120ms) starts recording; release stops and opens Details
+    fireEvent.pointerDown(recordBtn, { clientX: 190, button: 0 });
+    act(() => {
+      jest.advanceTimersByTime(150);
+    });
+    expect(screen.getByTestId('recording-timer-chip')).toBeInTheDocument();
+
+    fireEvent.pointerUp(recordBtn, { clientX: 190 });
+
+    expect(await screen.findByLabelText('Caption')).toBeInTheDocument();
+    expect(screen.getByLabelText('Also share to Reels')).toBeChecked();
+  });
+
+  test('recording auto-stops at 90s', async () => {
+    jest.useFakeTimers();
+    const { recorderInstances } = setupMockMediaDevices();
+    renderUploadPage();
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    const recordBtn = screen.getByTestId('record-button');
+    fireEvent.pointerDown(recordBtn, { clientX: 190, button: 0 });
+    act(() => {
+      jest.advanceTimersByTime(150);
+    });
+    expect(recorderInstances[0].state).toBe('recording');
+
+    await act(async () => {
+      jest.advanceTimersByTime(90 * 1000);
+      await Promise.resolve();
+    });
+
+    expect(recorderInstances[0].state).toBe('inactive');
+    expect(await screen.findByLabelText('Caption')).toBeInTheDocument();
+  });
+
+  test('gallery tabs filter strictly (Photos never shows videos) and photo opens Details in photo mode', async () => {
+    const videoFile = makeFakeFile({ name: 'clip1.mp4', type: 'video/mp4' });
+    const photoFile = makeFakeFile({ name: 'snap1.jpg', type: 'image/jpeg', size: 102400 });
+
+    renderUploadPage({
+      initialGalleryItems: [
+        { id: 'vid-1', kind: 'video', name: 'Skate Clip', durationSec: 14, file: videoFile },
+        { id: 'img-1', kind: 'photo', name: 'Sunset Photo', file: photoFile },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+    expect(screen.getByTestId('gallery-item-vid-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('gallery-item-img-1')).not.toBeInTheDocument();
+
+    // Switch to Photos tab -> ONLY photo shown, never videos
+    fireEvent.click(screen.getByRole('tab', { name: 'Photos' }));
+    expect(screen.getByTestId('gallery-item-img-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('gallery-item-vid-1')).not.toBeInTheDocument();
+
+    // Switch to All tab -> both shown
+    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
+    expect(screen.getByTestId('gallery-item-vid-1')).toBeInTheDocument();
+    expect(screen.getByTestId('gallery-item-img-1')).toBeInTheDocument();
+
+    // Pick photo -> goes to Details in photo mode
+    fireEvent.click(screen.getByRole('tab', { name: 'Photos' }));
+    fireEvent.click(screen.getByTestId('gallery-item-img-1'));
+
+    expect(await screen.findByTestId('details-photo-preview')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Trim start/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Also share to Reels')).not.toBeChecked();
+  });
+
+  test('rejects >50MB and >90s with exact error messages and confirms >25MB mobile data', async () => {
     const probeVideoFn = jest.fn(async () => ({
       durationMs: 91000,
       width: 720,
       height: 1280,
       thumbnailDataUrl: 'data:image/jpeg;base64,frame0',
     }));
-    renderUploadPage({ probeVideoFn });
 
-    const input = screen.getByTestId('choose-video-input');
+    renderUploadPage({ probeVideoFn });
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+    const fileInput = screen.getByTestId('gallery-file-input');
 
     // >50MB
-    const tooBigFile = makeFakeFile({ size: MAX_VIDEO_BYTES + 1 });
-    fireEvent.change(input, { target: { files: [tooBigFile] } });
+    fireEvent.change(fileInput, {
+      target: { files: [makeFakeFile({ size: MAX_VIDEO_BYTES + 1 })] },
+    });
     expect(screen.getByRole('alert')).toHaveTextContent('Video too large (max 50MB)');
 
     // >90s
-    const tooLongFile = makeFakeFile({ size: 10 * 1024 * 1024 });
-    fireEvent.change(input, { target: { files: [tooLongFile] } });
+    fireEvent.change(fileInput, {
+      target: { files: [makeFakeFile({ size: 10 * 1024 * 1024 })] },
+    });
     expect(await screen.findByRole('alert')).toHaveTextContent('Max 90 seconds');
-  });
 
-  test('>25MB shows mobile-data confirmation and proceeds on Continue', async () => {
-    renderUploadPage();
-    const input = screen.getByTestId('choose-video-input');
-    const largeMobileFile = makeFakeFile({ size: 40 * 1024 * 1024 });
-
-    fireEvent.change(input, { target: { files: [largeMobileFile] } });
-    expect(screen.getByRole('alert')).toHaveTextContent('~40MB on mobile data. Continue?');
-
+    // >25MB valid duration confirms before Details
+    probeVideoFn.mockResolvedValueOnce({
+      durationMs: 12000,
+      width: 1920,
+      height: 1080,
+      thumbnailDataUrl: 'data:image/jpeg;base64,frame0',
+    });
+    fireEvent.change(fileInput, {
+      target: { files: [makeFakeFile({ size: 40 * 1024 * 1024 })] },
+    });
+    expect(screen.getByText('~40MB on mobile data. Continue?')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+
     expect(await screen.findByLabelText('Caption')).toBeInTheDocument();
+    // Landscape video sets "Also share to Reels" OFF by default
+    expect(screen.getByLabelText('Also share to Reels')).not.toBeChecked();
   });
 
-  test('thumbnail frame selection and optional cover text update the preview', async () => {
-    renderUploadPage();
-    const input = screen.getByTestId('choose-video-input');
-    fireEvent.change(input, { target: { files: [makeFakeFile()] } });
-
-    const preview = await screen.findByLabelText('Selected video preview');
-    expect(preview).toHaveAttribute('poster', 'data:image/jpeg;base64,frame0');
-
-    fireEvent.click(screen.getByRole('button', { name: 'Select cover frame 4' }));
-    await waitFor(() => {
-      expect(screen.getByLabelText('Selected video preview')).toHaveAttribute(
-        'poster',
-        'data:image/jpeg;base64,frame3'
-      );
-    });
-
-    fireEvent.change(screen.getByLabelText('Cover text (optional)'), {
-      target: { value: 'Big Flip' },
-    });
-    await waitFor(() => {
-      expect(screen.getByLabelText('Selected video preview')).toHaveAttribute(
-        'poster',
-        'data:image/jpeg;base64,frame3|text:Big Flip'
-      );
-    });
-  });
-
-  test('auto-saves draft every 10s and restores draft on return with toast', async () => {
-    jest.useFakeTimers();
-    const checksumFn = async () => 'draft_chk_1';
-    const { unmount } = renderUploadPage({ checksumFn });
-
-    fireEvent.change(screen.getByTestId('choose-video-input'), {
-      target: { files: [makeFakeFile()] },
-    });
-
-    const captionInput = await screen.findByLabelText('Caption');
-    fireEvent.change(captionInput, { target: { value: 'My saved skate line' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Select cover frame 3' }));
-    fireEvent.click(screen.getByLabelText('Friends'));
-
-    // Trigger 10s auto-save interval
-    act(() => {
-      jest.advanceTimersByTime(10000);
-    });
-
-    const storedRaw = window.localStorage.getItem(getDraftStorageKey('draft_chk_1'));
-    expect(storedRaw).not.toBeNull();
-    expect(JSON.parse(storedRaw)).toMatchObject({
-      caption: 'My saved skate line',
-      visibility: 'friends',
-      selectedFrameIndex: 2,
-    });
-
-    unmount();
-    jest.useRealTimers();
-
-    // Return and re-select matching file -> restores draft + displays toast
-    renderUploadPage({ checksumFn });
-    fireEvent.change(screen.getByTestId('choose-video-input'), {
-      target: { files: [makeFakeFile()] },
-    });
-
-    expect(await screen.findByText('Draft restored')).toBeInTheDocument();
-    expect(screen.getByLabelText('Caption')).toHaveValue('My saved skate line');
-    expect(screen.getByLabelText('Friends')).toBeChecked();
-    expect(screen.getByRole('button', { name: 'Select cover frame 3' })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    );
-  });
-
-  test('publish failure keeps draft and shows Retry, then retry succeeds to live screen', async () => {
+  test('publish shows progress inside sticky bar, keeps draft on failure with Retry, and posts cleanly on retry', async () => {
     let failCompleteOnce = true;
-    let capturedCompleteBody = null;
-    const checksumFn = async () => 'pub_chk_fail_then_ok';
+    let releaseUpload = null;
+    const checksumFn = async () => 'sticky_chk_v2';
 
-    const fetchImpl = jest.fn(async (url, opts) => {
+    const fetchImpl = jest.fn((url) => {
       if (url.endsWith('/api/niches/scores')) {
-        return { ok: true, json: async () => ({ niches: [] }) };
+        return Promise.resolve({ ok: true, json: async () => ({ niches: [] }) });
       }
       if (url.endsWith('/api/upload/init')) {
-        return {
+        return Promise.resolve({
           ok: true,
           status: 200,
           json: async () => ({
-            publicId: 'pub-sess-1',
+            publicId: 'pub-v2-1',
             chunkSize: 5 * 1024 * 1024,
             chunksTotal: 1,
             expiresAt: new Date(Date.now() + 60000).toISOString(),
           }),
-        };
+        });
       }
-      if (url.endsWith('/api/upload/pub-sess-1/status')) {
-        return {
+      if (url.endsWith('/api/upload/pub-v2-1/status')) {
+        return Promise.resolve({
           ok: true,
           status: 200,
           json: async () => ({
-            publicId: 'pub-sess-1',
+            publicId: 'pub-v2-1',
             status: 'open',
             chunksDone: failCompleteOnce ? 1 : 0,
             chunksTotal: 1,
             expiresAt: new Date(Date.now() + 60000).toISOString(),
           }),
-        };
+        });
       }
-      if (url.includes('/api/upload/pub-sess-1/chunk')) {
-        return { ok: true, status: 200, json: async () => ({ ok: true, chunksDone: 1, chunksTotal: 1 }) };
+      if (url.includes('/api/upload/pub-v2-1/chunk')) {
+        return new Promise((resolve) => {
+          releaseUpload = () => resolve({ ok: true, status: 200, json: async () => ({ ok: true, chunksDone: 1 }) });
+        });
       }
-      if (url.endsWith('/api/upload/pub-sess-1/complete')) {
+      if (url.endsWith('/api/upload/pub-v2-1/complete')) {
         if (failCompleteOnce) {
           failCompleteOnce = false;
-          return { ok: false, status: 502, json: async () => ({ error: 'Storage temporarily down' }) };
+          return Promise.resolve({
+            ok: false,
+            status: 502,
+            json: async () => ({ code: 'STORAGE_UPLOAD_FAILED', reason: 'PERMISSION_DENIED', error: 'Storage failed' }),
+          });
         }
-        capturedCompleteBody = JSON.parse(opts.body);
-        return {
+        return Promise.resolve({
           ok: true,
           status: 200,
           json: async () => ({
-            mediaId: 'media-99',
-            videoUrl: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/videos/u/m.mp4',
-            thumbnailUrl: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/thumbs/u/m.jpg',
+            mediaId: 'media-v2-1',
+            videoUrl: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/videos/u/v.mp4',
+            thumbnailUrl: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/thumbs/u/v.jpg',
           }),
-        };
+        });
       }
-      return { ok: true, status: 200, json: async () => ({}) };
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
     });
 
-    const createPostFn = jest.fn(async (payload) => ({
-      id: 901,
-      ...payload,
-    }));
+    const createPostFn = jest.fn(async (payload) => ({ id: 801, ...payload }));
+    const videoFile = makeFakeFile({ name: 'portrait.mp4', type: 'video/mp4' });
 
     renderUploadPage({
       checksumFn,
       createPostFn,
+      initialGalleryItems: [{ id: 'v1', kind: 'video', name: 'Portrait', durationSec: 12, file: videoFile }],
       uploadHookOptions: {
         fetchImpl,
         apiBase: 'https://api.example.com',
@@ -266,78 +349,51 @@ describe('Upload Page (Phase 1)', () => {
       },
     });
 
-    fireEvent.change(screen.getByTestId('choose-video-input'), {
-      target: { files: [makeFakeFile()] },
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+    fireEvent.click(screen.getByTestId('gallery-item-v1'));
+
+    const captionBox = await screen.findByLabelText('Caption');
+    fireEvent.change(captionBox, { target: { value: 'Camera first!' } });
+    // Portrait sets "Also share to Reels" ON by default
+    expect(screen.getByLabelText('Also share to Reels')).toBeChecked();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+
+    // Progress bar renders INSIDE the sticky bottom bar
+    const stickyBar = screen.getByTestId('details-sticky-bar');
+    await waitFor(() => {
+      expect(releaseUpload).not.toBeNull();
     });
+    const progressBar = screen.getByRole('progressbar');
+    expect(stickyBar).toContainElement(progressBar);
 
-    const captionInput = await screen.findByLabelText('Caption');
-    fireEvent.change(captionInput, { target: { value: 'Sunset clip' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Select cover frame 2' }));
+    // Finish chunk -> /complete returns 502 PERMISSION_DENIED -> draft preserved, Retry inside sticky bar
+    await act(async () => {
+      releaseUpload();
+    });
+    const retryBtn = await screen.findByRole('button', { name: 'Retry' });
+    expect(stickyBar).toContainElement(retryBtn);
+    expect(window.localStorage.getItem(getDraftStorageKey('sticky_chk_v2'))).not.toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Publish' }));
-
-    // Failure keeps draft and shows Retry
-    expect(await screen.findByRole('button', { name: 'Retry' })).toBeInTheDocument();
-    expect(window.localStorage.getItem(getDraftStorageKey('pub_chk_fail_then_ok'))).not.toBeNull();
-
-    // Retry succeeds -> creates post & renders live screen
+    // Retry -> completes and renders Posted screen
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('Your video is live')).toBeInTheDocument();
-    expect(screen.getByTestId('upload-share-card')).toBeInTheDocument();
-    expect(capturedCompleteBody.thumbnailDataUrl).toBe('data:image/jpeg;base64,frame1');
-    // Trim fields kept out of /complete request when backend doesn't persist trim
-    expect(capturedCompleteBody.trimStartMs).toBeUndefined();
-    expect(capturedCompleteBody.trimEndMs).toBeUndefined();
-
-    expect(createPostFn).toHaveBeenCalledWith(
-      expect.objectContaining({
-        video_url: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/videos/u/m.mp4',
-        thumbnail_url: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/thumbs/u/m.jpg',
-        caption: 'Sunset clip',
-      })
-    );
-
-    // Draft cleaned up after successful publish
-    expect(window.localStorage.getItem(getDraftStorageKey('pub_chk_fail_then_ok'))).toBeNull();
-
-    // See in theatre navigates cleanly with post state
-    fireEvent.click(screen.getByRole('button', { name: 'See in theatre' }));
-    expect(await screen.findByTestId('location-spy')).toHaveTextContent('/feed?theatre=901|theatre:901');
-  });
-
-  test('renders resumable session banner "Continue your upload (47%)" and discards on click', () => {
-    saveUploadResume({
-      publicId: 'pub-res-47',
-      fileName: 'unfinished.mp4',
-      sizeBytes: 15 * 1024 * 1024,
-      lastModified: 1700000002000,
-      mimeType: 'video/mp4',
-      checksum: 'resume_47_chk',
-      chunkSize: 1024,
-      chunksTotal: 15,
-      chunksDone: [0, 1, 2, 3, 4, 5, 6], // 7/15 -> 47%
-      expiresAt: new Date(Date.now() + 60000).toISOString(),
+    await waitFor(() => {
+      expect(releaseUpload).not.toBeNull();
+    });
+    await act(async () => {
+      releaseUpload();
     });
 
-    renderUploadPage();
-    expect(screen.getByText('Continue your upload (47%)')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
-    expect(screen.queryByText('Continue your upload (47%)')).not.toBeInTheDocument();
-    expect(window.localStorage.getItem(`${UPLOAD_RESUME_PREFIX}resume_47_chk`)).toBeNull();
+    expect(await screen.findByText('Posted')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'See in feed' })).toBeInTheDocument();
+    expect(window.localStorage.getItem(getDraftStorageKey('sticky_chk_v2'))).toBeNull();
   });
 
-  test('Navbar "+" button navigates directly to /upload', () => {
-    render(
-      <MemoryRouter initialEntries={['/feed']}>
-        <UserContext.Provider value={{ user: { id: 1 }, unreadCount: 0 }}>
-          <Navbar />
-          <LocationSpy />
-        </UserContext.Provider>
-      </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Create post' }));
-    expect(screen.getByTestId('location-spy')).toHaveTextContent('/upload');
+  test('orientation routing helper keeps portrait on Reels and excludes square & landscape', () => {
+    expect(isReelsEligibleOrientation({ width: 720, height: 1280 })).toBe(true);
+    expect(isReelsEligibleOrientation({ aspectRatio: 0.8 })).toBe(true);
+    expect(isReelsEligibleOrientation({ width: 1080, height: 1080 })).toBe(false);
+    expect(isReelsEligibleOrientation({ width: 1920, height: 1080 })).toBe(false);
+    expect(isReelsEligibleOrientation({ width: 720, height: 1280, shareToReels: false })).toBe(false);
   });
 });

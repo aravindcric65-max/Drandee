@@ -62,3 +62,21 @@ export function resolveFeedMediaAspectRatio(post, naturalSize = null) {
     isPortrait: ratio < 0.95,
   };
 }
+
+/**
+ * Orientation routing rule for Reels vs Home Feed:
+ * - Portrait video (aspectRatio <= 0.8) -> Home feed AND Reels
+ * - Square (> 0.8 and < 1.2) or Landscape (>= 1.2) -> Home feed ONLY (excluded from Reels)
+ * Legacy unannotated videos with no width/height/aspectRatio remain eligible unless flagged otherwise.
+ */
+export function isReelsEligibleOrientation(post) {
+  if (!post) return false;
+  if (post.shareToReels === false || post.share_to_reels === false) return false;
+
+  const rawRatio = parseRawAspectRatio(post);
+  if (rawRatio != null && Number.isFinite(rawRatio) && rawRatio > 0) {
+    return rawRatio <= 0.8;
+  }
+
+  return true;
+}

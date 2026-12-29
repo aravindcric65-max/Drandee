@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import Reels from './Reels';
+import Reels, { resetReelsFeedCache } from './Reels';
 import { UserContext } from '../context/UserContext';
 import { REEL_PRESS_HOLD_PAUSE_MS } from '../utils/reelsGesture';
 
@@ -47,6 +47,7 @@ describe('Reels one-gesture-one-reel swipe, press-hold pause, keyboard & wheel',
   let origFetch;
 
   beforeEach(() => {
+    resetReelsFeedCache();
     jest.useFakeTimers();
     origFetch = global.fetch;
     global.fetch = jest.fn().mockResolvedValue({
@@ -138,5 +139,50 @@ describe('Reels one-gesture-one-reel swipe, press-hold pause, keyboard & wheel',
     act(() => { jest.advanceTimersByTime(260); });
     expect(screen.getAllByTestId('video-player-101')[0]).toHaveAttribute('data-paused', 'true');
     expect(screen.getAllByTestId('reels-pause-indicator')[0]).toBeInTheDocument();
+  });
+
+  test('filters out landscape and square videos from Reels feed by orientation', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        success: true,
+        posts: [
+          {
+            id: 201,
+            type: 'reel',
+            content_type: 'video',
+            width: 720,
+            height: 1280,
+            videoUrl: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/portrait.mp4',
+            creator: { id: 1, username: 'p_user' },
+          },
+          {
+            id: 202,
+            type: 'video',
+            content_type: 'video',
+            width: 1920,
+            height: 1080,
+            videoUrl: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/landscape.mp4',
+            creator: { id: 2, username: 'l_user' },
+          },
+          {
+            id: 203,
+            type: 'video',
+            content_type: 'video',
+            width: 1080,
+            height: 1080,
+            videoUrl: 'https://proj.supabase.co/storage/v1/object/public/drandee-media/square.mp4',
+            creator: { id: 3, username: 's_user' },
+          },
+        ],
+        pagination: { hasMore: false },
+      }),
+    });
+
+    renderReels();
+    await screen.findByTestId('reel-slide-201');
+    expect(screen.queryByTestId('reel-slide-202')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('reel-slide-203')).not.toBeInTheDocument();
   });
 });

@@ -6,6 +6,7 @@ const {
   createSupabaseStorageAdapter,
   decodeThumbBuffer,
   validateSupabaseConfig,
+  runStartupStorageCheck,
 } = require('./storageSupabase');
 
 const MIME_TO_EXT = {
@@ -95,11 +96,29 @@ function createLocalStorageAdapter(options = {}) {
     await fsModule.promises.unlink(targetPath).catch(() => {});
   }
 
+  async function runDiagnostics() {
+    let canWrite = false;
+    try {
+      await ensureDir();
+      await fsModule.promises.access(uploadDir, fs.constants.W_OK);
+      canWrite = true;
+    } catch {
+      canWrite = false;
+    }
+    return {
+      bucket: 'local-uploads',
+      publicUrlSample: buildLocalPublicUrl('health/check.txt', publicMediaBase),
+      canWrite,
+      canRead: canWrite,
+    };
+  }
+
   return {
     provider: 'local',
     putVideo,
     putThumb,
     deleteAsset,
+    runDiagnostics,
   };
 }
 
@@ -168,4 +187,5 @@ module.exports = {
   createLocalStorageAdapter,
   createSupabaseStorageAdapter,
   assertStorageConfigured,
+  runStartupStorageCheck,
 };

@@ -54,6 +54,8 @@ router.get("/", authMiddleware, async (req, res) => {
     const candidatesQuery = `
       SELECT 
         p.*,
+        med.media_width,
+        med.media_height,
         COALESCE(u.current_badge, 'new') AS creator_badge,
         u.id AS creator_id,
         u.name AS creator_name,
@@ -72,6 +74,13 @@ router.get("/", authMiddleware, async (req, res) => {
         ) AS has_saved
       FROM posts p
       LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+      LEFT JOIN LATERAL (
+        SELECT m.width AS media_width, m.height AS media_height
+        FROM media m
+        WHERE m.video_url = p.video_url AND p.video_url IS NOT NULL
+        ORDER BY m.created_at DESC
+        LIMIT 1
+      ) med ON TRUE
       WHERE 1=1
         ${getSafetyWhereClause({ isPrivileged: viewer.isPrivileged })}
       ORDER BY p.created_at DESC

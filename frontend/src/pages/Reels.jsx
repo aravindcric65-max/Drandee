@@ -26,6 +26,7 @@ import { CommentModal } from "../components/home/CommentModal";
 import { ViewersModal } from "../components/home/ViewersModal";
 import { determineContentType } from "../utils/contentType";
 import { normalizePost } from "../utils/normalizePost";
+import { isReelsEligibleOrientation } from "../utils/feedMediaRatio";
 
 // Icons (kept for sheets)
 import {
@@ -51,6 +52,13 @@ let _savedCur = 0;
 let _savedApiFeed = [];
 let _savedOffset = 0;
 let _savedTab = "all";
+
+export function resetReelsFeedCache() {
+  _savedCur = 0;
+  _savedApiFeed = [];
+  _savedOffset = 0;
+  _savedTab = "all";
+}
 
 /* ================================================================
    MAIN COMPONENT
@@ -382,6 +390,7 @@ const Reels = () => {
     const visiblePosts = apiFeed.filter((p) => {
       const isVideo = p?.content_type === 'video' || determineContentType(p) === 'video' || Boolean(p?.__deepLinked);
       if (!isVideo) return false;
+      if (!p?.__deepLinked && !isReelsEligibleOrientation(p)) return false;
       const cid = String(p.creatorId ?? p.creator_id ?? p.user_id ?? p.creator?.id ?? '');
       if (cid && (blockedSet.has(cid) || mutedSet.has(cid))) return false;
       if (notIntSet.has(String(p.id))) return false;

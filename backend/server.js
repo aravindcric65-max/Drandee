@@ -83,7 +83,15 @@ async function startServer() {
       logger.warn('Redis unavailable — server will continue without Redis signals');
     }
 
-    // 3. Start HTTP server
+    // 3. Non-blocking Supabase storage self-check (when configured or in production)
+    if (NODE_ENV === 'production' || (process.env.SUPABASE_URL && process.env.SUPABASE_SECRET_KEY)) {
+      const { runStartupStorageCheck } = require('./lib/storageSupabase');
+      runStartupStorageCheck().catch((err) => {
+        logger.error({ err: err?.message }, 'Supabase startup self-check error');
+      });
+    }
+
+    // 4. Start HTTP server
     server = app.listen(PORT, '0.0.0.0', () => {
       logger.info({
         port: PORT,
