@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Film, Image as ImageIcon, Plus, X } from 'lucide-react';
 import { MAX_VIDEO_BYTES } from '../../utils/uploadClient';
+import { lockScroll, unlockScroll } from '../../utils/scrollLock';
 import './GallerySheet.css';
 
 const TABS = [
@@ -70,8 +71,10 @@ export default function GallerySheet({
     if (!isOpen) {
       setInlineError('');
       setSelectedPhotoIds([]);
-      return;
+      unlockScroll('gallery-sheet');
+      return undefined;
     }
+    lockScroll('gallery-sheet');
     let cancelled = false;
     if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
       Promise.resolve()
@@ -85,6 +88,7 @@ export default function GallerySheet({
     }
     return () => {
       cancelled = true;
+      unlockScroll('gallery-sheet');
     };
   }, [isOpen]);
 

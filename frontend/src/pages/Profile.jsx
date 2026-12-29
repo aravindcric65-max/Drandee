@@ -1,4 +1,4 @@
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { useState, useRef, useEffect, useContext, useCallback, Suspense } from "react";
 import FollowersModal from "../components/profile/FollowersModal";
 import { getFollowersList, getFollowingList } from "../api";
@@ -8,12 +8,23 @@ import DefaultAvatar from "../components/DefaultAvatar";
 import { calculateRank, getRankProgress, getRespectsForNextLevel, formatRespects, LEVELS } from "../utils/badgeSystem";
 import { determineContentType } from '../utils/contentType';
 import LinkInBio from "../components/LinkInBio";
-import { CheckCircle2, Lock, ScanLine } from "lucide-react";
+import { CheckCircle2, Lock, MoreHorizontal, ScanLine } from "lucide-react";
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import { QRCodeSVG } from 'qrcode.react';
 import { motion } from 'framer-motion';
-import { applyEngagementEventToPosts } from '../utils/engagementSync';
+import {
+  applyEngagementEventToPosts,
+  applyPollEventToPosts,
+  overlayCachedPost,
+  upsertCachedPosts,
+} from '../utils/engagementSync';
+import {
+  consumeProfileScrollPosition,
+  isLandscapeVideoPost,
+  isPortraitVideoPost,
+  openPostFromGrid,
+} from '../utils/postNavigation';
 import { SITE_URL, SITE_HOST, profileUrl } from '../config/seo';
 import { resolveMediaUrl, resolveImage } from '../utils/mediaUrl';
 import { getPostThumbSources } from '../utils/media';
@@ -21,14 +32,9 @@ import { SafeImage } from '../components/common/SafeImage';
 import { MediaThumb } from '../components/common/MediaThumb';
 import { applySeoHead } from '../utils/seoHead';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
-import { lazyWithRetry, lazyNamedWithRetry } from '../utils/lazyWithRetry';
+import { lazyWithRetry } from '../utils/lazyWithRetry';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { trackEvent } from '../utils/analytics';
-
-const ProfileContentViewer = lazyNamedWithRetry(
-  () => import(/* webpackPrefetch: true */ '../components/profile/ProfileContentViewer'),
-  'ProfileContentViewer'
-);
 const QRScannerOverlay = lazyWithRetry(() => import('../components/profile/QRScannerOverlay'));
 
 /* ─── data ───────────────────────────────────────────── */
@@ -83,10 +89,21 @@ const QRView = ({ userId, size = 196 }) => {
   );
 };
 
+const VALID_PROFILE_TABS = new Set(['all', 'reels', 'theatre', 'photos', 'text', 'respected']);
+
+function normalizeProfileTab(raw) {
+  const val = String(raw || '').trim().toLowerCase();
+  if (val === 'posts') return 'photos';
+  return VALID_PROFILE_TABS.has(val) ? val : 'all';
+}
+
 /* ══════════════════════════════════════════════════════ */
 const Profile = () => {
   const { id, username: usernameParam } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const pageRef = useRef(null);
   
   const { user: contextUser } = useContext(UserContext) || {};
   const [localUser, setLocalUser] = useState(() => {
@@ -97,13 +114,14 @@ const Profile = () => {
   // Numeric ID resolved from a username route (declared before use in targetId)
   const [resolvedNumericId, setResolvedNumericId] = useState(null);
   const routeParam = usernameParam || id || null;
-  // Numeric target for API calls. On /u/:username the numeric id arrives only after
-  // resolution (resolvedNumericId); before that targetId stays null so no fetch fires
-  // with the viewer's own id. The user?.id fallback applies ONLY to the own profile (!id).
+  const isOwn = !routeParam
+    || (usernameParam != null && usernameParam === user?.username)
+    || (id != null && !isNaN(parseInt(id, 10)) && parseInt(id, 10) === user?.id);
+  // Numeric target for API calls. On /u/:username for another user, wait for resolvedNumericId;
+  // for own profile (including /u/<own_username>), fall back to user?.id immediately.
   const targetId = resolvedNumericId
     || (id && !isNaN(parseInt(id, 10)) ? parseInt(id, 10) : null)
-    || (!routeParam ? user?.id : null);
-  const [viewingPostIndex, setViewingPostIndex] = useState(null);
+    || ((isOwn || !routeParam) ? user?.id : null);
 
   useEffect(() => {
     const handleUserUpdated = () => {
@@ -112,9 +130,6 @@ const Profile = () => {
     window.addEventListener('user_updated', handleUserUpdated);
     return () => window.removeEventListener('user_updated', handleUserUpdated);
   }, []);
-  const isOwn = !routeParam
-    || (usernameParam != null && usernameParam === user?.username)
-    || (id != null && !isNaN(parseInt(id, 10)) && parseInt(id, 10) === user?.id);
   const [posts, setPosts] = useState([]);
   const [profileData, setProfileData] = useState(null);
   const [isFollowing, setIsFollowing] = useState(false); // UI state
@@ -212,16 +227,18 @@ const Profile = () => {
         }
         if (data.success) {
           const fetched = data.posts || [];
+          upsertCachedPosts(fetched);
+          const hydrated = fetched.map((p) => overlayCachedPost(p));
           if (isOwn && typeof window !== 'undefined') {
             import('../utils/engagementSync').then(({ getRecentPublishedPosts }) => {
               const recentOwn = getRecentPublishedPosts().filter((rp) => {
                 const cid = rp.creatorId ?? rp.user_id ?? rp.creator?.id;
-                return String(cid) === String(targetId) && !fetched.some((p) => String(p.id) === String(rp.id));
+                return String(cid) === String(targetId) && !hydrated.some((p) => String(p.id) === String(rp.id));
               });
-              setPosts(recentOwn.length > 0 ? [...recentOwn, ...fetched] : fetched);
-            }).catch(() => setPosts(fetched));
+              setPosts(recentOwn.length > 0 ? [...recentOwn, ...hydrated] : hydrated);
+            }).catch(() => setPosts(hydrated));
           } else {
-            setPosts(fetched);
+            setPosts(hydrated);
           }
         }
       } catch (err) {
@@ -245,14 +262,21 @@ const Profile = () => {
     };
     const handleEngagement = (e) => {
       setPosts((prev) => applyEngagementEventToPosts(prev, e.detail));
+      setRespectedPosts((prev) => applyEngagementEventToPosts(prev, e.detail));
+    };
+    const handlePollUpdated = (e) => {
+      setPosts((prev) => applyPollEventToPosts(prev, e.detail));
+      setRespectedPosts((prev) => applyPollEventToPosts(prev, e.detail));
     };
     window.addEventListener('new_post_published', handleNewPost);
     window.addEventListener('engagement_updated', handleEngagement);
+    window.addEventListener('poll_updated', handlePollUpdated);
     
     return () => {
       controller.abort();
       window.removeEventListener('new_post_published', handleNewPost);
       window.removeEventListener('engagement_updated', handleEngagement);
+      window.removeEventListener('poll_updated', handlePollUpdated);
     };
   }, [targetId, isOwn, isLockedPrivateProfile]);
 
@@ -498,7 +522,68 @@ const Profile = () => {
   ]);
 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [gridTab, setGridTab]   = useState("posts");
+  const gridTab = normalizeProfileTab(searchParams.get('tab'));
+  const setGridTab = useCallback(
+    (nextTab) => {
+      const normalized = normalizeProfileTab(nextTab);
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.set('tab', normalized);
+          return next;
+        },
+        { replace: true }
+      );
+    },
+    [setSearchParams]
+  );
+  const [respectedPosts, setRespectedPosts] = useState([]);
+  const [respectedLoading, setRespectedLoading] = useState(false);
+  const respectedFetchedForRef = useRef(null);
+  const [actionToast, setActionToast] = useState('');
+  const [userBlocked, setUserBlocked] = useState(false);
+  const scrollRestoredKeyRef = useRef(null);
+
+  useEffect(() => {
+    setRespectedPosts([]);
+    respectedFetchedForRef.current = null;
+    setUserBlocked(false);
+  }, [targetId]);
+
+  useEffect(() => {
+    if (gridTab !== 'respected' || !targetId || isLockedPrivateProfile) return undefined;
+    if (String(respectedFetchedForRef.current) === String(targetId)) return undefined;
+    const controller = new AbortController();
+    setRespectedLoading(true);
+    fetch(`/api/user/${encodeURIComponent(targetId)}/respected`, { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (controller.signal.aborted || !data?.success) return;
+        const list = Array.isArray(data.posts) ? data.posts : Array.isArray(data.data) ? data.data : [];
+        upsertCachedPosts(list);
+        setRespectedPosts(list.map((p) => overlayCachedPost(p)));
+        respectedFetchedForRef.current = String(targetId);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) setRespectedLoading(false);
+      });
+    return () => controller.abort();
+  }, [gridTab, targetId, isLockedPrivateProfile]);
+
+  useEffect(() => {
+    const routeKey = `${location.pathname}${location.search}`;
+    if (scrollRestoredKeyRef.current === routeKey) return;
+    const saved = consumeProfileScrollPosition(routeKey);
+    if (saved !== null && pageRef.current) {
+      scrollRestoredKeyRef.current = routeKey;
+      requestAnimationFrame(() => {
+        if (pageRef.current) {
+          pageRef.current.scrollTop = saved;
+        }
+      });
+    }
+  }, [location.pathname, location.search, posts.length, respectedPosts.length]);
   const lpTimer                  = useRef(null);
   const shareBusy                = useRef(false);
   const [copied, setCopied]     = useState(false);
@@ -723,16 +808,103 @@ const Profile = () => {
   const isVerified = displayUser.isVerified || displayUser.is_verified;
 
   /* grid data */
-  const videoPosts   = crPosts.filter((p) => p.content_type === 'video' || determineContentType(p) === 'video');
-  const textPosts    = crPosts.filter((p) => p.content_type === 'text' || determineContentType(p) === 'text');
-  const imgPosts     = crPosts.filter((p) => { 
-    const ct = p.content_type || determineContentType(p); 
-    return ct === 'image' || ct === 'carousel' || ct === 'photo'; 
+  const allPostsSorted = [...crPosts].sort(
+    (a, b) => new Date(b.created_at || b.createdAt || 0).getTime() - new Date(a.created_at || a.createdAt || 0).getTime()
+  );
+  const reelPosts    = allPostsSorted.filter((p) => {
+    const ct = p.content_type || determineContentType(p);
+    return ct === 'video' && isPortraitVideoPost(p);
+  });
+  const theatrePosts = allPostsSorted.filter((p) => {
+    const ct = p.content_type || determineContentType(p);
+    return ct === 'video' && isLandscapeVideoPost(p);
+  });
+  const imgPosts     = allPostsSorted.filter((p) => {
+    const ct = p.content_type || determineContentType(p);
+    return ct === 'image' || ct === 'carousel' || ct === 'photo';
+  });
+  const textPosts    = allPostsSorted.filter((p) => {
+    const ct = p.content_type || determineContentType(p);
+    const pt = String(p.post_type || p.postType || '').toLowerCase();
+    return ct === 'text' || pt === 'text' || pt === 'poll';
   });
   const featuredPostIds = Array.isArray(displayUser?.featuredPosts) ? displayUser.featuredPosts : [];
-  const featPosts    = crPosts.filter((p) => featuredPostIds.includes(p.id));
-  
-  const gridData     = gridTab === "posts" ? imgPosts : gridTab === "reels" ? videoPosts : gridTab === "text" ? textPosts : featPosts;
+
+  const gridData =
+    gridTab === "all"
+      ? allPostsSorted
+      : gridTab === "reels"
+        ? reelPosts
+        : gridTab === "theatre"
+          ? theatrePosts
+          : gridTab === "photos"
+            ? imgPosts
+            : gridTab === "text"
+              ? textPosts
+              : respectedPosts;
+
+  const handleOpenProfilePost = useCallback(
+    (post, customQueue) => {
+      openPostFromGrid(post, {
+        navigate,
+        queue: customQueue || gridData,
+        fromPath: `${location.pathname}${location.search}`,
+        scrollTop: pageRef.current?.scrollTop ?? 0,
+        sourceUserId: targetId,
+      });
+    },
+    [navigate, gridData, location.pathname, location.search, targetId]
+  );
+
+  const handleBlockCreator = async () => {
+    if (!targetId) return;
+    if (!user?.id) {
+      navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/engagement/block/${encodeURIComponent(targetId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.success) {
+        setUserBlocked(Boolean(data.blocked));
+        setActionToast(data.blocked ? `Blocked @${crUsername || 'user'}` : `Unblocked @${crUsername || 'user'}`);
+        setTimeout(() => setActionToast(''), 2500);
+      }
+    } catch {
+      setActionToast('Could not update block status');
+    } finally {
+      setSheet(null);
+    }
+  };
+
+  const handleReportCreator = async () => {
+    if (!targetId) return;
+    if (!user?.id) {
+      navigate(`/login?next=${encodeURIComponent(location.pathname)}`);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/reports/user/${encodeURIComponent(targetId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'inappropriate' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok || res.status === 409) {
+        setActionToast(res.status === 409 ? 'Report already submitted' : 'Report submitted');
+      } else {
+        setActionToast(data?.error || 'Could not submit report');
+      }
+    } catch {
+      setActionToast('Could not submit report');
+    } finally {
+      setTimeout(() => setActionToast(''), 2500);
+      setSheet(null);
+    }
+  };
 
   /* Star Friends data from user profile */
   const starFriends = Array.isArray(displayUser?.starFriends) ? displayUser.starFriends : [];
@@ -782,7 +954,7 @@ const Profile = () => {
 
   /* ═══════════════════ RENDER ═══════════════════ */
   return (
-    <div className="lg:pl-[240px] lg:pt-16" style={{ ...S.page, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
+    <div ref={pageRef} data-profile-scroll="true" className="lg:pl-[240px] lg:pt-16" style={{ ...S.page, background: 'var(--bg-primary)', color: 'var(--text-primary)' }}>
 
       {/* topbar */}
       <div style={{...S.topbar, borderBottom: '1px solid var(--border)'}}>
@@ -790,10 +962,33 @@ const Profile = () => {
         <span style={{...S.tbTitle, color: 'var(--text-primary)'}}>
           @{isOwn ? (user?.username || user?.name) : (crUsername || crName)}
         </span>
-        {isOwn
-          ? <IBtn onClick={() => navigate("/settings")} ariaLabel="Settings"><SettingsIco color="var(--text-primary)" /></IBtn>
-          : <div style={{ width: 44 }} />}
+        {isOwn ? (
+          <IBtn onClick={() => navigate("/settings")} ariaLabel="Settings"><SettingsIco color="var(--text-primary)" /></IBtn>
+        ) : (
+          <IBtn onClick={() => setSheet("profileActions")} ariaLabel="Profile options">
+            <MoreHorizontal size={22} color="var(--text-primary)" />
+          </IBtn>
+        )}
       </div>
+
+      {actionToast && (
+        <div
+          role="status"
+          style={{
+            margin: '8px 16px 0',
+            padding: '10px 14px',
+            borderRadius: 12,
+            background: '#1C1C22',
+            border: '1px solid var(--border)',
+            color: '#FFFFFF',
+            fontSize: 13,
+            fontWeight: 600,
+            textAlign: 'center',
+          }}
+        >
+          {actionToast}
+        </div>
+      )}
 
       <main style={S.scroll} aria-label="Creator profile">
 
@@ -1110,10 +1305,7 @@ const Profile = () => {
                 return (
                   <div
                     key={`feat-${fp.id}`}
-                    onClick={() => {
-                      setGridTab("featured");
-                      setViewingPostIndex(fp.id);
-                    }}
+                    onClick={() => handleOpenProfilePost(fp, allPostsSorted)}
                     style={{ width: 120, height: 160, borderRadius: 12, flexShrink: 0, overflow: 'hidden', position: 'relative', cursor: 'pointer', background: 'var(--bg-elevated, var(--bg-primary))' }}
                   >
                     {ctFeat === 'video' || featVid ? (
@@ -1153,38 +1345,53 @@ const Profile = () => {
 
         {/* ── post grid ── */}
         <div style={S.gridSection}>
-          <div style={S.gridTabRow}>
+          <div style={S.gridTabRow} role="tablist" aria-label="Profile content tabs">
             {[
-              { id: "posts",    icon: <GridIco color={gridTab === "posts" ? "var(--text-primary)" : "var(--text-muted)"} />,    label: "Images",   count: imgPosts.length },
-              { id: "reels",    icon: <ReelIco color={gridTab === "reels" ? "var(--text-primary)" : "var(--text-muted)"} />,    label: "Reels",    count: videoPosts.length },
-              { id: "text",     icon: <TypeIco color={gridTab === "text" ? "var(--text-primary)" : "var(--text-muted)"} />,    label: "Text",     count: textPosts.length },
-              { id: "featured", icon: <StarIco color={gridTab === "featured" ? "var(--text-primary)" : "var(--text-muted)"} />,    label: "Featured", count: featPosts.length },
-            ].map((t) => (
-              <button key={t.id} type="button"
-                style={{
-                  ...S.gridTab,
-                  color: gridTab === t.id ? "var(--text-primary)" : "var(--text-muted)",
-                  borderBottom: gridTab === t.id ? `2px solid var(--primary)` : "2px solid transparent",
-                }}
-                onClick={() => setGridTab(t.id)}
-              >
-                {t.icon}
-                {t.label}
-                {t.count > 0 && <span style={S.tabBadge}>{t.count}</span>}
-              </button>
-            ))}
+              { id: "all",       label: "All",       count: allPostsSorted.length },
+              { id: "reels",     label: "Reels",     count: reelPosts.length },
+              { id: "theatre",   label: "Theatre",   count: theatrePosts.length },
+              { id: "photos",    label: "Photos",    count: imgPosts.length },
+              { id: "text",      label: "Text",      count: textPosts.length },
+              { id: "respected", label: "Respected", count: respectedPosts.length },
+            ].map((t) => {
+              const isActive = gridTab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  data-testid={`profile-tab-${t.id}`}
+                  style={{
+                    ...S.gridTab,
+                    color: isActive ? "var(--text-primary)" : "var(--text-muted)",
+                    borderBottom: isActive ? "2px solid #FF073A" : "2px solid transparent",
+                  }}
+                  onClick={() => setGridTab(t.id)}
+                >
+                  <span>{t.label}</span>
+                  {t.count > 0 && <span style={S.tabBadge}>{t.count}</span>}
+                </button>
+              );
+            })}
           </div>
 
           <div style={S.grid}>
-            {gridData.length === 0 ? (
+            {gridTab === "respected" && respectedLoading ? (
+              <div style={S.noContent} role="status">
+                <span style={S.noTxt}>Loading respected posts...</span>
+              </div>
+            ) : gridData.length === 0 ? (
               <div style={S.noContent}>
                 <span style={S.noTxt}>
-                  {gridTab === "posts" ? "No images yet"
+                  {gridTab === "all" ? "No posts yet"
                    : gridTab === "reels" ? "No reels yet"
+                   : gridTab === "theatre" ? "No theatre videos yet"
+                   : gridTab === "photos" ? "No photos yet"
                    : gridTab === "text" ? "No text posts yet"
-                   : "No featured posts yet"}
+                   : "No respected posts yet"}
                 </span>
-                {isOwn && gridTab !== "top" && (
+                {isOwn && gridTab !== "respected" && (
                   <button
                     type="button"
                     onClick={() => navigate('/upload')}
@@ -1211,7 +1418,12 @@ const Profile = () => {
                 const { src: thumbSrc, fallbackSrc: thumbFallback, videoSrc } = getPostThumbSources(post);
 
                 return (
-                  <div key={post.id} style={S.cell} onClick={() => setViewingPostIndex(post.id)}>
+                  <div
+                    key={post.id}
+                    style={S.cell}
+                    data-testid={`profile-grid-cell-${post.id}`}
+                    onClick={() => handleOpenProfilePost(post)}
+                  >
                     {ct === 'video' ? (
                       <MediaThumb
                         kind="post"
@@ -1236,18 +1448,15 @@ const Profile = () => {
                     ) : ct === 'text' ? (
                       <div style={{ ...S.cellBg, background: 'var(--bg-elevated, var(--bg-secondary))', flexDirection: 'column', padding: '8px', overflow: 'hidden' }}>
                         <span style={{ color: 'var(--text-primary)', fontSize: 11, lineHeight: 1.4, textAlign: 'center', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', wordBreak: 'break-word' }}>
-                          {post.content?.text || post.caption || post.overlayText || ''}
+                          {post.text_body || post.content?.text || post.caption || post.overlayText || ''}
                         </span>
                       </div>
                     ) : (
                       <div style={{ ...S.cellBg, background: CELL_BG[i % CELL_BG.length] }}>
-                        {gridTab === "reels" ? <PlayIco /> : <ImgIco />}
+                        {gridTab === "reels" || gridTab === "theatre" ? <PlayIco /> : <ImgIco />}
                       </div>
                     )}
                     <div style={S.cellOv}>
-                      {gridTab === "top" && (
-                        <span style={S.cellRank}>#{i + 1}</span>
-                      )}
                       <div style={S.cellStats}>
                         <EyeTinyIco />
                         <span style={S.cStat}>{fmt(post.watchCount ?? post.views ?? post.stats?.views ?? 0)}</span>
@@ -1266,22 +1475,6 @@ const Profile = () => {
           </>
         )}
       </main>
-
-      {viewingPostIndex !== null && (
-        <Suspense fallback={null}>
-          <ProfileContentViewer
-            posts={gridData}
-            selectedPostId={viewingPostIndex}
-            tab="all"
-            onClose={() => setViewingPostIndex(null)}
-            isOwn={isOwn}
-            onDelete={(deletedId) => {
-              setPosts(prev => prev.filter(p => p.id !== deletedId));
-              setViewingPostIndex(null);
-            }}
-          />
-        </Suspense>
-      )}
 
       {/* ══════════ EDIT PROFILE ══════════ */}
       {sheet === "edit" && (
@@ -1543,6 +1736,52 @@ const Profile = () => {
         </Ov>
       )}
 
+      {/* ══════════ PROFILE MORE ACTIONS (OTHER USERS) ══════════ */}
+      {sheet === "profileActions" && (
+        <Ov onClose={() => setSheet(null)}>
+          <div style={S.hdl} />
+          <div style={S.shHdr}>
+            <span style={S.shTitle}>@{crUsername || crName}</span>
+            <button type="button" style={{ ...S.chgPhotoBtn, color: 'var(--text-muted)' }} onClick={() => setSheet(null)}>Close</button>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', padding: '8px 16px 16px', gap: 6 }}>
+            <button
+              type="button"
+              style={{ ...S.actBtn, ...S.actSecondary, justifyContent: 'flex-start', padding: '0 16px', width: '100%' }}
+              onClick={() => setSheet("share")}
+            >
+              Share profile
+            </button>
+            <button
+              type="button"
+              style={{ ...S.actBtn, ...S.actSecondary, justifyContent: 'flex-start', padding: '0 16px', width: '100%' }}
+              onClick={() => {
+                doShare("copy");
+                setActionToast("Profile link copied");
+                setTimeout(() => setActionToast(""), 2000);
+                setSheet(null);
+              }}
+            >
+              Copy profile link
+            </button>
+            <button
+              type="button"
+              style={{ ...S.actBtn, ...S.actSecondary, justifyContent: 'flex-start', padding: '0 16px', width: '100%', color: '#FF073A' }}
+              onClick={handleBlockCreator}
+            >
+              {userBlocked ? `Unblock @${crUsername || 'creator'}` : `Block @${crUsername || 'creator'}`}
+            </button>
+            <button
+              type="button"
+              style={{ ...S.actBtn, ...S.actSecondary, justifyContent: 'flex-start', padding: '0 16px', width: '100%', color: '#FF073A' }}
+              onClick={handleReportCreator}
+            >
+              Report @{crUsername || 'creator'}
+            </button>
+          </div>
+        </Ov>
+      )}
+
       {/* ══════════ PIC OPTIONS ══════════ */}
       {sheet === "picOpts" && (
         <Ov onClose={() => setSheet(null)}>
@@ -1698,30 +1937,6 @@ const EditIco = ({ color = "#fff" }) => (
   </svg>
 );
 
-const GridIco = ({ color = "#fff" }) => (
-  <svg width="24" height="24" fill="none" viewBox="0 0 24 24">
-    <rect width="7" height="7" x="3" y="3" stroke={color} strokeWidth="2" rx="1"/>
-    <rect width="7" height="7" x="14" y="3" stroke={color} strokeWidth="2" rx="1"/>
-    <rect width="7" height="7" x="14" y="14" stroke={color} strokeWidth="2" rx="1"/>
-    <rect width="7" height="7" x="3" y="14" stroke={color} strokeWidth="2" rx="1"/>
-  </svg>
-);
-const ReelIco = ({ color = "#fff" }) => (
-  <svg width="24" height="24" fill="none" viewBox="0 0 24 24">
-    <rect width="18" height="18" x="3" y="3" stroke={color} strokeWidth="2" rx="2"/>
-    <path stroke={color} strokeLinecap="round" strokeWidth="2" d="M9 3v18M15 3v18"/>
-  </svg>
-);
-const TypeIco = ({ color = "#fff" }) => (
-  <svg width="24" height="24" fill="none" viewBox="0 0 24 24">
-    <path stroke={color} strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 7V4h16v3M9 20h6M12 4v16"/>
-  </svg>
-);
-const StarIco = ({ color = "#fff" }) => (
-  <svg width="24" height="24" fill="none" viewBox="0 0 24 24">
-    <polygon stroke={color} strokeLinejoin="round" strokeWidth="2" points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-  </svg>
-);
 const StarTinyIco = ({ color = "#fff" }) => (
   <svg width="12" height="12" fill="none" viewBox="0 0 24 24">
     <polygon stroke={color} strokeLinejoin="round" strokeWidth="2" points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -1776,8 +1991,8 @@ const S = {
   sfLabel:  { flex:1, fontSize:12, color:"var(--text-muted)", fontWeight:"500" },
 
   gridSection:{ marginTop:16 },
-  gridTabRow: { display:"flex", borderBottom:"1px solid var(--border)", padding:"0 12px", position: "relative" },
-  gridTab:    { flex:1, display:"flex", alignItems:"center", justifyContent:"center", gap:6, fontSize:13, fontWeight:"600", background:"none", border:"none", padding:"12px 0", cursor:"pointer", transition: "color 0.2s ease" },
+  gridTabRow: { display:"flex", borderBottom:"1px solid var(--border)", padding:"0 8px", position: "relative", overflowX:"auto", WebkitOverflowScrolling:"touch", scrollbarWidth:"none" },
+  gridTab:    { flex:"1 0 auto", minWidth:64, display:"flex", alignItems:"center", justifyContent:"center", gap:6, fontSize:13, fontWeight:"600", background:"none", border:"none", padding:"12px 10px", cursor:"pointer", whiteSpace:"nowrap", transition: "color 0.2s ease" },
   tabBadge:   { fontSize:10, background:"var(--bg-elevated, var(--bg-secondary))", color:"var(--text-secondary)", borderRadius:10, padding:"2px 6px" },
   grid:       { display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:"2px" },
   cell:       { aspectRatio:"1", position:"relative", cursor:"pointer", overflow:"hidden", background: "var(--bg-elevated, var(--bg-secondary))" },

@@ -1,25 +1,20 @@
-import React, { useContext, useMemo, useState } from 'react';
+import React, { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ExternalLink, MoreHorizontal } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, MoreHorizontal } from 'lucide-react';
 import DefaultAvatar from '../DefaultAvatar';
 import { PostActions } from '../home/PostActions';
+import PollBlock from './PollBlock';
 import { UserContext } from '../../context/UserContext';
 import { useRelativeTime } from '../../hooks/useRelativeTime';
 import { renderMarkdownLiteBody } from '../../utils/textFormat';
 import { resolveMediaUrl } from '../../utils/mediaUrl';
-import { API_URL } from '../../api';
+import {
+  applyEngagementEventToPosts,
+  applyPollEventToPosts,
+  overlayCachedPost,
+} from '../../utils/engagementSync';
 
 const TRUNCATE_CHARS = 280;
-
-function formatPollTimeRemaining(expiresAt) {
-  if (!expiresAt) return 'Poll active';
-  const diffMs = new Date(expiresAt).getTime() - Date.now();
-  if (!Number.isFinite(diffMs) || diffMs <= 0) return 'Final results';
-  const days = Math.floor(diffMs / (24 * 60 * 60 * 1000));
-  if (days >= 1) return `${days} ${days === 1 ? 'day' : 'days'} left`;
-  const hours = Math.max(1, Math.ceil(diffMs / (60 * 60 * 1000)));
-  return `${hours} ${hours === 1 ? 'hour' : 'hours'} left`;
-}
 
 function resolvePostText(post) {
   if (!post) return '';
@@ -38,7 +33,7 @@ function resolvePostText(post) {
 }
 
 export function TextPostCard({
-  post,
+  post: initialPost,
   interactionProps = {},
   isDetail = false,
   onPollUpdated,
@@ -46,8 +41,40 @@ export function TextPostCard({
   const navigate = useNavigate();
   const { user: currentUser } = useContext(UserContext) || {};
   const [expanded, setExpanded] = useState(false);
-  const [pollState, setPollState] = useState(() => post?.poll_data || post?.pollData || null);
-  const [voting, setVoting] = useState(false);
+  const [slideIndex, setSlideIndex] = useState(0);
+  const touchStartXRef = useRef(null);
+  const [syncedPost, setSyncedPost] = useState(() => overlayCachedPost(initialPost));
+
+  useEffect(() => {
+    setSyncedPost(overlayCachedPost(initialPost));
+  }, [initialPost]);
+
+  useEffect(() => {
+    setSlideIndex(0);
+  }, [initialPost?.id]);
+
+  useEffect(() => {
+    const pid = initialPost?.id;
+    if (!pid) return undefined;
+    const onEng = (e) => {
+      if (String(e.detail?.postId) !== String(pid)) return;
+      setSyncedPost((prev) => (prev ? applyEngagementEventToPosts([prev], e.detail)[0] : prev));
+    };
+    const onPoll = (e) => {
+      if (String(e.detail?.postId) !== String(pid)) return;
+      setSyncedPost((prev) => (prev ? applyPollEventToPosts([prev], e.detail)[0] : prev));
+    };
+    window.addEventListener('engagement_updated', onEng);
+    window.addEventListener('poll_updated', onPoll);
+    return () => {
+      window.removeEventListener('engagement_updated', onEng);
+      window.removeEventListener('poll_updated', onPoll);
+    };
+  }, [initialPost?.id]);
+
+  const post = syncedPost || initialPost;
+  const postTypeRaw = String(post?.post_type || post?.postType || post?.content_type || post?.type || '').toLowerCase();
+  const isTextOrPoll = postTypeRaw === 'text' || postTypeRaw === 'poll' || Boolean(post?.text_body);
 
   const creator = post?.creator || {};
   const resolvedCreatorId = creator.id ?? post?.creatorId ?? post?.user_id ?? post?.creator_id ?? null;
@@ -86,13 +113,14 @@ export function TextPostCard({
   }, [post?.tags, post?.hashtags]);
 
   const attachedImages = useMemo(() => {
-    const raw = post?.images || post?.content?.images || (post?.imageUrl ? [post.imageUrl] : []);
+    const raw = post?.images || post?.content?.images || (post?.imageUrl || post?.image_url ? [post.imageUrl || post.image_url] : []);
     if (!Array.isArray(raw)) return [];
+    const limit = isDetail ? 10 : 4;
     return raw
       .map((item) => resolveMediaUrl(typeof item === 'string' ? item : item?.url || item?.imageUrl))
       .filter(Boolean)
-      .slice(0, 4);
-  }, [post?.images, post?.content?.images, post?.imageUrl]);
+      .slice(0, limit);
+  }, [post?.images, post?.content?.images, post?.imageUrl, post?.image_url, isDetail]);
 
   const videoUrl = useMemo(
     () => resolveMediaUrl(post?.videoUrl || post?.video_url || post?.content?.videoUrl),
@@ -100,18 +128,6 @@ export function TextPostCard({
   );
 
   const linkPreview = post?.link_preview || post?.linkPreview || null;
-  const poll = pollState || post?.poll_data || post?.pollData || null;
-
-  const totalVotes = useMemo(() => {
-    if (!poll || !Array.isArray(poll.options)) return 0;
-    if (Number.isFinite(Number(poll.totalVotes))) return Number(poll.totalVotes);
-    return poll.options.reduce((sum, opt) => sum + Number(opt?.votes || 0), 0);
-  }, [poll]);
-
-  const maxVotes = useMemo(() => {
-    if (!poll || !Array.isArray(poll.options)) return 0;
-    return poll.options.reduce((max, opt) => Math.max(max, Number(opt?.votes || 0)), 0);
-  }, [poll]);
 
   const handleOpenDetail = () => {
     if (isDetail) return;
@@ -120,32 +136,6 @@ export function TextPostCard({
       return;
     }
     navigate(`/post/${post.id}`, { state: { post } });
-  };
-
-  const handleVote = async (optionIndex, e) => {
-    e.stopPropagation();
-    if (!poll || voting) return;
-    const expiresAt = post?.poll_expires_at || poll.expiresAt;
-    if (expiresAt && new Date(expiresAt).getTime() <= Date.now()) return;
-    if (poll.userVote !== null && poll.userVote !== undefined) return;
-
-    setVoting(true);
-    try {
-      const res = await fetch(`${API_URL}/api/posts/${post.id}/vote`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ optionIndex }),
-      });
-      const data = await res.json();
-      if (res.ok && data?.poll_data) {
-        setPollState(data.poll_data);
-        onPollUpdated?.(data.poll_data);
-      }
-    } catch {
-      // ignore transient network errors
-    } finally {
-      setVoting(false);
-    }
   };
 
   const imageGridClass =
@@ -159,15 +149,17 @@ export function TextPostCard({
       style={{ cursor: isDetail ? 'default' : 'pointer' }}
       onClick={handleOpenDetail}
       data-testid={`text-post-card-${post.id}`}
-      aria-label={`Text post by ${creatorName}`}
+      aria-label={`${isTextOrPoll ? 'Text post' : 'Post'} by ${creatorName}`}
     >
-      {/* Signature Drandee 3px vertical #FF073A accent bar on LEFT edge — never on video cards */}
-      <span
-        aria-hidden="true"
-        data-testid="text-post-accent-bar"
-        className="absolute left-0 top-0 bottom-0"
-        style={{ width: 3, backgroundColor: '#FF073A' }}
-      />
+      {/* Signature Drandee 3px vertical #FF073A accent bar on LEFT edge — text/poll posts only */}
+      {isTextOrPoll && (
+        <span
+          aria-hidden="true"
+          data-testid="text-post-accent-bar"
+          className="absolute left-0 top-0 bottom-0"
+          style={{ width: 3, backgroundColor: '#FF073A' }}
+        />
+      )}
 
       <div className="pl-2 flex flex-col gap-3">
         {/* Header: 28px avatar + display name + @handle + "· 2h" + small "Aa" glyph in 40% grey */}
@@ -279,57 +271,14 @@ export function TextPostCard({
           </div>
         )}
 
-        {/* Poll UI: neutral grey progress fill (300ms anim), winning option in #FF073A text */}
-        {poll && Array.isArray(poll.options) && poll.options.length >= 2 && (
-          <div
-            className="flex flex-col gap-2 pt-1"
-            onClick={(e) => e.stopPropagation()}
-            data-testid="text-post-poll"
-          >
-            {poll.options.map((opt, idx) => {
-              const votes = Number(opt?.votes || 0);
-              const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
-              const isWinner = maxVotes > 0 && votes === maxVotes;
-              const hasVoted = poll.userVote !== null && poll.userVote !== undefined;
-              const isUserChoice = Number(poll.userVote) === idx;
-              return (
-                <button
-                  key={`${idx}-${opt.text || idx}`}
-                  type="button"
-                  disabled={voting || hasVoted}
-                  onClick={(e) => handleVote(idx, e)}
-                  className="relative w-full min-h-[44px] rounded-[10px] border border-[var(--border)] bg-[var(--bg-primary)]/40 overflow-hidden px-3 py-2 flex items-center justify-between text-left"
-                  aria-label={`Vote for ${opt.text || opt.label}`}
-                >
-                  {/* Neutral grey fill — NEVER #FF073A */}
-                  <span
-                    aria-hidden="true"
-                    data-testid={`poll-bar-${idx}`}
-                    className="absolute left-0 top-0 bottom-0"
-                    style={{
-                      width: `${pct}%`,
-                      backgroundColor: 'rgba(156, 163, 175, 0.28)',
-                      transition: 'width 300ms ease-out',
-                    }}
-                  />
-                  <span
-                    className="relative z-10 text-[14px] font-semibold"
-                    style={{ color: isWinner ? '#FF073A' : 'var(--text-primary)' }}
-                  >
-                    {opt.text || opt.label} {isUserChoice ? '✓' : ''}
-                  </span>
-                  <span className="relative z-10 text-[13px] font-semibold tabular-nums text-[var(--text-muted)]">
-                    {pct}%
-                  </span>
-                </button>
-              );
-            })}
-            <div className="text-[12px] text-[var(--text-muted)] font-medium">
-              {totalVotes.toLocaleString()} {totalVotes === 1 ? 'vote' : 'votes'} ·{' '}
-              {formatPollTimeRemaining(post?.poll_expires_at || poll.expiresAt)}
-            </div>
-          </div>
-        )}
+        {/* Poll UI: neutral grey progress fill (300ms anim), winning/selected option in #FF073A text */}
+        <PollBlock
+          post={post}
+          onPollUpdated={(nextPoll) => {
+            setSyncedPost((prev) => (prev ? { ...prev, poll_data: nextPoll } : prev));
+            onPollUpdated?.(nextPoll);
+          }}
+        />
 
         {/* Link Preview: 16:9 image + 40px footer with domain + title */}
         {linkPreview && (
@@ -364,8 +313,104 @@ export function TextPostCard({
           </a>
         )}
 
+        {/* Media: Swipeable detail carousel with dots for photo/carousel posts on /post/:id, grid on feed */}
+        {attachedImages.length > 0 && isDetail && (
+          <div
+            className="relative w-full rounded-[12px] overflow-hidden border border-[var(--border)] bg-[#080808]"
+            data-testid="post-detail-media-carousel"
+            onTouchStart={(e) => {
+              touchStartXRef.current = e.touches?.[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startX = touchStartXRef.current;
+              const endX = e.changedTouches?.[0]?.clientX ?? null;
+              touchStartXRef.current = null;
+              if (startX === null || endX === null) return;
+              const diff = startX - endX;
+              if (Math.abs(diff) < 36) return;
+              if (diff > 0 && slideIndex < attachedImages.length - 1) {
+                setSlideIndex((s) => s + 1);
+              } else if (diff < 0 && slideIndex > 0) {
+                setSlideIndex((s) => s - 1);
+              }
+            }}
+          >
+            <div
+              className="flex transition-transform duration-300 ease-out"
+              style={{ transform: `translateX(-${slideIndex * 100}%)` }}
+            >
+              {attachedImages.map((src, idx) => (
+                <div
+                  key={`${src}-${idx}`}
+                  className="w-full flex-shrink-0 flex items-center justify-center bg-[#080808]"
+                  style={{ minHeight: '220px', maxHeight: '72vh' }}
+                >
+                  <img
+                    src={src}
+                    alt={`Post media ${idx + 1}`}
+                    className="w-full max-h-[72vh] object-contain block"
+                    decoding="async"
+                  />
+                </div>
+              ))}
+            </div>
+            {attachedImages.length > 1 && (
+              <>
+                <span className="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/70 text-white text-[12px] font-semibold tabular-nums">
+                  {slideIndex + 1} / {attachedImages.length}
+                </span>
+                {slideIndex > 0 && (
+                  <button
+                    type="button"
+                    aria-label="Previous image"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSlideIndex((s) => Math.max(0, s - 1));
+                    }}
+                    className="absolute left-2 top-1/2 -translate-y-1/2 w-[44px] h-[44px] rounded-full bg-black/60 text-white flex items-center justify-center"
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+                )}
+                {slideIndex < attachedImages.length - 1 && (
+                  <button
+                    type="button"
+                    aria-label="Next image"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSlideIndex((s) => Math.min(attachedImages.length - 1, s + 1));
+                    }}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-[44px] h-[44px] rounded-full bg-black/60 text-white flex items-center justify-center"
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                )}
+                <div className="flex items-center justify-center gap-1.5 py-2.5 bg-[#080808]" data-testid="carousel-dots">
+                  {attachedImages.map((_, idx) => (
+                    <button
+                      key={`dot-${idx}`}
+                      type="button"
+                      aria-label={`Slide ${idx + 1}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSlideIndex(idx);
+                      }}
+                      className="rounded-full transition-all"
+                      style={{
+                        width: slideIndex === idx ? '16px' : '6px',
+                        height: '6px',
+                        backgroundColor: slideIndex === idx ? '#FF073A' : 'rgba(255,255,255,0.35)',
+                      }}
+                    />
+                  ))}
+                </div>
+              </>
+            )}
+          </div>
+        )}
+
         {/* Images Grid: 1 -> full, 2 -> 2-col, 3-4 -> 2x2 grid, 12px radius */}
-        {attachedImages.length > 0 && (
+        {attachedImages.length > 0 && !isDetail && (
           <div className={`grid ${imageGridClass} gap-2`} data-testid="text-post-images">
             {attachedImages.map((src, idx) => (
               <div

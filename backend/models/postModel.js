@@ -175,16 +175,36 @@ const formatPost = (row, options = {}) => {
     currentField = 'poll_data';
     const parsedPollRaw = parseJsonField(row.poll_data);
     const parsedPoll = parsedPollRaw && typeof parsedPollRaw === 'object' ? parsedPollRaw : null;
-    const viewerVoteRaw = row.viewer_vote ?? row.user_vote ?? parsedPoll?.userVote ?? null;
+    const viewerVoteRaw = row.viewer_vote ?? row.user_vote ?? null;
     const viewerVote =
       viewerVoteRaw !== null && viewerVoteRaw !== undefined && Number.isInteger(Number(viewerVoteRaw))
         ? Number(viewerVoteRaw)
         : null;
+    const pollExpiresAtVal = row.poll_expires_at || parsedPoll?.expiresAt || null;
+    const pollClosed = Boolean(
+      pollExpiresAtVal &&
+        Number.isFinite(new Date(pollExpiresAtVal).getTime()) &&
+        new Date(pollExpiresAtVal).getTime() <= Date.now()
+    );
+    const normalizedPollOptions = Array.isArray(parsedPoll?.options)
+      ? parsedPoll.options.map((opt) => ({
+          ...opt,
+          text: opt?.text || opt?.label || '',
+          votes: Number(opt?.votes || 0),
+        }))
+      : [];
+    const pollTotalVotes = normalizedPollOptions.reduce(
+      (sum, opt) => sum + Number(opt?.votes || 0),
+      0
+    );
     const normalizedPoll = parsedPoll
       ? {
           ...parsedPoll,
-          options: Array.isArray(parsedPoll.options) ? parsedPoll.options : [],
-          expiresAt: row.poll_expires_at || parsedPoll.expiresAt || null,
+          options: normalizedPollOptions,
+          totalVotes: pollTotalVotes,
+          expiresAt: pollExpiresAtVal,
+          closed: pollClosed,
+          viewerVote,
           userVote: viewerVote,
         }
       : null;
@@ -506,6 +526,23 @@ const feedSelect = `
 
     EXISTS (
       SELECT 1
+      FROM saved_posts sp
+      WHERE sp.post_id = p.id
+        AND sp.user_id = $1
+    ) AS has_saved,
+
+
+    (
+      SELECT pv.option_index
+      FROM post_votes pv
+      WHERE pv.post_id = p.id
+        AND pv.user_id = $1
+      LIMIT 1
+    ) AS viewer_vote,
+
+
+    EXISTS (
+      SELECT 1
       FROM follows f
       WHERE f.follower_id = $1
         AND f.following_id = COALESCE(p.user_id, p.creator_id)
@@ -707,6 +744,17 @@ const getPostsByCreator = async (
 
 
       CASE
+        WHEN $2::int IS NULL THEN false
+        ELSE EXISTS (
+          SELECT 1
+          FROM saved_posts sp
+          WHERE sp.post_id = p.id
+            AND sp.user_id = $2
+        )
+      END AS has_saved,
+
+
+      CASE
         WHEN $2::int IS NULL THEN NULL
         ELSE (
           SELECT pv.option_index
@@ -814,6 +862,17 @@ const getPostById = async (
             AND f.following_id = COALESCE(p.user_id, p.creator_id)
         )
       END AS is_following_creator,
+
+
+      CASE
+        WHEN $2::int IS NULL THEN false
+        ELSE EXISTS (
+          SELECT 1
+          FROM saved_posts sp
+          WHERE sp.post_id = p.id
+            AND sp.user_id = $2
+        )
+      END AS has_saved,
 
 
       CASE

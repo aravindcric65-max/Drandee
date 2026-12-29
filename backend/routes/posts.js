@@ -781,28 +781,23 @@ module.exports = (pool, options = {}) => {
 
       const expiresAtRaw = post.poll_expires_at || post.poll_data.expiresAt;
       if (expiresAtRaw && new Date(expiresAtRaw).getTime() <= Date.now()) {
-        return res.status(400).json({ success: false, error: "Poll has ended" });
+        return res.status(409).json({
+          success: false,
+          code: "POLL_CLOSED",
+          error: "Poll has ended",
+        });
       }
 
       await client.query("BEGIN");
       inTx = true;
 
-      const existingRes = await client.query(
-        "SELECT option_index FROM post_votes WHERE post_id = $1 AND user_id = $2 LIMIT 1",
-        [postId, userId]
+      await client.query(
+        `INSERT INTO post_votes (post_id, user_id, option_index)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (post_id, user_id)
+         DO UPDATE SET option_index = EXCLUDED.option_index`,
+        [postId, userId, optionIndex]
       );
-      let userVote = existingRes.rows[0]?.option_index ?? null;
-      const alreadyVoted = userVote !== null;
-
-      if (!alreadyVoted) {
-        await client.query(
-          `INSERT INTO post_votes (post_id, user_id, option_index)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (post_id, user_id) DO NOTHING`,
-          [postId, userId, optionIndex]
-        );
-        userVote = optionIndex;
-      }
 
       const countsRes = await client.query(
         `SELECT option_index, COUNT(*)::int AS cnt
@@ -814,29 +809,41 @@ module.exports = (pool, options = {}) => {
       const countMap = new Map((countsRes.rows || []).map((r) => [Number(r.option_index), Number(r.cnt)]));
       let totalVotes = 0;
       const updatedOptions = post.poll_data.options.map((opt, idx) => {
-        const count = countMap.has(idx) ? countMap.get(idx) : Number(opt.votes || 0);
+        const count = countMap.has(idx) ? countMap.get(idx) : 0;
         totalVotes += count;
         return { ...opt, text: opt.text || opt.label || "", votes: count };
       });
-      const updatedPoll = {
-        ...post.poll_data,
+      const { userVote: _uv, viewerVote: _vv, ...cleanPollBase } = post.poll_data;
+      const storedPoll = {
+        ...cleanPollBase,
         options: updatedOptions,
         totalVotes,
-        userVote: Number(userVote),
+        expiresAt: expiresAtRaw || cleanPollBase.expiresAt || null,
       };
 
       await client.query(
         "UPDATE posts SET poll_data = $1 WHERE id = $2",
-        [JSON.stringify(updatedPoll), postId]
+        [JSON.stringify(storedPoll), postId]
       );
       await client.query("COMMIT");
       inTx = false;
 
+      const responsePollData = {
+        ...storedPoll,
+        closed: false,
+        viewerVote: optionIndex,
+        userVote: optionIndex,
+      };
+
       return res.json({
         success: true,
-        poll_data: updatedPoll,
-        userVote: Number(userVote),
-        alreadyVoted,
+        options: updatedOptions,
+        totalVotes,
+        viewerVote: optionIndex,
+        userVote: optionIndex,
+        expiresAt: storedPoll.expiresAt,
+        closed: false,
+        poll_data: responsePollData,
       });
     } catch (err) {
       if (inTx) await client.query("ROLLBACK").catch(() => {});

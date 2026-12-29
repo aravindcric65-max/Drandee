@@ -5,6 +5,7 @@ import { API_URL } from '../api';
 import { UserContext } from '../context/UserContext';
 import { publishToast } from '../context/PublishToastContext';
 import { dispatchNewPostPublished } from '../utils/engagementSync';
+import { lockScroll, unlockAllScroll, unlockScroll } from '../utils/scrollLock';
 import PostSettingsSheet from '../components/upload/PostSettingsSheet';
 import { formatSpeed } from '../components/upload/UploadProgress';
 import { useChunkedUpload } from '../hooks/useChunkedUpload';
@@ -524,23 +525,55 @@ export default function Upload({
     };
   }, [handleRetryPublishedPost, mediaMode, notifyPostLive, publishedPost?.id, publishedPost?.status]);
 
-  // Body scroll enabled ONLY on Details route when no modal sheet is open
+  // Body scroll enabled ONLY on Details/Posted when no modal lock is active; release all locks leaving /upload
   useEffect(() => {
     if (typeof document === 'undefined' || !document.body) return undefined;
-    const isCameraOrModal =
-      step === 'camera' || showSettingsSheet || Boolean(pendingWarningMessage);
-    if (isCameraOrModal) {
-      document.body.classList.add('upload-camera-locked');
+    if (step === 'camera') {
       document.body.classList.remove('upload-scroll-enabled');
     } else {
       document.body.classList.add('upload-scroll-enabled');
-      document.body.classList.remove('upload-camera-locked');
     }
     return () => {
       document.body.classList.remove('upload-scroll-enabled');
-      document.body.classList.remove('upload-camera-locked');
     };
-  }, [step, showSettingsSheet, pendingWarningMessage]);
+  }, [step]);
+
+  useEffect(() => {
+    if (pendingWarningMessage) {
+      lockScroll('mobile-data-modal');
+      return () => unlockScroll('mobile-data-modal');
+    }
+    unlockScroll('mobile-data-modal');
+    return undefined;
+  }, [pendingWarningMessage]);
+
+  useEffect(() => {
+    return () => {
+      unlockAllScroll();
+    };
+  }, []);
+
+  // Push sticky bar above the mobile virtual keyboard via visualViewport
+  const [keyboardInset, setKeyboardInset] = useState(0);
+  useEffect(() => {
+    if (step !== 'details' || typeof window === 'undefined' || !window.visualViewport) {
+      setKeyboardInset(0);
+      return undefined;
+    }
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      const inset = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+      setKeyboardInset(inset > 40 ? inset : 0);
+    };
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+      setKeyboardInset(0);
+    };
+  }, [step]);
 
   const handleChunkUploadSuccess = useCallback(
     async (uploadResp) => {
@@ -1592,7 +1625,11 @@ export default function Upload({
           />
 
           {/* 7) STICKY BOTTOM BAR: Back + Post / compact progress / Retry */}
-          <footer className="upload-sticky-bar" data-testid="details-sticky-bar">
+          <footer
+            className="upload-sticky-bar"
+            data-testid="details-sticky-bar"
+            style={keyboardInset > 0 ? { bottom: `${keyboardInset}px` } : undefined}
+          >
             <div className="upload-sticky-bar__inner">
               {showCompactProgress ? (
                 <StickyUploadBarProgress

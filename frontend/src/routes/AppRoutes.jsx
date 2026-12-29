@@ -20,6 +20,7 @@ const HowItWorks = lazyWithRetry(() => import('../pages/HowItWorks'));
 const CreatorGuidelines = lazyWithRetry(() => import('../pages/CreatorGuidelines'));
 const Faq = lazyWithRetry(() => import('../pages/Faq'));
 const Reels = lazyWithRetry(() => import('../pages/Reels'));
+const Theatre = lazyWithRetry(() => import('../pages/Theatre'));
 const Profile = lazyWithRetry(() => import('../pages/Profile'));
 const Upload = lazyWithRetry(() => import('../pages/Upload'));
 const Spotlight = lazyWithRetry(() => import('../pages/Spotlight'));
@@ -180,7 +181,7 @@ const AppRoutes = () => {
   }, [location.pathname]);
   // ── end GA4 tracker ───────────────────────────────────────────────────────
 
-  const hideNavbarRoutes = ['/login', '/spotlight', '/reels', '/upload', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
+  const hideNavbarRoutes = ['/login', '/spotlight', '/reels', '/theatre', '/upload', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
 
   return (
@@ -207,6 +208,7 @@ const AppRoutes = () => {
         {/* ===== PROTECTED ROUTES ===== */}
         <Route path="/feed" element={wrapRoute(<ProtectedRoute><Home /></ProtectedRoute>)} />
         <Route path="/reels" element={wrapRoute(<ProtectedRoute><Reels /></ProtectedRoute>)} />
+        <Route path="/theatre" element={wrapRoute(<PublicProfileRoute><Theatre /></PublicProfileRoute>)} />
         <Route path="/profile" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
         <Route path="/profile/:id" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
         <Route path="/u/:username" element={wrapRoute(<PublicProfileRoute><Profile /></PublicProfileRoute>)} />

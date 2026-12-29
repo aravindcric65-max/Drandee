@@ -2,7 +2,7 @@ import { useContext, useEffect, useRef, useState, useCallback, useMemo } from "r
 import { UserContext } from "../context/UserContext";
 import { useSettings } from "../context/SettingsContext";
 import { useReelsSound, useReelsControls } from "../hooks/useReelsSound";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import { usePullToRefresh } from "../hooks/usePullToRefresh";
 import {
   REEL_PRESS_HOLD_PAUSE_MS,
@@ -27,6 +27,13 @@ import { ViewersModal } from "../components/home/ViewersModal";
 import { determineContentType } from "../utils/contentType";
 import { normalizePost } from "../utils/normalizePost";
 import { isReelsEligibleOrientation } from "../utils/feedMediaRatio";
+import {
+  overlayCachedPost,
+  upsertCachedPost,
+  upsertCachedPosts,
+  usePostFocusSync,
+} from "../utils/engagementSync";
+import { isPortraitVideoPost } from "../utils/postNavigation";
 
 // Icons (kept for sheets)
 import {
@@ -83,6 +90,7 @@ const Reels = () => {
   } = useContext(UserContext) || {};
 
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const targetPostId = searchParams.get('post') || searchParams.get('postId');
   const hasPostQueryParam = Boolean(searchParams.get('post'));
@@ -97,7 +105,30 @@ const Reels = () => {
   const [feed, setFeed] = useState([]);
   const [cur, setCur] = useState(_savedCur);
   const [paused, setPaused] = useState(false);
-  const [apiFeed, setApiFeed] = useState(_savedApiFeed);
+  const hasPassedQueueRef = useRef(Array.isArray(location.state?.queue) && location.state.queue.length > 0);
+  const [apiFeed, setApiFeed] = useState(() => {
+    const stateQueue = Array.isArray(location.state?.queue)
+      ? location.state.queue
+          .map((p) => overlayCachedPost(normalizePost(p) || p))
+          .filter((p) => p && p.id != null && isPortraitVideoPost(p))
+      : [];
+    const statePost = location.state?.post
+      ? overlayCachedPost(normalizePost(location.state.post) || location.state.post)
+      : null;
+    if (stateQueue.length > 0 || (statePost && isPortraitVideoPost(statePost))) {
+      const merged = [...stateQueue];
+      if (statePost && isPortraitVideoPost(statePost) && !merged.some((x) => String(x.id) === String(statePost.id))) {
+        merged.unshift(statePost);
+      }
+      for (const item of _savedApiFeed || []) {
+        if (item && !merged.some((x) => String(x.id) === String(item.id))) {
+          merged.push(item);
+        }
+      }
+      return merged;
+    }
+    return (_savedApiFeed || []).map((p) => overlayCachedPost(p));
+  });
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedError, setFeedError] = useState(null);
   const [deepLinkStatus, setDeepLinkStatus] = useState('idle');
@@ -156,6 +187,7 @@ const Reels = () => {
     preferences?.dataSaverMode || user?.data_saver_mode || user?.dataSaverMode
   );
   const activeFeedPostId = feed[cur]?.id ?? null;
+  usePostFocusSync(activeFeedPostId);
 
   const {
     isMuted,
@@ -284,7 +316,8 @@ const Reels = () => {
 
       const data = await res.json();
       if (data.success) { 
-        const incoming = (data.posts || []).map((p) => normalizePost(p) || p);
+        const incoming = (data.posts || []).map((p) => overlayCachedPost(normalizePost(p) || p));
+        upsertCachedPosts(incoming);
         if (isRefresh) {
           setApiFeed(incoming);
         } else {
@@ -388,9 +421,9 @@ const Reels = () => {
     const notIntSet = new Set((userFeedback?.notInterested || []).map(String));
 
     const visiblePosts = apiFeed.filter((p) => {
-      const isVideo = p?.content_type === 'video' || determineContentType(p) === 'video' || Boolean(p?.__deepLinked);
+      const isVideo = p?.content_type === 'video' || determineContentType(p) === 'video';
       if (!isVideo) return false;
-      if (!p?.__deepLinked && !isReelsEligibleOrientation(p)) return false;
+      if (!isReelsEligibleOrientation(p)) return false;
       const cid = String(p.creatorId ?? p.creator_id ?? p.user_id ?? p.creator?.id ?? '');
       if (cid && (blockedSet.has(cid) || mutedSet.has(cid))) return false;
       if (notIntSet.has(String(p.id))) return false;
@@ -463,10 +496,34 @@ const Reels = () => {
           setDeepLinkStatus('unavailable');
           return;
         }
-        const norm = { ...(normalizePost(rawPost) || rawPost), __deepLinked: true };
+        const norm = overlayCachedPost(upsertCachedPost(normalizePost(rawPost) || rawPost));
+        if (!isReelsEligibleOrientation(norm)) {
+          setDeepLinkStatus('unavailable');
+          return;
+        }
         setApiFeed((prev) => [norm, ...prev.filter((x) => String(x.id) !== String(norm.id))]);
         setCur(0);
         setDeepLinkStatus('idle');
+        const cid = norm.creatorId ?? norm.user_id ?? norm.creator?.id;
+        if (cid && !hasPassedQueueRef.current) {
+          fetch(`${API_URL}/api/posts/user/${encodeURIComponent(cid)}?limit=20`, { signal: controller.signal })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((cData) => {
+              if (!cData?.success || !Array.isArray(cData.posts)) return;
+              const portraitCreatorPosts = cData.posts
+                .map((cp) => overlayCachedPost(normalizePost(cp) || cp))
+                .filter((cp) => cp && cp.id != null && isPortraitVideoPost(cp));
+              if (portraitCreatorPosts.length > 0) {
+                upsertCachedPosts(portraitCreatorPosts);
+                setApiFeed((prev) => {
+                  const seen = new Set(prev.map((x) => String(x.id)));
+                  const extras = portraitCreatorPosts.filter((cp) => !seen.has(String(cp.id)));
+                  return extras.length > 0 ? [...prev, ...extras] : prev;
+                });
+              }
+            })
+            .catch(() => {});
+        }
       })
       .catch((err) => {
         if (err?.name === 'AbortError' || controller.signal.aborted) return;

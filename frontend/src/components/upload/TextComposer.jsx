@@ -5,6 +5,7 @@ import { extractHashtags, extractUrls } from '../../utils/textFormat';
 import { dispatchNewPostPublished } from '../../utils/engagementSync';
 import { publishToast } from '../../context/PublishToastContext';
 import { computeSampledChecksum } from '../../utils/uploadClient';
+import { lockScroll, unlockScroll } from '../../utils/scrollLock';
 import { API_URL } from '../../api';
 import './TextComposer.css';
 
@@ -64,11 +65,16 @@ export default function TextComposer({
 
   useEffect(() => {
     if (isOpen) {
+      lockScroll('text-composer');
       const id = setTimeout(() => {
         textareaRef.current?.focus();
       }, 40);
-      return () => clearTimeout(id);
+      return () => {
+        clearTimeout(id);
+        unlockScroll('text-composer');
+      };
     }
+    unlockScroll('text-composer');
     return undefined;
   }, [isOpen]);
 
