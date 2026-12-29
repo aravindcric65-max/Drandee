@@ -207,3 +207,23 @@ export function removeUploadResume(checksum, { storage = getDefaultStorage() } =
     // ignore storage removal failure
   }
 }
+
+export function listUploadResumes({ now = Date.now(), storage = getDefaultStorage() } = {}) {
+  if (!storage) return [];
+  pruneUploadResumes({ now, storage });
+  const entries = listAllResumeEntries(storage);
+  return entries
+    .map((entry) => entry.data)
+    .filter((d) => d && d.v === 1 && d.publicId)
+    .sort((a, b) => {
+      const tsA = Date.parse(a.updatedAt || a.createdAt || '') || 0;
+      const tsB = Date.parse(b.updatedAt || b.createdAt || '') || 0;
+      return tsB - tsA;
+    })
+    .map((d) => {
+      const total = Math.max(1, Number(d.chunksTotal || 1));
+      const doneCount = Array.isArray(d.chunksDone) ? d.chunksDone.length : Number(d.chunksDone || 0);
+      const percent = Math.min(99, Math.max(0, Math.round((doneCount / total) * 100)));
+      return { ...d, percent };
+    });
+}

@@ -5,7 +5,7 @@ import { UserContext } from '../context/UserContext';
 import { useSettings } from '../context/SettingsContext';
 import { Search, Bell, RefreshCw, MapPin } from 'lucide-react';
 import { detectApproximateCityRegion } from '../utils/locationLookup';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
@@ -473,6 +473,7 @@ const normalizeFeedMode = (raw) => {
 
 const Home = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   // Single source of truth for feed mode stored in URL query (?feed=for_you|following|local)
   const feedMode = normalizeFeedMode(searchParams.get('feed'));
@@ -999,6 +1000,28 @@ const Home = () => {
       if (theatreCloseTimerRef.current) clearTimeout(theatreCloseTimerRef.current);
     };
   }, []);
+
+  // Open Theatre directly when navigated from Upload ("See in theatre") or ?theatre=<id>
+  const theatreDeepLinkHandledRef = useRef(false);
+  useEffect(() => {
+    if (theatreDeepLinkHandledRef.current) return;
+    const statePost = location.state?.theatrePost;
+    const theatreIdParam = searchParams.get('theatre');
+    if (statePost && statePost.id != null) {
+      theatreDeepLinkHandledRef.current = true;
+      handleOpenTheatre(statePost);
+      return;
+    }
+    if (theatreIdParam) {
+      const visible = (postsByMode[feedMode] || []).find(
+        (p) => p && String(p.id) === String(theatreIdParam)
+      );
+      if (visible) {
+        theatreDeepLinkHandledRef.current = true;
+        handleOpenTheatre(visible);
+      }
+    }
+  }, [location.state, searchParams, postsByMode, feedMode, handleOpenTheatre]);
 
   // Autoplay theatre video with sound-first policy + NotAllowedError muted fallback
   useEffect(() => {

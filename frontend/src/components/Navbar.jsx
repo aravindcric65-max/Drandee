@@ -44,10 +44,10 @@ const Navbar = ({
   const lastRefreshRef = useRef(0);
 
   React.useEffect(() => {
-    const handleOpenUpload = () => setShowCreateChoice(true);
+    const handleOpenUpload = () => navigate('/upload');
     window.addEventListener('open-upload-studio', handleOpenUpload);
     return () => window.removeEventListener('open-upload-studio', handleOpenUpload);
-  }, []);
+  }, [navigate]);
 
   const isActive = (path) => {
     if (path === "/feed") {
@@ -163,7 +163,7 @@ const Navbar = ({
         {/* Right: create + avatar */}
         <div className="pr-6 flex items-center gap-3 shrink-0">
           <button
-            onClick={() => setShowCreateChoice(true)}
+            onClick={() => navigate('/upload')}
             className="h-10 px-4 rounded-full flex items-center gap-1.5 text-sm font-semibold text-white transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             style={{ background: 'var(--primary-btn, var(--primary))' }}
             aria-label="Create post"
@@ -280,11 +280,12 @@ const Navbar = ({
             <div
               key="upload"
               className="reels-nav-item"
-              onClick={() => setShowCreateChoice(true)}
+              onClick={() => handleNavItemClick('/upload')}
               role="button"
               tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setShowCreateChoice(true); } }}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNavItemClick('/upload'); } }}
               aria-label="Create post"
+              aria-current={activeState ? 'page' : undefined}
             >
               <div className="reels-upload-btn"><PlusIcon /></div>
             </div>
