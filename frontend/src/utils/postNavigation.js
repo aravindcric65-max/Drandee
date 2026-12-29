@@ -33,19 +33,22 @@ export function getPostAspectRatio(post) {
 
 export function isPortraitVideoPost(post) {
   if (!post) return false;
-  const ct = post.content_type || determineContentType(post);
+  const ct = determineContentType(post);
   if (ct !== 'video') return false;
-  const ratio = getPostAspectRatio(post);
-  if (ratio !== null) {
-    return ratio <= 0.8;
-  }
+  const storedCt = String(post.content_type || '').toLowerCase();
+  if (storedCt === 'long_form') return false;
+  if (storedCt === 'video' && String(post.type || '').toLowerCase() === 'home') return false;
   return isReelsEligibleOrientation(post) && String(post.type || '').toLowerCase() !== 'landscape';
 }
 
 export function isLandscapeVideoPost(post) {
   if (!post) return false;
-  const ct = post.content_type || determineContentType(post);
+  const ct = determineContentType(post);
   if (ct !== 'video') return false;
+  const storedCt = String(post.content_type || '').toLowerCase();
+  if (storedCt === 'long_form') return true;
+  if (storedCt === 'reel') return false;
+  if (storedCt === 'video' && String(post.type || '').toLowerCase() === 'home') return false;
   const ratio = getPostAspectRatio(post);
   if (ratio !== null) {
     return ratio >= 1.2;
@@ -102,6 +105,16 @@ export function resolveGridPostTarget(post) {
   }
 
   if (ct === 'video' || hasVideoUrl) {
+    const storedCt = String(post.content_type || '').toLowerCase();
+    if (storedCt === 'long_form') {
+      return { kind: 'theatre', path: `/theatre?post=${encodeURIComponent(post.id)}` };
+    }
+    if (storedCt === 'reel') {
+      return { kind: 'reels', path: `/reels?post=${encodeURIComponent(post.id)}` };
+    }
+    if (storedCt === 'video' && String(post.type || '').toLowerCase() === 'home') {
+      return { kind: 'detail', path: `/post/${post.id}` };
+    }
     if (isLandscapeVideoPost(post)) {
       return { kind: 'theatre', path: `/theatre?post=${encodeURIComponent(post.id)}` };
     }

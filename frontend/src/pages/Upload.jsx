@@ -237,6 +237,36 @@ function isPhotoFile(file) {
   return /\.(jpg|jpeg|png|webp|gif)$/.test(name);
 }
 
+export function getDefaultPublishDestination({ width, height, aspectRatio, durationMs } = {}) {
+  const w = Number(width);
+  const h = Number(height);
+  const ratio =
+    Number.isFinite(w) && Number.isFinite(h) && w > 0 && h > 0
+      ? w / h
+      : Number(aspectRatio) || 0.5625;
+  const durSec =
+    durationMs != null && Number.isFinite(Number(durationMs)) && Number(durationMs) > 0
+      ? Number(durationMs) / 1000
+      : 0;
+
+  if (ratio >= 1.2) return 'long_form';
+  if (ratio <= 0.8) {
+    return durSec > 90 ? 'long_form' : 'reel';
+  }
+  return 'home';
+}
+
+function resolveDestinationRoute(postObj, fallbackDest) {
+  const ct = String(postObj?.content_type || '').toLowerCase();
+  if (ct === 'long_form' || (!ct && fallbackDest === 'long_form')) {
+    return { path: postObj?.id ? `/theatre?post=${postObj.id}` : '/theatre', label: 'See in theatre' };
+  }
+  if (ct === 'reel' || (!ct && fallbackDest === 'reel')) {
+    return { path: postObj?.id ? `/reels?post=${postObj.id}` : '/reels', label: 'See in reels' };
+  }
+  return { path: '/feed', label: 'See in feed' };
+}
+
 export default function Upload({
   uploadHookOptions = {},
   probeVideoFn = probeVideoAndExtractThumbnail,
@@ -288,7 +318,8 @@ export default function Upload({
   const [location, setLocation] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [portfolio, setPortfolio] = useState(false);
-  const [shareToReels, setShareToReels] = useState(true);
+  const [publishDestination, setPublishDestination] = useState('reel'); // 'reel' | 'long_form' | 'home'
+  const shareToReels = publishDestination === 'reel';
 
   const [photoPreviews, setPhotoPreviews] = useState([]);
   const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
@@ -414,23 +445,24 @@ export default function Upload({
       const key = postObj.id != null ? String(postObj.id) : `local-${Date.now()}`;
       if (toastFiredForPostRef.current.has(key)) return;
       toastFiredForPostRef.current.add(key);
-      dispatchNewPostPublished(postObj);
-      publishToast.show({
-        type: 'success',
-        title:
-          kind === 'photo'
-            ? 'Posted · Your photo is live'
-            : kind === 'text'
-            ? 'Posted · Your post is live'
-            : 'Posted · Your video is live',
-        postId: postObj.id ?? null,
-        action: {
-          label: 'View',
-          onClick: () => navigate(postObj.id ? `/post/${postObj.id}` : '/feed'),
-        },
-      });
-    },
-    [navigate]
+        const targetRoute = resolveDestinationRoute(postObj, publishDestination);
+        dispatchNewPostPublished(postObj);
+        publishToast.show({
+          type: 'success',
+          title:
+            kind === 'photo'
+              ? 'Posted · Your photo is live'
+              : kind === 'text'
+              ? 'Posted · Your post is live'
+              : 'Posted · Your video is live',
+          postId: postObj.id ?? null,
+          action: {
+            label: 'View',
+            onClick: () => navigate(postObj.id ? `/post/${postObj.id}` : targetRoute.path),
+          },
+        });
+      },
+      [navigate, publishDestination]
   );
 
   const handleRetryPublishedPost = useCallback(async (postIdToRetry) => {
@@ -583,14 +615,17 @@ export default function Upload({
       try {
         const cleanCaption = (captionRef.current || caption).trim() || null;
         const normalizedTags = mergeNormalizedTags(tags, cleanCaption);
-        const postType = isPortraitVideo && shareToReels ? 'reel' : 'video';
+        const destContentType = publishDestination === 'home' ? 'video' : publishDestination;
+        const destLegacyType = publishDestination === 'home' ? 'home' : publishDestination;
         const created = await createPostFn({
           post_type: 'video',
           videoUrl: uploadResp.videoUrl,
           video_url: uploadResp.videoUrl,
           thumbnailUrl: uploadResp.thumbnailUrl || null,
           thumbnail_url: uploadResp.thumbnailUrl || null,
-          type: postType,
+          type: destLegacyType,
+          content_type: destContentType,
+          destination: publishDestination,
           caption: cleanCaption,
           tags: normalizedTags,
           visibility,
@@ -608,7 +643,9 @@ export default function Upload({
           width: videoMeta.width,
           height: videoMeta.height,
           aspectRatio,
-          shareToReels: isPortraitVideo ? shareToReels : false,
+          duration: videoMeta.durationMs ? Math.round(videoMeta.durationMs / 1000) : null,
+          durationMs: videoMeta.durationMs || null,
+          shareToReels: publishDestination === 'reel',
         });
         if (checksum) removeUploadDraft(checksum);
         setPublishTimedOut(false);
@@ -637,14 +674,14 @@ export default function Upload({
       commentsOffWindow,
       createPostFn,
       hideLikeCount,
-      isPortraitVideo,
       location,
       notifyPostLive,
       portfolio,
+      publishDestination,
       replyPolicy,
       scheduledAt,
-      shareToReels,
       tags,
+      videoMeta.durationMs,
       videoMeta.height,
       videoMeta.width,
       visibility,
@@ -670,8 +707,9 @@ export default function Upload({
       category,
       allowComments,
       allowReuse,
+      publishDestination,
     }),
-    [allowComments, allowReuse, caption, category, coverText, selectedFrameIndex, tags, trimRange, visibility]
+    [allowComments, allowReuse, caption, category, coverText, publishDestination, selectedFrameIndex, tags, trimRange, visibility]
   );
 
   const latestDraftPayloadRef = useRef(buildDraftPayload());
@@ -730,7 +768,7 @@ export default function Upload({
       });
       setFrames([]);
       setOpenAccordion(null);
-      setShareToReels(false);
+      setPublishDestination('home');
       setDraftToast('');
       setPostError(null);
       setPublishedPost(null);
@@ -777,7 +815,12 @@ export default function Upload({
         thumbnailDataUrl: meta?.thumbnailDataUrl || extracted[0]?.dataUrl || null,
       });
       setFrames(extracted);
-      setShareToReels(ratio <= 0.8);
+      const defaultDest = getDefaultPublishDestination({
+        width: w,
+        height: h,
+        aspectRatio: ratio,
+        durationMs: meta?.durationMs,
+      });
 
       const existingDraft = loadUploadDraft(fileChecksum);
       if (existingDraft) {
@@ -793,8 +836,14 @@ export default function Upload({
         setCategory(existingDraft.category || '');
         setAllowComments(existingDraft.allowComments !== false);
         setAllowReuse(existingDraft.allowReuse !== false);
+        setPublishDestination(
+          ['reel', 'long_form', 'home'].includes(existingDraft.publishDestination)
+            ? existingDraft.publishDestination
+            : defaultDest
+        );
         setDraftToast('Draft restored');
       } else {
+        setPublishDestination(defaultDest);
         setSelectedFrameIndex(0);
         setTrimRange({ startSec: 0, endSec: totalSec });
         setDraftToast('');
@@ -1003,7 +1052,7 @@ export default function Upload({
     setSelectedPhotoIndex(0);
     setOpenAccordion(null);
     setShowSettingsSheet(false);
-    setShareToReels(true);
+    setPublishDestination('reel');
     setDraftToast('');
     setPostError(null);
     setUploadedMediaResult(null);
@@ -1133,13 +1182,18 @@ export default function Upload({
                 >
                   Upload another
                 </button>
-                <button
-                  type="button"
-                  className="upload-btn upload-btn--primary"
-                  onClick={() => navigate('/feed')}
-                >
-                  See in feed
-                </button>
+                {(() => {
+                  const destCta = resolveDestinationRoute(publishedPost, publishDestination);
+                  return (
+                    <button
+                      type="button"
+                      className="upload-btn upload-btn--primary"
+                      onClick={() => navigate(destCta.path, { state: { post: publishedPost } })}
+                    >
+                      {destCta.label}
+                    </button>
+                  );
+                })()}
               </>
             )}
           </div>
@@ -1559,20 +1613,55 @@ export default function Upload({
                 </div>
               </section>
 
-              {/* Row 7: Quick Reels toggle + Settings > sheet trigger */}
-              <section className="upload-details__row-card">
-                <label className="upload-details__toggle-row upload-details__row-trigger" htmlFor="details-share-reels">
-                  <span className="upload-details__label">Also share to Reels</span>
-                  <input
-                    id="details-share-reels"
-                    type="checkbox"
-                    checked={isPortraitVideo ? shareToReels : false}
-                    disabled={!isPortraitVideo}
-                    onChange={(e) => setShareToReels(e.target.checked)}
-                    className="upload-details__checkbox"
-                  />
-                </label>
-              </section>
+              {/* Row 7: Destination segmented control + Settings > sheet trigger */}
+              {mediaMode === 'video' && (
+                <section className="upload-details__section" data-testid="publish-destination-control">
+                  <div className="upload-details__label-row">
+                    <span className="upload-details__label" id="publish-to-label">Publish to</span>
+                  </div>
+                  <div className="upload-details__chips" role="group" aria-labelledby="publish-to-label">
+                    {[
+                      { id: 'reel', label: 'Reels' },
+                      { id: 'long_form', label: 'Long-form / Theatre' },
+                      { id: 'home', label: 'Home only' },
+                    ].map((opt) => {
+                      const active = publishDestination === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          data-testid={`publish-dest-${opt.id}`}
+                          className={`upload-details__chip${active ? ' upload-details__chip--active' : ''}`}
+                          onClick={() => setPublishDestination(opt.id)}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="upload-details__meta" style={{ margin: 0 }}>
+                    Reels: short vertical. Theatre: full landscape video.
+                  </p>
+                  {publishDestination === 'reel' && aspectRatio >= 1.2 && (
+                    <div
+                      role="alert"
+                      data-testid="reels-landscape-warning"
+                      style={{
+                        fontSize: 13,
+                        fontWeight: 600,
+                        color: '#F59E0B',
+                        background: 'rgba(245, 158, 11, 0.1)',
+                        border: '1px solid rgba(245, 158, 11, 0.35)',
+                        borderRadius: 10,
+                        padding: '8px 12px',
+                      }}
+                    >
+                      This is landscape. It will still post, but Reels is portrait.
+                    </div>
+                  )}
+                </section>
+              )}
 
               <section className="upload-details__row-card">
                 <button
@@ -1611,7 +1700,7 @@ export default function Upload({
             location={location}
             onLocationChange={setLocation}
             shareToReels={shareToReels}
-            onShareToReelsChange={setShareToReels}
+            onShareToReelsChange={(nextChecked) => setPublishDestination(nextChecked ? 'reel' : 'home')}
             isPortraitVideo={isPortraitVideo}
             scheduledAt={scheduledAt}
             onScheduledAtChange={setScheduledAt}

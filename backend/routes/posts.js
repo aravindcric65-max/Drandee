@@ -7,6 +7,7 @@ const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/im
 const { getStoredStorage } = require("../lib/storage");
 const { toMediaUserUuid } = require("./chunkedUpload");
 const { enqueuePublishPost, publishPost } = require("../worker/jobs/publishPost");
+const { resolvePublishVideoDestination } = require("../utils/contentClassification");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -246,6 +247,12 @@ module.exports = (pool, options = {}) => {
         height,
         aspectRatio,
         shareToReels,
+        duration,
+        durationMs,
+        duration_ms,
+        destination,
+        content_type: bodyContentType,
+        contentType: bodyContentTypeCamel,
       } = bodyObj;
 
       if (typeof caption === "string" && caption.trim().length > MAX_CAPTION_LENGTH) {
@@ -581,21 +588,36 @@ module.exports = (pool, options = {}) => {
           ? Number(aspectRatio)
           : null;
 
+      const numericDurationSec = (() => {
+        const ms = Number(durationMs ?? duration_ms);
+        if (Number.isFinite(ms) && ms > 0) return Math.round(ms / 1000);
+        const sec = Number(duration);
+        if (Number.isFinite(sec) && sec > 0) return Math.round(sec);
+        return null;
+      })();
+
       const isPhoto = !resolvedVideoUrl && Boolean(resolvedImageUrl);
-      const isPortraitVideo = !isPhoto && computedRatio !== null && computedRatio <= 0.8;
       const resolvedPostType = isPhoto ? "photo" : "video";
+      const videoDest = !isPhoto
+        ? resolvePublishVideoDestination({
+            destination,
+            requestedContentType: bodyContentType ?? bodyContentTypeCamel,
+            type,
+            ratio: computedRatio,
+            durationSec: numericDurationSec,
+            shareToReels,
+          })
+        : null;
       const resolvedContentType = isPhoto
         ? resolvedImagesList.length > 1
           ? "carousel"
           : "image"
-        : "video";
+        : videoDest.contentType;
       const resolvedLegacyType = isPhoto
         ? resolvedImagesList.length > 1
           ? "carousel"
           : "image"
-        : type === "reel" || (isPortraitVideo && shareToReels !== false)
-        ? "reel"
-        : "video";
+        : videoDest.legacyType;
 
       const mediaKeys = {
         videoUrl: resolvedVideoUrl || null,
@@ -639,6 +661,7 @@ module.exports = (pool, options = {}) => {
         width: numericWidth,
         height: numericHeight,
         aspectRatio: computedRatio,
+        duration: numericDurationSec,
       });
 
       const redisEnabled = process.env.REDIS_ENABLED === "true" && Boolean(process.env.REDIS_URL);

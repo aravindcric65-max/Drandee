@@ -84,6 +84,12 @@ export default function Theatre() {
 
   usePostFocusSync(activeId);
 
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`theatre feed: ${queue.length} items (long_form/landscape only)`);
+    }
+  }, [queue.length]);
+
   // Sync live engagement updates across screens
   useEffect(() => {
     const onEng = (e) => {
@@ -150,10 +156,10 @@ export default function Theatre() {
 
       if (fetchedItems.length < 2) {
         try {
-          const hRes = await fetch(`${API_URL}/api/home?limit=25`);
+          const hRes = await fetch(`${API_URL}/api/feed/theatre?limit=25`);
           if (hRes.ok) {
             const hData = await hRes.json();
-            const homeItems = hData?.data?.items || hData?.posts || [];
+            const homeItems = hData?.posts || hData?.data?.items || [];
             if (Array.isArray(homeItems)) {
               upsertCachedPosts(homeItems);
               fetchedItems.push(...homeItems);

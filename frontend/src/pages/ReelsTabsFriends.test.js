@@ -64,10 +64,17 @@ describe('Reels Top Tabs, Snappy Comment Sheet, Real Friends & Immersive Nav', (
           }),
         };
       }
+      if (strUrl.includes('/api/feed/reels')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ success: true, posts: friendsFeed, pagination: { hasMore: false } }),
+        };
+      }
       return {
         ok: true,
         status: 200,
-        json: async () => ({ success: true, posts: friendsFeed, pagination: { hasMore: false } }),
+        json: async () => ({ success: true, posts: [], pagination: { hasMore: false } }),
       };
     });
 

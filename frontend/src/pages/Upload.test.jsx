@@ -1,8 +1,10 @@
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import Upload from './Upload';
+import Upload, { getDefaultPublishDestination } from './Upload';
 import FeedItem from '../components/home/FeedItem';
+import { isTheatreEligiblePost } from '../components/home/VideoPost';
+import { resolveGridPostTarget } from '../utils/postNavigation';
 import PublishToast from '../components/common/PublishToast';
 import { PublishToastProvider, publishToast } from '../context/PublishToastContext';
 import { UserContext } from '../context/UserContext';
@@ -172,7 +174,7 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
     fireEvent.pointerUp(recordBtn, { clientX: 190 });
 
     expect(await screen.findByLabelText('Caption')).toBeInTheDocument();
-    expect(screen.getByLabelText('Also share to Reels')).toBeChecked();
+    expect(screen.getByTestId('publish-dest-reel')).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('recording auto-stops at 90s', async () => {
@@ -231,7 +233,7 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
 
     expect(await screen.findByTestId('details-photo-preview')).toBeInTheDocument();
     expect(screen.queryByLabelText(/Trim start/i)).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Also share to Reels')).not.toBeChecked();
+    expect(screen.queryByTestId('publish-destination-control')).not.toBeInTheDocument();
   });
 
   test('rejects >50MB and >90s with exact error messages and confirms >25MB mobile data', async () => {
@@ -272,8 +274,17 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(await screen.findByLabelText('Caption')).toBeInTheDocument();
-    // Landscape video sets "Also share to Reels" OFF by default
-    expect(screen.getByLabelText('Also share to Reels')).not.toBeChecked();
+    // Landscape video selects Long-form / Theatre by default (not Reels)
+    expect(screen.getByTestId('publish-dest-long_form')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('publish-dest-reel')).toHaveAttribute('aria-pressed', 'false');
+
+    // User can still choose Reels manually -> non-blocking landscape warning appears
+    fireEvent.click(screen.getByTestId('publish-dest-reel'));
+    expect(screen.getByTestId('publish-dest-reel')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('reels-landscape-warning')).toHaveTextContent(
+      'This is landscape. It will still post, but Reels is portrait.'
+    );
+    expect(screen.getByRole('button', { name: 'Post' })).not.toBeDisabled();
   });
 
   test('publish shows progress inside sticky bar, keeps draft on failure with Retry, and posts cleanly on retry', async () => {
@@ -357,8 +368,8 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
 
     const captionBox = await screen.findByLabelText('Caption');
     fireEvent.change(captionBox, { target: { value: 'Camera first!' } });
-    // Portrait sets "Also share to Reels" ON by default
-    expect(screen.getByLabelText('Also share to Reels')).toBeChecked();
+    // Portrait <= 90s selects Reels by default
+    expect(screen.getByTestId('publish-dest-reel')).toHaveAttribute('aria-pressed', 'true');
 
     fireEvent.click(screen.getByRole('button', { name: 'Post' }));
 
@@ -388,16 +399,35 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
     });
 
     expect(await screen.findByText('Posted')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'See in feed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'See in reels' })).toBeInTheDocument();
     expect(window.localStorage.getItem(getDraftStorageKey('sticky_chk_v2'))).toBeNull();
   });
 
-  test('orientation routing helper keeps portrait on Reels and excludes square & landscape', () => {
-    expect(isReelsEligibleOrientation({ width: 720, height: 1280 })).toBe(true);
-    expect(isReelsEligibleOrientation({ aspectRatio: 0.8 })).toBe(true);
+  test('orientation & destination routing enforces Reels vs Long-form / Theatre vs Home rules', () => {
+    expect(getDefaultPublishDestination({ width: 720, height: 1280, durationMs: 20000 })).toBe('reel');
+    expect(getDefaultPublishDestination({ width: 1920, height: 1080, durationMs: 180000 })).toBe('long_form');
+    expect(getDefaultPublishDestination({ width: 1080, height: 1080, durationMs: 30000 })).toBe('home');
+    expect(getDefaultPublishDestination({ width: 720, height: 1280, durationMs: 120000 })).toBe('long_form');
+
+    expect(isReelsEligibleOrientation({ width: 720, height: 1280, duration: 20 })).toBe(true);
+    expect(isReelsEligibleOrientation({ aspectRatio: 0.8, duration: 45 })).toBe(true);
     expect(isReelsEligibleOrientation({ width: 1080, height: 1080 })).toBe(false);
     expect(isReelsEligibleOrientation({ width: 1920, height: 1080 })).toBe(false);
     expect(isReelsEligibleOrientation({ width: 720, height: 1280, shareToReels: false })).toBe(false);
+    expect(isReelsEligibleOrientation({ width: 720, height: 1280, content_type: 'long_form' })).toBe(false);
+    expect(isReelsEligibleOrientation({ width: 720, height: 1280, duration: 120 })).toBe(false);
+
+    // Explicit content_type wins over ratio in Theatre eligibility and grid routing
+    expect(isTheatreEligiblePost({ content_type: 'long_form', width: 720, height: 1280 })).toBe(true);
+    expect(isTheatreEligiblePost({ content_type: 'reel', width: 1920, height: 1080 })).toBe(false);
+    expect(resolveGridPostTarget({ id: 501, content_type: 'long_form', width: 720, height: 1280, videoUrl: 'https://x.mp4' })).toEqual({
+      kind: 'theatre',
+      path: '/theatre?post=501',
+    });
+    expect(resolveGridPostTarget({ id: 502, content_type: 'reel', width: 720, height: 1280, videoUrl: 'https://x.mp4' })).toEqual({
+      kind: 'reels',
+      path: '/reels?post=502',
+    });
   });
 
   test('maps backend storage errors cleanly and surfaces 503 STORAGE_NOT_READY on upload failure', async () => {

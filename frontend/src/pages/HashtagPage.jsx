@@ -319,7 +319,8 @@ export const HashtagPage = () => {
                   {posts.map((post, idx) => {
                     const { src: thumbImg, fallbackSrc: thumbFallback, videoSrc: vidUrl } = getPostThumbSources(post);
                     const isText = post.type === 'text' || post.content_type === 'text';
-                    const isVid = post.type === 'video' || post.content_type === 'video';
+                    const ctLower = String(post.content_type || '').toLowerCase();
+                    const isVid = post.type === 'video' || ctLower === 'video' || ctLower === 'reel' || ctLower === 'long_form';
                     return (
                       <button
                         key={post.id}

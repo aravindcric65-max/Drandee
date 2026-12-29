@@ -812,19 +812,19 @@ const Profile = () => {
     (a, b) => new Date(b.created_at || b.createdAt || 0).getTime() - new Date(a.created_at || a.createdAt || 0).getTime()
   );
   const reelPosts    = allPostsSorted.filter((p) => {
-    const ct = p.content_type || determineContentType(p);
+    const ct = determineContentType(p);
     return ct === 'video' && isPortraitVideoPost(p);
   });
   const theatrePosts = allPostsSorted.filter((p) => {
-    const ct = p.content_type || determineContentType(p);
+    const ct = determineContentType(p);
     return ct === 'video' && isLandscapeVideoPost(p);
   });
   const imgPosts     = allPostsSorted.filter((p) => {
-    const ct = p.content_type || determineContentType(p);
+    const ct = determineContentType(p);
     return ct === 'image' || ct === 'carousel' || ct === 'photo';
   });
   const textPosts    = allPostsSorted.filter((p) => {
-    const ct = p.content_type || determineContentType(p);
+    const ct = determineContentType(p);
     const pt = String(p.post_type || p.postType || '').toLowerCase();
     return ct === 'text' || pt === 'text' || pt === 'poll';
   });
@@ -1300,7 +1300,7 @@ const Profile = () => {
             <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 8 }}>
               {crPosts.filter(p => displayUser.featuredPosts.includes(p.id)).map((fp) => {
                 const { src: thumbSrc, fallbackSrc: thumbFallback, videoSrc: featVid } = getPostThumbSources(fp);
-                const ctFeat = fp.content_type || determineContentType(fp);
+                const ctFeat = determineContentType(fp);
 
                 return (
                   <div
@@ -1414,7 +1414,7 @@ const Profile = () => {
               </div>
             ) : (
               gridData.map((post, i) => {
-                const ct = post.content_type || determineContentType(post);
+                const ct = determineContentType(post);
                 const { src: thumbSrc, fallbackSrc: thumbFallback, videoSrc } = getPostThumbSources(post);
 
                 return (

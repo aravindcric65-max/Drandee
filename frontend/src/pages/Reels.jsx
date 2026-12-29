@@ -303,7 +303,7 @@ const Reels = () => {
 
     try {
       const currentOffset = isRefresh ? 0 : offset;
-      const res = await fetch(`${API_URL}/api/feed?limit=20&offset=${currentOffset}`, {
+      const res = await fetch(`${API_URL}/api/feed/reels?limit=20&offset=${currentOffset}`, {
         signal: controller.signal,
       });
 
@@ -454,7 +454,12 @@ const Reels = () => {
   }, [apiFeed, activeTab, user?.savedPosts, friendsIdSet, selectedFriendId, user?.blockedUsers, userFeedback?.muted, userFeedback?.notInterested, savedTracker, selectedCollection, user?.savedCollections]);
 
   const filteredFeedRef = useRef(filteredFeed);
-  useEffect(() => { filteredFeedRef.current = filteredFeed; }, [filteredFeed]);
+  useEffect(() => {
+    filteredFeedRef.current = filteredFeed;
+    if (process.env.NODE_ENV === 'development') {
+      console.log(`reels feed: ${filteredFeed.length} items (portrait only)`);
+    }
+  }, [filteredFeed]);
 
   // Fetch single post directly if deep-linked via /reels?post=<id> and not in feed
   useEffect(() => {

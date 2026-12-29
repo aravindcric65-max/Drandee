@@ -1,6 +1,8 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import './index.css';
+import './components/common/MediaThumb.css';
+import './components/theatre/TheatreMode.css';
 import './apiInterceptor';
 import App from './App';
 import reportWebVitals from './reportWebVitals';

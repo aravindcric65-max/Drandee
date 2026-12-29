@@ -60,6 +60,7 @@ export function saveUploadDraft(
     category: String(draft.category || ''),
     allowComments: draft.allowComments !== false,
     allowReuse: draft.allowReuse !== false,
+    publishDestination: draft.publishDestination || null,
     updatedAt: new Date(now).toISOString(),
   };
 
