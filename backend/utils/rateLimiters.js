@@ -103,6 +103,14 @@ const followRequestLimiter = createLimiter({
   message: 'Too many follow or follow-request actions. Please try again later.',
 });
 
+const healthStorageLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 30,
+  keyPrefix: 'healthstorage',
+  perUser: false,
+  message: 'Too many storage health checks. Please try again later.',
+});
+
 module.exports = {
   createLimiter,
   commentLimiter,
@@ -116,4 +124,5 @@ module.exports = {
   audioReadLimiter,
   activityLimiter,
   followRequestLimiter,
+  healthStorageLimiter,
 };
