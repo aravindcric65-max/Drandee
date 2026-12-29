@@ -71,7 +71,12 @@ router.get("/", authMiddleware, async (req, res) => {
         EXISTS (
           SELECT 1 FROM saved_posts sp
           WHERE sp.post_id = p.id AND sp.user_id = $1
-        ) AS has_saved
+        ) AS has_saved,
+        (
+          SELECT pv.option_index FROM post_votes pv
+          WHERE pv.post_id = p.id AND pv.user_id = $1
+          LIMIT 1
+        ) AS viewer_vote
       FROM posts p
       LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
       LEFT JOIN LATERAL (

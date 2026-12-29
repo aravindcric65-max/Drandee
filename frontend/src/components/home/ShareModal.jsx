@@ -11,6 +11,7 @@ export const ShareModal = ({
   isOpen,
   onClose,
   postId,
+  post = null,
   onShareComplete,
   dark = false,
   theatrePlacement = false,
@@ -94,6 +95,26 @@ export const ShareModal = ({
       action();
     }
   }, []);
+
+  const quoteText = useMemo(() => {
+    const raw = post?.text_body || post?.textBody || post?.content?.text || '';
+    return typeof raw === 'string' && raw.trim() ? raw.trim() : '';
+  }, [post]);
+
+  const quoteAuthor = post?.creator?.displayName || post?.creatorName || (post?.creator?.username ? `@${post.creator.username}` : '');
+
+  const handleNativeShare = useCallback(async () => {
+    if (typeof navigator?.share !== 'function') return;
+    try {
+      await navigator.share({
+        title: quoteAuthor ? `${quoteAuthor} on Drandee` : 'Drandee',
+        text: quoteText || shareText,
+        url: deepLink,
+      });
+      onShareComplete?.();
+      onClose?.();
+    } catch (_) {}
+  }, [deepLink, onClose, onShareComplete, quoteAuthor, quoteText, shareText]);
 
   const platforms = useMemo(() => [
     { id: 'whatsapp', name: 'WhatsApp', icon: <WAIcon />, color: 'hover:bg-[#25D366]/10 text-[#25D366]', badgeBg: 'bg-[#25D366]/10 border-[#25D366]/30' },
@@ -271,6 +292,29 @@ export const ShareModal = ({
                 Share to
               </h3>
             </div>
+
+            {quoteText && (
+              <div
+                className="mx-4 sm:mx-5 mb-3 p-3.5 rounded-2xl bg-[#121215] border border-white/10 text-left"
+                data-testid="share-quote-card"
+              >
+                <span
+                  aria-hidden="true"
+                  className="block text-[26px] leading-none font-bold mb-1"
+                  style={{ color: '#FF073A' }}
+                >
+                  “
+                </span>
+                <p className="text-[13.5px] leading-relaxed text-white line-clamp-4 m-0">
+                  {quoteText}
+                </p>
+                {quoteAuthor && (
+                  <span className="block mt-2 text-[11px] font-semibold text-[#9CA3AF]">
+                    — {quoteAuthor}
+                  </span>
+                )}
+              </div>
+            )}
             
             {/* Platforms Grid */}
             <div className="grid grid-cols-4 gap-2 sm:gap-2.5 px-4 sm:px-5" role="list" aria-label="Share platforms">
@@ -296,8 +340,17 @@ export const ShareModal = ({
               ))}
             </div>
 
-            {/* Copy link */}
-            <div className="px-4 sm:px-5 pt-3">
+            {/* Copy link + Native share */}
+            <div className="px-4 sm:px-5 pt-3 space-y-2">
+              {typeof navigator?.share === 'function' && (
+                <button
+                  type="button"
+                  onClick={handleNativeShare}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FF073A] text-white font-semibold text-[13px] flex items-center justify-center"
+                >
+                  Share via device
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => handleShare('copy')}

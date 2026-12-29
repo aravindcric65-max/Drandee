@@ -263,8 +263,9 @@ const containsBlockedKeywords = (post, blockedKeywords) => {
   }
 
   const caption = cleanString(post.caption || "");
+  const textBody = cleanString(post.text_body || post.textBody || "");
   const hashtags = (post.tags || []).map(cleanString);
-  const content = `${caption} ${hashtags.join(" ")}`;
+  const content = `${caption} ${textBody} ${hashtags.join(" ")}`;
 
   return blockedKeywords.some((keyword) => {
     const cleanKeyword = cleanString(keyword);
