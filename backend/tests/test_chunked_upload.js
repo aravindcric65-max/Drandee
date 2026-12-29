@@ -16,7 +16,7 @@ const {
   MAX_FILE_BYTES,
   MAX_DURATION_MS,
 } = require('../routes/chunkedUpload');
-const { createSupabaseStorageAdapter } = require('../lib/storageSupabase');
+const { createSupabaseStorageAdapter, runStartupStorageCheck } = require('../lib/storageSupabase');
 const { assertStorageConfigured } = require('../lib/storage');
 
 const BACKEND_ROOT = path.resolve(__dirname, '..');
@@ -713,7 +713,10 @@ async function runTests() {
       }
 
       let failVideoUpload = false;
+      let failVideo403 = false;
       let failThumbUpload = false;
+      let diagPublicStatus = 200;
+      let diagListError = null;
 
       const fakeSupabaseMod = new Module(supaPkgPath);
       fakeSupabaseMod.filename = supaPkgPath;
@@ -725,6 +728,10 @@ async function runTests() {
             storage: {
               from(bucket) {
                 return {
+                  async list() {
+                    if (diagListError) return { data: null, error: { message: diagListError } };
+                    return { data: [], error: null };
+                  },
                   async upload(objectPath, body, opts) {
                     const bytes = await consumeStreamOrBuffer(body);
                     uploadCalls.push({
@@ -734,6 +741,9 @@ async function runTests() {
                       byteLength: bytes.length,
                       textPreview: bytes.toString('utf8', 0, Math.min(bytes.length, 32)),
                     });
+                    if (objectPath.startsWith('videos/') && failVideo403) {
+                      return { data: null, error: { message: 'new row violates row-level security', statusCode: '403' } };
+                    }
                     if (objectPath.startsWith('videos/') && failVideoUpload) {
                       return { data: null, error: { message: 'Supabase outage', status: 503 } };
                     }
@@ -762,6 +772,7 @@ async function runTests() {
           supabaseUrl: 'https://mockproj.supabase.co',
           supabaseSecretKey: 'sb_secret_unit_test_only',
           bucket: 'drandee-media',
+          fetchImpl: async () => ({ status: diagPublicStatus, ok: diagPublicStatus === 200 }),
         });
 
         assert.strictEqual(clientInitCalls.length, 1);
@@ -860,7 +871,68 @@ async function runTests() {
         assert.strictEqual(fs.existsSync(path.join(tmpDir, pubFail)), false);
         console.log('PASS 8: storage failure -> 502 STORAGE_UPLOAD_FAILED, no media row, chunks retained & retry succeeds');
 
+        // 7b-ii. Mocked 403 from Supabase -> 502 with reason 'PERMISSION_DENIED' & chunks retained
+        clockRef.now += 65 * 1000;
+        const init403 = await request(app).post('/api/upload/init').send({
+          fileName: 'supa-403.mp4',
+          sizeBytes: 6,
+          mimeType: 'video/mp4',
+          checksum: 'supa-cs-403',
+          chunksTotal: 1,
+        });
+        assert.strictEqual(init403.status, 200);
+        const pub403 = init403.body.publicId;
+        await request(app).put(`/api/upload/${pub403}/chunk?index=0`).set('Content-Type', 'application/octet-stream').send(Buffer.from('403VID'));
+
+        failVideo403 = true;
+        const res403 = await request(app).post(`/api/upload/${pub403}/complete`).send({ durationMs: 8000 });
+        failVideo403 = false;
+        assert.strictEqual(res403.status, 502);
+        assert.strictEqual(res403.body.code, 'STORAGE_UPLOAD_FAILED');
+        assert.strictEqual(res403.body.reason, 'PERMISSION_DENIED');
+        assert.strictEqual(fs.existsSync(path.join(tmpDir, pub403, '0.part')), true, 'chunks must remain after 403');
+        console.log('PASS 8b: mocked 403 surfaces as 502 with reason PERMISSION_DENIED');
+
+        // 7b-iii. Startup self-check logs OK / FAILED / Bucket is private, and GET /api/upload/_diag returns diagnostics without keys
+        const logs = [];
+        const errs = [];
+        const testLogger = {
+          log: (...a) => logs.push(a.join(' ')),
+          error: (...a) => errs.push(a.join(' ')),
+        };
+
+        await runStartupStorageCheck({
+          supabaseUrl: 'https://mockproj.supabase.co',
+          supabaseSecretKey: 'sb_secret_never_leak',
+          bucket: 'drandee-media',
+          logger: testLogger,
+          fetchImpl: async () => ({ status: 200, ok: true }),
+        });
+        assert(logs.some((l) => l.includes('✅ Supabase storage OK')));
+
+        diagListError = 'Access denied';
+        await runStartupStorageCheck({
+          supabaseUrl: 'https://mockproj.supabase.co',
+          supabaseSecretKey: 'sb_secret_never_leak',
+          bucket: 'drandee-media',
+          logger: testLogger,
+          fetchImpl: async () => ({ status: 403, ok: false }),
+        });
+        diagListError = null;
+        assert(errs.some((l) => l.includes('❌ Supabase storage FAILED')));
+        assert(errs.some((l) => l.includes('❌ Bucket is private — set drandee-media to Public')));
+
+        const diagRes = await request(app).get('/api/upload/_diag');
+        assert.strictEqual(diagRes.status, 200);
+        assert.deepStrictEqual(Object.keys(diagRes.body).sort(), ['bucket', 'canRead', 'canWrite', 'publicUrlSample']);
+        assert.strictEqual(diagRes.body.bucket, 'drandee-media');
+        assert.strictEqual(diagRes.body.canWrite, true);
+        assert.strictEqual(diagRes.body.canRead, true);
+        assert.strictEqual(JSON.stringify(diagRes.body).includes('sb_secret'), false);
+        console.log('PASS 8c: startup self-check + public bucket probe + dev GET /api/upload/_diag');
+
         // 7c. Thumb upload fails -> video upload still succeeds with 200 & thumbnail_url = null
+        clockRef.now += 65 * 1000;
         const initThumbFail = await request(app).post('/api/upload/init').send({
           fileName: 'supa-thumb-fail.mp4',
           sizeBytes: 6,

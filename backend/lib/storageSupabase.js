@@ -5,6 +5,7 @@ const path = require('path');
 
 const STREAM_FALLBACK_MAX_BUFFER_BYTES = 20 * 1024 * 1024; // 20 MB cap for Buffer fallback
 const TUS_CHUNK_BYTES = 6 * 1024 * 1024; // 6 MB chunk for TUS resumable uploads (>20 MB fallback)
+const DEFAULT_MAX_VIDEO_BYTES = 52428800; // 50 MB
 const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
 const THUMB_DATA_URL_RE = /^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=\s]+)$/i;
 
@@ -21,8 +22,8 @@ function sanitizeSegment(value, fallback = 'unknown') {
 }
 
 function normalizeMimeType(rawMime) {
-  if (typeof rawMime !== 'string') return 'video/mp4';
-  return rawMime.split(';')[0].trim().toLowerCase() || 'video/mp4';
+  if (typeof rawMime !== 'string') return '';
+  return rawMime.split(';')[0].trim().toLowerCase();
 }
 
 function resolveVideoExt(mimeType, filePath) {
@@ -31,6 +32,66 @@ function resolveVideoExt(mimeType, filePath) {
   const ext = path.extname(String(filePath || '')).toLowerCase().replace(/^\./, '');
   if (ext === 'mp4' || ext === 'mov' || ext === 'webm') return ext;
   return 'mp4';
+}
+
+function resolveMaxUploadBytes(env = process.env) {
+  const raw = Number(env.UPLOAD_MAX_BYTES);
+  if (Number.isFinite(raw) && raw > 0) {
+    return Math.min(DEFAULT_MAX_VIDEO_BYTES, Math.floor(raw));
+  }
+  return DEFAULT_MAX_VIDEO_BYTES;
+}
+
+function sanitizeErrorMessage(rawMessage, secretKey) {
+  let msg = String(rawMessage || 'Storage operation failed');
+  if (secretKey && typeof secretKey === 'string') {
+    msg = msg.split(secretKey).join('[REDACTED]');
+  }
+  return msg;
+}
+
+function classifyStorageReason(errLike, statusCode) {
+  const msg = String(errLike?.message || errLike?.error || '');
+  const code = Number(statusCode ?? errLike?.statusCode ?? errLike?.status);
+
+  if (
+    code === 403 ||
+    code === 401 ||
+    /permission|forbidden|unauthorized|not authorized|row-level security|rls|jwt/i.test(msg)
+  ) {
+    return 'PERMISSION_DENIED';
+  }
+  if (code === 404 || /bucket.*not found|not found/i.test(msg)) {
+    return 'BUCKET_NOT_FOUND';
+  }
+  if (code === 413 || /too large|payload|entity/i.test(msg)) {
+    return 'FILE_TOO_LARGE';
+  }
+  if (code === 409 || /already exists|duplicate/i.test(msg)) {
+    return 'ALREADY_EXISTS';
+  }
+  if (code === 429 || /rate|too many/i.test(msg)) {
+    return 'RATE_LIMITED';
+  }
+  if (Number.isFinite(code) && code > 0) {
+    return `HTTP_${code}`;
+  }
+  return 'STORAGE_ERROR';
+}
+
+function toStorageError(errLike, fallbackMessage, secretKey) {
+  if (errLike instanceof Error && errLike.reason && (errLike.statusCode != null || errLike.status != null)) {
+    return errLike;
+  }
+  const rawStatus = errLike?.statusCode ?? errLike?.status ?? null;
+  const parsedStatus = rawStatus !== null && rawStatus !== undefined && rawStatus !== '' ? Number(rawStatus) : null;
+  const statusCode = Number.isFinite(parsedStatus) ? parsedStatus : null;
+  const message = sanitizeErrorMessage(errLike?.message || errLike?.error || fallbackMessage, secretKey);
+  const err = new Error(message);
+  err.statusCode = statusCode;
+  err.status = statusCode;
+  err.reason = errLike?.reason || classifyStorageReason(errLike, statusCode);
+  return err;
 }
 
 function decodeThumbBuffer(bufferOrDataUrl) {
@@ -140,7 +201,11 @@ async function uploadLargeFileViaTus({
   });
 
   if (!createRes.ok) {
-    throw new Error(`Supabase TUS session creation failed (${createRes.status})`);
+    throw toStorageError(
+      { message: `Supabase TUS session creation failed (${createRes.status})`, statusCode: createRes.status },
+      'Supabase TUS session creation failed',
+      supabaseSecretKey
+    );
   }
 
   const locationHeader = createRes.headers.get('location') || '';
@@ -172,7 +237,11 @@ async function uploadLargeFileViaTus({
       });
 
       if (!patchRes.ok) {
-        throw new Error(`Supabase TUS chunk upload failed (${patchRes.status})`);
+        throw toStorageError(
+          { message: `Supabase TUS chunk upload failed (${patchRes.status})`, statusCode: patchRes.status },
+          'Supabase TUS chunk upload failed',
+          supabaseSecretKey
+        );
       }
 
       offset += bytesRead;
@@ -180,6 +249,72 @@ async function uploadLargeFileViaTus({
   } finally {
     await handle.close().catch(() => {});
   }
+}
+
+async function runSupabaseDiagnostics({ client, bucket, fetchImpl = global.fetch, secretKey = '' } = {}) {
+  const sampleKey = 'health/check.txt';
+  let publicUrlSample = null;
+  let canWrite = false;
+  let canRead = false;
+  let listOk = false;
+  let listError = null;
+  let writeError = null;
+  let publicHttpStatus = null;
+
+  try {
+    const pub = client.storage.from(bucket).getPublicUrl(sampleKey);
+    publicUrlSample = pub?.data?.publicUrl || null;
+  } catch {
+    publicUrlSample = null;
+  }
+
+  try {
+    const listRes = await client.storage.from(bucket).list('', { limit: 1 });
+    if (listRes?.error) {
+      listError = sanitizeErrorMessage(listRes.error.message || 'List failed', secretKey);
+    } else {
+      listOk = true;
+    }
+  } catch (err) {
+    listError = sanitizeErrorMessage(err?.message || 'List failed', secretKey);
+  }
+
+  try {
+    const healthBlob = Buffer.alloc(1024, '0');
+    const upRes = await client.storage.from(bucket).upload(sampleKey, healthBlob, {
+      contentType: 'text/plain',
+      upsert: true,
+      cacheControl: '60',
+    });
+    if (upRes?.error) {
+      writeError = sanitizeErrorMessage(upRes.error.message || 'Write failed', secretKey);
+    } else {
+      canWrite = true;
+    }
+  } catch (err) {
+    writeError = sanitizeErrorMessage(err?.message || 'Write failed', secretKey);
+  }
+
+  if (publicUrlSample && typeof fetchImpl === 'function') {
+    try {
+      const getRes = await fetchImpl(publicUrlSample, { method: 'GET' });
+      publicHttpStatus = Number(getRes?.status || 0);
+      canRead = publicHttpStatus === 200;
+    } catch {
+      canRead = false;
+    }
+  }
+
+  return {
+    bucket,
+    publicUrlSample,
+    canWrite,
+    canRead,
+    listOk,
+    listError,
+    writeError,
+    publicHttpStatus,
+  };
 }
 
 function createSupabaseStorageAdapter(options = {}) {
@@ -214,20 +349,39 @@ function createSupabaseStorageAdapter(options = {}) {
     const pub = client.storage.from(bucket).getPublicUrl(objectKey);
     const url = pub?.data?.publicUrl;
     if (!url || typeof url !== 'string') {
-      throw new Error('Supabase Storage failed to generate public URL');
+      throw toStorageError({ message: 'Supabase Storage failed to generate public URL', statusCode: 500 }, 'Public URL generation failed', supabaseSecretKey);
     }
     return url;
   }
 
   async function putVideo(filePath, { userId, mediaUuid, mimeType } = {}) {
     if (!filePath || typeof filePath !== 'string') {
-      throw new Error('filePath is required for putVideo');
+      throw toStorageError({ message: 'filePath is required for putVideo', reason: 'INVALID_INPUT' }, 'filePath is required', supabaseSecretKey);
     }
     if (!mediaUuid) {
-      throw new Error('mediaUuid is required for putVideo');
+      throw toStorageError({ message: 'mediaUuid is required for putVideo', reason: 'INVALID_INPUT' }, 'mediaUuid is required', supabaseSecretKey);
     }
 
     const cleanMime = normalizeMimeType(mimeType);
+    if (!cleanMime.startsWith('video/')) {
+      throw toStorageError(
+        { message: `Unsupported mimeType "${cleanMime || 'empty'}": must start with video/`, statusCode: 415, reason: 'UNSUPPORTED_MEDIA_TYPE' },
+        'Unsupported video mimeType',
+        supabaseSecretKey
+      );
+    }
+
+    const maxBytes = resolveMaxUploadBytes();
+    const fileStat = await fsModule.promises.stat(filePath);
+    const fileBytes = Number(fileStat.size || 0);
+    if (fileBytes > maxBytes) {
+      throw toStorageError(
+        { message: `Video size ${fileBytes} exceeds max ${maxBytes} bytes`, statusCode: 413, reason: 'FILE_TOO_LARGE' },
+        'Video exceeds 50MB limit',
+        supabaseSecretKey
+      );
+    }
+
     const ext = resolveVideoExt(cleanMime, filePath);
     const safeUser = sanitizeSegment(userId, 'user');
     const key = `videos/${safeUser}/${mediaUuid}.${ext}`;
@@ -247,20 +401,16 @@ function createSupabaseStorageAdapter(options = {}) {
         if (isStreamUnsupportedError(result.error)) {
           throw result.error;
         }
-        throw result.error instanceof Error
-          ? result.error
-          : new Error(result.error.message || 'Supabase video upload failed');
+        throw toStorageError(result.error, 'Supabase video upload failed', supabaseSecretKey);
       }
       uploadData = result?.data || { path: key };
     } catch (err) {
       if (!isStreamUnsupportedError(err)) {
-        throw err instanceof Error ? err : new Error(String(err));
+        throw toStorageError(err, 'Supabase video upload failed', supabaseSecretKey);
       }
 
       // Stream fallback: Buffer ONLY for <= 20MB; TUS resumable stream for > 20MB
-      const stat = await fsModule.promises.stat(filePath);
-      const sizeBytes = Number(stat.size || 0);
-      if (sizeBytes <= STREAM_FALLBACK_MAX_BUFFER_BYTES) {
+      if (fileBytes <= STREAM_FALLBACK_MAX_BUFFER_BYTES) {
         const buffer = await fsModule.promises.readFile(filePath);
         const fallbackRes = await client.storage.from(bucket).upload(key, buffer, {
           contentType: cleanMime,
@@ -268,18 +418,16 @@ function createSupabaseStorageAdapter(options = {}) {
           cacheControl: '31536000',
         });
         if (fallbackRes?.error) {
-          throw fallbackRes.error instanceof Error
-            ? fallbackRes.error
-            : new Error(fallbackRes.error.message || 'Supabase fallback video upload failed');
+          throw toStorageError(fallbackRes.error, 'Supabase fallback video upload failed', supabaseSecretKey);
         }
         uploadData = fallbackRes?.data || { path: key };
       } else {
         if (typeof fetchImpl !== 'function') {
-          throw new Error('TUS resumable fallback requires global fetch');
+          throw toStorageError({ message: 'TUS resumable fallback requires global fetch', statusCode: 500 }, 'TUS fetch unavailable', supabaseSecretKey);
         }
         await uploadLargeFileViaTus({
           filePath,
-          sizeBytes,
+          sizeBytes: fileBytes,
           bucket,
           key,
           contentType: cleanMime,
@@ -305,7 +453,7 @@ function createSupabaseStorageAdapter(options = {}) {
 
   async function putThumb(bufferOrDataUrl, { userId, mediaUuid } = {}) {
     if (!mediaUuid) {
-      throw new Error('mediaUuid is required for putThumb');
+      throw toStorageError({ message: 'mediaUuid is required for putThumb', reason: 'INVALID_INPUT' }, 'mediaUuid is required', supabaseSecretKey);
     }
     const buf = decodeThumbBuffer(bufferOrDataUrl);
     const safeUser = sanitizeSegment(userId, 'user');
@@ -318,9 +466,7 @@ function createSupabaseStorageAdapter(options = {}) {
     });
 
     if (result?.error) {
-      throw result.error instanceof Error
-        ? result.error
-        : new Error(result.error.message || 'Supabase thumbnail upload failed');
+      throw toStorageError(result.error, 'Supabase thumbnail upload failed', supabaseSecretKey);
     }
 
     const storedKey = result?.data?.path || key;
@@ -334,10 +480,17 @@ function createSupabaseStorageAdapter(options = {}) {
     if (!key || typeof key !== 'string') return;
     const result = await client.storage.from(bucket).remove([key]);
     if (result?.error) {
-      throw result.error instanceof Error
-        ? result.error
-        : new Error(result.error.message || 'Supabase deleteAsset failed');
+      throw toStorageError(result.error, 'Supabase deleteAsset failed', supabaseSecretKey);
     }
+  }
+
+  async function runDiagnostics() {
+    return runSupabaseDiagnostics({
+      client,
+      bucket,
+      fetchImpl,
+      secretKey: supabaseSecretKey,
+    });
   }
 
   return {
@@ -346,7 +499,44 @@ function createSupabaseStorageAdapter(options = {}) {
     putVideo,
     putThumb,
     deleteAsset,
+    runDiagnostics,
   };
+}
+
+/**
+ * Non-blocking startup self-check for Supabase storage + bucket publicity.
+ * Logs visibility clearly without throwing or leaking secrets.
+ */
+async function runStartupStorageCheck(options = {}) {
+  const logger = options.logger || console;
+  const fetchImpl = options.fetchImpl || global.fetch;
+
+  let adapter = null;
+  try {
+    adapter = createSupabaseStorageAdapter(options);
+  } catch (err) {
+    logger.error('❌ Supabase storage FAILED', err?.message || 'Missing configuration');
+    return { ok: false, skipped: true, reason: err?.message || 'Missing configuration' };
+  }
+
+  try {
+    const diag = await adapter.runDiagnostics();
+
+    if (diag.listOk) {
+      logger.log('✅ Supabase storage OK');
+    } else {
+      logger.error('❌ Supabase storage FAILED', diag.listError || 'list check failed');
+    }
+
+    if (diag.canWrite && !diag.canRead) {
+      logger.error(`❌ Bucket is private — set ${adapter.bucket} to Public`);
+    }
+
+    return diag;
+  } catch (err) {
+    logger.error('❌ Supabase storage FAILED', err?.message || 'Startup self-check failed');
+    return { ok: false, error: err?.message || 'Startup self-check failed' };
+  }
 }
 
 module.exports = {
@@ -354,5 +544,10 @@ module.exports = {
   validateSupabaseConfig,
   isStreamUnsupportedError,
   decodeThumbBuffer,
+  classifyStorageReason,
+  toStorageError,
+  runSupabaseDiagnostics,
+  runStartupStorageCheck,
   STREAM_FALLBACK_MAX_BUFFER_BYTES,
+  DEFAULT_MAX_VIDEO_BYTES,
 };

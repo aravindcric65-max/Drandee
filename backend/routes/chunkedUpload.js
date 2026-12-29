@@ -297,6 +297,41 @@ function createChunkedUploadRouter(pool, options = {}) {
   }
 
   // ───────────────────────────────────────────────────────────────
+  // 0. GET /api/upload/_diag (dev-only storage diagnostics, auth required)
+  // ───────────────────────────────────────────────────────────────
+  router.get('/_diag', auth, async (req, res) => {
+    const userId = requireAuthenticatedUser(req, res);
+    if (!userId) return;
+
+    if (process.env.NODE_ENV === 'production') {
+      return res.status(404).json({
+        success: false,
+        code: 'NOT_FOUND',
+        error: 'Diagnostic route disabled in production',
+      });
+    }
+
+    try {
+      const diag = typeof storage.runDiagnostics === 'function'
+        ? await storage.runDiagnostics()
+        : { bucket: storage.bucket || 'local-uploads', publicUrlSample: null, canWrite: false, canRead: false };
+
+      return res.status(200).json({
+        bucket: diag.bucket || 'drandee-media',
+        publicUrlSample: diag.publicUrlSample || null,
+        canWrite: Boolean(diag.canWrite),
+        canRead: Boolean(diag.canRead),
+      });
+    } catch (err) {
+      return res.status(500).json({
+        success: false,
+        code: 'DIAG_FAILED',
+        error: err?.message || 'Storage diagnostics failed',
+      });
+    }
+  });
+
+  // ───────────────────────────────────────────────────────────────
   // 1. POST /api/upload/init
   // ───────────────────────────────────────────────────────────────
   router.post('/init', auth, async (req, res) => {
@@ -639,18 +674,28 @@ function createChunkedUploadRouter(pool, options = {}) {
       const mediaUserUuid = toMediaUserUuid(userId);
       const cleanChecksum = session.checksum ? String(session.checksum) : null;
       const roundedDurationSec = Math.round(parsedDuration / 1000);
-      const mimeForRow = normalizeMimeType(session.media_type) || 'video/mp4';
+      const mimeForRow = normalizeMimeType(session.media_type);
+
+      if (!mimeForRow.startsWith('video/')) {
+        return res.status(415).json({
+          success: false,
+          code: 'UNSUPPORTED_MEDIA_TYPE',
+          error: 'Only video/* uploads are allowed on /complete',
+        });
+      }
+
+      const enforcedMaxBytes = Math.min(DEFAULT_MAX_FILE_BYTES, maxFileBytes);
 
       await streamConcatenateChunks(sessionDir, chunksTotal, assembledFilePath);
 
       const stat = await fs.promises.stat(assembledFilePath);
       const actualSizeBytes = Number(stat.size || 0);
-      if (actualSizeBytes > maxFileBytes) {
+      if (actualSizeBytes > enforcedMaxBytes) {
         await fs.promises.unlink(assembledFilePath).catch(() => {});
         return res.status(413).json({
           success: false,
           code: 'FILE_TOO_LARGE',
-          error: `Assembled file exceeds ${formatMbLabel(maxFileBytes)} maximum size limit`,
+          error: `Assembled file exceeds ${formatMbLabel(enforcedMaxBytes)} maximum size limit`,
         });
       }
 
@@ -662,11 +707,23 @@ function createChunkedUploadRouter(pool, options = {}) {
           mimeType: mimeForRow,
         });
       } catch (storageErr) {
-        console.error('Complete upload video storage error:', storageErr?.message || 'Storage upload failed');
+        const statusCode = storageErr?.statusCode ?? storageErr?.status ?? null;
+        let message = storageErr?.message || 'Storage upload failed';
+        const secretKey = process.env.SUPABASE_SECRET_KEY;
+        if (secretKey) {
+          message = String(message).split(secretKey).join('[REDACTED]');
+        }
+        const reason =
+          storageErr?.reason ||
+          (Number(statusCode) === 403 || Number(statusCode) === 401
+            ? 'PERMISSION_DENIED'
+            : 'STORAGE_ERROR');
+        console.error('[storage] putVideo failed', { message, statusCode });
         await fs.promises.unlink(assembledFilePath).catch(() => {});
         return res.status(502).json({
           success: false,
           code: 'STORAGE_UPLOAD_FAILED',
+          reason,
           error: 'Failed to store uploaded video',
         });
       }
@@ -675,9 +732,11 @@ function createChunkedUploadRouter(pool, options = {}) {
 
       const videoUrl = videoResult?.url;
       if (!videoUrl) {
+        console.error('[storage] putVideo failed', { message: 'Missing videoUrl from storage provider', statusCode: 502 });
         return res.status(502).json({
           success: false,
           code: 'STORAGE_UPLOAD_FAILED',
+          reason: 'MISSING_PUBLIC_URL',
           error: 'Storage provider did not return video URL',
         });
       }

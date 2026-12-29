@@ -130,11 +130,22 @@ const formatPost = (row) => {
   const saveCount = safeInteger(row.save_count ?? row.saves, 0);
   const viewCount = safeInteger(row.watch_count ?? row.view_count ?? row.views, 0);
 
+  const resolvedWidth = row.width ?? row.media_width ?? row.content?.width ?? null;
+  const resolvedHeight = row.height ?? row.media_height ?? row.content?.height ?? null;
+  const numericRatio =
+    Number(resolvedWidth) > 0 && Number(resolvedHeight) > 0
+      ? Number((Number(resolvedWidth) / Number(resolvedHeight)).toFixed(4))
+      : row.aspectRatio ?? row.aspect_ratio ?? row.content?.aspectRatio ?? null;
+
   return {
     id: row.id,
     type: contentType,
-    post_type: contentType,
+    post_type: row.type || contentType,
     content_type: contentType,
+    width: resolvedWidth !== null ? safeInteger(resolvedWidth, null) : null,
+    height: resolvedHeight !== null ? safeInteger(resolvedHeight, null) : null,
+    aspectRatio: numericRatio,
+    aspect_ratio: row.aspect_ratio ?? numericRatio,
     
     // Legacy flat fields for backward compatibility
     creatorId: row.user_id ?? row.creator_id ?? null,
@@ -153,6 +164,9 @@ const formatPost = (row) => {
       imageUrl: resolvedImageUrl,
       thumbnailUrl: resolvedThumbnailUrl,
       images: normalizedImages.length > 0 ? normalizedImages : undefined,
+      width: resolvedWidth !== null ? safeInteger(resolvedWidth, null) : null,
+      height: resolvedHeight !== null ? safeInteger(resolvedHeight, null) : null,
+      aspectRatio: numericRatio,
       caption: row.caption || "",
       text: row.overlay_text || row.caption || "",
     },
@@ -589,6 +603,10 @@ const createPost = async (pool, data = {}) => {
     creatorId,
     creatorName,
     videoUrl,
+    imageUrl,
+    thumbnailUrl,
+    type,
+    contentType,
     caption,
     tags,
     overlayText,
@@ -596,6 +614,13 @@ const createPost = async (pool, data = {}) => {
     startTime,
     endTime,
     region,
+    visibility,
+    category,
+    commentsEnabled,
+    reuseEnabled,
+    width,
+    height,
+    aspectRatio,
   } = data;
 
   if (!creatorId) {
@@ -606,9 +631,15 @@ const createPost = async (pool, data = {}) => {
     throw new Error("creatorName is required");
   }
 
-  if (!videoUrl) {
-    throw new Error("videoUrl is required");
+  if (!videoUrl && !imageUrl) {
+    throw new Error("videoUrl or imageUrl is required");
   }
+
+  const resolvedContentType = contentType || (imageUrl && !videoUrl ? "image" : "video");
+  const resolvedType = type || resolvedContentType;
+  const normalizedVis = ["public", "friends", "private"].includes(String(visibility || "").toLowerCase())
+    ? String(visibility).toLowerCase()
+    : "public";
 
   const postTags = Array.isArray(tags)
     ? tags
@@ -622,14 +653,23 @@ const createPost = async (pool, data = {}) => {
       user_id,
       creator_id,
       creator_name,
+      type,
+      content_type,
       video_url,
+      image_url,
+      thumbnail_url,
       caption,
       tags,
       overlay_text,
       text_position,
       start_time,
       end_time,
-      region
+      region,
+      visibility,
+      is_private,
+      category,
+      comments_enabled,
+      reuse_enabled
     )
     VALUES (
       $1,
@@ -642,14 +682,27 @@ const createPost = async (pool, data = {}) => {
       $7,
       $8,
       $9,
-      $10
+      $10,
+      $11,
+      $12,
+      $13,
+      $14,
+      $15,
+      $16,
+      $17,
+      $18,
+      $19
     )
     RETURNING *
     `,
     [
       creatorId,
       creatorName,
-      normalizeMediaUrl(videoUrl),
+      resolvedType,
+      resolvedContentType,
+      videoUrl ? normalizeMediaUrl(videoUrl) : null,
+      imageUrl ? normalizeMediaUrl(imageUrl) : null,
+      thumbnailUrl ? normalizeMediaUrl(thumbnailUrl) : null,
       caption || null,
       postTags,
       overlayText || null,
@@ -660,11 +713,19 @@ const createPost = async (pool, data = {}) => {
         ? null
         : safeFloat(endTime, 0),
       region || "local",
+      normalizedVis,
+      normalizedVis === "private",
+      category || null,
+      commentsEnabled !== false,
+      reuseEnabled !== false,
     ]
   );
 
   return formatPost({
     ...result.rows[0],
+    width: width ?? null,
+    height: height ?? null,
+    aspect_ratio: aspectRatio ?? null,
     has_respected: false,
     is_following_creator: false,
   });
