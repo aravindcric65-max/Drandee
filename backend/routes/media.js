@@ -2,33 +2,9 @@ const express = require('express');
 
 module.exports = (pool) => {
 const router = express.Router();
-const crypto = require('crypto');
-
-// ImageKit configuration — lazy/optional init to avoid startup crash when env vars are absent
-const ImageKit = require('imagekit');
-const IMAGEKIT_CONFIGURED = !!(
-  process.env.IMAGEKIT_PUBLIC_KEY &&
-  process.env.IMAGEKIT_PRIVATE_KEY &&
-  process.env.IMAGEKIT_URL_ENDPOINT
-);
-let imagekit = null;
-if (IMAGEKIT_CONFIGURED) {
-  imagekit = new ImageKit({
-    publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
-    privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
-    urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
-  });
-} else {
-  console.warn('[media] ImageKit not configured — upload signature routes will return 503');
-}
 
 // Middleware
 const authMiddleware = require('../middleware/auth');
-const {
-  signatureRateLimiter,
-  signatureCorsGuard,
-  createUploadSignatureHandler,
-} = require('../utils/imagekitSignature');
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -49,14 +25,13 @@ function getMediaCleanupQueue() {
   return mediaCleanupQueue;
 }
 
-// POST /api/media/upload-signature (delegates to shared short-lived HMAC-SHA1 upload signer)
-router.post(
-  '/upload-signature',
-  signatureCorsGuard,
-  authMiddleware,
-  signatureRateLimiter,
-  createUploadSignatureHandler(pool)
-);
+// POST /api/media/upload-signature — retired in favor of Phase 1 /api/upload
+router.post('/upload-signature', (req, res) => {
+  return res.status(410).json({
+    success: false,
+    error: 'ImageKit uploads are retired. Use /api/upload.',
+  });
+});
 
 // POST /api/media
 router.post('/', authMiddleware, async (req, res) => {

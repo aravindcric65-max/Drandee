@@ -1,16 +1,7 @@
 const { pool } = require('../../config/database');
-const ImageKit = require('imagekit');
+const { getImageKit } = require('../../config/imagekit');
 const fs = require('fs');
 const path = require('path');
-
-let imagekit = null;
-if (process.env.IMAGEKIT_PUBLIC_KEY && process.env.IMAGEKIT_PRIVATE_KEY && process.env.IMAGEKIT_URL_ENDPOINT) {
-  imagekit = new ImageKit({
-    publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
-    privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
-    urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
-  });
-}
 
 /**
  * Job data expects:
@@ -24,6 +15,7 @@ module.exports = async function mediaCleanup(jobData) {
   if (!mediaId) throw new Error("mediaId is required for cleanup job");
 
   // Determine storage type and delete physical file
+  const imagekit = storage_provider === 'imagekit' ? getImageKit() : null;
   if (storage_provider === 'imagekit' && imagekit && provider_file_id) {
     try {
       await new Promise((resolve, reject) => {
