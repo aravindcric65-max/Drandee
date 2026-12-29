@@ -1,8 +1,14 @@
 'use strict';
 
 const express = require('express');
+const {
+  cleanEnvString,
+  decodeSupabaseKeyRole,
+  getStoredStorage,
+  isValidServiceKey,
+} = require('../lib/storage');
 
-module.exports = (pool, redisClient) => {
+module.exports = (pool, redisClient, options = {}) => {
   const router = express.Router();
 
   /**
@@ -56,6 +62,58 @@ module.exports = (pool, redisClient) => {
       db: 'down',
       redis: redisStatus,
     });
+  });
+
+  /**
+   * Safe Public Storage Probe
+   * GET /health/storage or /api/health/storage
+   * Returns { storage: 'ready' | 'disabled' | 'error', keyRole } without secrets.
+   */
+  router.get('/storage', async (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+
+    const rawUrl = cleanEnvString(process.env.SUPABASE_URL);
+    const rawKey = cleanEnvString(process.env.SUPABASE_SERVICE_ROLE_KEY);
+    const keyRole = decodeSupabaseKeyRole(rawKey);
+    const storageOverride = options.getStorage ? options.getStorage() : undefined;
+    const storage = storageOverride !== undefined ? storageOverride : getStoredStorage();
+
+    if (!storage || (process.env.NODE_ENV === 'production' && (!rawUrl || !isValidServiceKey(rawKey)))) {
+      return res.status(200).json({
+        storage: 'disabled',
+        keyRole,
+      });
+    }
+
+    if (!rawUrl && storage.provider === 'local' && !rawKey) {
+      return res.status(200).json({
+        storage: 'disabled',
+        keyRole: 'unknown',
+      });
+    }
+
+    try {
+      if (typeof storage.runDiagnostics === 'function') {
+        const diag = await storage.runDiagnostics();
+        if (!diag.configured) {
+          return res.status(200).json({ storage: 'disabled', keyRole: diag.keyRole || keyRole });
+        }
+        const ok = diag.detectedReason === 'NONE' || (diag.listOk && diag.canWrite);
+        return res.status(200).json({
+          storage: ok ? 'ready' : 'error',
+          keyRole: diag.keyRole || keyRole,
+        });
+      }
+      return res.status(200).json({
+        storage: 'ready',
+        keyRole,
+      });
+    } catch {
+      return res.status(200).json({
+        storage: 'error',
+        keyRole,
+      });
+    }
   });
 
   /**

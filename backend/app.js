@@ -71,7 +71,11 @@ const IS_PROD = NODE_ENV === 'production';
 const IS_DEV = !IS_PROD;
 
 if (IS_PROD) {
-  require('./lib/storage').assertStorageConfigured();
+  try {
+    require('./lib/storage').assertStorageConfigured();
+  } catch (storageCfgErr) {
+    console.warn(storageCfgErr?.message || '⚠️ Supabase Storage not ready. Storage will be disabled.');
+  }
 }
 
 app.set('db', pool);

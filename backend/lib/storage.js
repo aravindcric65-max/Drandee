@@ -6,6 +6,9 @@ const {
   createSupabaseStorageAdapter,
   decodeThumbBuffer,
   validateSupabaseConfig,
+  cleanEnvString,
+  formatKeyPrefix,
+  isValidServiceKey,
   runStartupStorageCheck,
   runStorageDoctor,
   decodeSupabaseKeyRole,
@@ -169,6 +172,51 @@ function assertStorageConfigured(env = process.env) {
 }
 
 let cachedDefault = null;
+let cachedSignature = null;
+
+function getStoredStorage(options = {}) {
+  if (Object.keys(options).length > 0 && (options.supabaseUrl || options.supabaseServiceRoleKey || options.client)) {
+    try {
+      return createSupabaseStorageAdapter(options);
+    } catch {
+      return null;
+    }
+  }
+
+  const isProd = process.env.NODE_ENV === 'production';
+  const requested = options.provider || process.env.STORAGE_PROVIDER;
+  const usesSupabase = isProd || requested === 'supabase';
+
+  if (usesSupabase) {
+    const rawUrl = cleanEnvString(options.supabaseUrl ?? process.env.SUPABASE_URL);
+    const rawKey = cleanEnvString(options.supabaseServiceRoleKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY);
+    const rawBucket = cleanEnvString(options.bucket ?? process.env.SUPABASE_BUCKET) || 'drandee-media';
+    if (!rawUrl || !isValidServiceKey(rawKey)) {
+      return null;
+    }
+    const sig = `${rawUrl}|${rawKey}|${rawBucket}`;
+    if (!cachedDefault || cachedSignature !== sig) {
+      try {
+        cachedDefault = createSupabaseStorageAdapter(options);
+        cachedSignature = sig;
+      } catch {
+        return null;
+      }
+    }
+    return cachedDefault;
+  }
+
+  const rawKey = cleanEnvString(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  if (rawKey && !isValidServiceKey(rawKey)) {
+    return null;
+  }
+
+  if (!cachedDefault || cachedSignature !== 'local') {
+    cachedDefault = createStorageAdapter(options);
+    cachedSignature = 'local';
+  }
+  return cachedDefault;
+}
 
 function getStorage(options = {}) {
   if (Object.keys(options).length > 0) {
@@ -185,6 +233,7 @@ function getStorage(options = {}) {
 
 function resetDefaultStorage() {
   cachedDefault = null;
+  cachedSignature = null;
 }
 
 async function putVideo(filePath, meta) {
@@ -213,6 +262,7 @@ module.exports = {
   deleteAsset,
   assetExists,
   getStorage,
+  getStoredStorage,
   resetDefaultStorage,
   createStorageAdapter,
   createLocalStorageAdapter,
@@ -221,4 +271,7 @@ module.exports = {
   runStartupStorageCheck,
   runStorageDoctor,
   decodeSupabaseKeyRole,
+  isValidServiceKey,
+  cleanEnvString,
+  formatKeyPrefix,
 };
