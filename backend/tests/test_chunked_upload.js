@@ -989,8 +989,11 @@ async function runTests() {
           process.env.SUPABASE_SERVICE_ROLE_KEY = makeJwt('anon');
           assert.throws(
             () => assertStorageConfigured(),
-            /Wrong key: use the service_role secret/
+            /Supabase key role is anon\. Storage is disabled\./
           );
+
+          process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_new_key_valid';
+          assert.doesNotThrow(() => assertStorageConfigured());
 
           process.env.SUPABASE_SERVICE_ROLE_KEY = makeJwt('service_role');
           assert.doesNotThrow(() => assertStorageConfigured());
@@ -999,7 +1002,7 @@ async function runTests() {
           if (prevEnv.SUPABASE_URL === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevEnv.SUPABASE_URL;
           if (prevEnv.SUPABASE_SERVICE_ROLE_KEY === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevEnv.SUPABASE_SERVICE_ROLE_KEY;
         }
-        console.log('PASS 10: production missing-env and wrong-key-role throw clear startup error');
+        console.log('PASS 10: storage config accepts sb_secret_ and service_role JWT, rejects anon key cleanly');
       } finally {
         if (origSupa) require.cache[supaPkgPath] = origSupa;
         else delete require.cache[supaPkgPath];

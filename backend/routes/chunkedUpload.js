@@ -7,9 +7,11 @@ const path = require('path');
 const defaultAuthMiddleware = require('../middleware/auth');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
 const {
-  createStorageAdapter,
+  getStoredStorage,
   runStorageDoctor,
   decodeSupabaseKeyRole,
+  isValidServiceKey,
+  cleanEnvString,
 } = require('../lib/storage');
 const { createSharedPostLimiter, sharedUploadAndPostLimiter } = require('../utils/textPostModeration');
 
@@ -185,12 +187,9 @@ function createChunkedUploadRouter(pool, options = {}) {
   const uploadDir = options.uploadDir || path.join(__dirname, '../uploads');
   const publicMediaBase = options.publicMediaBase;
   const limiter = options.rateLimiter || (options.now ? createSharedPostLimiter({ now }) : sharedUploadAndPostLimiter);
-  let resolvedStorage = options.storage || null;
   function resolveStorage() {
-    if (!resolvedStorage) {
-      resolvedStorage = createStorageAdapter({ uploadDir, publicMediaBase });
-    }
-    return resolvedStorage;
+    if (options.storage) return options.storage;
+    return getStoredStorage({ uploadDir, publicMediaBase });
   }
   const maxFileBytes = resolveMaxFileBytes(options);
   const maxDurationMs = resolveMaxDurationMs(options);
@@ -282,11 +281,26 @@ function createChunkedUploadRouter(pool, options = {}) {
 
     try {
       const envKeyRole = decodeSupabaseKeyRole(process.env.SUPABASE_SERVICE_ROLE_KEY);
-      const bucketDefault = String(process.env.SUPABASE_BUCKET || 'drandee-media').trim() || 'drandee-media';
+      const envKeyValid = isValidServiceKey(process.env.SUPABASE_SERVICE_ROLE_KEY);
+      const bucketDefault = cleanEnvString(process.env.SUPABASE_BUCKET) || 'drandee-media';
 
       let diag;
-      try {
-        const storage = resolveStorage();
+      const storage = resolveStorage();
+      if (!storage) {
+        const doctorRes = await runStorageDoctor({
+          logger: { log: () => {}, error: () => {} },
+        });
+        diag = {
+          bucket: doctorRes.bucket || bucketDefault,
+          configured: false,
+          keyRole: envKeyRole,
+          canWrite: false,
+          canRead: false,
+          publicUrlOk: false,
+          detectedReason:
+            doctorRes.detectedReason || (envKeyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY'),
+        };
+      } else {
         diag = typeof storage.runDiagnostics === 'function'
           ? await storage.runDiagnostics()
           : {
@@ -298,33 +312,20 @@ function createChunkedUploadRouter(pool, options = {}) {
               publicUrlOk: false,
               detectedReason: 'NONE',
             };
-      } catch (cfgErr) {
-        const doctorRes = await runStorageDoctor({
-          logger: { log: () => {}, error: () => {} },
-        });
-        diag = {
-          bucket: doctorRes.bucket || bucketDefault,
-          configured: false,
-          keyRole: envKeyRole,
-          canWrite: false,
-          canRead: false,
-          publicUrlOk: false,
-          detectedReason: cfgErr?.reason || doctorRes.detectedReason || 'WRONG_KEY_ROLE',
-        };
       }
 
-      if (process.env.NODE_ENV === 'production' && (!process.env.SUPABASE_SERVICE_ROLE_KEY || envKeyRole !== 'service_role') && !options.storage) {
+      if (process.env.NODE_ENV === 'production' && (!envKeyValid) && !options.storage) {
         diag = {
           ...diag,
           configured: false,
           keyRole: envKeyRole,
-          detectedReason: 'WRONG_KEY_ROLE',
+          detectedReason: envKeyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY',
         };
       }
 
       return res.status(200).json({
         bucket: diag.bucket || bucketDefault,
-        configured: Boolean(diag.configured ?? (Boolean(process.env.SUPABASE_URL) && envKeyRole === 'service_role')),
+        configured: Boolean(diag.configured ?? (Boolean(cleanEnvString(process.env.SUPABASE_URL)) && envKeyValid)),
         canWrite: Boolean(diag.canWrite),
         canRead: Boolean(diag.canRead),
         publicUrlOk: Boolean(diag.publicUrlOk ?? diag.canRead),
@@ -708,21 +709,15 @@ function createChunkedUploadRouter(pool, options = {}) {
         });
       }
 
-      let storage;
-      try {
-        storage = resolveStorage();
-      } catch (cfgErr) {
-        const statusCode = cfgErr?.statusCode ?? cfgErr?.status ?? 503;
-        let message = cfgErr?.message || 'Storage is not configured';
-        const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-        if (secretKey) {
-          message = String(message).split(secretKey).join('[REDACTED]');
-        }
+      const storage = resolveStorage();
+      if (!storage) {
+        const envKeyRole = decodeSupabaseKeyRole(process.env.SUPABASE_SERVICE_ROLE_KEY);
+        const reason = envKeyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY';
         console.error('[storage] FAIL', {
-          reason: cfgErr?.reason || 'STORAGE_NOT_READY',
-          statusCode,
-          message,
-          bucket: process.env.SUPABASE_BUCKET || 'drandee-media',
+          reason,
+          statusCode: 503,
+          message: 'Storage is disabled or not ready',
+          bucket: cleanEnvString(process.env.SUPABASE_BUCKET) || 'drandee-media',
           key: `videos/${mediaUserUuid}/${mediaUuid}${videoExt}`,
           bytes: actualSizeBytes,
           mime: mimeForRow,

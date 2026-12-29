@@ -4,7 +4,7 @@ const defaultAuthMiddleware = require("../middleware/auth");
 const { createPost, getPostById, getPostsByCreator } = require("../models/postModel");
 const { createPrivacyAudit } = require("../middleware/audit");
 const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
-const { createStorageAdapter } = require("../lib/storage");
+const { getStoredStorage } = require("../lib/storage");
 const { toMediaUserUuid } = require("./chunkedUpload");
 const { enqueuePublishPost } = require("../worker/jobs/publishPost");
 const {
@@ -173,7 +173,7 @@ module.exports = (pool, options = {}) => {
   const router = express.Router();
   const authMiddleware = options.authMiddleware || defaultAuthMiddleware;
   const postLimiter = options.rateLimiter || sharedUploadAndPostLimiter;
-  const storage = options.storage || createStorageAdapter();
+  const resolvePostStorage = () => options.storage || getStoredStorage();
   const duplicateNow = options.now || (() => Date.now());
 
     const enqueuePublish = options.enqueuePublish || enqueuePublishPost;
@@ -316,8 +316,17 @@ module.exports = (pool, options = {}) => {
             return res.status(400).json({ success: false, error: checked.error });
           }
         }
+        const postStorage = resolvePostStorage();
+        if (!postStorage) {
+          return res.status(503).json({
+            success: false,
+            code: "STORAGE_NOT_READY",
+            reason: "STORAGE_NOT_READY",
+            error: "Uploads are temporarily unavailable. Please try again shortly.",
+          });
+        }
         for (const item of imageDataUrls) {
-          const uploaded = await storage.putThumb(item.trim(), {
+          const uploaded = await postStorage.putThumb(item.trim(), {
             userId: toMediaUserUuid(userId),
             mediaUuid: crypto.randomUUID(),
           });
@@ -330,7 +339,16 @@ module.exports = (pool, options = {}) => {
             return res.status(400).json({ success: false, error: checked.error });
           }
         }
-        const uploadedPhoto = await storage.putThumb(imageDataUrl, {
+        const postStorage = resolvePostStorage();
+        if (!postStorage) {
+          return res.status(503).json({
+            success: false,
+            code: "STORAGE_NOT_READY",
+            reason: "STORAGE_NOT_READY",
+            error: "Uploads are temporarily unavailable. Please try again shortly.",
+          });
+        }
+        const uploadedPhoto = await postStorage.putThumb(imageDataUrl, {
           userId: toMediaUserUuid(userId),
           mediaUuid: crypto.randomUUID(),
         });

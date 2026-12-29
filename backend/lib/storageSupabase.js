@@ -50,21 +50,51 @@ function sanitizeErrorMessage(rawMessage, secretKey) {
   return msg;
 }
 
-function decodeSupabaseKeyRole(rawKey) {
-  const key = String(rawKey || '').trim();
-  if (!key) return 'unknown';
-  const parts = key.split('.');
-  if (parts.length !== 3 || !parts[1]) return 'unknown';
-  try {
-    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
-    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
-    const payload = JSON.parse(Buffer.from(b64 + pad, 'base64').toString('utf8'));
-    if (payload && payload.role === 'service_role') return 'service_role';
-    if (payload && payload.role === 'anon') return 'anon';
-    return 'unknown';
-  } catch {
-    return 'unknown';
+function cleanEnvString(rawValue) {
+  let s = String(rawValue ?? '').replace(/[\r\n]+/g, '').trim();
+  if (
+    (s.startsWith('"') && s.endsWith('"') && s.length >= 2) ||
+    (s.startsWith("'") && s.endsWith("'") && s.length >= 2)
+  ) {
+    s = s.slice(1, -1).trim();
   }
+  return s;
+}
+
+function formatKeyPrefix(rawKey) {
+  const clean = cleanEnvString(rawKey);
+  if (!clean) return '(empty)';
+  return `${clean.slice(0, 10)}…`;
+}
+
+function decodeSupabaseKeyRole(rawKey) {
+  const key = cleanEnvString(rawKey);
+  if (!key) return 'unknown';
+  if (key.startsWith('sb_secret_')) return 'service_role';
+  if (key.startsWith('sb_publishable_')) return 'anon';
+  if (key.startsWith('eyJ')) {
+    const parts = key.split('.');
+    if (parts.length !== 3 || !parts[1]) return 'unknown';
+    try {
+      const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+      const payload = JSON.parse(Buffer.from(b64 + pad, 'base64').toString('utf8'));
+      return (payload && payload.role) || 'unknown';
+    } catch {
+      return 'unknown';
+    }
+  }
+  return 'unknown';
+}
+
+function isValidServiceKey(rawKey) {
+  const key = cleanEnvString(rawKey);
+  if (!key) return false;
+  if (key.startsWith('sb_secret_')) return true;
+  if (key.startsWith('eyJ')) {
+    return decodeSupabaseKeyRole(key) === 'service_role';
+  }
+  return false;
 }
 
 function classifyStorageReason(errLike, statusCode) {
@@ -153,9 +183,9 @@ function decodeThumbBuffer(bufferOrDataUrl) {
 }
 
 function validateSupabaseConfig(env = process.env) {
-  const supabaseUrl = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const supabaseServiceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
-  const bucket = String(env.SUPABASE_BUCKET || 'drandee-media').trim() || 'drandee-media';
+  const supabaseUrl = cleanEnvString(env.SUPABASE_URL).replace(/\/+$/, '');
+  const supabaseServiceRoleKey = cleanEnvString(env.SUPABASE_SERVICE_ROLE_KEY);
+  const bucket = cleanEnvString(env.SUPABASE_BUCKET) || 'drandee-media';
 
   const missing = [];
   if (!supabaseUrl) missing.push('SUPABASE_URL');
@@ -165,14 +195,14 @@ function validateSupabaseConfig(env = process.env) {
     const err = new Error(
       `Missing required Supabase Storage environment variables: ${missing.join(', ')}`
     );
-    err.reason = 'WRONG_KEY_ROLE';
+    err.reason = 'STORAGE_NOT_READY';
     throw err;
   }
 
   const keyRole = decodeSupabaseKeyRole(supabaseServiceRoleKey);
-  if (keyRole !== 'service_role') {
-    const err = new Error('❌ Wrong key: use the service_role secret');
-    err.reason = 'WRONG_KEY_ROLE';
+  if (!isValidServiceKey(supabaseServiceRoleKey)) {
+    const err = new Error(`⚠️ Supabase key role is ${keyRole}. Storage is disabled.`);
+    err.reason = keyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY';
     throw err;
   }
 
@@ -300,7 +330,7 @@ async function runSupabaseDiagnostics({
 } = {}) {
   const sampleKey = 'health/check.txt';
   const keyRole = providedKeyRole || decodeSupabaseKeyRole(secretKey);
-  const configured = Boolean(client && keyRole === 'service_role');
+  const configured = Boolean(client && (keyRole === 'service_role' || isValidServiceKey(secretKey)));
   let publicUrlSample = null;
   let canWrite = false;
   let canRead = false;
@@ -320,11 +350,11 @@ async function runSupabaseDiagnostics({
       canWrite: false,
       canRead: false,
       publicUrlOk: false,
-      detectedReason: 'WRONG_KEY_ROLE',
+      detectedReason: keyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY',
       publicUrlSample: null,
       listOk: false,
-      listError: 'Supabase service_role key missing or wrong role',
-      writeError: 'Supabase service_role key missing or wrong role',
+      listError: 'Supabase service_role/secret key missing or invalid',
+      writeError: 'Supabase service_role/secret key missing or invalid',
       publicHttpStatus: null,
     };
   }
@@ -437,10 +467,10 @@ function createSupabaseStorageAdapter(options = {}) {
   const providedKey = options.supabaseServiceRoleKey ?? options.supabaseSecretKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
   const envConfig = options.client
     ? {
-        supabaseUrl: String(options.supabaseUrl || process.env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
-        supabaseServiceRoleKey: String(providedKey || '').trim(),
+        supabaseUrl: cleanEnvString(options.supabaseUrl || process.env.SUPABASE_URL).replace(/\/+$/, ''),
+        supabaseServiceRoleKey: cleanEnvString(providedKey),
         keyRole: decodeSupabaseKeyRole(providedKey),
-        bucket: String(options.bucket || process.env.SUPABASE_BUCKET || 'drandee-media').trim() || 'drandee-media',
+        bucket: cleanEnvString(options.bucket || process.env.SUPABASE_BUCKET) || 'drandee-media',
       }
     : validateSupabaseConfig({
         SUPABASE_URL: options.supabaseUrl ?? process.env.SUPABASE_URL,
@@ -654,7 +684,8 @@ function createSupabaseStorageAdapter(options = {}) {
 }
 
 const FIX_HINTS = {
-  WRONG_KEY_ROLE: 'Fix hint: Set SUPABASE_URL and a service_role JWT key in SUPABASE_SERVICE_ROLE_KEY on Render.',
+  WRONG_KEY_ROLE: 'Fix hint: Paste the service_role or sb_secret_ key in SUPABASE_SERVICE_ROLE_KEY on Render.',
+  STORAGE_NOT_READY: 'Fix hint: Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (sb_secret_... or service_role JWT) on Render.',
   BUCKET_NOT_FOUND: 'Fix hint: Create public bucket in Supabase Dashboard -> Storage matching SUPABASE_BUCKET.',
   BUCKET_PRIVATE: 'Fix hint: Mark the Supabase Storage bucket as Public in Storage -> Bucket settings.',
   PERMISSION_DENIED: 'Fix hint: Verify SUPABASE_SERVICE_ROLE_KEY and Supabase Storage policies.',
@@ -684,10 +715,12 @@ function formatDoctorBox(diag) {
  */
 async function runStorageDoctor(options = {}) {
   const logger = options.logger || console;
-  const bucket = String(options.bucket || process.env.SUPABASE_BUCKET || 'drandee-media').trim() || 'drandee-media';
-  const rawKey = options.supabaseServiceRoleKey ?? options.supabaseSecretKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const bucket = cleanEnvString(options.bucket || process.env.SUPABASE_BUCKET) || 'drandee-media';
+  const rawKey = cleanEnvString(
+    options.supabaseServiceRoleKey ?? options.supabaseSecretKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY
+  );
   const keyRole = decodeSupabaseKeyRole(rawKey);
-  const rawUrl = String(options.supabaseUrl ?? process.env.SUPABASE_URL ?? '').trim();
+  const rawUrl = cleanEnvString(options.supabaseUrl ?? process.env.SUPABASE_URL);
 
   let adapter = null;
   try {
@@ -695,12 +728,12 @@ async function runStorageDoctor(options = {}) {
   } catch (err) {
     const diag = {
       bucket,
-      configured: Boolean(rawUrl && keyRole === 'service_role'),
+      configured: Boolean(rawUrl && isValidServiceKey(rawKey)),
       keyRole,
       canWrite: false,
       canRead: false,
       publicUrlOk: false,
-      detectedReason: 'WRONG_KEY_ROLE',
+      detectedReason: keyRole === 'anon' ? 'WRONG_KEY_ROLE' : 'STORAGE_NOT_READY',
       publicUrlSample: null,
       listOk: false,
       listError: err?.message || 'Missing configuration',
@@ -753,7 +786,10 @@ const runStartupStorageCheck = runStorageDoctor;
 module.exports = {
   createSupabaseStorageAdapter,
   validateSupabaseConfig,
+  cleanEnvString,
+  formatKeyPrefix,
   decodeSupabaseKeyRole,
+  isValidServiceKey,
   isStreamUnsupportedError,
   decodeThumbBuffer,
   classifyStorageReason,
