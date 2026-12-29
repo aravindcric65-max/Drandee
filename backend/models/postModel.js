@@ -58,6 +58,11 @@ const safeTags = (value) => {
 
 
 const determineContentType = (row) => {
+  const rawPostType = String(row.post_type || "").toLowerCase();
+  if (rawPostType === "text" || rawPostType === "poll") {
+    return "text";
+  }
+
   // Check database content_type first
   if (row.content_type) {
     if (row.content_type === 'photo') return 'image';
@@ -74,7 +79,9 @@ const determineContentType = (row) => {
   const hasText = row.type === 'text' || 
                   row.type === 'discussion' ||
                   row.post_type === 'text' || 
-                  row.post_type === 'discussion';
+                  row.post_type === 'poll' ||
+                  row.post_type === 'discussion' ||
+                  Boolean(row.text_body);
 
   if (row.type === 'carousel' || row.post_type === 'carousel') return 'carousel';
   if (hasVideo) return 'video';
@@ -108,6 +115,19 @@ const safeImages = (value) => {
 };
 
 
+const parseJsonField = (value) => {
+  if (!value) return null;
+  if (typeof value === "object") return value;
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+};
+
 const formatPost = (row) => {
   if (!row) {
     return null;
@@ -123,6 +143,24 @@ const formatPost = (row) => {
   const resolvedThumbnailUrl =
     normalizeMediaUrl(row.thumbnail_url || row.content?.thumbnailUrl || row.content?.thumbnail_url) ||
     (contentType === "image" || contentType === "carousel" ? resolvedImageUrl : null);
+
+  const parsedPoll = parseJsonField(row.poll_data);
+  const viewerVoteRaw = row.viewer_vote ?? row.user_vote ?? parsedPoll?.userVote ?? null;
+  const viewerVote =
+    viewerVoteRaw !== null && viewerVoteRaw !== undefined && Number.isInteger(Number(viewerVoteRaw))
+      ? Number(viewerVoteRaw)
+      : null;
+  const normalizedPoll = parsedPoll
+    ? {
+        ...parsedPoll,
+        expiresAt: row.poll_expires_at || parsedPoll.expiresAt || null,
+        userVote: viewerVote,
+      }
+    : null;
+  const parsedLinkPreview = parseJsonField(row.link_preview);
+  const resolvedTextBody = row.text_body ?? row.textBody ?? null;
+  const resolvedReplyPolicy = row.reply_policy || row.replyPolicy || (row.comments_enabled === false ? "no_one" : "everyone");
+  const resolvedPostType = row.post_type || row.type || contentType;
 
   const respectCount = safeInteger(row.total_respects ?? row.respects, 0);
   const commentCount = safeInteger(row.comment_count ?? row.comments, 0);
@@ -140,8 +178,13 @@ const formatPost = (row) => {
   return {
     id: row.id,
     type: contentType,
-    post_type: row.type || contentType,
+    post_type: resolvedPostType,
     content_type: contentType,
+    text_body: resolvedTextBody,
+    poll_data: normalizedPoll,
+    poll_expires_at: row.poll_expires_at || normalizedPoll?.expiresAt || null,
+    link_preview: parsedLinkPreview,
+    reply_policy: resolvedReplyPolicy,
     width: resolvedWidth !== null ? safeInteger(resolvedWidth, null) : null,
     height: resolvedHeight !== null ? safeInteger(resolvedHeight, null) : null,
     aspectRatio: numericRatio,
@@ -167,8 +210,8 @@ const formatPost = (row) => {
       width: resolvedWidth !== null ? safeInteger(resolvedWidth, null) : null,
       height: resolvedHeight !== null ? safeInteger(resolvedHeight, null) : null,
       aspectRatio: numericRatio,
-      caption: row.caption || "",
-      text: row.overlay_text || row.caption || "",
+      caption: row.caption || resolvedTextBody || "",
+      text: resolvedTextBody || row.overlay_text || row.caption || "",
     },
     
     creator: {
@@ -191,7 +234,9 @@ const formatPost = (row) => {
 
     // Flat engagement fields for backward compatibility with feedRanker & UI readers
     totalRespects: respectCount,
+    likeCount: respectCount,
     comments: commentCount,
+    commentCount,
     shares: shareCount,
     saves: saveCount,
     views: viewCount,
@@ -476,6 +521,22 @@ const getPostsByCreator = async (
       END AS is_following_creator
 
 
+      CASE
+        WHEN $2::int IS NULL THEN NULL
+        ELSE (
+          SELECT pv.option_index
+          FROM post_votes pv
+          WHERE pv.post_id = p.id
+            AND pv.user_id = $2
+          LIMIT 1
+        )
+      END AS viewer_vote,
+
+      u.username AS creator_username,
+      u.name AS creator_display_name,
+      u.profile_pic AS creator_avatar,
+      u.identity_level AS creator_identity_level
+
     FROM posts p
     LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
     WHERE p.user_id = $1
@@ -550,6 +611,22 @@ const getPostById = async (
       END AS is_following_creator
 
 
+      CASE
+        WHEN $2::int IS NULL THEN NULL
+        ELSE (
+          SELECT pv.option_index
+          FROM post_votes pv
+          WHERE pv.post_id = p.id
+            AND pv.user_id = $2
+          LIMIT 1
+        )
+      END AS viewer_vote,
+
+      u.username AS creator_username,
+      u.name AS creator_display_name,
+      u.profile_pic AS creator_avatar,
+      u.identity_level AS creator_identity_level
+
     FROM posts p
     LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
     WHERE p.id = $1
@@ -605,9 +682,17 @@ const createPost = async (pool, data = {}) => {
     videoUrl,
     imageUrl,
     thumbnailUrl,
+    images,
     type,
+    postType,
     contentType,
     caption,
+    textBody,
+    pollData,
+    pollExpiresAt,
+    linkPreview,
+    replyPolicy,
+    moderationStatus,
     tags,
     overlayText,
     textPosition,
@@ -631,12 +716,26 @@ const createPost = async (pool, data = {}) => {
     throw new Error("creatorName is required");
   }
 
-  if (!videoUrl && !imageUrl) {
+  const normalizedPostType = ["video", "photo", "text", "poll"].includes(String(postType || "").toLowerCase())
+    ? String(postType).toLowerCase()
+    : contentType === "text"
+    ? "text"
+    : imageUrl && !videoUrl
+    ? "photo"
+    : "video";
+  const isTextPostType = normalizedPostType === "text" || normalizedPostType === "poll" || contentType === "text";
+
+  if (!isTextPostType && !videoUrl && !imageUrl) {
     throw new Error("videoUrl or imageUrl is required");
   }
 
-  const resolvedContentType = contentType || (imageUrl && !videoUrl ? "image" : "video");
-  const resolvedType = type || resolvedContentType;
+  const resolvedContentType = contentType || (isTextPostType ? "text" : imageUrl && !videoUrl ? "image" : "video");
+  const resolvedType = type || (isTextPostType ? normalizedPostType : resolvedContentType);
+  const normalizedReplyPolicy = ["everyone", "friends", "no_one"].includes(String(replyPolicy || "").toLowerCase())
+    ? String(replyPolicy).toLowerCase()
+    : commentsEnabled === false
+    ? "no_one"
+    : "everyone";
   const normalizedVis = ["public", "friends", "private"].includes(String(visibility || "").toLowerCase())
     ? String(visibility).toLowerCase()
     : "public";
@@ -647,6 +746,16 @@ const createPost = async (pool, data = {}) => {
         .filter(Boolean)
     : [];
 
+  const normalizedImagesList = Array.isArray(images) && images.length > 0
+    ? images.map((img) => normalizeMediaUrl(typeof img === "string" ? img : img?.url)).filter(Boolean)
+    : null;
+  const resolvedPrimaryImage = imageUrl
+    ? normalizeMediaUrl(imageUrl)
+    : normalizedImagesList && normalizedImagesList.length > 0
+    ? normalizedImagesList[0]
+    : null;
+  const resolvedModerationStatus = moderationStatus || "approved";
+
   const result = await pool.query(
     `
     INSERT INTO posts (
@@ -654,11 +763,19 @@ const createPost = async (pool, data = {}) => {
       creator_id,
       creator_name,
       type,
+      post_type,
       content_type,
       video_url,
       image_url,
       thumbnail_url,
+      images,
       caption,
+      text_body,
+      poll_data,
+      poll_expires_at,
+      link_preview,
+      reply_policy,
+      moderation_status,
       tags,
       overlay_text,
       text_position,
@@ -691,7 +808,15 @@ const createPost = async (pool, data = {}) => {
       $16,
       $17,
       $18,
-      $19
+      $19,
+      $20,
+      $21,
+      $22,
+      $23,
+      $24,
+      $25,
+      $26,
+      $27
     )
     RETURNING *
     `,
@@ -699,11 +824,19 @@ const createPost = async (pool, data = {}) => {
       creatorId,
       creatorName,
       resolvedType,
+      normalizedPostType,
       resolvedContentType,
       videoUrl ? normalizeMediaUrl(videoUrl) : null,
-      imageUrl ? normalizeMediaUrl(imageUrl) : null,
+      resolvedPrimaryImage,
       thumbnailUrl ? normalizeMediaUrl(thumbnailUrl) : null,
-      caption || null,
+      normalizedImagesList ? JSON.stringify(normalizedImagesList) : null,
+      caption || textBody || null,
+      textBody || null,
+      pollData ? JSON.stringify(pollData) : null,
+      pollExpiresAt || null,
+      linkPreview ? JSON.stringify(linkPreview) : null,
+      normalizedReplyPolicy,
+      resolvedModerationStatus,
       postTags,
       overlayText || null,
       textPosition || "center",
@@ -716,7 +849,7 @@ const createPost = async (pool, data = {}) => {
       normalizedVis,
       normalizedVis === "private",
       category || null,
-      commentsEnabled !== false,
+      normalizedReplyPolicy !== "no_one" && commentsEnabled !== false,
       reuseEnabled !== false,
     ]
   );
@@ -726,6 +859,7 @@ const createPost = async (pool, data = {}) => {
     width: width ?? null,
     height: height ?? null,
     aspect_ratio: aspectRatio ?? null,
+    viewer_vote: null,
     has_respected: false,
     is_following_creator: false,
   });

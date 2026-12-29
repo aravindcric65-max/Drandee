@@ -286,6 +286,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
 
     candidateWhere += ` AND (
       p.content_type = 'text'
+      OR p.post_type IN ('text', 'poll')
       OR p.video_url IS NOT NULL
       OR p.image_url IS NOT NULL
     )`;
@@ -354,6 +355,11 @@ router.get('/feed', authMiddleware, async (req, res) => {
             SELECT 1 FROM saved_posts sp
             WHERE sp.post_id = p.id AND sp.user_id = $1
           ) AS has_saved,
+          (
+            SELECT pv.option_index FROM post_votes pv
+            WHERE pv.post_id = p.id AND pv.user_id = $1
+            LIMIT 1
+          ) AS viewer_vote,
           COALESCE(ts.theatre_opens, 0)::double precision AS theatre_opens,
           COALESCE(ts.theatre_completions, 0)::double precision AS theatre_completions,
           COALESCE(ts.theatre_rewatches, 0)::double precision AS theatre_rewatches,

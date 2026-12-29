@@ -59,8 +59,13 @@ export function normalizePost(post) {
     ...post,
     id: post.id,
     type: contentType,
-    post_type: post.post_type || contentType,
+    post_type: post.post_type || post.postType || contentType,
     content_type: post.content_type || contentType,
+    text_body: post.text_body ?? post.textBody ?? post.content?.text ?? null,
+    poll_data: post.poll_data ?? post.pollData ?? null,
+    poll_expires_at: post.poll_expires_at ?? post.pollExpiresAt ?? post.poll_data?.expiresAt ?? null,
+    link_preview: post.link_preview ?? post.linkPreview ?? null,
+    reply_policy: post.reply_policy ?? post.replyPolicy ?? (privacy.commentsEnabled === false ? 'no_one' : 'everyone'),
     created_at: post.created_at || post.createdAt,
     creatorId: resolvedCreatorId,
     creatorUsername: resolvedCreatorUsername,
@@ -84,8 +89,8 @@ export function normalizePost(post) {
           post.thumbnail_url ||
           post.thumbnail
       ),
-      caption: post.content?.caption || post.caption,
-      text: post.content?.text || post.text_content || post.text,
+      caption: post.content?.caption || post.caption || post.text_body,
+      text: post.text_body || post.content?.text || post.text_content || post.text || post.caption,
       media: Array.isArray(post.content?.media || post.content?.images || post.images || post.media)
         ? (post.content?.media || post.content?.images || post.images || post.media).map((item) =>
             typeof item === 'string'

@@ -42,6 +42,10 @@ function normalizeTypeValue(value) {
 export function determineContentType(post) {
   if (!post) return 'image';
 
+  // Canonical text/poll check takes precedence so text posts with images/links stay TextPostCard
+  const rawPostType = String(post.post_type || post.postType || '').toLowerCase();
+  if (rawPostType === 'text' || rawPostType === 'poll') return 'text';
+
   // Priority 1: content_type from backend
   const fromContentType = normalizeTypeValue(post.content_type);
   if (fromContentType) return fromContentType;
@@ -51,10 +55,11 @@ export function determineContentType(post) {
   if (fromType) return fromType;
 
   // Priority 3: canonical content field detection
+  if (post.text_body || post.poll_data) return 'text';
   if (hasCarouselMedia(post)) return 'carousel';
   if (hasVideoMedia(post)) return 'video';
 
-  const textBody = post.content?.text || post.text_content || post.text;
+  const textBody = post.content?.text || post.text_content || post.text || post.text_body;
   const caption = post.caption || post.content?.caption;
   if ((post.type === 'text' || post.post_type === 'text') && !hasImageMedia(post) && !hasVideoMedia(post)) {
     return 'text';

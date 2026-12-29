@@ -1616,6 +1616,7 @@ const Home = () => {
             isOpen={!!activeSharePostId}
             onClose={() => setActiveSharePostId(null)}
             postId={activeSharePostId}
+            post={(postsByMode[feedMode] || []).find((p) => String(p?.id) === String(activeSharePostId)) || activeTheatrePost || null}
             theatrePlacement={Boolean(resolvedTheatrePost)}
             portalTarget={theatreOverlayState.overlayEl}
             isRotated={theatreOverlayState.rotated}

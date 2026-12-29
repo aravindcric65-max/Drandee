@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCcw, Timer, X, Zap } from 'lucide-react';
 import GallerySheet from './GallerySheet';
+import TextComposer from './TextComposer';
 import { API_URL } from '../../api';
 import './CameraStage.css';
 
@@ -43,6 +44,8 @@ export default function CameraStage({
   onCaptureComplete,
   onSelectGalleryItem,
   onPickGalleryFiles,
+  onTextPostPublished,
+  uploadHookOptions,
   cameraErrorNotice,
 }) {
   const [facingMode, setFacingMode] = useState('environment');
@@ -59,6 +62,7 @@ export default function CameraStage({
 
   const [activeTool, setActiveTool] = useState(null); // 'text' | 'audio' | 'adjust' | null
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [textComposerOpen, setTextComposerOpen] = useState(false);
   const [audioTracks, setAudioTracks] = useState([]);
 
   const videoRef = useRef(null);
@@ -392,6 +396,16 @@ export default function CameraStage({
         <div className="camera-stage__top-right">
           <button
             type="button"
+            className={`camera-stage__icon-btn${timerDelaySec > 0 ? ' camera-stage__icon-btn--active' : ''}`}
+            onClick={handleCycleTimer}
+            aria-label="Timer"
+            disabled={isRecording}
+            title={timerDelaySec > 0 ? `Timer ${timerDelaySec}s` : 'Timer'}
+          >
+            <Timer size={18} />
+          </button>
+          <button
+            type="button"
             className={`camera-stage__icon-btn${flashOn ? ' camera-stage__icon-btn--active' : ''}`}
             onClick={handleToggleFlash}
             aria-label="Toggle flash"
@@ -644,25 +658,35 @@ export default function CameraStage({
             <>
               <button
                 type="button"
+                className="camera-stage__pill camera-stage__pill--text"
+                onClick={() => setTextComposerOpen(true)}
+                aria-label="Text post"
+              >
+                <span className="camera-stage__text-aa" aria-hidden="true">Aa</span>
+                <span>Text</span>
+              </button>
+              <button
+                type="button"
                 className="camera-stage__pill"
                 onClick={handleFlipCamera}
                 aria-label="Flip"
               >
                 Flip
               </button>
-              <button
-                type="button"
-                className="camera-stage__pill"
-                onClick={handleCycleTimer}
-                aria-label="Timer"
-              >
-                <Timer size={15} />
-                <span>{timerDelaySec > 0 ? `${timerDelaySec}s` : 'Timer'}</span>
-              </button>
             </>
           )}
         </div>
       </div>
+
+      <TextComposer
+        isOpen={textComposerOpen}
+        onClose={() => setTextComposerOpen(false)}
+        uploadHookOptions={uploadHookOptions}
+        onPublished={(post) => {
+          setTextComposerOpen(false);
+          onTextPostPublished?.(post);
+        }}
+      />
 
       <GallerySheet
         isOpen={galleryOpen}

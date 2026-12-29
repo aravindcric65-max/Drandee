@@ -1,6 +1,6 @@
 const express = require("express");
 const crypto = require("crypto");
-const authMiddleware = require("../middleware/auth");
+const defaultAuthMiddleware = require("../middleware/auth");
 const { createPost, getPostById, getPostsByCreator } = require("../models/postModel");
 const { createPrivacyAudit } = require("../middleware/audit");
 const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
@@ -12,6 +12,92 @@ const {
   resolveOptionalViewer,
   canViewerSeeUser,
 } = require("../utils/visibility");
+
+const {
+  sharedUploadAndPostLimiter,
+  normalizeTextForDuplicate,
+  checkRecentDuplicateInMemory,
+  recordRecentTextPost,
+  moderatePostContent,
+  extractHttpUrls,
+  extractHashtags,
+} = require("../utils/textPostModeration");
+
+const MAX_TEXT_BODY_LENGTH = 500;
+const MAX_TEXT_IMAGES = 4;
+const MAX_TEXT_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB
+const MAX_POLL_OPTIONS = 4;
+const MAX_POLL_OPTION_LENGTH = 80;
+const VALID_POLL_DAYS = new Set([1, 3, 7]);
+const VALID_REPLY_POLICIES = new Set(["everyone", "friends", "no_one"]);
+
+function validateAndParseImageDataUrl(dataUrl) {
+  if (typeof dataUrl !== "string") return { ok: false, error: "Invalid image data" };
+  const trimmed = dataUrl.trim();
+  const match = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
+  if (!match) {
+    return { ok: false, error: "Images must be JPEG, PNG, or WebP" };
+  }
+  const bytes = Buffer.from(match[2], "base64").length;
+  if (bytes <= 0 || bytes > MAX_TEXT_IMAGE_BYTES) {
+    return { ok: false, error: "Each image must be 8MB or less" };
+  }
+  return { ok: true, dataUrl: trimmed, bytes };
+}
+
+function validatePollInput(pollInput, durationFallback) {
+  if (!pollInput) return { ok: true, pollData: null, expiresAt: null };
+  const rawOptions = Array.isArray(pollInput)
+    ? pollInput
+    : Array.isArray(pollInput.options)
+    ? pollInput.options
+    : [];
+  const cleaned = rawOptions
+    .map((o) => String(typeof o === "string" ? o : o?.text || o?.label || "").trim())
+    .filter(Boolean);
+
+  if (cleaned.length < 2) {
+    return { ok: false, error: "Poll requires at least 2 options" };
+  }
+  if (cleaned.length > MAX_POLL_OPTIONS) {
+    return { ok: false, error: "Poll supports up to 4 options" };
+  }
+  for (const opt of cleaned) {
+    if (opt.length > MAX_POLL_OPTION_LENGTH) {
+      return { ok: false, error: "Each poll option must be 80 characters or fewer" };
+    }
+  }
+  const lowerSet = new Set(cleaned.map((o) => o.toLowerCase()));
+  if (lowerSet.size !== cleaned.length) {
+    return { ok: false, error: "Poll options must be unique" };
+  }
+
+  const rawDays = Number(pollInput?.durationDays ?? durationFallback ?? 1);
+  const durationDays = VALID_POLL_DAYS.has(rawDays) ? rawDays : 1;
+  const expiresAt = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000).toISOString();
+  return {
+    ok: true,
+    expiresAt,
+    pollData: {
+      options: cleaned.map((text) => ({ text, votes: 0 })),
+      durationDays,
+      expiresAt,
+      totalVotes: 0,
+    },
+  };
+}
+
+function sanitizeLinkPreview(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const urlStr = typeof raw.url === "string" ? raw.url.trim() : "";
+  if (urlStr && !isValidHttpUrl(urlStr)) return null;
+  const title = typeof raw.title === "string" ? raw.title.trim().slice(0, 160) : "";
+  const description = typeof raw.description === "string" ? raw.description.trim().slice(0, 280) : "";
+  const site = typeof raw.site === "string" ? raw.site.trim().slice(0, 80) : "";
+  const image = typeof raw.image === "string" && isValidHttpUrl(raw.image.trim()) ? raw.image.trim() : null;
+  if (!title && !urlStr && !site) return null;
+  return { title, description, image, site, url: urlStr || null };
+}
 
 function isVerifiedSupabaseUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== "string" || !process.env.SUPABASE_URL) return false;
@@ -44,8 +130,12 @@ const isValidHttpUrl = (value) => {
   }
 };
 
-module.exports = (pool) => {
+module.exports = (pool, options = {}) => {
   const router = express.Router();
+  const authMiddleware = options.authMiddleware || defaultAuthMiddleware;
+  const postLimiter = options.rateLimiter || sharedUploadAndPostLimiter;
+  const storage = options.storage || createStorageAdapter();
+  const duplicateNow = options.now || (() => Date.now());
 
   router.post("/", authMiddleware, async (req, res) => {
     try {
@@ -56,10 +146,24 @@ module.exports = (pool) => {
         imageUrl,
         image_url,
         imageDataUrl,
+        imageDataUrls,
+        images,
         thumbnailUrl,
         thumbnail_url,
         type,
+        post_type,
+        postType,
         caption,
+        text_body,
+        textBody,
+        poll_data,
+        pollData,
+        poll_duration_days,
+        pollDurationDays,
+        link_preview,
+        linkPreview,
+        reply_policy,
+        replyPolicy,
         tags,
         overlayText,
         textPosition,
@@ -78,17 +182,211 @@ module.exports = (pool) => {
         shareToReels,
       } = req.body;
 
+      const requestedPostType = String(post_type || postType || type || "").trim().toLowerCase();
+      const rawTextBody = text_body !== undefined ? text_body : textBody;
+      const hasPollInput = Boolean(poll_data || pollData);
+      const isTextFlow =
+        requestedPostType === "text" ||
+        requestedPostType === "poll" ||
+        rawTextBody !== undefined ||
+        hasPollInput ||
+        Boolean(link_preview || linkPreview) ||
+        (Array.isArray(imageDataUrls) && imageDataUrls.length > 0);
+
       let resolvedVideoUrl = typeof (videoUrl || video_url) === "string" ? (videoUrl || video_url).trim() : null;
       let resolvedImageUrl = typeof (imageUrl || image_url) === "string" ? (imageUrl || image_url).trim() : null;
       const resolvedThumbUrl = typeof (thumbnailUrl || thumbnail_url) === "string" ? (thumbnailUrl || thumbnail_url).trim() : null;
+      let resolvedImagesList = Array.isArray(images)
+        ? images.filter((u) => typeof u === "string" && isValidHttpUrl(u.trim())).map((u) => u.trim()).slice(0, MAX_TEXT_IMAGES)
+        : [];
 
-      if (!resolvedVideoUrl && !resolvedImageUrl && typeof imageDataUrl === "string" && imageDataUrl.trim()) {
-        const storage = createStorageAdapter();
+      if (Array.isArray(imageDataUrls) && imageDataUrls.length > 0) {
+        if (imageDataUrls.length > MAX_TEXT_IMAGES) {
+          return res.status(400).json({ success: false, error: `Maximum ${MAX_TEXT_IMAGES} images per post` });
+        }
+        for (const item of imageDataUrls) {
+          const checked = validateAndParseImageDataUrl(item);
+          if (!checked.ok) {
+            return res.status(400).json({ success: false, error: checked.error });
+          }
+        }
+        for (const item of imageDataUrls) {
+          const uploaded = await storage.putThumb(item.trim(), {
+            userId: toMediaUserUuid(userId),
+            mediaUuid: crypto.randomUUID(),
+          });
+          if (uploaded?.url) resolvedImagesList.push(uploaded.url);
+        }
+      } else if (!resolvedVideoUrl && !resolvedImageUrl && typeof imageDataUrl === "string" && imageDataUrl.trim()) {
+        if (isTextFlow) {
+          const checked = validateAndParseImageDataUrl(imageDataUrl);
+          if (!checked.ok) {
+            return res.status(400).json({ success: false, error: checked.error });
+          }
+        }
         const uploadedPhoto = await storage.putThumb(imageDataUrl, {
           userId: toMediaUserUuid(userId),
           mediaUuid: crypto.randomUUID(),
         });
         resolvedImageUrl = uploadedPhoto?.url || null;
+        if (isTextFlow && resolvedImageUrl) {
+          resolvedImagesList.push(resolvedImageUrl);
+        }
+      }
+
+      if (isTextFlow) {
+        const trimmedText = typeof rawTextBody === "string" ? rawTextBody.trim() : "";
+        if (trimmedText.length > MAX_TEXT_BODY_LENGTH) {
+          return res.status(400).json({
+            success: false,
+            error: `Text must be ${MAX_TEXT_BODY_LENGTH} characters or fewer`,
+          });
+        }
+
+        const urlsInBody = extractHttpUrls(trimmedText);
+        if (urlsInBody.length > 2) {
+          return res.status(400).json({
+            success: false,
+            error: "Max 2 links per post",
+          });
+        }
+
+        const parsedPoll = validatePollInput(poll_data || pollData, poll_duration_days || pollDurationDays);
+        if (!parsedPoll.ok) {
+          return res.status(400).json({ success: false, error: parsedPoll.error });
+        }
+
+        const safeLinkPreview = sanitizeLinkPreview(link_preview || linkPreview);
+        const hasAttachment = Boolean(
+          resolvedImagesList.length > 0 ||
+          resolvedImageUrl ||
+          resolvedVideoUrl ||
+          parsedPoll.pollData ||
+          safeLinkPreview
+        );
+
+        if (!trimmedText && !hasAttachment) {
+          return res.status(400).json({
+            success: false,
+            error: "Post text or an attachment is required",
+          });
+        }
+
+        // Duplicate check (60s window)
+        const dupExtra = parsedPoll.pollData
+          ? parsedPoll.pollData.options.map((o) => o.text).join("|")
+          : safeLinkPreview?.url || "";
+        const dupKey = normalizeTextForDuplicate(trimmedText, dupExtra);
+        const nowMs = duplicateNow();
+        if (checkRecentDuplicateInMemory(userId, dupKey, nowMs)) {
+          return res.status(429).json({
+            success: false,
+            code: "DUPLICATE_POST",
+            error: "You just posted that. Try again in a moment.",
+          });
+        }
+        try {
+          const dupRes = await pool.query(
+            `SELECT id, text_body, caption, poll_data
+             FROM posts
+             WHERE user_id = $1
+               AND is_deleted = false
+               AND post_type IN ('text', 'poll')
+               AND created_at > NOW() - INTERVAL '60 seconds'
+             ORDER BY created_at DESC
+             LIMIT 5`,
+            [userId]
+          );
+          const dbDup = (dupRes.rows || []).some((row) => {
+            const existingPoll = Array.isArray(row.poll_data?.options)
+              ? row.poll_data.options.map((o) => o.text).join("|")
+              : "";
+            const rowKey = normalizeTextForDuplicate(row.text_body || row.caption || "", existingPoll || row.link_preview?.url || "");
+            return Boolean(rowKey && rowKey === dupKey);
+          });
+          if (dbDup) {
+            return res.status(429).json({
+              success: false,
+              code: "DUPLICATE_POST",
+              error: "You just posted that. Try again in a moment.",
+            });
+          }
+        } catch {
+          // Mock pools or pre-migration test mocks gracefully fall back to in-memory duplicate guard
+        }
+
+        // Shared rate limiter (3/min, 5/day with chunked upload)
+        const rateDecision = postLimiter.check(userId);
+        if (!rateDecision.allowed) {
+          res.setHeader("Retry-After", String(rateDecision.retryAfter));
+          return res.status(429).json({
+            success: false,
+            code: rateDecision.code,
+            error: rateDecision.message,
+            retryAfter: rateDecision.retryAfter,
+          });
+        }
+
+        const userResult = await pool.query(
+          "SELECT name, account_status FROM users WHERE id = $1",
+          [userId]
+        );
+        if (userResult.rows.length === 0) {
+          return res.status(404).json({ success: false, error: "User not found" });
+        }
+        if (userResult.rows[0].account_status && userResult.rows[0].account_status !== "ACTIVE") {
+          return res.status(403).json({ success: false, error: "Account cannot create posts" });
+        }
+
+        const mod = moderatePostContent([
+          trimmedText,
+          parsedPoll.pollData?.options?.map((o) => o.text) || [],
+          safeLinkPreview?.title || "",
+        ]);
+
+        const finalPostType = parsedPoll.pollData ? "poll" : "text";
+        const mergedTags = Array.from(
+          new Set([
+            ...(Array.isArray(tags) ? tags : []),
+            ...extractHashtags(trimmedText),
+          ].map((t) => String(t || "").replace(/^#+/, "").trim().toLowerCase()).filter(Boolean))
+        ).slice(0, 12);
+
+        const rawReplyPolicy = String(reply_policy || replyPolicy || "").trim().toLowerCase();
+        const normalizedReplyPolicy = VALID_REPLY_POLICIES.has(rawReplyPolicy)
+          ? rawReplyPolicy
+          : commentsEnabled === false || allowComments === false
+          ? "no_one"
+          : "everyone";
+
+        const post = await createPost(pool, {
+          creatorId: userId,
+          creatorName: userResult.rows[0].name,
+          postType: finalPostType,
+          type: finalPostType,
+          contentType: "text",
+          textBody: trimmedText,
+          caption: trimmedText || null,
+          videoUrl: resolvedVideoUrl,
+          imageUrl: resolvedImagesList[0] || resolvedImageUrl || null,
+          thumbnailUrl: resolvedThumbUrl || resolvedImagesList[0] || resolvedImageUrl || null,
+          images: resolvedImagesList,
+          pollData: parsedPoll.pollData,
+          pollExpiresAt: parsedPoll.expiresAt,
+          linkPreview: safeLinkPreview,
+          replyPolicy: normalizedReplyPolicy,
+          moderationStatus: mod.moderationStatus,
+          tags: mergedTags,
+          region: ALLOWED_REGIONS.has(region) ? region : "local",
+          visibility,
+          category,
+          commentsEnabled: normalizedReplyPolicy !== "no_one",
+          reuseEnabled: reuseEnabled ?? allowReuse ?? true,
+        });
+
+        postLimiter.record(userId);
+        recordRecentTextPost(userId, dupKey, nowMs);
+        return res.status(201).json({ success: true, post });
       }
 
       if (!resolvedVideoUrl && !resolvedImageUrl) {
@@ -142,6 +440,7 @@ module.exports = (pool) => {
         });
       }
 
+      const mod = moderatePostContent([safeCaption, Array.isArray(tags) ? tags : []]);
       const numericWidth = Number(width) > 0 ? Math.round(Number(width)) : null;
       const numericHeight = Number(height) > 0 ? Math.round(Number(height)) : null;
       const computedRatio =
@@ -154,9 +453,9 @@ module.exports = (pool) => {
       const isPhoto = !resolvedVideoUrl && Boolean(resolvedImageUrl);
       const isPortraitVideo = !isPhoto && computedRatio !== null && computedRatio <= 0.8;
       const resolvedPostType = isPhoto
-        ? "image"
+        ? "photo"
         : type === "reel" || (isPortraitVideo && shareToReels !== false)
-        ? "reel"
+        ? "video"
         : "video";
 
       const post = await createPost(pool, {
@@ -165,8 +464,10 @@ module.exports = (pool) => {
         videoUrl: resolvedVideoUrl,
         imageUrl: resolvedImageUrl,
         thumbnailUrl: resolvedThumbUrl || (isPhoto ? resolvedImageUrl : null),
-        type: resolvedPostType,
+        postType: resolvedPostType,
+        type: isPhoto ? "image" : (type === "reel" || (isPortraitVideo && shareToReels !== false) ? "reel" : "video"),
         contentType: isPhoto ? "image" : "video",
+        moderationStatus: mod.moderationStatus,
         caption: safeCaption,
         tags: Array.isArray(tags) ? tags : [],
         overlayText,
@@ -191,6 +492,99 @@ module.exports = (pool) => {
         success: false,
         error: "Failed to create post",
       });
+    }
+  });
+
+  // POST /api/posts/:id/vote — 1 vote per user per post, locked after poll_expires_at
+  router.post("/:id/vote", authMiddleware, async (req, res) => {
+    const client = await pool.connect();
+    let inTx = false;
+    try {
+      const postId = parseInt(req.params.id, 10);
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const optionIndex = Number(req.body?.optionIndex);
+
+      if (!Number.isInteger(postId) || postId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid post ID" });
+      }
+      if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex >= MAX_POLL_OPTIONS) {
+        return res.status(400).json({ success: false, error: "Invalid poll option" });
+      }
+
+      const post = await getPostById(pool, postId, viewer);
+      if (!post || !post.poll_data || !Array.isArray(post.poll_data.options)) {
+        return res.status(404).json({ success: false, error: "Poll not found" });
+      }
+      if (optionIndex >= post.poll_data.options.length) {
+        return res.status(400).json({ success: false, error: "Poll option out of range" });
+      }
+
+      const expiresAtRaw = post.poll_expires_at || post.poll_data.expiresAt;
+      if (expiresAtRaw && new Date(expiresAtRaw).getTime() <= Date.now()) {
+        return res.status(400).json({ success: false, error: "Poll has ended" });
+      }
+
+      await client.query("BEGIN");
+      inTx = true;
+
+      const existingRes = await client.query(
+        "SELECT option_index FROM post_votes WHERE post_id = $1 AND user_id = $2 LIMIT 1",
+        [postId, userId]
+      );
+      let userVote = existingRes.rows[0]?.option_index ?? null;
+      const alreadyVoted = userVote !== null;
+
+      if (!alreadyVoted) {
+        await client.query(
+          `INSERT INTO post_votes (post_id, user_id, option_index)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (post_id, user_id) DO NOTHING`,
+          [postId, userId, optionIndex]
+        );
+        userVote = optionIndex;
+      }
+
+      const countsRes = await client.query(
+        `SELECT option_index, COUNT(*)::int AS cnt
+         FROM post_votes
+         WHERE post_id = $1
+         GROUP BY option_index`,
+        [postId]
+      );
+      const countMap = new Map((countsRes.rows || []).map((r) => [Number(r.option_index), Number(r.cnt)]));
+      let totalVotes = 0;
+      const updatedOptions = post.poll_data.options.map((opt, idx) => {
+        const count = countMap.has(idx) ? countMap.get(idx) : Number(opt.votes || 0);
+        totalVotes += count;
+        return { ...opt, text: opt.text || opt.label || "", votes: count };
+      });
+      const updatedPoll = {
+        ...post.poll_data,
+        options: updatedOptions,
+        totalVotes,
+        userVote: Number(userVote),
+      };
+
+      await client.query(
+        "UPDATE posts SET poll_data = $1 WHERE id = $2",
+        [JSON.stringify(updatedPoll), postId]
+      );
+      await client.query("COMMIT");
+      inTx = false;
+
+      return res.json({
+        success: true,
+        poll_data: updatedPoll,
+        userVote: Number(userVote),
+        alreadyVoted,
+      });
+    } catch (err) {
+      if (inTx) await client.query("ROLLBACK").catch(() => {});
+      console.error("Poll vote error:", err.message);
+      return res.status(500).json({ success: false, error: "Server error" });
+    } finally {
+      client.release();
     }
   });
 

@@ -355,6 +355,12 @@
   cursor: pointer;
 }
 
+.camera-stage__text-aa {
+  font-weight: 800;
+  font-size: 13px;
+  letter-spacing: -0.02em;
+}
+
 @media (max-width: 420px) {
   .camera-stage__bottom {
     padding: 14px 12px calc(18px + env(safe-area-inset-bottom));

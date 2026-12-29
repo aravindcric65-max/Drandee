@@ -283,7 +283,7 @@ const text = String(req.body.text || "").trim();
       await client.query("BEGIN");
 
       const postCheck = await client.query(
-        `SELECT id, user_id FROM posts WHERE id = $1 AND is_deleted = false`,
+        `SELECT id, user_id, reply_policy, comments_enabled FROM posts WHERE id = $1 AND is_deleted = false`,
         [postId]
       );
 
@@ -293,6 +293,30 @@ const text = String(req.body.text || "").trim();
           success: false,
           error: "Post not found",
         });
+      }
+
+      const postMeta = postCheck.rows[0];
+      const postOwnerId = postMeta.user_id;
+      const effectiveReplyPolicy = postMeta.reply_policy || (postMeta.comments_enabled === false ? "no_one" : "everyone");
+      if (effectiveReplyPolicy === "no_one" || postMeta.comments_enabled === false) {
+        await client.query("ROLLBACK");
+        return res.status(403).json({
+          success: false,
+          error: "Replies are turned off",
+        });
+      }
+      if (effectiveReplyPolicy === "friends" && String(postOwnerId) !== String(userId)) {
+        const followCheck = await client.query(
+          `SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1`,
+          [userId, postOwnerId]
+        );
+        if (followCheck.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return res.status(403).json({
+            success: false,
+            error: "Only friends can reply to this post",
+          });
+        }
       }
 
       const vis = await canViewerSeePost(client, viewer, postId);

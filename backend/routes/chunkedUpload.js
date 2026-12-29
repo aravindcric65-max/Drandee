@@ -7,6 +7,7 @@ const path = require('path');
 const defaultAuthMiddleware = require('../middleware/auth');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
 const { createStorageAdapter } = require('../lib/storage');
+const { createSharedPostLimiter, sharedUploadAndPostLimiter } = require('../utils/textPostModeration');
 
 const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB (Supabase free plan cap)
 const MAX_FILE_BYTES = DEFAULT_MAX_FILE_BYTES;
@@ -170,61 +171,7 @@ async function streamConcatenateChunks(sessionDir, chunksTotal, destPath) {
  * Tracks accepted upload init timestamps within a 24h window.
  */
 function createInMemoryUploadRateLimiter({ now = () => Date.now() } = {}) {
-  const userTimestamps = new Map();
-
-  function pruneAndGet(userKey, currentMs) {
-    const existing = userTimestamps.get(userKey) || [];
-    const withinDay = existing.filter((ts) => currentMs - ts < DAY_WINDOW_MS);
-    if (withinDay.length !== existing.length) {
-      if (withinDay.length === 0) userTimestamps.delete(userKey);
-      else userTimestamps.set(userKey, withinDay);
-    }
-    return withinDay;
-  }
-
-  return {
-    check(userId) {
-      const currentMs = now();
-      const key = String(userId);
-      const dayEvents = pruneAndGet(key, currentMs);
-      const minEvents = dayEvents.filter((ts) => currentMs - ts < MINUTE_WINDOW_MS);
-
-      if (minEvents.length >= MAX_UPLOADS_PER_MINUTE) {
-        const retryAfterMs = Math.max(1, minEvents[0] + MINUTE_WINDOW_MS - currentMs);
-        return {
-          allowed: false,
-          code: 'RATE_LIMITED_MINUTE',
-          retryAfter: Math.max(1, Math.ceil(retryAfterMs / 1000)),
-          message: 'Too many uploads per minute. Please wait before retrying.',
-        };
-      }
-
-      if (dayEvents.length >= MAX_UPLOADS_PER_DAY) {
-        const retryAfterMs = Math.max(1, dayEvents[0] + DAY_WINDOW_MS - currentMs);
-        return {
-          allowed: false,
-          code: 'RATE_LIMITED_DAY',
-          retryAfter: Math.max(1, Math.ceil(retryAfterMs / 1000)),
-          message: 'Daily upload limit of 5 videos reached.',
-        };
-      }
-
-      return { allowed: true };
-    },
-
-    record(userId) {
-      const currentMs = now();
-      const key = String(userId);
-      const dayEvents = pruneAndGet(key, currentMs);
-      dayEvents.push(currentMs);
-      userTimestamps.set(key, dayEvents);
-    },
-
-    reset(userId) {
-      if (userId !== undefined) userTimestamps.delete(String(userId));
-      else userTimestamps.clear();
-    },
-  };
+  return createSharedPostLimiter({ now });
 }
 
 function createChunkedUploadRouter(pool, options = {}) {
@@ -233,7 +180,7 @@ function createChunkedUploadRouter(pool, options = {}) {
   const now = options.now || (() => Date.now());
   const uploadDir = options.uploadDir || path.join(__dirname, '../uploads');
   const publicMediaBase = options.publicMediaBase;
-  const limiter = options.rateLimiter || createInMemoryUploadRateLimiter({ now });
+  const limiter = options.rateLimiter || (options.now ? createSharedPostLimiter({ now }) : sharedUploadAndPostLimiter);
   const storage = options.storage || createStorageAdapter({ uploadDir, publicMediaBase });
   const maxFileBytes = resolveMaxFileBytes(options);
   const maxDurationMs = resolveMaxDurationMs(options);

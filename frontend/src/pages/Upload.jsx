@@ -698,6 +698,8 @@ export default function Upload({
           onCaptureComplete={(file) => handleIncomingFile(file)}
           onSelectGalleryItem={handleSelectGalleryItem}
           onPickGalleryFiles={handlePickGalleryFiles}
+          uploadHookOptions={uploadHookOptions}
+          onTextPostPublished={() => navigate('/feed')}
           cameraErrorNotice={cameraErrorNotice}
         />
       )}

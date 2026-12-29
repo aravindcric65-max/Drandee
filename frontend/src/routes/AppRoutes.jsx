@@ -34,6 +34,7 @@ const CreatorAnalytics = lazyWithRetry(() => import('../pages/creator/Analytics'
 const CreatorTopPosts = lazyWithRetry(() => import('../pages/creator/TopPosts'));
 const CreatorAudience = lazyWithRetry(() => import('../pages/creator/Audience'));
 const AnalyticsDashboard = lazyWithRetry(() => import('../pages/AnalyticsDashboard'));
+const PostDetail = lazyWithRetry(() => import('../pages/PostDetail'));
 const TermsOfService = lazyWithRetry(() => import('../pages/TermsOfService'));
 const PrivacyPolicy = lazyWithRetry(() => import('../pages/PrivacyPolicy'));
 const GrievanceOfficer = lazyWithRetry(() => import('../pages/GrievanceOfficer'));
@@ -216,6 +217,7 @@ const AppRoutes = () => {
         <Route path="/upload" element={wrapRoute(<ProtectedRoute><Upload /></ProtectedRoute>)} />
         <Route path="/spotlight" element={wrapRoute(<ProtectedRoute><Spotlight /></ProtectedRoute>)} />
         <Route path="/tag/:tag" element={wrapRoute(<PublicProfileRoute><HashtagPage /></PublicProfileRoute>)} />
+        <Route path="/post/:id" element={wrapRoute(<PublicProfileRoute><PostDetail /></PublicProfileRoute>)} />
         <Route path="/audio/:audioId" element={wrapRoute(<PublicProfileRoute><AudioPage /></PublicProfileRoute>)} />
         <Route path="/audio/post/:postId" element={wrapRoute(<PublicProfileRoute><AudioPage /></PublicProfileRoute>)} />
 
