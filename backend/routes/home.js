@@ -256,8 +256,23 @@ router.get('/feed', authMiddleware, async (req, res) => {
         ${getSafetyWhereClause({ isPrivileged: viewer.isPrivileged })}
         AND p.is_deleted = false
         AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
-        AND (p.visibility IS NULL OR p.visibility IN ('public'))
-        AND COALESCE(p.is_private, false) IS NOT TRUE
+        AND (
+          (COALESCE(p.status, 'ready') = 'ready' AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW()))
+          OR u.id = $1
+        )
+        AND (
+          p.visibility IS NULL
+          OR p.visibility = 'public'
+          OR u.id = $1
+          OR (
+            p.visibility IN ('friends', 'followers')
+            AND EXISTS (
+              SELECT 1 FROM follows f_vis
+              WHERE f_vis.follower_id = $1
+                AND f_vis.following_id = u.id
+            )
+          )
+        )
     `;
 
     let candidateValues = [userId]; // userId is $1 for safety filter
@@ -468,7 +483,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
     const candidateById = new Map(candidateRows.map(r => [r.id, r]));
     const formattedPosts = finalFeed.map(rankedPost => {
       const original = candidateById.get(rankedPost.id);
-      return formatPost(original ? { ...original, ...rankedPost } : rankedPost);
+      return formatPost(original ? { ...original, ...rankedPost } : rankedPost, { viewerId: userId });
     });
     const servedTags = finalFeed.map(extractPrimaryTag).filter(Boolean);
     if (servedTags.length > 0) {

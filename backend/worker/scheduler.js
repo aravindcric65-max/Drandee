@@ -5,7 +5,9 @@ const { schedulerLogger } = require('../utils/logger');
 const sLog = schedulerLogger();
 
 let intervalId;
+let scheduledPostIntervalId;
 const LOCK_KEY = 'scheduler_lock';
+const SCHEDULED_POST_LOCK_KEY = 'scheduled_post_scheduler_lock';
 const LOCK_TTL = 60; // 60 seconds
 
 // Safe Lua script to release lock only if the token matches
@@ -88,16 +90,46 @@ async function checkPendingDeletions(connection) {
   }
 }
 
+async function checkScheduledPosts(connection) {
+  const token = crypto.randomUUID();
+  let lockAcquired = false;
+
+  try {
+    if (connection && typeof connection.set === 'function') {
+      const result = await connection.set(SCHEDULED_POST_LOCK_KEY, token, 'NX', 'EX', 55);
+      if (result !== 'OK') return [];
+      lockAcquired = true;
+    }
+
+    const { publishScheduledPosts } = require('./jobs/publishPost');
+    return await publishScheduledPosts({ pool });
+  } catch (err) {
+    sLog.error({ err }, 'Error checking scheduled posts');
+    return [];
+  } finally {
+    if (lockAcquired && connection && typeof connection.eval === 'function') {
+      try {
+        await connection.eval(releaseLockScript, 1, SCHEDULED_POST_LOCK_KEY, token);
+      } catch (releaseErr) {
+        sLog.error({ err: releaseErr }, 'Failed to release scheduled post lock');
+      }
+    }
+  }
+}
+
 function start(connection) {
-  sLog.info('Scheduler started — checking pending deletions and expired exports every 5 minutes');
+  sLog.info('Scheduler started — checking pending deletions (5m) and scheduled posts (1m)');
   // Check immediately
   checkPendingDeletions(connection);
-  // Then every 5 minutes
+  checkScheduledPosts(connection);
+  // Then every 5 minutes for deletions and every 1 minute for scheduled posts
   intervalId = setInterval(() => checkPendingDeletions(connection), 5 * 60 * 1000);
+  scheduledPostIntervalId = setInterval(() => checkScheduledPosts(connection), 60 * 1000);
 }
 
 function stop() {
   if (intervalId) clearInterval(intervalId);
+  if (scheduledPostIntervalId) clearInterval(scheduledPostIntervalId);
 }
 
-module.exports = { start, stop, checkPendingDeletions };
+module.exports = { start, stop, checkPendingDeletions, checkScheduledPosts };

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   cancelUpload as cancelUploadRequest,
+  mapUploadErrorMessage,
   uploadVideoFileChunked,
   validateVideoFile,
 } from '../utils/uploadClient';
@@ -137,7 +138,15 @@ export function useChunkedUpload(options = {}) {
           }
           return null;
         }
-        const message = err?.message || 'Upload failed';
+        if (err?.reason || err?.code || err?.status) {
+          console.error('[upload] failed', {
+            reason: err?.reason || null,
+            code: err?.code || null,
+            status: err?.status || null,
+            message: err?.message || 'Upload failed',
+          });
+        }
+        const message = mapUploadErrorMessage(err);
         if (mountedRef.current) {
           setError(message);
           setState('failed');

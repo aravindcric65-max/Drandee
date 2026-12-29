@@ -2,17 +2,25 @@ const { getAuth } = require('../config/firebase');
 const { pool } = require('../config/database');
 
 const authMiddleware = async (req, res, next) => {
-  const authHeader = req.headers.authorization;
-  
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+  const rawHeader = req.headers.authorization;
+  const authHeader = typeof rawHeader === 'string' ? rawHeader.trim() : '';
+
+  if (!authHeader) {
     return res.status(401).json({
       success: false,
       error: "Authentication required",
     });
   }
 
-  const token = authHeader.split(" ")[1];
-  
+  if (!/^bearer\s+/i.test(authHeader)) {
+    return res.status(401).json({
+      success: false,
+      error: 'Invalid Authorization header. Expected "Bearer <token>".',
+    });
+  }
+
+  const token = authHeader.replace(/^bearer\s+/i, '').trim();
+
   if (!token) {
     return res.status(401).json({
       success: false,

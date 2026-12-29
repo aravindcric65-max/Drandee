@@ -83,10 +83,10 @@ async function startServer() {
       logger.warn('Redis unavailable — server will continue without Redis signals');
     }
 
-    // 3. Non-blocking Supabase storage self-check (when configured or in production)
-    if (NODE_ENV === 'production' || (process.env.SUPABASE_URL && process.env.SUPABASE_SECRET_KEY)) {
-      const { runStartupStorageCheck } = require('./lib/storageSupabase');
-      runStartupStorageCheck().catch((err) => {
+    // 3. Non-blocking Supabase Storage Doctor (when configured or in production)
+    if (NODE_ENV === 'production' || (process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY)) {
+      const { runStorageDoctor } = require('./lib/storageSupabase');
+      runStorageDoctor().catch((err) => {
         logger.error({ err: err?.message }, 'Supabase startup self-check error');
       });
     }

@@ -124,6 +124,23 @@ const analyticsWorker = new Worker('Analytics', async (job) => {
 
 analyticsWorker.on('failed', (job, err) => workerLogger('Analytics', job?.id, job?.name).error({ err }, 'Job failed'));
 
+// NEW: PublishPost Worker
+const { publishPost: publishPostHandler } = require('./jobs/publishPost');
+const publishPostQueue = new Queue('PublishPost', { connection });
+const publishPostWorker = new Worker('PublishPost', async (job) => {
+  if (isShuttingDown) return;
+  const jLog = workerLogger('PublishPost', job.id, job.name);
+  jLog.info('Job started');
+  await publishPostHandler(job.data);
+}, { connection, concurrency: 5 });
+
+publishPostWorker.on('ready', () => {
+  console.log('✅ publish worker listening');
+  wLog.info({ queue: 'PublishPost' }, '✅ publish worker listening');
+});
+publishPostWorker.on('completed', (job) => workerLogger('PublishPost', job.id, job.name).info('Job completed'));
+publishPostWorker.on('failed', (job, err) => workerLogger('PublishPost', job?.id, job?.name).error({ err }, 'Job failed'));
+
 // 4. Initialize
 async function init() {
   await runHealthChecks();
@@ -149,6 +166,7 @@ async function shutdown(signal) {
     await mediaCleanupWorker.close();
     await reportNotifyWorker.close();
     await analyticsWorker.close();
+    await publishPostWorker.close();
 
     wLog.info('Closing Redis');
     await connection.quit();
@@ -171,5 +189,6 @@ module.exports = {
   dataExportQueue,
   accountDeletionQueue,
   reportNotifyQueue,
+  publishPostQueue,
   connection
 };

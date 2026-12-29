@@ -420,6 +420,7 @@ export async function initUpload(
     const err = new Error(data.error || data.message || `Init upload failed (${res.status})`);
     err.status = res.status;
     err.code = data.code;
+    err.reason = data.reason;
     err.retryAfter = data.retryAfter;
     throw err;
   }
@@ -461,6 +462,7 @@ export async function uploadChunk(
       const err = new Error(data.error || data.message || `Chunk ${index} failed (${res.status})`);
       err.status = res.status;
       err.code = data.code;
+      err.reason = data.reason;
       if (!retryable || attempt >= maxRetries) {
         throw err;
       }
@@ -480,6 +482,29 @@ export async function uploadChunk(
   throw new Error(`Chunk ${index} failed after retries`);
 }
 
+export function mapUploadErrorMessage(err) {
+  const reason = String(err?.reason || '').toUpperCase();
+  const code = String(err?.code || '').toUpperCase();
+  const status = Number(err?.status || 0);
+
+  if (reason === 'STORAGE_NOT_READY' || code === 'STORAGE_NOT_READY') {
+    return 'Uploads are temporarily unavailable.';
+  }
+  if (reason === 'PERMISSION_DENIED' || code === 'PERMISSION_DENIED') {
+    return 'Server storage permission error. Contact support.';
+  }
+  if (
+    reason === 'PAYLOAD_TOO_LARGE' ||
+    reason === 'FILE_TOO_LARGE' ||
+    code === 'PAYLOAD_TOO_LARGE' ||
+    code === 'FILE_TOO_LARGE' ||
+    status === 413
+  ) {
+    return 'This video is too large (max 50MB).';
+  }
+  return err?.message || 'Upload failed';
+}
+
 export async function completeUpload(
   publicId,
   { durationMs, width, height, thumbnailDataUrl },
@@ -496,6 +521,7 @@ export async function completeUpload(
     const err = new Error(data.error || data.message || `Complete upload failed (${res.status})`);
     err.status = res.status;
     err.code = data.code;
+    err.reason = data.reason;
     throw err;
   }
   return data;

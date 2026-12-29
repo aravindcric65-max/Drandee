@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useContext, useMemo } from 'react';
 import { VideoPost } from './VideoPost';
 import { PhotoPost } from './PhotoPost';
 import { CarouselPost } from './CarouselPost';
@@ -9,8 +9,16 @@ import { RecommendedCreators } from './RecommendedCreators';
 import { ContinueWatching } from './ContinueWatching';
 import { LocalCreatorDiscovery } from './LocalCreatorDiscovery';
 import { determineContentType } from '../../utils/contentType';
+import { UserContext } from '../../context/UserContext';
 
-export const FeedItem = ({ post, isActive, index, mode, onRespect, onComment, onShare, onSave, onFollow, onMore, interactionProps: externalProps }) => {
+export const FeedItem = ({ post, isActive, index, mode, onRespect, onComment, onShare, onSave, onFollow, onMore, onRetryPublish, interactionProps: externalProps }) => {
+  const { user } = useContext(UserContext) || {};
+  const isOwner = Boolean(
+    user?.id &&
+    (post?.creatorId ?? post?.user_id ?? post?.creator?.id) &&
+    String(user.id) === String(post.creatorId ?? post.user_id ?? post.creator?.id)
+  );
+  const postStatus = String(post?.status || 'ready').toLowerCase();
   const interactionProps = useMemo(() => ({
     onRespect,
     onComment,
@@ -49,17 +57,55 @@ export const FeedItem = ({ post, isActive, index, mode, onRespect, onComment, on
 
   const contentType = determineContentType(post);
 
+  let innerCard;
   switch (contentType) {
     case 'video':
-      return <VideoPost post={post} isActive={isActive} index={index} interactionProps={interactionProps} mode={mode} />;
+      innerCard = <VideoPost post={post} isActive={isActive} index={index} interactionProps={interactionProps} mode={mode} />;
+      break;
     case 'carousel':
-      return <CarouselPost post={post} isActive={isActive} index={index} interactionProps={interactionProps} mode={mode} />;
+      innerCard = <CarouselPost post={post} isActive={isActive} index={index} interactionProps={interactionProps} mode={mode} />;
+      break;
     case 'text':
-      return <TextPost post={post} isActive={isActive} index={index} interactionProps={interactionProps} mode={mode} />;
+      innerCard = <TextPost post={post} isActive={isActive} index={index} interactionProps={interactionProps} mode={mode} />;
+      break;
     case 'image':
     default:
-      return <PhotoPost post={post} isActive={isActive} index={index} interactionProps={interactionProps} mode={mode} />;
+      innerCard = <PhotoPost post={post} isActive={isActive} index={index} interactionProps={interactionProps} mode={mode} />;
+      break;
   }
+
+  return (
+    <div className="relative">
+      {postStatus === 'processing' && (
+        <div
+          className="mx-3 mt-2 mb-1 inline-flex items-center gap-1.5 rounded-full bg-[#1C1C22] border border-white/10 px-3 py-1 text-[11px] font-semibold text-[#9CA3AF]"
+          data-testid={`post-processing-badge-${post.id}`}
+          role="status"
+        >
+          Processing…
+        </div>
+      )}
+      {postStatus === 'failed' && isOwner && (
+        <div
+          className="mx-3 mt-2 mb-1 flex items-center justify-between gap-2 rounded-xl bg-[#FF073A]/10 border border-[#FF073A]/40 px-3 py-1.5 text-[12px] font-semibold text-[#FF073A]"
+          data-testid={`post-failed-badge-${post.id}`}
+          role="alert"
+        >
+          <span>Failed</span>
+          {typeof onRetryPublish === 'function' && (
+            <button
+              type="button"
+              onClick={() => onRetryPublish(post.id)}
+              className="rounded-lg bg-[#FF073A] px-2.5 py-1 text-[11px] font-bold text-white"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+      {innerCard}
+    </div>
+  );
 };
 
 export default FeedItem;

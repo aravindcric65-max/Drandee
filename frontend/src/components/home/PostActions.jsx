@@ -200,7 +200,7 @@ export const PostActions = ({
           <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center bg-[var(--border-light)] group-hover:bg-[var(--primary)]/15 transition-colors">
             <RespectIcon active={hasRespected} />
           </div>
-          {(!post.privacy?.hideRespectCount) && (
+          {(!post.privacy?.hideRespectCount && !post.hide_like_count && !post.hideLikeCount) && (
             <span className={`text-[length:var(--text-caption)] font-semibold tabular-nums ${
             hasRespected ? 'text-[var(--primary)]' : 'text-[var(--text-secondary)]'
             }`}>

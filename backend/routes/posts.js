@@ -6,6 +6,7 @@ const { createPrivacyAudit } = require("../middleware/audit");
 const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
 const { createStorageAdapter } = require("../lib/storage");
 const { toMediaUserUuid } = require("./chunkedUpload");
+const { enqueuePublishPost } = require("../worker/jobs/publishPost");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -24,12 +25,50 @@ const {
 } = require("../utils/textPostModeration");
 
 const MAX_TEXT_BODY_LENGTH = 500;
+const MAX_CAPTION_LENGTH = 2200;
 const MAX_TEXT_IMAGES = 4;
 const MAX_TEXT_IMAGE_BYTES = 8 * 1024 * 1024; // 8MB
 const MAX_POLL_OPTIONS = 4;
 const MAX_POLL_OPTION_LENGTH = 80;
 const VALID_POLL_DAYS = new Set([1, 3, 7]);
 const VALID_REPLY_POLICIES = new Set(["everyone", "friends", "no_one"]);
+const UNKNOWN_CONTENT_TYPO_KEYS = [
+  "captions",
+  "hashtags",
+  "hashtag",
+  "tag",
+  "description",
+  "body",
+  "textContent",
+  "text_content",
+  "captionText",
+  "title",
+];
+
+function normalizePostTags(explicitTags, captionText) {
+  const rawList = [
+    ...(Array.isArray(explicitTags) ? explicitTags : []),
+    ...extractHashtags(captionText || ""),
+  ];
+  return Array.from(
+    new Set(
+      rawList
+        .map((t) => String(t || "").replace(/^#+/, "").trim().toLowerCase())
+        .filter(Boolean)
+    )
+  ).slice(0, 20);
+}
+
+function parseOptionalIsoDate(rawVal) {
+  if (rawVal === undefined || rawVal === null || rawVal === "") {
+    return { ok: true, value: null };
+  }
+  const dt = new Date(rawVal);
+  if (Number.isNaN(dt.getTime())) {
+    return { ok: false, error: "Invalid timestamp format" };
+  }
+  return { ok: true, value: dt.toISOString() };
+}
 
 function validateAndParseImageDataUrl(dataUrl) {
   if (typeof dataUrl !== "string") return { ok: false, error: "Invalid image data" };
@@ -137,9 +176,22 @@ module.exports = (pool, options = {}) => {
   const storage = options.storage || createStorageAdapter();
   const duplicateNow = options.now || (() => Date.now());
 
-  router.post("/", authMiddleware, async (req, res) => {
+    const enqueuePublish = options.enqueuePublish || enqueuePublishPost;
+
+    router.post("/", authMiddleware, async (req, res) => {
     try {
       const userId = req.auth.userId;
+      const bodyObj = req.body && typeof req.body === "object" ? req.body : {};
+
+      const badKeys = UNKNOWN_CONTENT_TYPO_KEYS.filter((k) => Object.prototype.hasOwnProperty.call(bodyObj, k));
+      if (badKeys.length > 0) {
+        return res.status(400).json({
+          success: false,
+          code: "UNKNOWN_CONTENT_FIELD",
+          error: `Unknown content field(s): ${badKeys.join(", ")}. Use "caption" and "tags".`,
+        });
+      }
+
       const {
         videoUrl,
         video_url,
@@ -173,25 +225,79 @@ module.exports = (pool, options = {}) => {
         visibility,
         category,
         allowComments,
+        allow_comments,
         commentsEnabled,
+        comments_enabled,
         allowReuse,
+        allow_reuse,
         reuseEnabled,
+        reuse_enabled,
+        hideLikeCount,
+        hide_like_count,
+        hideRespectCount,
+        hide_respect_count,
+        location,
+        portfolio,
+        scheduledAt,
+        scheduled_at,
+        commentsOffAt,
+        comments_off_at,
         width,
         height,
         aspectRatio,
         shareToReels,
-      } = req.body;
+      } = bodyObj;
+
+      if (typeof caption === "string" && caption.trim().length > MAX_CAPTION_LENGTH) {
+        return res.status(400).json({
+          success: false,
+          error: `Caption must be ${MAX_CAPTION_LENGTH} characters or fewer`,
+        });
+      }
+
+      const scheduledCheck = parseOptionalIsoDate(scheduled_at !== undefined ? scheduled_at : scheduledAt);
+      if (!scheduledCheck.ok) {
+        return res.status(400).json({ success: false, error: "Invalid scheduled_at date" });
+      }
+      const commentsOffCheck = parseOptionalIsoDate(comments_off_at !== undefined ? comments_off_at : commentsOffAt);
+      if (!commentsOffCheck.ok) {
+        return res.status(400).json({ success: false, error: "Invalid comments_off_at date" });
+      }
+
+      const resolvedAllowComments =
+        allowComments ?? allow_comments ?? commentsEnabled ?? comments_enabled;
+      const resolvedAllowReuse =
+        allowReuse ?? allow_reuse ?? reuseEnabled ?? reuse_enabled;
+      const resolvedHideLikes = Boolean(
+        hideLikeCount ?? hide_like_count ?? hideRespectCount ?? hide_respect_count ?? false
+      );
+      const rawReplyPolicy = String(reply_policy || replyPolicy || "").trim().toLowerCase();
+      const resolvedReplyPolicy = VALID_REPLY_POLICIES.has(rawReplyPolicy)
+        ? rawReplyPolicy
+        : resolvedAllowComments === false
+        ? "no_one"
+        : "everyone";
+      const effectiveAllowComments = resolvedReplyPolicy !== "no_one" && resolvedAllowComments !== false;
+      const effectiveAllowReuse = resolvedAllowReuse !== false;
+      const safeLocation = typeof location === "string" && location.trim() ? location.trim().slice(0, 120) : null;
 
       const requestedPostType = String(post_type || postType || type || "").trim().toLowerCase();
+      const isExplicitMediaType =
+        requestedPostType === "photo" ||
+        requestedPostType === "image" ||
+        requestedPostType === "video" ||
+        requestedPostType === "reel" ||
+        requestedPostType === "carousel";
       const rawTextBody = text_body !== undefined ? text_body : textBody;
       const hasPollInput = Boolean(poll_data || pollData);
       const isTextFlow =
         requestedPostType === "text" ||
         requestedPostType === "poll" ||
-        rawTextBody !== undefined ||
-        hasPollInput ||
-        Boolean(link_preview || linkPreview) ||
-        (Array.isArray(imageDataUrls) && imageDataUrls.length > 0);
+        (!isExplicitMediaType &&
+          (rawTextBody !== undefined ||
+            hasPollInput ||
+            Boolean(link_preview || linkPreview) ||
+            (Array.isArray(imageDataUrls) && imageDataUrls.length > 0)));
 
       let resolvedVideoUrl = typeof (videoUrl || video_url) === "string" ? (videoUrl || video_url).trim() : null;
       let resolvedImageUrl = typeof (imageUrl || image_url) === "string" ? (imageUrl || image_url).trim() : null;
@@ -345,19 +451,7 @@ module.exports = (pool, options = {}) => {
         ]);
 
         const finalPostType = parsedPoll.pollData ? "poll" : "text";
-        const mergedTags = Array.from(
-          new Set([
-            ...(Array.isArray(tags) ? tags : []),
-            ...extractHashtags(trimmedText),
-          ].map((t) => String(t || "").replace(/^#+/, "").trim().toLowerCase()).filter(Boolean))
-        ).slice(0, 12);
-
-        const rawReplyPolicy = String(reply_policy || replyPolicy || "").trim().toLowerCase();
-        const normalizedReplyPolicy = VALID_REPLY_POLICIES.has(rawReplyPolicy)
-          ? rawReplyPolicy
-          : commentsEnabled === false || allowComments === false
-          ? "no_one"
-          : "everyone";
+        const mergedTags = normalizePostTags(tags, trimmedText);
 
         const post = await createPost(pool, {
           creatorId: userId,
@@ -374,19 +468,35 @@ module.exports = (pool, options = {}) => {
           pollData: parsedPoll.pollData,
           pollExpiresAt: parsedPoll.expiresAt,
           linkPreview: safeLinkPreview,
-          replyPolicy: normalizedReplyPolicy,
+          replyPolicy: resolvedReplyPolicy,
           moderationStatus: mod.moderationStatus,
           tags: mergedTags,
           region: ALLOWED_REGIONS.has(region) ? region : "local",
           visibility,
           category,
-          commentsEnabled: normalizedReplyPolicy !== "no_one",
-          reuseEnabled: reuseEnabled ?? allowReuse ?? true,
+          commentsEnabled: effectiveAllowComments,
+          allowComments: effectiveAllowComments,
+          reuseEnabled: effectiveAllowReuse,
+          allowReuse: effectiveAllowReuse,
+          hideLikeCount: resolvedHideLikes,
+          hideRespectCount: resolvedHideLikes,
+          location: safeLocation,
+          portfolio: Boolean(portfolio),
+          scheduledAt: scheduledCheck.value,
+          commentsOffAt: commentsOffCheck.value,
+          status:
+            scheduledCheck.value && new Date(scheduledCheck.value).getTime() > Date.now()
+              ? "scheduled"
+              : "ready",
         });
 
         postLimiter.record(userId);
         recordRecentTextPost(userId, dupKey, nowMs);
         return res.status(201).json({ success: true, post });
+      }
+
+      if (!resolvedImageUrl && resolvedImagesList.length > 0) {
+        resolvedImageUrl = resolvedImagesList[0];
       }
 
       if (!resolvedVideoUrl && !resolvedImageUrl) {
@@ -397,7 +507,9 @@ module.exports = (pool, options = {}) => {
       }
 
       const primaryMediaUrl = resolvedVideoUrl || resolvedImageUrl;
-      const isRelativeLocalDev = process.env.NODE_ENV !== "production" && primaryMediaUrl.startsWith("/media/");
+      const isRelativeLocalDev =
+        process.env.NODE_ENV !== "production" &&
+        (primaryMediaUrl.startsWith("/media/") || primaryMediaUrl.startsWith("/uploads/"));
 
       if (!isRelativeLocalDev && !isValidHttpUrl(primaryMediaUrl)) {
         return res.status(400).json({
@@ -425,7 +537,7 @@ module.exports = (pool, options = {}) => {
 
       const safeCaption =
         typeof caption === "string"
-          ? caption.trim().slice(0, 2000)
+          ? caption.trim().slice(0, MAX_CAPTION_LENGTH)
           : null;
 
       const userResult = await pool.query(
@@ -440,7 +552,8 @@ module.exports = (pool, options = {}) => {
         });
       }
 
-      const mod = moderatePostContent([safeCaption, Array.isArray(tags) ? tags : []]);
+      const normalizedTags = normalizePostTags(tags, safeCaption);
+      const mod = moderatePostContent([safeCaption, normalizedTags]);
       const numericWidth = Number(width) > 0 ? Math.round(Number(width)) : null;
       const numericHeight = Number(height) > 0 ? Math.round(Number(height)) : null;
       const computedRatio =
@@ -452,11 +565,25 @@ module.exports = (pool, options = {}) => {
 
       const isPhoto = !resolvedVideoUrl && Boolean(resolvedImageUrl);
       const isPortraitVideo = !isPhoto && computedRatio !== null && computedRatio <= 0.8;
-      const resolvedPostType = isPhoto
-        ? "photo"
-        : type === "reel" || (isPortraitVideo && shareToReels !== false)
-        ? "video"
+      const resolvedPostType = isPhoto ? "photo" : "video";
+      const resolvedContentType = isPhoto
+        ? resolvedImagesList.length > 1
+          ? "carousel"
+          : "image"
         : "video";
+      const resolvedLegacyType = isPhoto
+        ? resolvedImagesList.length > 1
+          ? "carousel"
+          : "image"
+        : type === "reel" || (isPortraitVideo && shareToReels !== false)
+        ? "reel"
+        : "video";
+
+      const mediaKeys = {
+        videoUrl: resolvedVideoUrl || null,
+        imageUrl: resolvedImageUrl || null,
+        thumbnailUrl: resolvedThumbUrl || (isPhoto ? resolvedImageUrl : null),
+      };
 
       const post = await createPost(pool, {
         creatorId: userId,
@@ -464,12 +591,13 @@ module.exports = (pool, options = {}) => {
         videoUrl: resolvedVideoUrl,
         imageUrl: resolvedImageUrl,
         thumbnailUrl: resolvedThumbUrl || (isPhoto ? resolvedImageUrl : null),
+        images: resolvedImagesList,
         postType: resolvedPostType,
-        type: isPhoto ? "image" : (type === "reel" || (isPortraitVideo && shareToReels !== false) ? "reel" : "video"),
-        contentType: isPhoto ? "image" : "video",
+        type: resolvedLegacyType,
+        contentType: resolvedContentType,
         moderationStatus: mod.moderationStatus,
         caption: safeCaption,
-        tags: Array.isArray(tags) ? tags : [],
+        tags: normalizedTags,
         overlayText,
         textPosition,
         startTime,
@@ -477,11 +605,28 @@ module.exports = (pool, options = {}) => {
         region: safeRegion,
         visibility,
         category,
-        commentsEnabled: commentsEnabled ?? allowComments ?? true,
-        reuseEnabled: reuseEnabled ?? allowReuse ?? true,
+        replyPolicy: resolvedReplyPolicy,
+        commentsEnabled: effectiveAllowComments,
+        allowComments: effectiveAllowComments,
+        reuseEnabled: effectiveAllowReuse,
+        allowReuse: effectiveAllowReuse,
+        hideLikeCount: resolvedHideLikes,
+        hideRespectCount: resolvedHideLikes,
+        location: safeLocation,
+        portfolio: Boolean(portfolio),
+        scheduledAt: scheduledCheck.value,
+        commentsOffAt: commentsOffCheck.value,
+        status: "processing",
+        mediaKeys,
         width: numericWidth,
         height: numericHeight,
         aspectRatio: computedRatio,
+      });
+
+      await enqueuePublish({
+        postId: post.id,
+        width: numericWidth,
+        height: numericHeight,
       });
 
       return res.status(201).json({ success: true, post });
@@ -492,6 +637,55 @@ module.exports = (pool, options = {}) => {
         success: false,
         error: "Failed to create post",
       });
+    }
+  });
+
+  // POST /api/posts/:id/retry — creator retries a failed publish job
+  router.post("/:id/retry", authMiddleware, async (req, res) => {
+    try {
+      const postId = parseInt(req.params.id, 10);
+      const userId = req.auth.userId;
+
+      if (!Number.isInteger(postId) || postId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid post ID" });
+      }
+
+      const existing = await pool.query(
+        `SELECT id, user_id, creator_id, status, is_deleted
+         FROM posts
+         WHERE id = $1 AND is_deleted = false
+         LIMIT 1`,
+        [postId]
+      );
+
+      if (existing.rows.length === 0) {
+        return res.status(404).json({ success: false, error: "Post not found" });
+      }
+
+      const row = existing.rows[0];
+      const ownerId = row.user_id ?? row.creator_id;
+      if (String(ownerId) !== String(userId)) {
+        return res.status(403).json({ success: false, error: "Forbidden: You do not own this post" });
+      }
+
+      await pool.query(
+        `UPDATE posts
+         SET status = 'processing',
+             publish_error = NULL
+         WHERE id = $1`,
+        [postId]
+      );
+
+      await enqueuePublish({ postId });
+      const updated = await getPostById(pool, postId, userId);
+
+      return res.status(200).json({
+        success: true,
+        post: updated || { id: postId, status: "processing" },
+      });
+    } catch (err) {
+      console.error("Retry post publish error:", err.message);
+      return res.status(500).json({ success: false, error: "Failed to retry publish" });
     }
   });
 

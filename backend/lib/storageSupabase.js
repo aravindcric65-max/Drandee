@@ -50,10 +50,33 @@ function sanitizeErrorMessage(rawMessage, secretKey) {
   return msg;
 }
 
+function decodeSupabaseKeyRole(rawKey) {
+  const key = String(rawKey || '').trim();
+  if (!key) return 'unknown';
+  const parts = key.split('.');
+  if (parts.length !== 3 || !parts[1]) return 'unknown';
+  try {
+    const b64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 === 0 ? '' : '='.repeat(4 - (b64.length % 4));
+    const payload = JSON.parse(Buffer.from(b64 + pad, 'base64').toString('utf8'));
+    if (payload && payload.role === 'service_role') return 'service_role';
+    if (payload && payload.role === 'anon') return 'anon';
+    return 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
+
 function classifyStorageReason(errLike, statusCode) {
   const msg = String(errLike?.message || errLike?.error || '');
   const code = Number(statusCode ?? errLike?.statusCode ?? errLike?.status);
 
+  if (/wrong key|service_role/i.test(msg)) {
+    return 'WRONG_KEY_ROLE';
+  }
+  if (/bucket.*private|private.*bucket/i.test(msg)) {
+    return 'BUCKET_PRIVATE';
+  }
   if (
     code === 403 ||
     code === 401 ||
@@ -72,6 +95,9 @@ function classifyStorageReason(errLike, statusCode) {
   }
   if (code === 429 || /rate|too many/i.test(msg)) {
     return 'RATE_LIMITED';
+  }
+  if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|fetch failed|network/i.test(msg)) {
+    return 'NETWORK';
   }
   if (Number.isFinite(code) && code > 0) {
     return `HTTP_${code}`;
@@ -128,21 +154,35 @@ function decodeThumbBuffer(bufferOrDataUrl) {
 
 function validateSupabaseConfig(env = process.env) {
   const supabaseUrl = String(env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-  const supabaseSecretKey = String(env.SUPABASE_SECRET_KEY || '').trim();
-  const bucket = String(env.SUPABASE_BUCKET || 'drandee-media').trim();
+  const supabaseServiceRoleKey = String(env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  const bucket = String(env.SUPABASE_BUCKET || 'drandee-media').trim() || 'drandee-media';
 
   const missing = [];
   if (!supabaseUrl) missing.push('SUPABASE_URL');
-  if (!supabaseSecretKey) missing.push('SUPABASE_SECRET_KEY');
-  if (!bucket) missing.push('SUPABASE_BUCKET');
+  if (!supabaseServiceRoleKey) missing.push('SUPABASE_SERVICE_ROLE_KEY');
 
   if (missing.length > 0) {
-    throw new Error(
+    const err = new Error(
       `Missing required Supabase Storage environment variables: ${missing.join(', ')}`
     );
+    err.reason = 'WRONG_KEY_ROLE';
+    throw err;
   }
 
-  return { supabaseUrl, supabaseSecretKey, bucket };
+  const keyRole = decodeSupabaseKeyRole(supabaseServiceRoleKey);
+  if (keyRole !== 'service_role') {
+    const err = new Error('❌ Wrong key: use the service_role secret');
+    err.reason = 'WRONG_KEY_ROLE';
+    throw err;
+  }
+
+  return {
+    supabaseUrl,
+    supabaseServiceRoleKey,
+    supabaseSecretKey: supabaseServiceRoleKey,
+    keyRole,
+    bucket,
+  };
 }
 
 /**
@@ -251,15 +291,43 @@ async function uploadLargeFileViaTus({
   }
 }
 
-async function runSupabaseDiagnostics({ client, bucket, fetchImpl = global.fetch, secretKey = '' } = {}) {
+async function runSupabaseDiagnostics({
+  client,
+  bucket = 'drandee-media',
+  fetchImpl = global.fetch,
+  secretKey = '',
+  keyRole: providedKeyRole = null,
+} = {}) {
   const sampleKey = 'health/check.txt';
+  const keyRole = providedKeyRole || decodeSupabaseKeyRole(secretKey);
+  const configured = Boolean(client && keyRole === 'service_role');
   let publicUrlSample = null;
   let canWrite = false;
   let canRead = false;
   let listOk = false;
   let listError = null;
+  let listStatus = null;
   let writeError = null;
+  let writeStatus = null;
   let publicHttpStatus = null;
+  let networkFailed = false;
+
+  if (!configured) {
+    return {
+      bucket,
+      configured: false,
+      keyRole,
+      canWrite: false,
+      canRead: false,
+      publicUrlOk: false,
+      detectedReason: 'WRONG_KEY_ROLE',
+      publicUrlSample: null,
+      listOk: false,
+      listError: 'Supabase service_role key missing or wrong role',
+      writeError: 'Supabase service_role key missing or wrong role',
+      publicHttpStatus: null,
+    };
+  }
 
   try {
     const pub = client.storage.from(bucket).getPublicUrl(sampleKey);
@@ -271,12 +339,17 @@ async function runSupabaseDiagnostics({ client, bucket, fetchImpl = global.fetch
   try {
     const listRes = await client.storage.from(bucket).list('', { limit: 1 });
     if (listRes?.error) {
+      listStatus = Number(listRes.error.statusCode ?? listRes.error.status ?? 0) || null;
       listError = sanitizeErrorMessage(listRes.error.message || 'List failed', secretKey);
     } else {
       listOk = true;
     }
   } catch (err) {
+    listStatus = Number(err?.statusCode ?? err?.status ?? 0) || null;
     listError = sanitizeErrorMessage(err?.message || 'List failed', secretKey);
+    if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|fetch failed|network/i.test(listError)) {
+      networkFailed = true;
+    }
   }
 
   try {
@@ -287,12 +360,17 @@ async function runSupabaseDiagnostics({ client, bucket, fetchImpl = global.fetch
       cacheControl: '60',
     });
     if (upRes?.error) {
+      writeStatus = Number(upRes.error.statusCode ?? upRes.error.status ?? 0) || null;
       writeError = sanitizeErrorMessage(upRes.error.message || 'Write failed', secretKey);
     } else {
       canWrite = true;
     }
   } catch (err) {
+    writeStatus = Number(err?.statusCode ?? err?.status ?? 0) || null;
     writeError = sanitizeErrorMessage(err?.message || 'Write failed', secretKey);
+    if (/ECONNREFUSED|ENOTFOUND|ETIMEDOUT|fetch failed|network/i.test(writeError)) {
+      networkFailed = true;
+    }
   }
 
   if (publicUrlSample && typeof fetchImpl === 'function') {
@@ -302,14 +380,49 @@ async function runSupabaseDiagnostics({ client, bucket, fetchImpl = global.fetch
       canRead = publicHttpStatus === 200;
     } catch {
       canRead = false;
+      networkFailed = true;
     }
+  }
+
+  let detectedReason = 'NONE';
+  const combinedErr = `${listError || ''} ${writeError || ''}`;
+  if (
+    writeStatus === 404 ||
+    listStatus === 404 ||
+    /bucket.*not found/i.test(combinedErr)
+  ) {
+    detectedReason = 'BUCKET_NOT_FOUND';
+  } else if (
+    writeStatus === 401 ||
+    writeStatus === 403 ||
+    listStatus === 401 ||
+    listStatus === 403 ||
+    /permission|forbidden|unauthorized|rls|row-level security|jwt/i.test(combinedErr)
+  ) {
+    detectedReason = 'PERMISSION_DENIED';
+  } else if (networkFailed && !canWrite) {
+    detectedReason = 'NETWORK';
+  } else if (canWrite && !canRead) {
+    detectedReason = 'BUCKET_PRIVATE';
+  } else if (!canWrite || !listOk) {
+    detectedReason = writeError && /not found/i.test(writeError)
+      ? 'BUCKET_NOT_FOUND'
+      : writeError
+      ? 'PERMISSION_DENIED'
+      : 'NETWORK';
+  } else if (!canRead) {
+    detectedReason = 'BUCKET_PRIVATE';
   }
 
   return {
     bucket,
+    configured,
+    keyRole,
     publicUrlSample,
     canWrite,
     canRead,
+    publicUrlOk: canRead,
+    detectedReason,
     listOk,
     listError,
     writeError,
@@ -321,21 +434,24 @@ function createSupabaseStorageAdapter(options = {}) {
   const fsModule = options.fsModule || fs;
   const fetchImpl = options.fetchImpl || global.fetch;
 
+  const providedKey = options.supabaseServiceRoleKey ?? options.supabaseSecretKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
   const envConfig = options.client
     ? {
         supabaseUrl: String(options.supabaseUrl || process.env.SUPABASE_URL || '').trim().replace(/\/+$/, ''),
-        supabaseSecretKey: String(options.supabaseSecretKey || process.env.SUPABASE_SECRET_KEY || '').trim(),
+        supabaseServiceRoleKey: String(providedKey || '').trim(),
+        keyRole: decodeSupabaseKeyRole(providedKey),
         bucket: String(options.bucket || process.env.SUPABASE_BUCKET || 'drandee-media').trim() || 'drandee-media',
       }
     : validateSupabaseConfig({
         SUPABASE_URL: options.supabaseUrl ?? process.env.SUPABASE_URL,
-        SUPABASE_SECRET_KEY: options.supabaseSecretKey ?? process.env.SUPABASE_SECRET_KEY,
+        SUPABASE_SERVICE_ROLE_KEY: providedKey,
         SUPABASE_BUCKET: options.bucket ?? process.env.SUPABASE_BUCKET ?? 'drandee-media',
       });
 
   const bucket = envConfig.bucket;
   const supabaseUrl = envConfig.supabaseUrl;
-  const supabaseSecretKey = envConfig.supabaseSecretKey;
+  const supabaseSecretKey = envConfig.supabaseServiceRoleKey;
+  const keyRole = envConfig.keyRole;
 
   let client = options.client || null;
   if (!client) {
@@ -484,12 +600,45 @@ function createSupabaseStorageAdapter(options = {}) {
     }
   }
 
+  async function assetExists(keyOrUrl) {
+    if (!keyOrUrl || typeof keyOrUrl !== 'string') return false;
+    const raw = keyOrUrl.trim();
+    if (!raw) return false;
+    if (/^https?:\/\//i.test(raw)) {
+      if (typeof fetchImpl === 'function') {
+        try {
+          const res = await fetchImpl(raw, { method: 'HEAD' });
+          if (res && (res.ok || res.status === 200)) return true;
+        } catch {
+          // fall back to storage list check if key can be parsed
+        }
+      }
+      const marker = `/storage/v1/object/public/${bucket}/`;
+      const idx = raw.indexOf(marker);
+      if (idx === -1) return false;
+      const keyPart = raw.slice(idx + marker.length).split('?')[0];
+      return assetExists(keyPart);
+    }
+    const cleanKey = raw.replace(/^\/+/, '');
+    const slashIdx = cleanKey.lastIndexOf('/');
+    const folder = slashIdx === -1 ? '' : cleanKey.slice(0, slashIdx);
+    const filename = slashIdx === -1 ? cleanKey : cleanKey.slice(slashIdx + 1);
+    try {
+      const listRes = await client.storage.from(bucket).list(folder, { limit: 10, search: filename });
+      if (listRes?.error) return false;
+      return Array.isArray(listRes?.data) && listRes.data.some((item) => item?.name === filename);
+    } catch {
+      return false;
+    }
+  }
+
   async function runDiagnostics() {
     return runSupabaseDiagnostics({
       client,
       bucket,
       fetchImpl,
       secretKey: supabaseSecretKey,
+      keyRole,
     });
   }
 
@@ -499,32 +648,76 @@ function createSupabaseStorageAdapter(options = {}) {
     putVideo,
     putThumb,
     deleteAsset,
+    assetExists,
     runDiagnostics,
   };
 }
 
+const FIX_HINTS = {
+  WRONG_KEY_ROLE: 'Fix hint: Set SUPABASE_URL and a service_role JWT key in SUPABASE_SERVICE_ROLE_KEY on Render.',
+  BUCKET_NOT_FOUND: 'Fix hint: Create public bucket in Supabase Dashboard -> Storage matching SUPABASE_BUCKET.',
+  BUCKET_PRIVATE: 'Fix hint: Mark the Supabase Storage bucket as Public in Storage -> Bucket settings.',
+  PERMISSION_DENIED: 'Fix hint: Verify SUPABASE_SERVICE_ROLE_KEY and Supabase Storage policies.',
+  NETWORK: 'Fix hint: Check SUPABASE_URL DNS and outbound network connectivity from the server.',
+};
+
+function formatDoctorBox(diag) {
+  const lines = [
+    '── STORAGE DOCTOR ──',
+    `bucket: ${diag.bucket || 'drandee-media'}`,
+    `configured: ${diag.configured ? '✅' : '❌'}`,
+    `keyRole: ${diag.keyRole || 'unknown'}`,
+    `canWrite: ${diag.canWrite ? '✅' : '❌'}`,
+    `publicRead: ${diag.publicUrlOk ? '✅' : '❌'}`,
+    `detectedReason: ${diag.detectedReason || 'NONE'}`,
+    '────────────────────',
+  ];
+  if (diag.detectedReason && diag.detectedReason !== 'NONE' && FIX_HINTS[diag.detectedReason]) {
+    lines.push(FIX_HINTS[diag.detectedReason]);
+  }
+  return lines.join('\n');
+}
+
 /**
- * Non-blocking startup self-check for Supabase storage + bucket publicity.
- * Logs visibility clearly without throwing or leaking secrets.
+ * Non-blocking startup Storage Doctor check for Supabase storage + bucket publicity.
+ * Logs box summary clearly without crashing boot or leaking secrets.
  */
-async function runStartupStorageCheck(options = {}) {
+async function runStorageDoctor(options = {}) {
   const logger = options.logger || console;
-  const fetchImpl = options.fetchImpl || global.fetch;
+  const bucket = String(options.bucket || process.env.SUPABASE_BUCKET || 'drandee-media').trim() || 'drandee-media';
+  const rawKey = options.supabaseServiceRoleKey ?? options.supabaseSecretKey ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const keyRole = decodeSupabaseKeyRole(rawKey);
+  const rawUrl = String(options.supabaseUrl ?? process.env.SUPABASE_URL ?? '').trim();
 
   let adapter = null;
   try {
     adapter = createSupabaseStorageAdapter(options);
   } catch (err) {
+    const diag = {
+      bucket,
+      configured: Boolean(rawUrl && keyRole === 'service_role'),
+      keyRole,
+      canWrite: false,
+      canRead: false,
+      publicUrlOk: false,
+      detectedReason: 'WRONG_KEY_ROLE',
+      publicUrlSample: null,
+      listOk: false,
+      listError: err?.message || 'Missing configuration',
+      writeError: err?.message || 'Missing configuration',
+      publicHttpStatus: null,
+    };
     logger.error('❌ Supabase storage FAILED', err?.message || 'Missing configuration');
-    return { ok: false, skipped: true, reason: err?.message || 'Missing configuration' };
+    logger.log(formatDoctorBox(diag));
+    return diag;
   }
 
   try {
     const diag = await adapter.runDiagnostics();
 
-    if (diag.listOk) {
+    if (diag.listOk && diag.detectedReason === 'NONE') {
       logger.log('✅ Supabase storage OK');
-    } else {
+    } else if (!diag.listOk) {
       logger.error('❌ Supabase storage FAILED', diag.listError || 'list check failed');
     }
 
@@ -532,22 +725,43 @@ async function runStartupStorageCheck(options = {}) {
       logger.error(`❌ Bucket is private — set ${adapter.bucket} to Public`);
     }
 
+    logger.log(formatDoctorBox(diag));
     return diag;
   } catch (err) {
+    const diag = {
+      bucket: adapter.bucket || bucket,
+      configured: true,
+      keyRole,
+      canWrite: false,
+      canRead: false,
+      publicUrlOk: false,
+      detectedReason: 'NETWORK',
+      publicUrlSample: null,
+      listOk: false,
+      listError: err?.message || 'Startup self-check failed',
+      writeError: err?.message || 'Startup self-check failed',
+      publicHttpStatus: null,
+    };
     logger.error('❌ Supabase storage FAILED', err?.message || 'Startup self-check failed');
-    return { ok: false, error: err?.message || 'Startup self-check failed' };
+    logger.log(formatDoctorBox(diag));
+    return diag;
   }
 }
+
+const runStartupStorageCheck = runStorageDoctor;
 
 module.exports = {
   createSupabaseStorageAdapter,
   validateSupabaseConfig,
+  decodeSupabaseKeyRole,
   isStreamUnsupportedError,
   decodeThumbBuffer,
   classifyStorageReason,
   toStorageError,
   runSupabaseDiagnostics,
+  runStorageDoctor,
   runStartupStorageCheck,
+  formatDoctorBox,
   STREAM_FALLBACK_MAX_BUFFER_BYTES,
   DEFAULT_MAX_VIDEO_BYTES,
 };
