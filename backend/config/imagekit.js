@@ -1,108 +1,77 @@
-require("dotenv").config();
+'use strict';
 
-const ImageKit = require("imagekit");
+require('dotenv').config();
 
-// ============================================
-// Environment Variables
-// ============================================
-const publicKey = process.env.IMAGEKIT_PUBLIC_KEY;
-const privateKey = process.env.IMAGEKIT_PRIVATE_KEY;
-const urlEndpoint = process.env.IMAGEKIT_URL_ENDPOINT;
+let cachedClient = null;
 
-// ============================================
-// Validation
-// ============================================
-
-// Check if credentials are missing
-const missingCredentials = [];
-
-if (!publicKey) {
-  missingCredentials.push("IMAGEKIT_PUBLIC_KEY");
+function getCredentials() {
+  return {
+    publicKey: process.env.IMAGEKIT_PUBLIC_KEY,
+    privateKey: process.env.IMAGEKIT_PRIVATE_KEY,
+    urlEndpoint: process.env.IMAGEKIT_URL_ENDPOINT,
+  };
 }
 
-if (!privateKey) {
-  missingCredentials.push("IMAGEKIT_PRIVATE_KEY");
+function isConfigured() {
+  const { publicKey, privateKey, urlEndpoint } = getCredentials();
+  return Boolean(publicKey && privateKey && urlEndpoint);
 }
 
-if (!urlEndpoint) {
-  missingCredentials.push("IMAGEKIT_URL_ENDPOINT");
+/**
+ * Lazy factory: only requires the `imagekit` npm package and constructs
+ * the client when all IMAGEKIT_* environment variables are present.
+ */
+function getImageKit() {
+  if (!isConfigured()) {
+    return null;
+  }
+  if (!cachedClient) {
+    const { publicKey, privateKey, urlEndpoint } = getCredentials();
+    try {
+      const ImageKit = require('imagekit');
+      cachedClient = new ImageKit({
+        publicKey,
+        privateKey,
+        urlEndpoint,
+      });
+    } catch (err) {
+      if (err && err.code === 'MODULE_NOT_FOUND') {
+        return null;
+      }
+      throw err;
+    }
+  }
+  return cachedClient;
 }
 
-// Warn if credentials are missing
-if (missingCredentials.length > 0) {
-  console.warn(
-    "⚠️  ImageKit credentials missing!",
-    `\nPlease set the following environment variables in .env file:`,
-    `\n  ${missingCredentials.join("\n  ")}`,
-    `\n\nGet your credentials from: https://imagekit.io`
-  );
-}
-
-// Validate endpoint URL format
-if (urlEndpoint && !urlEndpoint.startsWith("https://")) {
-  console.warn(
-    "⚠️  ImageKit URL_ENDPOINT should start with 'https://'",
-    `\nCurrent value: ${urlEndpoint}`,
-    `\nExpected format: https://ik.imagekit.io/your_imagekit_id/`
-  );
-}
-
-// ============================================
-// ImageKit Initialization
-// ============================================
-
-const imagekit = new ImageKit({
-  publicKey: publicKey || "",
-  privateKey: privateKey || "",
-  urlEndpoint: urlEndpoint || "",
-});
-
-// ============================================
-// Test Connection (Optional)
-// ============================================
-
-// Test ImageKit connection on startup
 const testConnection = async () => {
-  if (!publicKey || !privateKey || !urlEndpoint) {
-    console.log("❌ ImageKit: Skipping connection test (credentials missing)");
+  const client = getImageKit();
+  if (!client) {
     return false;
   }
-
   try {
-    // Try to get file list (simple API call)
-    await imagekit.listFiles({ limit: 1 });
-    console.log("✅ ImageKit: Connection successful");
+    await client.listFiles({ limit: 1 });
     return true;
-  } catch (error) {
-    console.error("❌ ImageKit: Connection failed", {
-      message: error.message,
-      code: error.code,
-    });
+  } catch {
     return false;
   }
 };
 
-// Run connection test (non-blocking)
-if (process.env.NODE_ENV !== "test") {
-  testConnection().catch(console.error);
-}
-
-// ============================================
-// Helper Functions
-// ============================================
-
-// Get upload parameters for frontend
 const getUploadParameters = (options = {}) => {
+  const client = getImageKit();
+  if (!client) {
+    throw new Error('ImageKit is retired and not configured');
+  }
   const {
-    fileName = "upload",
-    folder = "/uploads",
+    fileName = 'upload',
+    folder = '/uploads',
     useUniqueFileName = true,
     tags = [],
     customCoordinates = null,
     responseTransformation = null,
   } = options;
 
-  return imagekit.getUploadParameters({
+  return client.getUploadParameters({
     upload: {
       fileName,
       folder,
@@ -114,21 +83,37 @@ const getUploadParameters = (options = {}) => {
   });
 };
 
-// Get authentication parameters for frontend
 const getAuthenticationParameters = (options = {}) => {
+  const client = getImageKit();
+  if (!client) {
+    throw new Error('ImageKit is retired and not configured');
+  }
   const {
-    path = "/",
+    path = '/',
     expiryInSeconds = 3600,
   } = options;
 
-  return imagekit.getAuthenticationParameters(path, expiryInSeconds);
+  return client.getAuthenticationParameters(path, expiryInSeconds);
 };
 
-// ============================================
-// Export
-// ============================================
-
-module.exports = imagekit;
-module.exports.getUploadParameters = getUploadParameters;
-module.exports.getAuthenticationParameters = getAuthenticationParameters;
-module.exports.testConnection = testConnection;
+module.exports = {
+  getImageKit,
+  isConfigured,
+  getUploadParameters,
+  getAuthenticationParameters,
+  testConnection,
+  upload: (...args) => {
+    const client = getImageKit();
+    if (!client) {
+      return Promise.reject(new Error('ImageKit is retired and not configured'));
+    }
+    return client.upload(...args);
+  },
+  getFileDetails: (...args) => {
+    const client = getImageKit();
+    if (!client) {
+      return Promise.reject(new Error('ImageKit is retired and not configured'));
+    }
+    return client.getFileDetails(...args);
+  },
+};
