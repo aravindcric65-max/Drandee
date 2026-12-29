@@ -359,6 +359,41 @@ const filterCandidates = (candidates, safetyLists) => {
       return false;
     }
 
+    const viewerStr = safetyLists.viewerId != null ? toId(safetyLists.viewerId) : null;
+    const isSelf = Boolean(viewerStr && creatorId === viewerStr);
+
+    // Exclude unpublished (processing/failed/scheduled) or future-scheduled posts for non-owners
+    if (!isSelf && !safetyLists.isPrivileged) {
+      const postStatus = String(post.status || "ready").toLowerCase();
+      if (postStatus === "processing" || postStatus === "failed" || postStatus === "scheduled") {
+        return false;
+      }
+      if (post.scheduled_at || post.scheduledAt) {
+        const schedMs = new Date(post.scheduled_at || post.scheduledAt).getTime();
+        if (Number.isFinite(schedMs) && schedMs > Date.now()) {
+          return false;
+        }
+      }
+    }
+
+    // Enforce visibility ('private' owner-only, 'friends'/'followers' owner or followers)
+    const rawVis = String(post.visibility || "public").toLowerCase();
+    if (!isSelf && !safetyLists.isPrivileged) {
+      if (rawVis === "private" || post.is_private === true || post.isPrivate === true) {
+        return false;
+      }
+      if (rawVis === "friends" || rawVis === "followers") {
+        const isFollowing = Boolean(
+          safetyLists.followingIds &&
+          typeof safetyLists.followingIds.has === "function" &&
+          safetyLists.followingIds.has(creatorId)
+        );
+        if (!isFollowing) {
+          return false;
+        }
+      }
+    }
+
     // Exclude non-licensed content
     if (post.rightsStatus && post.rightsStatus !== "licensed") {
       return false;

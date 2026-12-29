@@ -30,30 +30,26 @@ const safeBoolean = (value) => {
 
 
 const safeTags = (value) => {
-  if (Array.isArray(value)) {
-    return value
-      .map((tag) => String(tag).trim())
-      .filter(Boolean);
-  }
+  const rawList = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+    ? (() => {
+        try {
+          const parsed = JSON.parse(value);
+          return Array.isArray(parsed) ? parsed : value.split(",");
+        } catch {
+          return value.split(",");
+        }
+      })()
+    : [];
 
-  if (typeof value === "string") {
-    try {
-      const parsed = JSON.parse(value);
-
-      if (Array.isArray(parsed)) {
-        return parsed
-          .map((tag) => String(tag).trim())
-          .filter(Boolean);
-      }
-    } catch {
-      return value
-        .split(",")
-        .map((tag) => tag.trim())
-        .filter(Boolean);
-    }
-  }
-
-  return [];
+  return Array.from(
+    new Set(
+      rawList
+        .map((tag) => String(tag).replace(/^#+/, "").trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
 };
 
 
@@ -128,10 +124,16 @@ const parseJsonField = (value) => {
   return null;
 };
 
-const formatPost = (row) => {
+const formatPost = (row, options = {}) => {
   if (!row) {
     return null;
   }
+
+  const viewerId = options && typeof options === "object" && !Array.isArray(options)
+    ? (options.viewerId ?? null)
+    : null;
+  const ownerId = row.user_id ?? row.creator_id ?? null;
+  const isOwner = viewerId !== null && ownerId !== null && String(viewerId) === String(ownerId);
 
   const contentType = determineContentType(row);
   const normalizedImages = safeImages(row.images || row.content?.images);
@@ -159,14 +161,43 @@ const formatPost = (row) => {
     : null;
   const parsedLinkPreview = parseJsonField(row.link_preview);
   const resolvedTextBody = row.text_body ?? row.textBody ?? null;
-  const resolvedReplyPolicy = row.reply_policy || row.replyPolicy || (row.comments_enabled === false ? "no_one" : "everyone");
+  const commentsOffAt = row.comments_off_at || row.commentsOffAt || null;
+  const commentsAutoClosed = Boolean(
+    commentsOffAt && Number.isFinite(new Date(commentsOffAt).getTime()) && new Date(commentsOffAt).getTime() <= Date.now()
+  );
+  const rawAllowComments =
+    row.allow_comments !== undefined && row.allow_comments !== null
+      ? safeBoolean(row.allow_comments)
+      : row.allowComments !== undefined && row.allowComments !== null
+      ? safeBoolean(row.allowComments)
+      : row.comments_enabled === undefined || row.comments_enabled === null
+      ? true
+      : safeBoolean(row.comments_enabled);
+  const effectiveAllowComments = rawAllowComments && !commentsAutoClosed && String(row.reply_policy || "").toLowerCase() !== "no_one";
+  const resolvedReplyPolicy = effectiveAllowComments
+    ? row.reply_policy || row.replyPolicy || "everyone"
+    : "no_one";
   const resolvedPostType = row.post_type || row.type || contentType;
+
+  const hideLikeCount = safeBoolean(
+    row.hide_like_count ?? row.hideLikeCount ?? row.hide_respect_count ?? row.hideRespectCount ?? false
+  );
+  const hideShareCount = safeBoolean(row.hide_share_count ?? row.hideShareCount ?? false);
+  const allowReuse =
+    row.allow_reuse !== undefined && row.allow_reuse !== null
+      ? safeBoolean(row.allow_reuse)
+      : row.allowReuse !== undefined && row.allowReuse !== null
+      ? safeBoolean(row.allowReuse)
+      : row.reuse_enabled === undefined || row.reuse_enabled === null
+      ? true
+      : safeBoolean(row.reuse_enabled);
 
   const respectCount = safeInteger(row.total_respects ?? row.respects, 0);
   const commentCount = safeInteger(row.comment_count ?? row.comments, 0);
   const shareCount = safeInteger(row.share_count ?? row.shares, 0);
   const saveCount = safeInteger(row.save_count ?? row.saves, 0);
   const viewCount = safeInteger(row.watch_count ?? row.view_count ?? row.views, 0);
+  const omitRespectCount = hideLikeCount && !isOwner;
 
   const resolvedWidth = row.width ?? row.media_width ?? row.content?.width ?? null;
   const resolvedHeight = row.height ?? row.media_height ?? row.content?.height ?? null;
@@ -174,6 +205,15 @@ const formatPost = (row) => {
     Number(resolvedWidth) > 0 && Number(resolvedHeight) > 0
       ? Number((Number(resolvedWidth) / Number(resolvedHeight)).toFixed(4))
       : row.aspectRatio ?? row.aspect_ratio ?? row.content?.aspectRatio ?? null;
+
+  const statsObj = {
+    ...(omitRespectCount ? {} : { respects: respectCount }),
+    comments: commentCount,
+    shares: shareCount,
+    saves: saveCount,
+    views: viewCount,
+    totalWatchTime: safeInteger(row.total_watch_time, 0),
+  };
 
   return {
     id: row.id,
@@ -191,7 +231,7 @@ const formatPost = (row) => {
     aspect_ratio: row.aspect_ratio ?? numericRatio,
     
     // Legacy flat fields for backward compatibility
-    creatorId: row.user_id ?? row.creator_id ?? null,
+    creatorId: ownerId,
     creatorName: row.creator_display_name || row.creator_name || "",
     creatorUsername: row.creator_username || row.username || "",
     creatorAvatarUrl: normalizeMediaUrl(row.creator_avatar || row.profile_pic),
@@ -215,7 +255,7 @@ const formatPost = (row) => {
     },
     
     creator: {
-      id: row.user_id ?? row.creator_id ?? null,
+      id: ownerId,
       username: row.creator_username || row.username || "",
       displayName: row.creator_display_name || row.creator_name || "",
       avatarUrl: normalizeMediaUrl(row.creator_avatar || row.profile_pic),
@@ -223,18 +263,10 @@ const formatPost = (row) => {
       followerCount: 0
     },
 
-    stats: {
-      respects: respectCount,
-      comments: commentCount,
-      shares: shareCount,
-      saves: saveCount,
-      views: viewCount,
-      totalWatchTime: safeInteger(row.total_watch_time, 0),
-    },
+    stats: statsObj,
 
     // Flat engagement fields for backward compatibility with feedRanker & UI readers
-    totalRespects: respectCount,
-    likeCount: respectCount,
+    ...(omitRespectCount ? {} : { totalRespects: respectCount, likeCount: respectCount }),
     comments: commentCount,
     commentCount,
     shares: shareCount,
@@ -247,6 +279,20 @@ const formatPost = (row) => {
     hashtags: safeTags(row.tags),
     category: row.category || null,
     language: row.language || null,
+    visibility: row.visibility || (row.is_private ? "private" : "public"),
+    location: row.location || null,
+    portfolio: safeBoolean(row.portfolio),
+    status: row.status || "ready",
+    publish_error: isOwner ? (row.publish_error || null) : null,
+    scheduled_at: row.scheduled_at || null,
+    comments_off_at: commentsOffAt,
+    allow_comments: effectiveAllowComments,
+    allowComments: effectiveAllowComments,
+    allow_reuse: allowReuse,
+    allowReuse,
+    hide_like_count: hideLikeCount,
+    hideLikeCount,
+    media_keys: parseJsonField(row.media_keys),
 
     overlayText: row.overlay_text || null,
     textPosition: row.text_position || "center",
@@ -278,10 +324,13 @@ const formatPost = (row) => {
     isFollowingCreator: Boolean(row.is_following_creator),
     
     privacy: {
-      hideRespectCount: safeBoolean(row.hide_respect_count ?? row.hideRespectCount ?? false),
-      hideShareCount: safeBoolean(row.hide_share_count ?? row.hideShareCount ?? false),
-      commentsEnabled: safeBoolean(row.comments_enabled ?? row.commentsEnabled ?? true),
-      reuseEnabled: safeBoolean(row.reuse_enabled ?? row.reuseEnabled ?? true)
+      hideRespectCount: hideLikeCount,
+      hideLikeCount,
+      hideShareCount,
+      commentsEnabled: effectiveAllowComments,
+      allowComments: effectiveAllowComments,
+      reuseEnabled: allowReuse,
+      allowReuse,
     }
   };
 };
@@ -402,6 +451,20 @@ const getFeedCandidates = async (
     `
     ${feedSelect}
     WHERE p.user_id <> $1 AND p.is_deleted = false
+    AND COALESCE(p.status, 'ready') = 'ready'
+    AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+    AND (
+      p.visibility IS NULL
+      OR p.visibility = 'public'
+      OR (
+        p.visibility IN ('friends', 'followers')
+        AND EXISTS (
+          SELECT 1 FROM follows f_pv
+          WHERE f_pv.follower_id = $1
+            AND f_pv.following_id = COALESCE(p.user_id, p.creator_id)
+        )
+      )
+    )
     ${getSafetyWhereClause({ isPrivileged: Boolean(options.isPrivileged) })}
     ORDER BY p.created_at DESC NULLS LAST, p.id DESC
     LIMIT $2
@@ -410,7 +473,7 @@ const getFeedCandidates = async (
   );
 
   return result.rows
-    .map(formatPost)
+    .map((row) => formatPost(row, { viewerId: userId }))
     .filter((post) => post !== null);
 };
 
@@ -444,6 +507,20 @@ const getFeedPosts = async (
     `
     ${feedSelect}
     WHERE p.user_id <> $1 AND p.is_deleted = false
+    AND COALESCE(p.status, 'ready') = 'ready'
+    AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+    AND (
+      p.visibility IS NULL
+      OR p.visibility = 'public'
+      OR (
+        p.visibility IN ('friends', 'followers')
+        AND EXISTS (
+          SELECT 1 FROM follows f_pv
+          WHERE f_pv.follower_id = $1
+            AND f_pv.following_id = COALESCE(p.user_id, p.creator_id)
+        )
+      )
+    )
     ${getSafetyWhereClause({ isPrivileged: Boolean(options.isPrivileged) })}
     ORDER BY p.created_at DESC NULLS LAST, p.id DESC
     LIMIT $2
@@ -457,7 +534,7 @@ const getFeedPosts = async (
   );
 
   return result.rows
-    .map(formatPost)
+    .map((row) => formatPost(row, { viewerId: userId }))
     .filter((post) => post !== null);
 };
 
@@ -541,6 +618,26 @@ const getPostsByCreator = async (
     LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
     WHERE p.user_id = $1
       AND p.is_deleted = false
+      AND (
+        ($2::int IS NOT NULL AND COALESCE(p.user_id, p.creator_id) = $2::int)
+        OR (
+          COALESCE(p.status, 'ready') = 'ready'
+          AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+          AND (
+            p.visibility IS NULL
+            OR p.visibility = 'public'
+            OR (
+              $2::int IS NOT NULL
+              AND p.visibility IN ('friends', 'followers')
+              AND EXISTS (
+                SELECT 1 FROM follows f_pv
+                WHERE f_pv.follower_id = $2::int
+                  AND f_pv.following_id = COALESCE(p.user_id, p.creator_id)
+              )
+            )
+          )
+        )
+      )
       AND ${visPredicate}
     ORDER BY p.created_at DESC NULLS LAST, p.id DESC
     LIMIT $3
@@ -549,7 +646,7 @@ const getPostsByCreator = async (
   );
 
   return result.rows
-    .map(formatPost)
+    .map((row) => formatPost(row, { viewerId: userId }))
     .filter((post) => post !== null);
 };
 
@@ -633,6 +730,13 @@ const getPostById = async (
       AND p.is_deleted = false
       AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
       AND (
+        ($2::int IS NOT NULL AND COALESCE(p.user_id, p.creator_id) = $2::int)
+        OR (
+          COALESCE(p.status, 'ready') = 'ready'
+          AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+        )
+      )
+      AND (
         p.visibility IS NULL
         OR p.visibility IN ('public')
         OR (
@@ -660,7 +764,7 @@ const getPostById = async (
     return null;
   }
 
-  return formatPost(result.rows[0]);
+  return formatPost(result.rows[0], { viewerId: userId });
 };
 
 
@@ -702,7 +806,18 @@ const createPost = async (pool, data = {}) => {
     visibility,
     category,
     commentsEnabled,
+    allowComments,
     reuseEnabled,
+    allowReuse,
+    hideLikeCount,
+    hideRespectCount,
+    scheduledAt,
+    commentsOffAt,
+    location,
+    portfolio,
+    status,
+    publishError,
+    mediaKeys,
     width,
     height,
     aspectRatio,
@@ -731,20 +846,29 @@ const createPost = async (pool, data = {}) => {
 
   const resolvedContentType = contentType || (isTextPostType ? "text" : imageUrl && !videoUrl ? "image" : "video");
   const resolvedType = type || (isTextPostType ? normalizedPostType : resolvedContentType);
+  const effectiveCommentsBool =
+    allowComments !== undefined
+      ? Boolean(allowComments)
+      : commentsEnabled !== undefined
+      ? Boolean(commentsEnabled)
+      : true;
+  const effectiveReuseBool =
+    allowReuse !== undefined
+      ? Boolean(allowReuse)
+      : reuseEnabled !== undefined
+      ? Boolean(reuseEnabled)
+      : true;
+  const effectiveHideLikes = Boolean(hideLikeCount ?? hideRespectCount ?? false);
   const normalizedReplyPolicy = ["everyone", "friends", "no_one"].includes(String(replyPolicy || "").toLowerCase())
     ? String(replyPolicy).toLowerCase()
-    : commentsEnabled === false
+    : !effectiveCommentsBool
     ? "no_one"
     : "everyone";
   const normalizedVis = ["public", "friends", "private"].includes(String(visibility || "").toLowerCase())
     ? String(visibility).toLowerCase()
     : "public";
 
-  const postTags = Array.isArray(tags)
-    ? tags
-        .map((tag) => String(tag).trim())
-        .filter(Boolean)
-    : [];
+  const postTags = safeTags(tags);
 
   const normalizedImagesList = Array.isArray(images) && images.length > 0
     ? images.map((img) => normalizeMediaUrl(typeof img === "string" ? img : img?.url)).filter(Boolean)
@@ -755,6 +879,7 @@ const createPost = async (pool, data = {}) => {
     ? normalizedImagesList[0]
     : null;
   const resolvedModerationStatus = moderationStatus || "approved";
+  const resolvedStatus = status || "ready";
 
   const result = await pool.query(
     `
@@ -786,7 +911,17 @@ const createPost = async (pool, data = {}) => {
       is_private,
       category,
       comments_enabled,
-      reuse_enabled
+      reuse_enabled,
+      hide_like_count,
+      hide_respect_count,
+      allow_comments,
+      allow_reuse,
+      scheduled_at,
+      comments_off_at,
+      location,
+      portfolio,
+      status,
+      media_keys
     )
     VALUES (
       $1,
@@ -816,7 +951,17 @@ const createPost = async (pool, data = {}) => {
       $24,
       $25,
       $26,
-      $27
+      $27,
+      $28,
+      $29,
+      $30,
+      $31,
+      $32,
+      $33,
+      $34,
+      $35,
+      $36,
+      $37
     )
     RETURNING *
     `,
@@ -849,20 +994,33 @@ const createPost = async (pool, data = {}) => {
       normalizedVis,
       normalizedVis === "private",
       category || null,
-      normalizedReplyPolicy !== "no_one" && commentsEnabled !== false,
-      reuseEnabled !== false,
+      normalizedReplyPolicy !== "no_one" && effectiveCommentsBool,
+      effectiveReuseBool,
+      effectiveHideLikes,
+      effectiveHideLikes,
+      normalizedReplyPolicy !== "no_one" && effectiveCommentsBool,
+      effectiveReuseBool,
+      scheduledAt || null,
+      commentsOffAt || null,
+      location ? String(location).trim().slice(0, 120) : null,
+      Boolean(portfolio),
+      resolvedStatus,
+      mediaKeys ? JSON.stringify(mediaKeys) : null,
     ]
   );
 
-  return formatPost({
-    ...result.rows[0],
-    width: width ?? null,
-    height: height ?? null,
-    aspect_ratio: aspectRatio ?? null,
-    viewer_vote: null,
-    has_respected: false,
-    is_following_creator: false,
-  });
+  return formatPost(
+    {
+      ...result.rows[0],
+      width: width ?? null,
+      height: height ?? null,
+      aspect_ratio: aspectRatio ?? null,
+      viewer_vote: null,
+      has_respected: false,
+      is_following_creator: false,
+    },
+    { viewerId: creatorId }
+  );
 };
 
 

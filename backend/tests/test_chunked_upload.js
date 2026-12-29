@@ -19,6 +19,12 @@ const {
 const { createSupabaseStorageAdapter, runStartupStorageCheck } = require('../lib/storageSupabase');
 const { assertStorageConfigured } = require('../lib/storage');
 
+function makeJwt(role = 'service_role') {
+  const hdr = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+  const pay = Buffer.from(JSON.stringify({ role, iss: 'supabase' })).toString('base64url');
+  return `${hdr}.${pay}.mock_signature_token`;
+}
+
 const BACKEND_ROOT = path.resolve(__dirname, '..');
 
 /**
@@ -768,9 +774,10 @@ async function runTests() {
 
       require.cache[supaPkgPath] = fakeSupabaseMod;
       try {
+        const serviceJwt = makeJwt('service_role');
         const storage = createSupabaseStorageAdapter({
           supabaseUrl: 'https://mockproj.supabase.co',
-          supabaseSecretKey: 'sb_secret_unit_test_only',
+          supabaseServiceRoleKey: serviceJwt,
           bucket: 'drandee-media',
           fetchImpl: async () => ({ status: diagPublicStatus, ok: diagPublicStatus === 200 }),
         });
@@ -788,9 +795,10 @@ async function runTests() {
           createChunkedUploadRouter(pool, {
             uploadDir: tmpDir,
             storage,
+            adminUids: 'admin-uid-1',
             now: () => clockRef.now,
             authMiddleware: (req, res, next) => {
-              req.auth = { userId: 42, role: 'user', accountStatus: 'ACTIVE' };
+              req.auth = { firebaseUid: 'admin-uid-1', userId: 42, role: 'user', accountStatus: 'ACTIVE' };
               return next();
             },
           })
@@ -903,7 +911,7 @@ async function runTests() {
 
         await runStartupStorageCheck({
           supabaseUrl: 'https://mockproj.supabase.co',
-          supabaseSecretKey: 'sb_secret_never_leak',
+          supabaseServiceRoleKey: serviceJwt,
           bucket: 'drandee-media',
           logger: testLogger,
           fetchImpl: async () => ({ status: 200, ok: true }),
@@ -913,7 +921,7 @@ async function runTests() {
         diagListError = 'Access denied';
         await runStartupStorageCheck({
           supabaseUrl: 'https://mockproj.supabase.co',
-          supabaseSecretKey: 'sb_secret_never_leak',
+          supabaseServiceRoleKey: serviceJwt,
           bucket: 'drandee-media',
           logger: testLogger,
           fetchImpl: async () => ({ status: 403, ok: false }),
@@ -924,12 +932,19 @@ async function runTests() {
 
         const diagRes = await request(app).get('/api/upload/_diag');
         assert.strictEqual(diagRes.status, 200);
-        assert.deepStrictEqual(Object.keys(diagRes.body).sort(), ['bucket', 'canRead', 'canWrite', 'publicUrlSample']);
+        assert.deepStrictEqual(
+          Object.keys(diagRes.body).sort(),
+          ['bucket', 'canRead', 'canWrite', 'configured', 'detectedReason', 'keyRole', 'publicUrlOk']
+        );
         assert.strictEqual(diagRes.body.bucket, 'drandee-media');
+        assert.strictEqual(diagRes.body.configured, true);
         assert.strictEqual(diagRes.body.canWrite, true);
         assert.strictEqual(diagRes.body.canRead, true);
-        assert.strictEqual(JSON.stringify(diagRes.body).includes('sb_secret'), false);
-        console.log('PASS 8c: startup self-check + public bucket probe + dev GET /api/upload/_diag');
+        assert.strictEqual(diagRes.body.publicUrlOk, true);
+        assert.strictEqual(diagRes.body.detectedReason, 'NONE');
+        assert.strictEqual(diagRes.body.keyRole, 'service_role');
+        assert.strictEqual(JSON.stringify(diagRes.body).includes('mock_signature'), false);
+        console.log('PASS 8c: startup self-check + public bucket probe + admin GET /api/upload/_diag');
 
         // 7c. Thumb upload fails -> video upload still succeeds with 200 & thumbnail_url = null
         clockRef.now += 65 * 1000;
@@ -955,30 +970,36 @@ async function runTests() {
         assert(createdRow.video_url.startsWith(MOCK_BASE));
         console.log('PASS 9: thumb upload failure -> 200 with thumbnail_url null');
 
-        // 7d. Production startup env check throws without leaking secrets + /media disabled in production
+        // 7d. Production startup env check throws without leaking secrets + rejects anon key
         const prevEnv = {
           NODE_ENV: process.env.NODE_ENV,
           SUPABASE_URL: process.env.SUPABASE_URL,
-          SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY,
+          SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY,
         };
         try {
           process.env.NODE_ENV = 'production';
           delete process.env.SUPABASE_URL;
-          delete process.env.SUPABASE_SECRET_KEY;
+          delete process.env.SUPABASE_SERVICE_ROLE_KEY;
           assert.throws(
             () => assertStorageConfigured(),
-            /Missing required Supabase Storage environment variables: SUPABASE_URL, SUPABASE_SECRET_KEY/
+            /Missing required Supabase Storage environment variables: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY/
           );
 
           process.env.SUPABASE_URL = 'https://mockproj.supabase.co';
-          process.env.SUPABASE_SECRET_KEY = 'sb_secret_never_leak_me';
+          process.env.SUPABASE_SERVICE_ROLE_KEY = makeJwt('anon');
+          assert.throws(
+            () => assertStorageConfigured(),
+            /Wrong key: use the service_role secret/
+          );
+
+          process.env.SUPABASE_SERVICE_ROLE_KEY = makeJwt('service_role');
           assert.doesNotThrow(() => assertStorageConfigured());
         } finally {
           if (prevEnv.NODE_ENV === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = prevEnv.NODE_ENV;
           if (prevEnv.SUPABASE_URL === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = prevEnv.SUPABASE_URL;
-          if (prevEnv.SUPABASE_SECRET_KEY === undefined) delete process.env.SUPABASE_SECRET_KEY; else process.env.SUPABASE_SECRET_KEY = prevEnv.SUPABASE_SECRET_KEY;
+          if (prevEnv.SUPABASE_SERVICE_ROLE_KEY === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = prevEnv.SUPABASE_SERVICE_ROLE_KEY;
         }
-        console.log('PASS 10: production missing-env throws clear startup error');
+        console.log('PASS 10: production missing-env and wrong-key-role throw clear startup error');
       } finally {
         if (origSupa) require.cache[supaPkgPath] = origSupa;
         else delete require.cache[supaPkgPath];

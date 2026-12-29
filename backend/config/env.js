@@ -3,6 +3,7 @@
 require('dotenv').config();
 const { logger } = require('../utils/logger');
 const { getSiteUrl } = require('./site');
+const { decodeSupabaseKeyRole } = require('../lib/storageSupabase');
 
 const REQUIRED_VARS = [
   'DATABASE_URL',
@@ -44,18 +45,22 @@ function validateEnv() {
   const nodeEnv = process.env.NODE_ENV || 'development';
   const siteUrl = getSiteUrl();
 
+  const rawServiceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  if (rawServiceKey && decodeSupabaseKeyRole(rawServiceKey) !== 'service_role') {
+    throw new Error('❌ Wrong key: use the service_role secret');
+  }
+
   if (nodeEnv === 'production') {
     const missingStorage = [];
     if (!process.env.SUPABASE_URL || String(process.env.SUPABASE_URL).trim() === '') {
       missingStorage.push('SUPABASE_URL');
     }
-    if (!process.env.SUPABASE_SECRET_KEY || String(process.env.SUPABASE_SECRET_KEY).trim() === '') {
-      missingStorage.push('SUPABASE_SECRET_KEY');
+    if (!rawServiceKey) {
+      missingStorage.push('SUPABASE_SERVICE_ROLE_KEY');
     }
     if (missingStorage.length > 0) {
-      const storageErr = `FATAL: Missing required Supabase Storage environment variables in production: ${missingStorage.join(', ')}`;
-      logger.fatal({ missing: missingStorage }, storageErr);
-      throw new Error(storageErr);
+      const storageWarn = `Supabase Storage configuration incomplete in production: missing ${missingStorage.join(', ')} (uploads will return STORAGE_NOT_READY)`;
+      logger.error({ missing: missingStorage }, storageWarn);
     }
   }
 

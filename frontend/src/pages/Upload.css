@@ -50,17 +50,113 @@
   font-weight: 600;
 }
 
-/* Top 9:16 preview */
+/* Top 55% Preview Zone + Overlaid Thin 6-Frame Cover Filmstrip */
+.upload-details__preview-zone {
+  display: flex;
+  justify-content: center;
+  min-height: 45dvh;
+}
+
 .upload-details__preview-box {
   position: relative;
   width: 100%;
-  max-width: 240px;
+  max-width: 256px;
   aspect-ratio: 9 / 16;
   margin: 0 auto;
   border-radius: 16px;
   overflow: hidden;
   background: #000000;
   border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.upload-details__cover-overlay-strip {
+  position: absolute;
+  left: 8px;
+  right: 60px;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(8, 8, 8, 0.72);
+  backdrop-filter: blur(8px);
+}
+
+.upload-details__photo-strip {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  z-index: 6;
+  display: flex;
+  gap: 6px;
+}
+
+.upload-details__photo-pill {
+  min-width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(8, 8, 8, 0.78);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.upload-details__photo-pill--active {
+  border-color: #ff073a;
+  background: #ff073a;
+}
+
+.upload-details__rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.upload-details__row-card {
+  background: #121215;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.upload-details__row-trigger {
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  box-sizing: border-box;
+}
+
+.upload-details__row-body {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  padding: 0 14px;
+  transition: max-height 200ms ease, opacity 200ms ease, padding 200ms ease;
+}
+
+.upload-details__row-body--open {
+  max-height: 360px;
+  opacity: 1;
+  padding: 4px 14px 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upload-details__row-body {
+    transition: none;
+  }
 }
 
 .upload-details__preview-media {
@@ -207,6 +303,13 @@
   background: #1c1c22;
   padding: 0;
   cursor: pointer;
+}
+
+.upload-details__frame-btn--mini {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 36px;
+  border-radius: 6px;
 }
 
 .upload-details__frame-btn--selected {

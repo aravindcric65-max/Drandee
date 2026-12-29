@@ -6,7 +6,11 @@ const fs = require('fs');
 const path = require('path');
 const defaultAuthMiddleware = require('../middleware/auth');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
-const { createStorageAdapter } = require('../lib/storage');
+const {
+  createStorageAdapter,
+  runStorageDoctor,
+  decodeSupabaseKeyRole,
+} = require('../lib/storage');
 const { createSharedPostLimiter, sharedUploadAndPostLimiter } = require('../utils/textPostModeration');
 
 const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB (Supabase free plan cap)
@@ -181,7 +185,13 @@ function createChunkedUploadRouter(pool, options = {}) {
   const uploadDir = options.uploadDir || path.join(__dirname, '../uploads');
   const publicMediaBase = options.publicMediaBase;
   const limiter = options.rateLimiter || (options.now ? createSharedPostLimiter({ now }) : sharedUploadAndPostLimiter);
-  const storage = options.storage || createStorageAdapter({ uploadDir, publicMediaBase });
+  let resolvedStorage = options.storage || null;
+  function resolveStorage() {
+    if (!resolvedStorage) {
+      resolvedStorage = createStorageAdapter({ uploadDir, publicMediaBase });
+    }
+    return resolvedStorage;
+  }
   const maxFileBytes = resolveMaxFileBytes(options);
   const maxDurationMs = resolveMaxDurationMs(options);
 
@@ -244,30 +254,82 @@ function createChunkedUploadRouter(pool, options = {}) {
   }
 
   // ───────────────────────────────────────────────────────────────
-  // 0. GET /api/upload/_diag (dev-only storage diagnostics, auth required)
+  // 0. GET /api/upload/_diag (admin-only storage diagnostics)
   // ───────────────────────────────────────────────────────────────
   router.get('/_diag', auth, async (req, res) => {
-    const userId = requireAuthenticatedUser(req, res);
-    if (!userId) return;
-
-    if (process.env.NODE_ENV === 'production') {
-      return res.status(404).json({
+    const hasIdentity = Boolean(req.auth?.firebaseUid || req.auth?.userId);
+    if (!hasIdentity) {
+      return res.status(401).json({
         success: false,
-        code: 'NOT_FOUND',
-        error: 'Diagnostic route disabled in production',
+        code: 'UNAUTHORIZED',
+        error: 'Authentication required',
+      });
+    }
+
+    const adminUids = String(options.adminUids ?? process.env.ADMIN_UIDS ?? '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const callerUid = req.auth?.firebaseUid ? String(req.auth.firebaseUid).trim() : '';
+
+    if (!callerUid || !adminUids.includes(callerUid)) {
+      return res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN',
+        error: 'Admin access required',
       });
     }
 
     try {
-      const diag = typeof storage.runDiagnostics === 'function'
-        ? await storage.runDiagnostics()
-        : { bucket: storage.bucket || 'local-uploads', publicUrlSample: null, canWrite: false, canRead: false };
+      const envKeyRole = decodeSupabaseKeyRole(process.env.SUPABASE_SERVICE_ROLE_KEY);
+      const bucketDefault = String(process.env.SUPABASE_BUCKET || 'drandee-media').trim() || 'drandee-media';
+
+      let diag;
+      try {
+        const storage = resolveStorage();
+        diag = typeof storage.runDiagnostics === 'function'
+          ? await storage.runDiagnostics()
+          : {
+              bucket: storage.bucket || bucketDefault,
+              configured: true,
+              keyRole: envKeyRole,
+              canWrite: false,
+              canRead: false,
+              publicUrlOk: false,
+              detectedReason: 'NONE',
+            };
+      } catch (cfgErr) {
+        const doctorRes = await runStorageDoctor({
+          logger: { log: () => {}, error: () => {} },
+        });
+        diag = {
+          bucket: doctorRes.bucket || bucketDefault,
+          configured: false,
+          keyRole: envKeyRole,
+          canWrite: false,
+          canRead: false,
+          publicUrlOk: false,
+          detectedReason: cfgErr?.reason || doctorRes.detectedReason || 'WRONG_KEY_ROLE',
+        };
+      }
+
+      if (process.env.NODE_ENV === 'production' && (!process.env.SUPABASE_SERVICE_ROLE_KEY || envKeyRole !== 'service_role') && !options.storage) {
+        diag = {
+          ...diag,
+          configured: false,
+          keyRole: envKeyRole,
+          detectedReason: 'WRONG_KEY_ROLE',
+        };
+      }
 
       return res.status(200).json({
-        bucket: diag.bucket || 'drandee-media',
-        publicUrlSample: diag.publicUrlSample || null,
+        bucket: diag.bucket || bucketDefault,
+        configured: Boolean(diag.configured ?? (Boolean(process.env.SUPABASE_URL) && envKeyRole === 'service_role')),
         canWrite: Boolean(diag.canWrite),
         canRead: Boolean(diag.canRead),
+        publicUrlOk: Boolean(diag.publicUrlOk ?? diag.canRead),
+        detectedReason: diag.detectedReason || (diag.canWrite && diag.canRead ? 'NONE' : 'BUCKET_PRIVATE'),
+        keyRole: diag.keyRole || (options.storage ? 'service_role' : envKeyRole),
       });
     } catch (err) {
       return res.status(500).json({
@@ -646,6 +708,34 @@ function createChunkedUploadRouter(pool, options = {}) {
         });
       }
 
+      let storage;
+      try {
+        storage = resolveStorage();
+      } catch (cfgErr) {
+        const statusCode = cfgErr?.statusCode ?? cfgErr?.status ?? 503;
+        let message = cfgErr?.message || 'Storage is not configured';
+        const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+        if (secretKey) {
+          message = String(message).split(secretKey).join('[REDACTED]');
+        }
+        console.error('[storage] FAIL', {
+          reason: cfgErr?.reason || 'STORAGE_NOT_READY',
+          statusCode,
+          message,
+          bucket: process.env.SUPABASE_BUCKET || 'drandee-media',
+          key: `videos/${mediaUserUuid}/${mediaUuid}${videoExt}`,
+          bytes: actualSizeBytes,
+          mime: mimeForRow,
+        });
+        await fs.promises.unlink(assembledFilePath).catch(() => {});
+        return res.status(503).json({
+          success: false,
+          code: 'STORAGE_NOT_READY',
+          reason: 'STORAGE_NOT_READY',
+          error: 'Uploads are temporarily unavailable. Please try again shortly.',
+        });
+      }
+
       let videoResult;
       try {
         videoResult = await storage.putVideo(assembledFilePath, {
@@ -656,7 +746,7 @@ function createChunkedUploadRouter(pool, options = {}) {
       } catch (storageErr) {
         const statusCode = storageErr?.statusCode ?? storageErr?.status ?? null;
         let message = storageErr?.message || 'Storage upload failed';
-        const secretKey = process.env.SUPABASE_SECRET_KEY;
+        const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
         if (secretKey) {
           message = String(message).split(secretKey).join('[REDACTED]');
         }
@@ -664,9 +754,34 @@ function createChunkedUploadRouter(pool, options = {}) {
           storageErr?.reason ||
           (Number(statusCode) === 403 || Number(statusCode) === 401
             ? 'PERMISSION_DENIED'
+            : Number(statusCode) === 404 || /bucket.*not found/i.test(message)
+            ? 'BUCKET_NOT_FOUND'
             : 'STORAGE_ERROR');
-        console.error('[storage] putVideo failed', { message, statusCode });
+        console.error('[storage] FAIL', {
+          reason,
+          statusCode,
+          message,
+          bucket: storage?.bucket || process.env.SUPABASE_BUCKET || 'drandee-media',
+          key: `videos/${mediaUserUuid}/${mediaUuid}${videoExt}`,
+          bytes: actualSizeBytes,
+          mime: mimeForRow,
+        });
         await fs.promises.unlink(assembledFilePath).catch(() => {});
+
+        const isNotReady =
+          reason === 'STORAGE_NOT_READY' ||
+          reason === 'WRONG_KEY_ROLE' ||
+          reason === 'BUCKET_NOT_FOUND' ||
+          reason === 'BUCKET_PRIVATE';
+        if (isNotReady) {
+          return res.status(503).json({
+            success: false,
+            code: 'STORAGE_NOT_READY',
+            reason: 'STORAGE_NOT_READY',
+            error: 'Uploads are temporarily unavailable. Please try again shortly.',
+          });
+        }
+
         return res.status(502).json({
           success: false,
           code: 'STORAGE_UPLOAD_FAILED',
@@ -679,7 +794,15 @@ function createChunkedUploadRouter(pool, options = {}) {
 
       const videoUrl = videoResult?.url;
       if (!videoUrl) {
-        console.error('[storage] putVideo failed', { message: 'Missing videoUrl from storage provider', statusCode: 502 });
+        console.error('[storage] FAIL', {
+          reason: 'MISSING_PUBLIC_URL',
+          statusCode: 502,
+          message: 'Missing videoUrl from storage provider',
+          bucket: storage?.bucket || process.env.SUPABASE_BUCKET || 'drandee-media',
+          key: `videos/${mediaUserUuid}/${mediaUuid}${videoExt}`,
+          bytes: actualSizeBytes,
+          mime: mimeForRow,
+        });
         return res.status(502).json({
           success: false,
           code: 'STORAGE_UPLOAD_FAILED',

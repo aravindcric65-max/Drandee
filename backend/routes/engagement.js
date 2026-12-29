@@ -1,5 +1,5 @@
 const express = require("express");
-const authMiddleware = require("../middleware/auth");
+const defaultAuthMiddleware = require("../middleware/auth");
 
 const { trackAction, getVelocity } = require("../utils/engagementVelocity");
 const { sendNotification } = require("../utils/notify");
@@ -16,8 +16,9 @@ const {
   isMissingFollowRequestsSchemaError,
 } = require("../utils/visibility");
 
-module.exports = (pool) => {
+module.exports = (pool, options = {}) => {
   const router = express.Router();
+  const authMiddleware = options.authMiddleware || defaultAuthMiddleware;
 
     const formatComment = (row) => ({
     id: row.id,
@@ -283,7 +284,7 @@ const text = String(req.body.text || "").trim();
       await client.query("BEGIN");
 
       const postCheck = await client.query(
-        `SELECT id, user_id, reply_policy, comments_enabled FROM posts WHERE id = $1 AND is_deleted = false`,
+        `SELECT id, user_id, reply_policy, comments_enabled, allow_comments, comments_off_at FROM posts WHERE id = $1 AND is_deleted = false`,
         [postId]
       );
 
@@ -298,11 +299,21 @@ const text = String(req.body.text || "").trim();
       const postMeta = postCheck.rows[0];
       const postOwnerId = postMeta.user_id;
       const effectiveReplyPolicy = postMeta.reply_policy || (postMeta.comments_enabled === false ? "no_one" : "everyone");
-      if (effectiveReplyPolicy === "no_one" || postMeta.comments_enabled === false) {
+      const autoClosedByTime = Boolean(
+        postMeta.comments_off_at &&
+        Number.isFinite(new Date(postMeta.comments_off_at).getTime()) &&
+        new Date(postMeta.comments_off_at).getTime() <= Date.now()
+      );
+      if (
+        effectiveReplyPolicy === "no_one" ||
+        postMeta.comments_enabled === false ||
+        postMeta.allow_comments === false ||
+        autoClosedByTime
+      ) {
         await client.query("ROLLBACK");
         return res.status(403).json({
           success: false,
-          error: "Replies are turned off",
+          error: "Comments are disabled on this post",
         });
       }
       if (effectiveReplyPolicy === "friends" && String(postOwnerId) !== String(userId)) {

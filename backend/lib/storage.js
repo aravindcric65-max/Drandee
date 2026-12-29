@@ -7,6 +7,8 @@ const {
   decodeThumbBuffer,
   validateSupabaseConfig,
   runStartupStorageCheck,
+  runStorageDoctor,
+  decodeSupabaseKeyRole,
 } = require('./storageSupabase');
 
 const MIME_TO_EXT = {
@@ -96,6 +98,20 @@ function createLocalStorageAdapter(options = {}) {
     await fsModule.promises.unlink(targetPath).catch(() => {});
   }
 
+  async function assetExists(keyOrUrl) {
+    if (!keyOrUrl || typeof keyOrUrl !== 'string') return false;
+    const raw = keyOrUrl.trim();
+    if (!raw) return false;
+    const fileName = path.basename(raw.split('?')[0]);
+    if (!fileName) return false;
+    try {
+      await fsModule.promises.access(path.join(uploadDir, fileName), fs.constants.F_OK);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function runDiagnostics() {
     let canWrite = false;
     try {
@@ -107,17 +123,23 @@ function createLocalStorageAdapter(options = {}) {
     }
     return {
       bucket: 'local-uploads',
+      configured: true,
+      keyRole: 'local',
       publicUrlSample: buildLocalPublicUrl('health/check.txt', publicMediaBase),
       canWrite,
       canRead: canWrite,
+      publicUrlOk: canWrite,
+      detectedReason: canWrite ? 'NONE' : 'PERMISSION_DENIED',
     };
   }
 
   return {
     provider: 'local',
+    bucket: 'local-uploads',
     putVideo,
     putThumb,
     deleteAsset,
+    assetExists,
     runDiagnostics,
   };
 }
@@ -177,10 +199,19 @@ async function deleteAsset(key) {
   return getStorage().deleteAsset(key);
 }
 
+async function assetExists(keyOrUrl) {
+  const s = getStorage();
+  if (typeof s.assetExists === 'function') {
+    return s.assetExists(keyOrUrl);
+  }
+  return false;
+}
+
 module.exports = {
   putVideo,
   putThumb,
   deleteAsset,
+  assetExists,
   getStorage,
   resetDefaultStorage,
   createStorageAdapter,
@@ -188,4 +219,6 @@ module.exports = {
   createSupabaseStorageAdapter,
   assertStorageConfigured,
   runStartupStorageCheck,
+  runStorageDoctor,
+  decodeSupabaseKeyRole,
 };

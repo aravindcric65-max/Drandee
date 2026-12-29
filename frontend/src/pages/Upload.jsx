@@ -4,11 +4,13 @@ import { Volume2, VolumeX } from 'lucide-react';
 import { API_URL } from '../api';
 import { UserContext } from '../context/UserContext';
 import CameraStage from '../components/upload/CameraStage';
+import PostSettingsSheet from '../components/upload/PostSettingsSheet';
 import { formatSpeed } from '../components/upload/UploadProgress';
 import { useChunkedUpload } from '../hooks/useChunkedUpload';
 import {
   cancelUpload as cancelUploadRequest,
   computeSampledChecksum,
+  mapUploadErrorMessage,
   MAX_VIDEO_BYTES,
   probeVideoAndExtractThumbnail,
   validateVideoFile,
@@ -27,6 +29,33 @@ import './Upload.css';
 
 const DEFAULT_ADJUSTMENTS = { brightness: 100, contrast: 100, saturation: 100 };
 
+function extractHashtagsFromCaption(text) {
+  if (typeof text !== 'string' || !text.trim()) return [];
+  const matches = text.match(/#([a-zA-Z0-9_]{1,40})/g) || [];
+  return Array.from(
+    new Set(matches.map((m) => m.slice(1).toLowerCase()).filter(Boolean))
+  );
+}
+
+function mergeNormalizedTags(explicitTags, captionText) {
+  return Array.from(
+    new Set([
+      ...(Array.isArray(explicitTags) ? explicitTags : []),
+      ...extractHashtagsFromCaption(captionText),
+    ].map((t) => String(t || '').replace(/^#+/, '').trim().toLowerCase()).filter(Boolean))
+  );
+}
+
+function computeCommentsOffAt(windowKey) {
+  if (windowKey === '24h') {
+    return new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  }
+  if (windowKey === '7d') {
+    return new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  }
+  return null;
+}
+
 async function defaultCreatePostRequest(payload) {
   const res = await window.fetch(`${API_URL}/api/posts`, {
     method: 'POST',
@@ -40,7 +69,11 @@ async function defaultCreatePostRequest(payload) {
     data = {};
   }
   if (!res.ok) {
-    throw new Error(data.error || data.message || `Failed to create post (${res.status})`);
+    const err = new Error(data.error || data.message || `Failed to create post (${res.status})`);
+    err.status = res.status;
+    err.code = data.code;
+    err.reason = data.reason;
+    throw err;
   }
   return data.post || data;
 }
@@ -143,7 +176,19 @@ export default function Upload({
   const [category, setCategory] = useState('');
   const [allowComments, setAllowComments] = useState(true);
   const [allowReuse, setAllowReuse] = useState(true);
+  const [hideLikeCount, setHideLikeCount] = useState(false);
+  const [replyPolicy, setReplyPolicy] = useState('everyone');
+  const [commentsOffWindow, setCommentsOffWindow] = useState('');
+  const [location, setLocation] = useState('');
+  const [scheduledAt, setScheduledAt] = useState('');
+  const [portfolio, setPortfolio] = useState(false);
   const [shareToReels, setShareToReels] = useState(true);
+
+  const [photoPreviews, setPhotoPreviews] = useState([]);
+  const [selectedPhotoIndex, setSelectedPhotoIndex] = useState(0);
+  const [openAccordion, setOpenAccordion] = useState(null);
+  const [showSettingsSheet, setShowSettingsSheet] = useState(false);
+  const [isSuggestingTags, setIsSuggestingTags] = useState(false);
 
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
   const [previewMuted, setPreviewMuted] = useState(true);
@@ -257,21 +302,30 @@ export default function Upload({
       setPostError(null);
       setIsCreatingPost(true);
       try {
+        const cleanCaption = caption.trim() || null;
+        const normalizedTags = mergeNormalizedTags(tags, cleanCaption);
         const postType = isPortraitVideo && shareToReels ? 'reel' : 'video';
         const created = await createPostFn({
+          post_type: 'video',
           videoUrl: uploadResp.videoUrl,
           video_url: uploadResp.videoUrl,
           thumbnailUrl: uploadResp.thumbnailUrl || null,
           thumbnail_url: uploadResp.thumbnailUrl || null,
           type: postType,
-          caption: caption.trim() || null,
-          tags,
+          caption: cleanCaption,
+          tags: normalizedTags,
           visibility,
           category: category || null,
           allowComments,
           commentsEnabled: allowComments,
           allowReuse,
           reuseEnabled: allowReuse,
+          hide_like_count: hideLikeCount,
+          reply_policy: allowComments ? replyPolicy : 'no_one',
+          location: location.trim() || null,
+          portfolio,
+          scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+          comments_off_at: allowComments ? computeCommentsOffAt(commentsOffWindow) : null,
           width: videoMeta.width,
           height: videoMeta.height,
           aspectRatio,
@@ -280,7 +334,7 @@ export default function Upload({
         if (checksum) removeUploadDraft(checksum);
         setPublishedPost(created);
       } catch (err) {
-        setPostError(err?.message || 'Failed to publish post');
+        setPostError(mapUploadErrorMessage(err));
       } finally {
         setIsCreatingPost(false);
       }
@@ -292,8 +346,14 @@ export default function Upload({
       caption,
       category,
       checksum,
+      commentsOffWindow,
       createPostFn,
+      hideLikeCount,
       isPortraitVideo,
+      location,
+      portfolio,
+      replyPolicy,
+      scheduledAt,
       shareToReels,
       tags,
       videoMeta.height,
@@ -350,25 +410,33 @@ export default function Upload({
   }, [isUploadingBusy]);
 
   const openPhotoInDetails = useCallback(
-    async (file) => {
-      if (Number(file.size || 0) > MAX_VIDEO_BYTES) {
-        setCameraErrorNotice('Photo too large (max 50MB)');
-        return;
+    async (filesInput) => {
+      const fileList = Array.isArray(filesInput) ? filesInput.slice(0, 4) : [filesInput].filter(Boolean);
+      if (fileList.length === 0) return;
+      for (const f of fileList) {
+        if (Number(f.size || 0) > MAX_VIDEO_BYTES) {
+          setCameraErrorNotice('Photo too large (max 50MB)');
+          return;
+        }
       }
       setCameraErrorNotice('');
-      const meta = await probePhotoFn(file);
-      const photoChecksum = await checksumFn(file);
+      const probed = await Promise.all(fileList.map((f) => probePhotoFn(f)));
+      const firstMeta = probed[0];
+      const photoChecksum = await checksumFn(fileList[0]);
       setMediaMode('photo');
-      setSelectedFile(file);
-      setPreviewUrl(meta.dataUrl);
+      setSelectedFile(fileList[0]);
+      setPhotoPreviews(probed.map((p) => p.dataUrl).filter(Boolean));
+      setSelectedPhotoIndex(0);
+      setPreviewUrl(firstMeta.dataUrl);
       setChecksum(photoChecksum);
       setVideoMeta({
         durationMs: 0,
-        width: meta.width || 1080,
-        height: meta.height || 1920,
-        thumbnailDataUrl: meta.dataUrl,
+        width: firstMeta.width || 1080,
+        height: firstMeta.height || 1920,
+        thumbnailDataUrl: firstMeta.dataUrl,
       });
       setFrames([]);
+      setOpenAccordion(null);
       setShareToReels(false);
       setDraftToast('');
       setPostError(null);
@@ -481,12 +549,18 @@ export default function Upload({
       await handleIncomingFile(pickedFiles[0]);
       return;
     }
+    const allPhotos = pickedFiles.every((f) => isPhotoFile(f));
+    if (allPhotos) {
+      await openPhotoInDetails(pickedFiles.slice(0, 4));
+      return;
+    }
     const nextItems = pickedFiles.map((f, idx) => ({
       id: `picked-${Date.now()}-${idx}`,
       name: f.name,
+      sizeBytes: f.size,
       kind: isPhotoFile(f) ? 'photo' : 'video',
       mimeType: f.type,
-      thumbUrl: isPhotoFile(f) && typeof URL?.createObjectURL === 'function' ? URL.createObjectURL(f) : '',
+      thumbUrl: typeof URL?.createObjectURL === 'function' ? URL.createObjectURL(f) : '',
       durationSec: 0,
       file: f,
     }));
@@ -536,17 +610,31 @@ export default function Upload({
       setPhotoUploading(true);
       try {
         const finalPhotoDataUrl = composedThumbUrl || videoMeta.thumbnailDataUrl || previewUrl;
+        const cleanCaption = caption.trim() || null;
+        const normalizedTags = mergeNormalizedTags(tags, cleanCaption);
+        const multiUrls = photoPreviews.length > 1
+          ? [finalPhotoDataUrl, ...photoPreviews.slice(1)]
+          : [finalPhotoDataUrl];
         const created = await createPostFn({
+          post_type: 'photo',
           imageDataUrl: finalPhotoDataUrl,
-          type: 'image',
-          caption: caption.trim() || null,
-          tags,
+          imageDataUrls: multiUrls,
+          thumbnailUrl: finalPhotoDataUrl,
+          type: multiUrls.length > 1 ? 'carousel' : 'image',
+          caption: cleanCaption,
+          tags: normalizedTags,
           visibility,
           category: category || null,
           allowComments,
           commentsEnabled: allowComments,
           allowReuse,
           reuseEnabled: allowReuse,
+          hide_like_count: hideLikeCount,
+          reply_policy: allowComments ? replyPolicy : 'no_one',
+          location: location.trim() || null,
+          portfolio,
+          scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null,
+          comments_off_at: allowComments ? computeCommentsOffAt(commentsOffWindow) : null,
           width: videoMeta.width,
           height: videoMeta.height,
           aspectRatio,
@@ -556,7 +644,7 @@ export default function Upload({
         setUploadedMediaResult({ thumbnailUrl: finalPhotoDataUrl });
         setPublishedPost(created);
       } catch (err) {
-        setPostError(err?.message || 'Failed to publish photo');
+        setPostError(mapUploadErrorMessage(err));
       } finally {
         setPhotoUploading(false);
       }
@@ -598,6 +686,16 @@ export default function Upload({
     setCategory('');
     setAllowComments(true);
     setAllowReuse(true);
+    setHideLikeCount(false);
+    setReplyPolicy('everyone');
+    setCommentsOffWindow('');
+    setLocation('');
+    setScheduledAt('');
+    setPortfolio(false);
+    setPhotoPreviews([]);
+    setSelectedPhotoIndex(0);
+    setOpenAccordion(null);
+    setShowSettingsSheet(false);
     setShareToReels(true);
     setDraftToast('');
     setPostError(null);
@@ -611,6 +709,34 @@ export default function Upload({
     const clean = String(raw || '').replace(/^#+/, '').trim().toLowerCase();
     if (!clean || tags.includes(clean) || tags.length >= 30) return;
     setTags((prev) => [...prev, clean]);
+  };
+
+  const handleSuggestTags = async () => {
+    if (isSuggestingTags) return;
+    setIsSuggestingTags(true);
+    try {
+      const keywords = caption.trim() || tags.join(' ') || category || 'drandee creative video';
+      const res = await window.fetch(`${API_URL}/api/ai-caption/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ keywords, tone: 'engaging' }),
+      });
+      const data = await res?.json?.();
+      const suggested = Array.isArray(data?.hashtags) ? data.hashtags : tagSuggestions.slice(0, 4);
+      for (const t of suggested) {
+        addTag(t);
+      }
+    } catch {
+      for (const t of tagSuggestions.slice(0, 3)) {
+        addTag(t);
+      }
+    } finally {
+      setIsSuggestingTags(false);
+    }
+  };
+
+  const handleToggleAccordion = (key) => {
+    setOpenAccordion((prev) => (prev === key ? null : key));
   };
 
   const handleToggleAudioList = async () => {
@@ -727,378 +853,435 @@ export default function Upload({
               </div>
             )}
 
-            {/* TOP 9:16 PREVIEW */}
-            <div className="upload-details__preview-box" data-testid="details-preview">
-              {mediaMode === 'photo' ? (
-                <img
-                  src={previewUrl}
-                  alt="Selected preview"
-                  className="upload-details__preview-media"
-                  style={{ filter: filterCss }}
-                  data-testid="details-photo-preview"
-                />
-              ) : (
-                <>
-                  <video
-                    ref={detailsVideoRef}
-                    src={previewUrl || undefined}
-                    poster={composedThumbUrl || baseSelectedFrameUrl || undefined}
-                    muted={previewMuted}
-                    playsInline
-                    loop
-                    className="upload-details__preview-media"
-                    style={{ filter: filterCss }}
-                    aria-label="Selected video preview"
-                    data-playing={String(isPlayingPreview)}
-                  />
-                  <button
-                    type="button"
-                    className="upload-details__preview-tap"
-                    onClick={handleTogglePreviewPlay}
-                    aria-label={isPlayingPreview ? 'Pause preview' : 'Play preview'}
-                  />
-                  <button
-                    type="button"
-                    className="upload-details__sound-btn"
-                    onClick={() => setPreviewMuted((m) => !m)}
-                    aria-label={previewMuted ? 'Unmute preview' : 'Mute preview'}
-                  >
-                    {previewMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                  </button>
-                </>
-              )}
-              {coverText && (
-                <div className="upload-details__overlay-text">{coverText}</div>
-              )}
-            </div>
-
-            {/* 1) Caption + counter + hashtags */}
-            <section className="upload-details__section">
-              <div className="upload-details__label-row">
-                <label htmlFor="details-caption" className="upload-details__label">
-                  Caption
-                </label>
-                <span className="upload-details__meta">{caption.length} / 2200</span>
-              </div>
-              <textarea
-                id="details-caption"
-                maxLength={2200}
-                value={caption}
-                onChange={(e) => setCaption(e.target.value.slice(0, 2200))}
-                placeholder="Write a caption and add #hashtags..."
-                className="upload-details__textarea"
-              />
-              <div style={{ display: 'flex', gap: 8 }}>
-                <input
-                  type="text"
-                  value={tagInput}
-                  onChange={(e) => setTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ',') {
-                      e.preventDefault();
-                      addTag(tagInput);
-                      setTagInput('');
-                    }
-                  }}
-                  placeholder="Add hashtag"
-                  aria-label="Add hashtag"
-                  className="upload-details__input"
-                />
-                <button
-                  type="button"
-                  className="upload-btn upload-btn--secondary"
-                  onClick={() => {
-                    addTag(tagInput);
-                    setTagInput('');
-                  }}
-                >
-                  Add
-                </button>
-              </div>
-              <div className="upload-details__chips" aria-label="Hashtag suggestions">
-                {tagSuggestions.map((tag) => {
-                  const active = tags.includes(tag);
-                  return (
+            {/* TOP 55%: 9:16 PREVIEW WITH OVERLAID THIN 6-FRAME COVER STRIP */}
+            <section className="upload-details__preview-zone" data-testid="details-preview-zone">
+              <div className="upload-details__preview-box" data-testid="details-preview">
+                {mediaMode === 'photo' ? (
+                  <>
+                    <img
+                      src={photoPreviews[selectedPhotoIndex] || previewUrl}
+                      alt="Selected preview"
+                      className="upload-details__preview-media"
+                      style={{ filter: filterCss }}
+                      data-testid="details-photo-preview"
+                    />
+                    {photoPreviews.length > 1 && (
+                      <div className="upload-details__photo-strip" aria-label="Selected photos">
+                        {photoPreviews.map((pUrl, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            className={`upload-details__photo-pill${selectedPhotoIndex === idx ? ' upload-details__photo-pill--active' : ''}`}
+                            onClick={() => setSelectedPhotoIndex(idx)}
+                            aria-label={`Preview photo ${idx + 1}`}
+                          >
+                            {idx + 1}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <video
+                      ref={detailsVideoRef}
+                      src={previewUrl || undefined}
+                      poster={composedThumbUrl || baseSelectedFrameUrl || undefined}
+                      muted={previewMuted}
+                      playsInline
+                      loop
+                      className="upload-details__preview-media"
+                      style={{ filter: filterCss }}
+                      aria-label="Selected video preview"
+                      data-playing={String(isPlayingPreview)}
+                    />
                     <button
-                      key={tag}
                       type="button"
-                      className={`upload-details__chip${active ? ' upload-details__chip--active' : ''}`}
-                      onClick={() =>
-                        setTags((prev) =>
-                          prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
-                        )
-                      }
-                      aria-pressed={active}
+                      className="upload-details__preview-tap"
+                      onClick={handleTogglePreviewPlay}
+                      aria-label={isPlayingPreview ? 'Pause preview' : 'Play preview'}
+                    />
+                    <button
+                      type="button"
+                      className="upload-details__sound-btn"
+                      onClick={() => setPreviewMuted((m) => !m)}
+                      aria-label={previewMuted ? 'Unmute preview' : 'Mute preview'}
                     >
-                      #{tag}
+                      {previewMuted ? <VolumeX size={18} /> : <Volume2 size={18} />}
                     </button>
-                  );
-                })}
+                    {frames.length > 0 && (
+                      <div
+                        className="upload-details__cover-overlay-strip"
+                        role="group"
+                        aria-label="Select cover frame"
+                        data-testid="details-cover-filmstrip"
+                      >
+                        {frames.map((frame, idx) => (
+                          <button
+                            key={frame.index ?? idx}
+                            type="button"
+                            className={`upload-details__frame-btn upload-details__frame-btn--mini${selectedFrameIndex === idx ? ' upload-details__frame-btn--selected' : ''}`}
+                            onClick={() => setSelectedFrameIndex(idx)}
+                            aria-label={`Select cover frame ${idx + 1}`}
+                            aria-pressed={selectedFrameIndex === idx}
+                          >
+                            {frame.dataUrl && (
+                              <img
+                                src={frame.dataUrl}
+                                alt={`Frame ${idx + 1}`}
+                                className="upload-details__frame-img"
+                              />
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+                {coverText && (
+                  <div className="upload-details__overlay-text">{coverText}</div>
+                )}
               </div>
             </section>
 
-            {/* 2) Cover row (horizontal 6 frames + Add text) */}
-            <section className="upload-details__section">
-              <div className="upload-details__label-row">
-                <span className="upload-details__label">Cover</span>
-                <button
-                  type="button"
-                  className={`upload-details__chip${showCoverTextInput ? ' upload-details__chip--active' : ''}`}
-                  onClick={() => setShowCoverTextInput((v) => !v)}
-                >
-                  Add text
-                </button>
-              </div>
-              {mediaMode === 'video' && frames.length > 0 && (
-                <div className="upload-details__cover-scroll" role="group" aria-label="Select cover frame">
-                  {frames.map((frame, idx) => (
-                    <button
-                      key={frame.index ?? idx}
-                      type="button"
-                      className={`upload-details__frame-btn${selectedFrameIndex === idx ? ' upload-details__frame-btn--selected' : ''}`}
-                      onClick={() => setSelectedFrameIndex(idx)}
-                      aria-label={`Select cover frame ${idx + 1}`}
-                      aria-pressed={selectedFrameIndex === idx}
-                    >
-                      {frame.dataUrl && (
-                        <img
-                          src={frame.dataUrl}
-                          alt={`Frame ${idx + 1}`}
-                          className="upload-details__frame-img"
-                        />
-                      )}
-                    </button>
-                  ))}
-                </div>
-              )}
-              {showCoverTextInput && (
-                <div>
-                  <label htmlFor="details-cover-text" className="upload-details__label">
-                    Cover text (max 40)
-                  </label>
-                  <input
-                    id="details-cover-text"
-                    type="text"
-                    maxLength={40}
-                    value={coverText}
-                    onChange={(e) => setCoverText(e.target.value.slice(0, 40))}
-                    placeholder="Overlay text on cover"
-                    className="upload-details__input"
-                  />
-                </div>
-              )}
-            </section>
-
-            {/* 3) Audio row */}
-            <section className="upload-details__section">
-              <div className="upload-details__label-row">
-                <span className="upload-details__label">
-                  {selectedAudio ? `Sound: ${selectedAudio.name}` : 'Original audio'}
-                </span>
-                <button
-                  type="button"
-                  className="upload-details__chip"
-                  onClick={handleToggleAudioList}
-                >
-                  Add sound
-                </button>
-              </div>
-              {showAudioList && (
-                <div className="upload-details__chips">
-                  <button
-                    type="button"
-                    className={`upload-details__chip${!selectedAudio ? ' upload-details__chip--active' : ''}`}
-                    onClick={() => {
-                      setSelectedAudio(null);
-                      setShowAudioList(false);
-                    }}
-                  >
-                    Original audio
-                  </button>
-                  {audioTracks.slice(0, 6).map((track) => (
-                    <button
-                      key={track.id}
-                      type="button"
-                      className={`upload-details__chip${selectedAudio?.id === track.id ? ' upload-details__chip--active' : ''}`}
-                      onClick={() => {
-                        setSelectedAudio(track);
-                        setShowAudioList(false);
-                      }}
-                    >
-                      {track.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
-
-            {/* 4) Trim row (videos only) */}
-            {mediaMode === 'video' && (
+            {/* BOTTOM 45%: CALM SCROLLABLE ROWS */}
+            <div className="upload-details__rows" data-testid="details-scroll-rows">
+              {/* Row 1: Caption */}
               <section className="upload-details__section">
                 <div className="upload-details__label-row">
-                  <span className="upload-details__label">Trim</span>
-                  <span className="upload-details__meta">
-                    Duration: {trimmedDurationSec}s ({trimRange.startSec}s - {trimRange.endSec}s)
-                  </span>
+                  <label htmlFor="details-caption" className="upload-details__label">
+                    Caption
+                  </label>
+                  <span className="upload-details__meta">{caption.length} / 2200</span>
                 </div>
-                <div className="upload-details__slider-grid">
-                  <label htmlFor="details-trim-start" className="upload-details__meta">
-                    Trim start ({trimRange.startSec}s)
+                <textarea
+                  id="details-caption"
+                  maxLength={2200}
+                  value={caption}
+                  onChange={(e) => setCaption(e.target.value.slice(0, 2200))}
+                  placeholder="Write a caption and add #hashtags..."
+                  className="upload-details__textarea"
+                />
+              </section>
+
+              {/* Row 2: Tags + AI suggest */}
+              <section className="upload-details__section">
+                <div className="upload-details__label-row">
+                  <span className="upload-details__label">Tags</span>
+                  <button
+                    type="button"
+                    className="upload-details__chip"
+                    onClick={handleSuggestTags}
+                    disabled={isSuggestingTags}
+                    aria-label="AI suggest tags"
+                  >
+                    {isSuggestingTags ? 'Suggesting…' : 'AI suggest'}
+                  </button>
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    type="text"
+                    value={tagInput}
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        addTag(tagInput);
+                        setTagInput('');
+                      }
+                    }}
+                    placeholder="Add hashtag"
+                    aria-label="Add hashtag"
+                    className="upload-details__input"
+                  />
+                  <button
+                    type="button"
+                    className="upload-btn upload-btn--secondary"
+                    onClick={() => {
+                      addTag(tagInput);
+                      setTagInput('');
+                    }}
+                  >
+                    Add
+                  </button>
+                </div>
+                <div className="upload-details__chips" aria-label="Hashtag suggestions">
+                  {Array.from(new Set([...tags, ...tagSuggestions])).map((tag) => {
+                    const active = tags.includes(tag);
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        className={`upload-details__chip${active ? ' upload-details__chip--active' : ''}`}
+                        onClick={() =>
+                          setTags((prev) =>
+                            prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                          )
+                        }
+                        aria-pressed={active}
+                      >
+                        #{tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* Row 3: Cover text accordion */}
+              <section className="upload-details__row-card">
+                <button
+                  type="button"
+                  className="upload-details__row-trigger"
+                  aria-expanded={openAccordion === 'cover'}
+                  onClick={() => handleToggleAccordion('cover')}
+                >
+                  <span className="upload-details__label">Cover</span>
+                  <span className="upload-details__meta">
+                    {coverText ? `"${coverText.slice(0, 16)}"` : 'Add text'}
+                  </span>
+                </button>
+                <div className={`upload-details__row-body${openAccordion === 'cover' ? ' upload-details__row-body--open' : ''}`}>
+                  <div className="upload-details__label-row" style={{ marginBottom: 8 }}>
+                    <button
+                      type="button"
+                      className={`upload-details__chip${showCoverTextInput ? ' upload-details__chip--active' : ''}`}
+                      onClick={() => setShowCoverTextInput((v) => !v)}
+                    >
+                      Add text
+                    </button>
+                  </div>
+                  {(showCoverTextInput || openAccordion === 'cover') && (
+                    <div>
+                      <label htmlFor="details-cover-text" className="upload-details__label">
+                        Cover text (max 40)
+                      </label>
+                      <input
+                        id="details-cover-text"
+                        type="text"
+                        maxLength={40}
+                        value={coverText}
+                        onChange={(e) => setCoverText(e.target.value.slice(0, 40))}
+                        placeholder="Overlay text on cover"
+                        className="upload-details__input"
+                      />
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* Row 4: Audio accordion */}
+              <section className="upload-details__row-card">
+                <button
+                  type="button"
+                  className="upload-details__row-trigger"
+                  aria-expanded={openAccordion === 'audio'}
+                  onClick={() => {
+                    handleToggleAccordion('audio');
+                    if (openAccordion !== 'audio') {
+                      handleToggleAudioList();
+                    }
+                  }}
+                >
+                  <span className="upload-details__label">Audio</span>
+                  <span className="upload-details__meta">
+                    {selectedAudio ? selectedAudio.name : 'Original audio'}
+                  </span>
+                </button>
+                <div className={`upload-details__row-body${openAccordion === 'audio' ? ' upload-details__row-body--open' : ''}`}>
+                  <div className="upload-details__chips">
+                    <button
+                      type="button"
+                      className={`upload-details__chip${!selectedAudio ? ' upload-details__chip--active' : ''}`}
+                      onClick={() => setSelectedAudio(null)}
+                    >
+                      Original audio
+                    </button>
+                    {audioTracks.slice(0, 6).map((track) => (
+                      <button
+                        key={track.id}
+                        type="button"
+                        className={`upload-details__chip${selectedAudio?.id === track.id ? ' upload-details__chip--active' : ''}`}
+                        onClick={() => setSelectedAudio(track)}
+                      >
+                        {track.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              {/* Row 5: Trim accordion (videos only) */}
+              {mediaMode === 'video' && (
+                <section className="upload-details__row-card">
+                  <button
+                    type="button"
+                    className="upload-details__row-trigger"
+                    aria-expanded={openAccordion === 'trim'}
+                    onClick={() => handleToggleAccordion('trim')}
+                  >
+                    <span className="upload-details__label">Trim</span>
+                    <span className="upload-details__meta">
+                      {trimmedDurationSec}s ({trimRange.startSec}s - {trimRange.endSec}s)
+                    </span>
+                  </button>
+                  <div className={`upload-details__row-body${openAccordion === 'trim' ? ' upload-details__row-body--open' : ''}`}>
+                    <div className="upload-details__slider-grid">
+                      <label htmlFor="details-trim-start" className="upload-details__meta">
+                        Trim start ({trimRange.startSec}s)
+                        <input
+                          id="details-trim-start"
+                          type="range"
+                          min={0}
+                          max={Math.max(0, durationSecMax - 1)}
+                          step={1}
+                          value={trimRange.startSec}
+                          onChange={(e) => {
+                            const s = Math.max(0, Math.min(durationSecMax - 1, Number(e.target.value)));
+                            setTrimRange((prev) => ({ startSec: s, endSec: Math.max(s + 1, prev.endSec) }));
+                          }}
+                          className="upload-details__range"
+                        />
+                      </label>
+                      <label htmlFor="details-trim-end" className="upload-details__meta">
+                        Trim end ({trimRange.endSec}s)
+                        <input
+                          id="details-trim-end"
+                          type="range"
+                          min={1}
+                          max={durationSecMax}
+                          step={1}
+                          value={trimRange.endSec}
+                          onChange={(e) => {
+                            const end = Math.max(1, Math.min(durationSecMax, Number(e.target.value)));
+                            setTrimRange((prev) => ({ startSec: Math.min(prev.startSec, end - 1), endSec: end }));
+                          }}
+                          className="upload-details__range"
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </section>
+              )}
+
+              {/* Row 6: Adjust accordion */}
+              <section className="upload-details__row-card">
+                <button
+                  type="button"
+                  className="upload-details__row-trigger"
+                  aria-expanded={openAccordion === 'adjust'}
+                  onClick={() => handleToggleAccordion('adjust')}
+                >
+                  <span className="upload-details__label">Adjust</span>
+                  <span className="upload-details__meta">
+                    {adjustments.brightness === 100 && adjustments.contrast === 100 && adjustments.saturation === 100
+                      ? 'Natural'
+                      : 'Edited'}
+                  </span>
+                </button>
+                <div className={`upload-details__row-body${openAccordion === 'adjust' ? ' upload-details__row-body--open' : ''}`}>
+                  <label htmlFor="adjust-brightness" className="upload-details__meta">
+                    Brightness ({adjustments.brightness}%)
                     <input
-                      id="details-trim-start"
+                      id="adjust-brightness"
                       type="range"
-                      min={0}
-                      max={Math.max(0, durationSecMax - 1)}
-                      step={1}
-                      value={trimRange.startSec}
-                      onChange={(e) => {
-                        const s = Math.max(0, Math.min(durationSecMax - 1, Number(e.target.value)));
-                        setTrimRange((prev) => ({ startSec: s, endSec: Math.max(s + 1, prev.endSec) }));
-                      }}
+                      min={60}
+                      max={140}
+                      value={adjustments.brightness}
+                      onChange={(e) => setAdjustments((a) => ({ ...a, brightness: Number(e.target.value) }))}
                       className="upload-details__range"
                     />
                   </label>
-                  <label htmlFor="details-trim-end" className="upload-details__meta">
-                    Trim end ({trimRange.endSec}s)
+                  <label htmlFor="adjust-contrast" className="upload-details__meta">
+                    Contrast ({adjustments.contrast}%)
                     <input
-                      id="details-trim-end"
+                      id="adjust-contrast"
                       type="range"
-                      min={1}
-                      max={durationSecMax}
-                      step={1}
-                      value={trimRange.endSec}
-                      onChange={(e) => {
-                        const end = Math.max(1, Math.min(durationSecMax, Number(e.target.value)));
-                        setTrimRange((prev) => ({ startSec: Math.min(prev.startSec, end - 1), endSec: end }));
-                      }}
+                      min={60}
+                      max={140}
+                      value={adjustments.contrast}
+                      onChange={(e) => setAdjustments((a) => ({ ...a, contrast: Number(e.target.value) }))}
+                      className="upload-details__range"
+                    />
+                  </label>
+                  <label htmlFor="adjust-saturation" className="upload-details__meta">
+                    Saturation ({adjustments.saturation}%)
+                    <input
+                      id="adjust-saturation"
+                      type="range"
+                      min={0}
+                      max={180}
+                      value={adjustments.saturation}
+                      onChange={(e) => setAdjustments((a) => ({ ...a, saturation: Number(e.target.value) }))}
                       className="upload-details__range"
                     />
                   </label>
                 </div>
               </section>
-            )}
 
-            {/* 5) Adjust row (CSS filter preview only) */}
-            <section className="upload-details__section">
-              <span className="upload-details__label">Adjust</span>
-              <label htmlFor="adjust-brightness" className="upload-details__meta">
-                Brightness ({adjustments.brightness}%)
-                <input
-                  id="adjust-brightness"
-                  type="range"
-                  min={60}
-                  max={140}
-                  value={adjustments.brightness}
-                  onChange={(e) => setAdjustments((a) => ({ ...a, brightness: Number(e.target.value) }))}
-                  className="upload-details__range"
-                />
-              </label>
-              <label htmlFor="adjust-contrast" className="upload-details__meta">
-                Contrast ({adjustments.contrast}%)
-                <input
-                  id="adjust-contrast"
-                  type="range"
-                  min={60}
-                  max={140}
-                  value={adjustments.contrast}
-                  onChange={(e) => setAdjustments((a) => ({ ...a, contrast: Number(e.target.value) }))}
-                  className="upload-details__range"
-                />
-              </label>
-              <label htmlFor="adjust-saturation" className="upload-details__meta">
-                Saturation ({adjustments.saturation}%)
-                <input
-                  id="adjust-saturation"
-                  type="range"
-                  min={0}
-                  max={180}
-                  value={adjustments.saturation}
-                  onChange={(e) => setAdjustments((a) => ({ ...a, saturation: Number(e.target.value) }))}
-                  className="upload-details__range"
-                />
-              </label>
-            </section>
+              {/* Row 7: Quick Reels toggle + Settings > sheet trigger */}
+              <section className="upload-details__row-card">
+                <label className="upload-details__toggle-row upload-details__row-trigger" htmlFor="details-share-reels">
+                  <span className="upload-details__label">Also share to Reels</span>
+                  <input
+                    id="details-share-reels"
+                    type="checkbox"
+                    checked={isPortraitVideo ? shareToReels : false}
+                    disabled={!isPortraitVideo}
+                    onChange={(e) => setShareToReels(e.target.checked)}
+                    className="upload-details__checkbox"
+                  />
+                </label>
+              </section>
 
-            {/* 6) Post controls */}
-            <section className="upload-details__section">
-              <span className="upload-details__label" id="who-can-watch-label">
-                Who can watch
-              </span>
-              <div className="upload-details__radio-group" role="radiogroup" aria-labelledby="who-can-watch-label">
-                {[
-                  { value: 'public', label: 'Public' },
-                  { value: 'friends', label: 'Friends' },
-                  { value: 'private', label: 'Private' },
-                ].map((opt) => (
-                  <label
-                    key={opt.value}
-                    className={`upload-details__radio${visibility === opt.value ? ' upload-details__radio--active' : ''}`}
-                  >
-                    <input
-                      type="radio"
-                      name="visibility"
-                      value={opt.value}
-                      checked={visibility === opt.value}
-                      onChange={() => setVisibility(opt.value)}
-                      style={{ accentColor: '#ff073a' }}
-                    />
-                    <span>{opt.label}</span>
-                  </label>
-                ))}
-              </div>
-
-              <label className="upload-details__toggle-row" htmlFor="details-allow-comments">
-                <span className="upload-details__label">Allow comments</span>
-                <input
-                  id="details-allow-comments"
-                  type="checkbox"
-                  checked={allowComments}
-                  onChange={(e) => setAllowComments(e.target.checked)}
-                  className="upload-details__checkbox"
-                />
-              </label>
-
-              <label className="upload-details__toggle-row" htmlFor="details-allow-reuse">
-                <span className="upload-details__label">Allow reuse</span>
-                <input
-                  id="details-allow-reuse"
-                  type="checkbox"
-                  checked={allowReuse}
-                  onChange={(e) => setAllowReuse(e.target.checked)}
-                  className="upload-details__checkbox"
-                />
-              </label>
-
-              <label htmlFor="details-category" className="upload-details__label">
-                Category
-              </label>
-              <select
-                id="details-category"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="upload-details__select"
-              >
-                <option value="">Select category (optional)</option>
-                {categories.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
-
-              <label className="upload-details__toggle-row" htmlFor="details-share-reels">
-                <span className="upload-details__label">Also share to Reels</span>
-                <input
-                  id="details-share-reels"
-                  type="checkbox"
-                  checked={isPortraitVideo ? shareToReels : false}
-                  disabled={!isPortraitVideo}
-                  onChange={(e) => setShareToReels(e.target.checked)}
-                  className="upload-details__checkbox"
-                />
-              </label>
-            </section>
+              <section className="upload-details__row-card">
+                <button
+                  type="button"
+                  className="upload-details__row-trigger"
+                  onClick={() => setShowSettingsSheet(true)}
+                  data-testid="open-post-settings"
+                >
+                  <span className="upload-details__label">Settings &gt;</span>
+                  <span className="upload-details__meta">
+                    {visibility.charAt(0).toUpperCase() + visibility.slice(1)} · {allowComments ? 'Comments on' : 'Comments off'}
+                  </span>
+                </button>
+              </section>
+            </div>
           </div>
+
+          <PostSettingsSheet
+            isOpen={showSettingsSheet}
+            onClose={() => setShowSettingsSheet(false)}
+            visibility={visibility}
+            onVisibilityChange={setVisibility}
+            allowComments={allowComments}
+            onAllowCommentsChange={setAllowComments}
+            allowReuse={allowReuse}
+            onAllowReuseChange={setAllowReuse}
+            hideLikeCount={hideLikeCount}
+            onHideLikeCountChange={setHideLikeCount}
+            replyPolicy={replyPolicy}
+            onReplyPolicyChange={setReplyPolicy}
+            commentsOffWindow={commentsOffWindow}
+            onCommentsOffWindowChange={setCommentsOffWindow}
+            category={category}
+            onCategoryChange={setCategory}
+            categories={categories}
+            location={location}
+            onLocationChange={setLocation}
+            shareToReels={shareToReels}
+            onShareToReelsChange={setShareToReels}
+            isPortraitVideo={isPortraitVideo}
+            scheduledAt={scheduledAt}
+            onScheduledAtChange={setScheduledAt}
+            portfolio={portfolio}
+            onPortfolioChange={setPortfolio}
+            onSaveDraft={() => {
+              if (checksum) saveUploadDraft(checksum, buildDraftPayload());
+              setDraftToast('Draft saved');
+              setShowSettingsSheet(false);
+            }}
+          />
 
           {/* 7) STICKY BOTTOM BAR: Back + Post / compact progress / Retry */}
           <footer className="upload-sticky-bar" data-testid="details-sticky-bar">

@@ -8,6 +8,7 @@ import FeedEnd from './FeedEnd';
 import { applyEngagementEventToPosts, getRecentPublishedPosts } from '../../utils/engagementSync';
 import { UserContext } from '../../context/UserContext';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
+import { API_URL } from '../../api';
 
 const VALID_MODES = ['for_you', 'following', 'local'];
 const FEED_STALE_MS = 60 * 1000;
@@ -247,6 +248,51 @@ export const Feed = ({
       return filtered;
     });
   }, [removedPostsSet, userId, mode]);
+
+  // Background publish status polling: silently updates 'processing' posts to 'ready'/'failed'
+  useEffect(() => {
+    const processingIds = posts
+      .filter((p) => String(p?.status || 'ready').toLowerCase() === 'processing')
+      .map((p) => p.id);
+    if (processingIds.length === 0) return undefined;
+
+    const timer = window.setInterval(async () => {
+      for (const pid of processingIds) {
+        try {
+          const res = await window.fetch(`${API_URL}/api/posts/${encodeURIComponent(pid)}`);
+          if (!res?.ok) continue;
+          const data = await res.json();
+          const updated = data?.post;
+          if (!updated || !isMountedRef.current) continue;
+          setPosts((prev) =>
+            prev.map((item) => (String(item.id) === String(pid) ? { ...item, ...updated } : item))
+          );
+        } catch {
+          // ignore transient poll errors
+        }
+      }
+    }, 4000);
+
+    return () => window.clearInterval(timer);
+  }, [posts]);
+
+  const handleRetryPublish = useCallback(async (postId) => {
+    try {
+      const res = await window.fetch(`${API_URL}/api/posts/${encodeURIComponent(postId)}/retry`, {
+        method: 'POST',
+      });
+      if (!res?.ok) return;
+      const data = await res.json();
+      const updated = data?.post || { status: 'processing', publish_error: null };
+      if (isMountedRef.current) {
+        setPosts((prev) =>
+          prev.map((item) => (String(item.id) === String(postId) ? { ...item, ...updated } : item))
+        );
+      }
+    } catch {
+      // ignore retry request errors
+    }
+  }, []);
 
   const fetchFeed = useCallback(async (isLoadMore = false, retryCount = 0, isManualRefresh = false, isBackground = false) => {
     const reqMode = mode;
@@ -726,6 +772,7 @@ export const Feed = ({
                   onSave={onSave}
                   onFollow={onFollow}
                   onMore={onMore}
+                  onRetryPublish={handleRetryPublish}
                   interactionProps={{
                     ...interactionProps,
                     ...(onViewPost ? { onViewPost } : {}),

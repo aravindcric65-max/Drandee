@@ -122,8 +122,8 @@ router.get("/", authMiddleware, async (req, res) => {
       });
     }
 
-    // Use formatPost for consistent content_type normalization
-    candidates = candidates.map(formatPost);
+    // Use formatPost for consistent content_type normalization and viewer-aware count hiding
+    candidates = candidates.map((row) => formatPost(row, { viewerId: userId }));
 
     // 5. Get user velocity from Redis
     const velocity = await getVelocity(userId);

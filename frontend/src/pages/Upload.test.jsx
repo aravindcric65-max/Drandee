@@ -2,8 +2,9 @@ import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Upload from './Upload';
+import FeedItem from '../components/home/FeedItem';
 import { UserContext } from '../context/UserContext';
-import { MAX_VIDEO_BYTES } from '../utils/uploadClient';
+import { mapUploadErrorMessage, MAX_VIDEO_BYTES } from '../utils/uploadClient';
 import { getDraftStorageKey } from '../utils/uploadDraft';
 import { isReelsEligibleOrientation } from '../utils/feedMediaRatio';
 
@@ -395,5 +396,215 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
     expect(isReelsEligibleOrientation({ width: 1080, height: 1080 })).toBe(false);
     expect(isReelsEligibleOrientation({ width: 1920, height: 1080 })).toBe(false);
     expect(isReelsEligibleOrientation({ width: 720, height: 1280, shareToReels: false })).toBe(false);
+  });
+
+  test('maps backend storage errors cleanly and surfaces 503 STORAGE_NOT_READY on upload failure', async () => {
+    expect(mapUploadErrorMessage({ reason: 'STORAGE_NOT_READY', status: 503 })).toBe(
+      'Uploads are temporarily unavailable.'
+    );
+    expect(mapUploadErrorMessage({ reason: 'PERMISSION_DENIED', status: 502 })).toBe(
+      'Server storage permission error. Contact support.'
+    );
+    expect(mapUploadErrorMessage({ code: 'FILE_TOO_LARGE', status: 413 })).toBe(
+      'This video is too large (max 50MB).'
+    );
+
+    const fetchImpl = jest.fn((url) => {
+      if (url.endsWith('/api/niches/scores')) {
+        return Promise.resolve({ ok: true, json: async () => ({ niches: [] }) });
+      }
+      if (url.endsWith('/api/upload/init')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({ publicId: 'pub-503', chunkSize: 5 * 1024 * 1024, chunksTotal: 1, expiresAt: new Date(Date.now() + 60000).toISOString() }),
+        });
+      }
+      if (url.includes('/api/upload/pub-503/chunk')) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true, chunksDone: 1 }) });
+      }
+      if (url.endsWith('/api/upload/pub-503/complete')) {
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          json: async () => ({ code: 'STORAGE_NOT_READY', reason: 'STORAGE_NOT_READY', error: 'raw detail' }),
+        });
+      }
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    });
+
+    const videoFile = makeFakeFile({ name: 'test503.mp4', type: 'video/mp4' });
+    renderUploadPage({
+      initialGalleryItems: [{ id: 'v503', kind: 'video', name: 'Clip 503', durationSec: 10, file: videoFile }],
+      uploadHookOptions: { fetchImpl, apiBase: 'https://api.example.com', retryDelaysMs: [], sleepImpl: async () => {} },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+    fireEvent.click(screen.getByTestId('gallery-item-v503'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Post' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Uploads are temporarily unavailable.');
+  });
+
+  test('GallerySheet shows permission denied banner, validates >4 photos, and supports multi-photo upload', async () => {
+    const queryMock = jest.fn().mockResolvedValue({ state: 'denied' });
+    Object.defineProperty(global.navigator, 'permissions', {
+      configurable: true,
+      value: { query: queryMock },
+    });
+
+    const createPostFn = jest.fn(async (payload) => ({ id: 902, ...payload }));
+    renderUploadPage({ createPostFn });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+    expect(await screen.findByTestId('gallery-permission-banner')).toHaveTextContent(
+      'Allow photo access in your browser settings to pick files.'
+    );
+
+    const fileInput = screen.getByTestId('gallery-file-input');
+    const fivePhotos = Array.from({ length: 5 }, (_, idx) =>
+      makeFakeFile({ name: `pic-${idx}.jpg`, type: 'image/jpeg', size: 120000 })
+    );
+    fireEvent.change(fileInput, { target: { files: fivePhotos } });
+
+    expect(await screen.findByTestId('gallery-inline-error')).toHaveTextContent('Select up to 4 photos');
+    expect(await screen.findByTestId('details-photo-preview')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+    await waitFor(() => {
+      expect(createPostFn).toHaveBeenCalledWith(
+        expect.objectContaining({
+          post_type: 'photo',
+          imageDataUrls: expect.arrayContaining([expect.any(String)]),
+        })
+      );
+    });
+    expect(createPostFn.mock.calls[0][0].imageDataUrls.length).toBe(4);
+  });
+
+  test('Details sends normalized caption, merged #tags, AI suggest tags, and PostSettingsSheet values', async () => {
+    const createPostFn = jest.fn(async (payload) => ({ id: 905, ...payload }));
+    const fetchImpl = jest.fn((url) => {
+      if (url.endsWith('/api/ai-caption/generate')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, caption: 'AI cap', hashtags: ['#Cinema', 'nightlife'] }),
+        });
+      }
+      if (url.endsWith('/api/niches/scores')) {
+        return Promise.resolve({ ok: true, json: async () => ({ niches: [] }) });
+      }
+      if (url.endsWith('/api/upload/init')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            dedupe: true,
+            mediaId: 'med-dedupe-1',
+            videoUrl: 'https://mockproj.supabase.co/storage/v1/object/public/drandee-media/videos/u/a.mp4',
+            thumbnailUrl: 'https://mockproj.supabase.co/storage/v1/object/public/drandee-media/thumbs/u/a.jpg',
+          }),
+        });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+
+    const origFetch = window.fetch;
+    window.fetch = fetchImpl;
+    try {
+      const videoFile = makeFakeFile({ name: 'settings-clip.mp4', type: 'video/mp4' });
+      renderUploadPage({
+        createPostFn,
+        initialGalleryItems: [{ id: 'v-set', kind: 'video', name: 'Set Clip', durationSec: 12, file: videoFile }],
+        uploadHookOptions: { fetchImpl, apiBase: 'https://api.example.com', retryDelaysMs: [], sleepImpl: async () => {} },
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+      fireEvent.click(screen.getByTestId('gallery-item-v-set'));
+
+      const captionBox = await screen.findByLabelText('Caption');
+      fireEvent.change(captionBox, { target: { value: 'Night walk #Mumbai #Cinema ' } });
+
+      fireEvent.click(screen.getByRole('button', { name: 'AI suggest tags' }));
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: '#nightlife' })).toHaveAttribute('aria-pressed', 'true');
+      });
+
+      // Open Instagram-style Post Settings sheet
+      fireEvent.click(screen.getByTestId('open-post-settings'));
+      expect(await screen.findByTestId('post-settings-sheet')).toBeInTheDocument();
+      expect(screen.getByText('WHO CAN SEE')).toBeInTheDocument();
+      expect(screen.getByText('INTERACTIONS')).toBeInTheDocument();
+      expect(screen.getByText('DETAILS')).toBeInTheDocument();
+      expect(screen.getByText('ADVANCED')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('Private'));
+      fireEvent.click(screen.getByLabelText('Hide like count'));
+      fireEvent.click(screen.getByLabelText('Also add to Portfolio'));
+      fireEvent.change(screen.getByLabelText('Location'), { target: { value: 'Marine Drive' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Post' }));
+      await waitFor(() => {
+        expect(createPostFn).toHaveBeenCalledWith(
+          expect.objectContaining({
+            post_type: 'video',
+            caption: 'Night walk #Mumbai #Cinema',
+            tags: ['cinema', 'nightlife', 'mumbai'],
+            visibility: 'private',
+            hide_like_count: true,
+            portfolio: true,
+            location: 'Marine Drive',
+          })
+        );
+      });
+    } finally {
+      window.fetch = origFetch;
+    }
+  });
+
+  test('FeedItem shows Processing… badge while processing and Failed + Retry only for owner', () => {
+    const onRetryPublish = jest.fn();
+    const basePost = {
+      id: 777,
+      type: 'image',
+      content_type: 'image',
+      creatorId: 10,
+      creator: { id: 10, username: 'aarav', displayName: 'Aarav' },
+      content: { imageUrl: 'https://example.com/a.jpg', thumbnailUrl: 'https://example.com/a.jpg', caption: 'Hi' },
+      stats: { respects: 1, comments: 0, shares: 0, saves: 0, views: 1 },
+      privacy: {},
+      status: 'processing',
+    };
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <UserContext.Provider value={{ user: { id: 10 } }}>
+          <FeedItem post={basePost} index={0} onRetryPublish={onRetryPublish} />
+        </UserContext.Provider>
+      </MemoryRouter>
+    );
+    expect(screen.getByTestId('post-processing-badge-777')).toHaveTextContent('Processing…');
+
+    rerender(
+      <MemoryRouter>
+        <UserContext.Provider value={{ user: { id: 10 } }}>
+          <FeedItem post={{ ...basePost, status: 'failed' }} index={0} onRetryPublish={onRetryPublish} />
+        </UserContext.Provider>
+      </MemoryRouter>
+    );
+    const retryBtn = screen.getByRole('button', { name: 'Retry' });
+    fireEvent.click(retryBtn);
+    expect(onRetryPublish).toHaveBeenCalledWith(777);
+
+    // Non-owner never sees Failed badge or Retry button
+    rerender(
+      <MemoryRouter>
+        <UserContext.Provider value={{ user: { id: 999 } }}>
+          <FeedItem post={{ ...basePost, status: 'failed' }} index={0} onRetryPublish={onRetryPublish} />
+        </UserContext.Provider>
+      </MemoryRouter>
+    );
+    expect(screen.queryByTestId('post-failed-badge-777')).not.toBeInTheDocument();
   });
 });
