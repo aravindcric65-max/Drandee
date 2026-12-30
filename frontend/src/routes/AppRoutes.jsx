@@ -213,7 +213,7 @@ const AppRoutes = () => {
         <Route path="/profile/:id" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
         <Route path="/u/:username" element={wrapRoute(<PublicProfileRoute><Profile /></PublicProfileRoute>)} />
         <Route path="/creator/:id" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
-        <Route path="/search" element={wrapRoute(<ProtectedRoute><Search /></ProtectedRoute>)} />
+        <Route path="/search" element={wrapRoute(<PublicProfileRoute><Search /></PublicProfileRoute>)} />
         <Route path="/notifications" element={wrapRoute(<ProtectedRoute><Notifications /></ProtectedRoute>)} />
         <Route path="/settings" element={wrapRoute(<ProtectedRoute><Settings /></ProtectedRoute>)} />
         <Route path="/upload" element={wrapRoute(<ProtectedRoute><Upload /></ProtectedRoute>)} />
