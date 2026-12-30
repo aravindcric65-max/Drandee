@@ -54,11 +54,12 @@ export function filterGalleryItems(items, activeTab) {
 export default function GallerySheet({
   isOpen,
   items = [],
+  defaultTab = 'videos',
   onClose,
   onSelectItem,
   onFilesPicked,
 }) {
-  const [activeTab, setActiveTab] = useState('videos');
+  const [activeTab, setActiveTab] = useState(defaultTab || 'videos');
   const [dragOffsetY, setDragOffsetY] = useState(0);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [inlineError, setInlineError] = useState('');
@@ -74,6 +75,7 @@ export default function GallerySheet({
       unlockScroll('gallery-sheet');
       return undefined;
     }
+    setActiveTab(defaultTab || 'videos');
     lockScroll('gallery-sheet');
     let cancelled = false;
     if (typeof navigator !== 'undefined' && navigator.permissions?.query) {
@@ -90,7 +92,7 @@ export default function GallerySheet({
       cancelled = true;
       unlockScroll('gallery-sheet');
     };
-  }, [isOpen]);
+  }, [isOpen, defaultTab]);
 
   const visibleItems = useMemo(() => filterGalleryItems(items, activeTab), [items, activeTab]);
 

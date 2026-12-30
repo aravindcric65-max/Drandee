@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import Upload, { getDefaultPublishDestination } from './Upload';
 import FeedItem from '../components/home/FeedItem';
 import { isTheatreEligiblePost } from '../components/home/VideoPost';
-import { resolveGridPostTarget } from '../utils/postNavigation';
+import { openPostFromGrid, resolveGridPostTarget } from '../utils/postNavigation';
 import PublishToast from '../components/common/PublishToast';
 import { PublishToastProvider, publishToast } from '../context/PublishToastContext';
 import { UserContext } from '../context/UserContext';
@@ -133,6 +133,7 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
     const { getUserMedia } = setupMockMediaDevices();
     renderUploadPage();
 
+    expect(await screen.findByTestId('camera-stage', {}, { timeout: 4000 })).toBeInTheDocument();
     await waitFor(() => {
       expect(getUserMedia).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -141,7 +142,6 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
         })
       );
     });
-    expect(screen.getByTestId('camera-stage')).toBeInTheDocument();
   });
 
   test('short tap shows "Hold to record", long-press starts and releases to stop recording -> Details', async () => {
@@ -403,31 +403,44 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
     expect(window.localStorage.getItem(getDraftStorageKey('sticky_chk_v2'))).toBeNull();
   });
 
-  test('orientation & destination routing enforces Reels vs Long-form / Theatre vs Home rules', () => {
+  test('orientation & destination routing trusts user-chosen content_type and uses duration/ratio as hints only', () => {
     expect(getDefaultPublishDestination({ width: 720, height: 1280, durationMs: 20000 })).toBe('reel');
     expect(getDefaultPublishDestination({ width: 1920, height: 1080, durationMs: 180000 })).toBe('long_form');
     expect(getDefaultPublishDestination({ width: 1080, height: 1080, durationMs: 30000 })).toBe('home');
-    expect(getDefaultPublishDestination({ width: 720, height: 1280, durationMs: 120000 })).toBe('long_form');
+    expect(getDefaultPublishDestination({ width: 720, height: 1280, durationMs: 120000 })).toBe('home');
 
+    // User-chosen content_type='reel' ALWAYS wins (vertical 3-min OR landscape!)
+    expect(isReelsEligibleOrientation({ width: 720, height: 1280, duration: 180, content_type: 'reel' })).toBe(true);
+    expect(isReelsEligibleOrientation({ width: 1920, height: 1080, duration: 20, content_type: 'reel' })).toBe(true);
     expect(isReelsEligibleOrientation({ width: 720, height: 1280, duration: 20 })).toBe(true);
     expect(isReelsEligibleOrientation({ aspectRatio: 0.8, duration: 45 })).toBe(true);
     expect(isReelsEligibleOrientation({ width: 1080, height: 1080 })).toBe(false);
     expect(isReelsEligibleOrientation({ width: 1920, height: 1080 })).toBe(false);
     expect(isReelsEligibleOrientation({ width: 720, height: 1280, shareToReels: false })).toBe(false);
     expect(isReelsEligibleOrientation({ width: 720, height: 1280, content_type: 'long_form' })).toBe(false);
-    expect(isReelsEligibleOrientation({ width: 720, height: 1280, duration: 120 })).toBe(false);
 
-    // Explicit content_type wins over ratio in Theatre eligibility and grid routing
+    // Explicit content_type wins over ratio/duration in Theatre eligibility and grid routing
     expect(isTheatreEligiblePost({ content_type: 'long_form', width: 720, height: 1280 })).toBe(true);
+    expect(isTheatreEligiblePost({ content_type: 'long_form', width: 1920, height: 1080, duration: 20 })).toBe(true);
     expect(isTheatreEligiblePost({ content_type: 'reel', width: 1920, height: 1080 })).toBe(false);
     expect(resolveGridPostTarget({ id: 501, content_type: 'long_form', width: 720, height: 1280, videoUrl: 'https://x.mp4' })).toEqual({
       kind: 'theatre',
       path: '/theatre?post=501',
     });
-    expect(resolveGridPostTarget({ id: 502, content_type: 'reel', width: 720, height: 1280, videoUrl: 'https://x.mp4' })).toEqual({
+    expect(resolveGridPostTarget({ id: 502, content_type: 'reel', width: 720, height: 1280, duration: 180, videoUrl: 'https://x.mp4' })).toEqual({
       kind: 'reels',
       path: '/reels?post=502',
     });
+
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const nav = jest.fn();
+    openPostFromGrid(
+      { id: 503, content_type: 'reel', width: 1920, height: 1080, videoUrl: 'https://x.mp4' },
+      { navigate: nav }
+    );
+    expect(nav).toHaveBeenCalledWith('/reels?post=503', expect.any(Object));
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 
   test('maps backend storage errors cleanly and surfaces 503 STORAGE_NOT_READY on upload failure', async () => {
@@ -751,5 +764,79 @@ describe('Upload Page v2 (TikTok-style 2-step Camera -> Details)', () => {
       window.removeEventListener('publish_notification', listener);
       jest.useRealTimers();
     }
+  });
+
+  test('CameraStage 4 mode tabs, swipe cycling, persistence, gallery tab default, and long-form uncapped recording', async () => {
+    jest.useFakeTimers();
+    const vibrateMock = jest.fn();
+    Object.defineProperty(global.navigator, 'vibrate', { configurable: true, value: vibrateMock });
+    const { recorderInstances } = setupMockMediaDevices();
+    const videoFile = makeFakeFile({ name: 'clip1.mp4', type: 'video/mp4' });
+    const photoFile = makeFakeFile({ name: 'snap1.jpg', type: 'image/jpeg', size: 102400 });
+
+    renderUploadPage({
+      initialGalleryItems: [
+        { id: 'vid-1', kind: 'video', name: 'Skate Clip', durationSec: 14, file: videoFile },
+        { id: 'img-1', kind: 'photo', name: 'Sunset Photo', file: photoFile },
+      ],
+    });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    // Default active tab is Reels with 'Hold for reel' label
+    expect(screen.getByTestId('camera-mode-reel')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('camera-record-label')).toHaveTextContent('Hold for reel');
+
+    // Swipe left on bottom bar -> cycles Reels -> Long-form -> Photo -> Text -> Reels
+    const bottomBar = screen.getByTestId('camera-bottom-bar');
+    fireEvent.touchStart(bottomBar, { touches: [{ clientX: 260 }] });
+    fireEvent.touchEnd(bottomBar, { changedTouches: [{ clientX: 180 }] });
+
+    expect(screen.getByTestId('camera-mode-long_form')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('camera-mode-toast')).toHaveTextContent('Long-form');
+    expect(screen.getByTestId('camera-record-label')).toHaveTextContent('Hold to record');
+    expect(window.localStorage.getItem('drandee_upload_camera_mode')).toBe('long_form');
+    expect(vibrateMock).toHaveBeenCalledWith(10);
+
+    // Swipe left again -> Photo (hides record label & defaults Gallery to Photos tab)
+    fireEvent.touchStart(bottomBar, { touches: [{ clientX: 260 }] });
+    fireEvent.touchEnd(bottomBar, { changedTouches: [{ clientX: 180 }] });
+    expect(screen.getByTestId('camera-mode-photo')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('camera-record-label')).toHaveClass('camera-stage__record-label--hidden');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open gallery' }));
+    expect(screen.getByRole('tab', { name: 'Photos' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('gallery-item-img-1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Close gallery' }));
+
+    // Swipe left -> Text, then wrap -> Reels, then switch to Long-form tab for uncapped recording (>90s)
+    fireEvent.touchStart(bottomBar, { touches: [{ clientX: 260 }] });
+    fireEvent.touchEnd(bottomBar, { changedTouches: [{ clientX: 180 }] });
+    expect(screen.getByTestId('camera-mode-text')).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(screen.getByTestId('camera-mode-long_form'));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const recordBtn = screen.getByTestId('record-button');
+    fireEvent.pointerDown(recordBtn, { clientX: 190, button: 0 });
+    act(() => {
+      jest.advanceTimersByTime(150);
+    });
+    const activeRecorder = recorderInstances[recorderInstances.length - 1];
+    expect(activeRecorder.state).toBe('recording');
+
+    // Beyond 90s does NOT auto-stop in Long-form mode
+    act(() => {
+      jest.advanceTimersByTime(95 * 1000);
+    });
+    expect(activeRecorder.state).toBe('recording');
+
+    fireEvent.pointerUp(recordBtn, { clientX: 190 });
+    expect(await screen.findByLabelText('Caption')).toBeInTheDocument();
+    expect(screen.getByTestId('publish-dest-long_form')).toHaveAttribute('aria-pressed', 'true');
   });
 });

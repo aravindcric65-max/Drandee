@@ -205,31 +205,12 @@ async function handleTypedVideoFeed(req, res, feedKind) {
       ? `
         AND COALESCE(p.post_type, 'video') = 'video'
         AND p.video_url IS NOT NULL
-        AND COALESCE(p.content_type, 'video') NOT IN ('long_form', 'photo', 'image', 'carousel', 'text', 'poll')
-        AND NOT (COALESCE(p.content_type, '') = 'video' AND COALESCE(p.type, '') = 'home')
-        AND (p.duration IS NULL OR p.duration <= 90)
-        AND (med.media_duration_ms IS NULL OR med.media_duration_ms <= 90000)
-        AND (
-          med.media_width IS NULL
-          OR med.media_height IS NULL
-          OR med.media_height = 0
-          OR (med.media_width::double precision / med.media_height::double precision) <= 0.8
-        )
+        AND p.content_type = 'reel'
       `
       : `
         AND COALESCE(p.post_type, 'video') = 'video'
         AND p.video_url IS NOT NULL
-        AND COALESCE(p.content_type, 'video') NOT IN ('reel', 'photo', 'image', 'carousel', 'text', 'poll')
-        AND NOT (COALESCE(p.content_type, '') = 'video' AND COALESCE(p.type, '') = 'home')
-        AND (
-          p.content_type = 'long_form'
-          OR (
-            med.media_width IS NOT NULL
-            AND med.media_height IS NOT NULL
-            AND med.media_height > 0
-            AND (med.media_width::double precision / med.media_height::double precision) >= 1.2
-          )
-        )
+        AND p.content_type = 'long_form'
       `;
 
     const candidatesQuery = `

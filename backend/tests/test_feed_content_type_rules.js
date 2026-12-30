@@ -114,29 +114,15 @@ function makeMockPool() {
       }
 
       if (low.includes('from posts p') && low.includes('left join lateral')) {
-        // Check if query has SQL filter for reels or theatre, mirroring SQL + runtime filter checks
+        // Check if query has SQL WHERE filter for reels or theatre, purely content_type based
+        const whereClause = low.split(' where ')[1] || '';
         let filtered = posts.filter((p) => !p.is_deleted);
-        if (low.includes("not in ('long_form'") || low.includes('media_duration_ms <= 90000')) {
-          assert(low.includes("long_form"), 'Reels SQL must explicitly exclude long_form');
-          assert(low.includes("90000"), 'Reels SQL must enforce <= 90s');
-          filtered = filtered.filter((p) => {
-            if (p.content_type === 'long_form') return false;
-            if (['photo', 'image', 'carousel', 'text', 'poll'].includes(p.content_type)) return false;
-            if (p.content_type === 'video' && p.type === 'home') return false;
-            if (p.duration && p.duration > 90) return false;
-            if (p.media_duration_ms && p.media_duration_ms > 90000) return false;
-            if (p.media_width && p.media_height && p.media_width / p.media_height > 0.8) return false;
-            return true;
-          });
-        } else if (low.includes("p.content_type = 'long_form'")) {
-          assert(low.includes("'reel'"), 'Theatre SQL must exclude reel');
-          filtered = filtered.filter((p) => {
-            if (p.content_type === 'reel') return false;
-            if (['photo', 'image', 'carousel', 'text', 'poll'].includes(p.content_type)) return false;
-            if (p.content_type === 'video' && p.type === 'home') return false;
-            if (p.content_type === 'long_form') return true;
-            return Boolean(p.media_width && p.media_height && p.media_width / p.media_height >= 1.2);
-          });
+        if (whereClause.includes("p.content_type = 'reel'")) {
+          assert(!whereClause.includes('90000') && !whereClause.includes('media_width'), 'Reels SQL WHERE must not demote by duration or ratio');
+          filtered = filtered.filter((p) => p.content_type === 'reel');
+        } else if (whereClause.includes("p.content_type = 'long_form'")) {
+          assert(!whereClause.includes('media_width'), 'Theatre SQL WHERE must filter purely by content_type');
+          filtered = filtered.filter((p) => p.content_type === 'long_form');
         }
         return {
           rows: filtered.map((r) => ({
@@ -174,7 +160,20 @@ function makeMockPool() {
 (async () => {
   console.log('\n=== YouTube-Style Feed Rules & content_type Tests ===\n');
 
-  // 1. Unit checks for resolvePublishVideoDestination & predicates
+  // 1. Unit checks: user choice ALWAYS wins; duration/ratio are hint defaults only
+  assert.deepStrictEqual(
+    resolvePublishVideoDestination({ destination: 'reels', ratio: 9 / 16, durationSec: 180 }),
+    { contentType: 'reel', legacyType: 'reel' }
+  );
+  assert.deepStrictEqual(
+    resolvePublishVideoDestination({ destination: 'theatre', ratio: 16 / 9, durationSec: 20 }),
+    { contentType: 'long_form', legacyType: 'long_form' }
+  );
+  assert.deepStrictEqual(
+    resolvePublishVideoDestination({ destination: 'home', ratio: 9 / 16, durationSec: 15 }),
+    { contentType: 'video', legacyType: 'home' }
+  );
+  // Defaults when user did not choose
   assert.deepStrictEqual(
     resolvePublishVideoDestination({ ratio: 16 / 9, durationSec: 180 }),
     { contentType: 'long_form', legacyType: 'long_form' }
@@ -187,20 +186,37 @@ function makeMockPool() {
     resolvePublishVideoDestination({ ratio: 1.0, durationSec: 25 }),
     { contentType: 'video', legacyType: 'home' }
   );
-  // Long vertical video (>90s) becomes long_form, NEVER reels
+  // No duration > 90s auto-override into long_form
   assert.deepStrictEqual(
     resolvePublishVideoDestination({ ratio: 9 / 16, durationSec: 180 }),
-    { contentType: 'long_form', legacyType: 'long_form' }
+    { contentType: 'video', legacyType: 'video' }
+  );
+  // Feed predicates trust content_type only
+  assert.strictEqual(
+    isReelPost({ content_type: 'reel', videoUrl: 'v.mp4', width: 720, height: 1280, duration: 180 }),
+    true
+  );
+  assert.strictEqual(
+    isReelPost({ content_type: 'reel', videoUrl: 'v.mp4', width: 1920, height: 1080, duration: 20 }),
+    true
   );
   assert.strictEqual(
     isReelPost({ content_type: 'long_form', videoUrl: 'v.mp4', width: 720, height: 1280, duration: 20 }),
     false
   );
   assert.strictEqual(
+    isTheatrePost({ content_type: 'long_form', videoUrl: 'v.mp4', width: 1920, height: 1080, duration: 20 }),
+    true
+  );
+  assert.strictEqual(
     isTheatrePost({ content_type: 'long_form', videoUrl: 'v.mp4', width: 720, height: 1280, duration: 180 }),
     true
   );
-  console.log('PASS 1: classification helper enforces content_type over ratio and duration caps');
+  assert.strictEqual(
+    isTheatrePost({ content_type: 'reel', videoUrl: 'v.mp4', width: 1920, height: 1080, duration: 180 }),
+    false
+  );
+  console.log('PASS 1: user destination wins over duration/ratio in classification helper');
 
   // 2. HTTP route verification: /api/posts -> /api/feed/reels vs /api/feed/theatre vs /api/feed
   const userIdRef = { current: 10 };
@@ -269,36 +285,54 @@ function makeMockPool() {
   sqRow.media_width = 1080;
   sqRow.media_height = 1080;
 
-  // d) Portrait video explicitly published as long_form -> Theatre ONLY, never Reels
-  const resPortLong = await request(app).post('/api/posts').send({
+  // d) Vertical 3-min video explicitly chosen as destination='reels' -> MUST appear in Reels, NOT Theatre!
+  const resVert3MinReel = await request(app).post('/api/posts').send({
     post_type: 'video',
-    destination: 'long_form',
-    videoUrl: 'https://cdn.example.com/vert_long.mp4',
+    destination: 'reels',
+    videoUrl: 'https://cdn.example.com/vert_180_reel.mp4',
     width: 720,
     height: 1280,
-    duration: 150,
-    caption: 'Vertical long-form essay',
+    duration: 180,
+    caption: '3-min vertical user reel',
   });
-  assert.strictEqual(resPortLong.status, 201);
-  assert.strictEqual(resPortLong.body.post.content_type, 'long_form');
-  const portLongRow = mockPool.posts.find((p) => p.id === resPortLong.body.post.id);
-  portLongRow.media_width = 720;
-  portLongRow.media_height = 1280;
+  assert.strictEqual(resVert3MinReel.status, 201);
+  assert.strictEqual(resVert3MinReel.body.post.content_type, 'reel');
+  const vert3MinReelRow = mockPool.posts.find((p) => p.id === resVert3MinReel.body.post.id);
+  vert3MinReelRow.media_width = 720;
+  vert3MinReelRow.media_height = 1280;
+
+  // e) Landscape 20s video explicitly chosen as destination='theatre' -> MUST appear in Theatre, NOT Reels!
+  const resLand20Theatre = await request(app).post('/api/posts').send({
+    post_type: 'video',
+    destination: 'theatre',
+    videoUrl: 'https://cdn.example.com/land_20_theatre.mp4',
+    width: 1920,
+    height: 1080,
+    duration: 20,
+    caption: '20s landscape theatre clip',
+  });
+  assert.strictEqual(resLand20Theatre.status, 201);
+  assert.strictEqual(resLand20Theatre.body.post.content_type, 'long_form');
+  const land20TheatreRow = mockPool.posts.find((p) => p.id === resLand20Theatre.body.post.id);
+  land20TheatreRow.media_width = 1920;
+  land20TheatreRow.media_height = 1080;
 
   const reelsResp = await request(app).get('/api/feed/reels?limit=20');
   assert.strictEqual(reelsResp.status, 200);
   const reelIds = reelsResp.body.posts.map((p) => p.id);
   assert(reelIds.includes(portRow.id), '20s portrait reel must appear in /api/feed/reels');
-  assert(!reelIds.includes(landRow.id), '3-min landscape must NOT appear in /api/feed/reels');
+  assert(reelIds.includes(vert3MinReelRow.id), 'vertical 3-min video with destination=reels MUST appear in /api/feed/reels');
+  assert(!reelIds.includes(landRow.id), '3-min landscape long_form must NOT appear in /api/feed/reels');
   assert(!reelIds.includes(sqRow.id), 'square video must NOT appear in /api/feed/reels');
-  assert(!reelIds.includes(portLongRow.id), 'long_form portrait video must NOT appear in /api/feed/reels');
+  assert(!reelIds.includes(land20TheatreRow.id), '20s landscape theatre must NOT appear in /api/feed/reels');
 
   const theatreResp = await request(app).get('/api/feed/theatre?limit=20');
   assert.strictEqual(theatreResp.status, 200);
   const theatreIds = theatreResp.body.posts.map((p) => p.id);
   assert(theatreIds.includes(landRow.id), '3-min landscape must appear in /api/feed/theatre');
-  assert(theatreIds.includes(portLongRow.id), 'long_form portrait video must appear in /api/feed/theatre');
+  assert(theatreIds.includes(land20TheatreRow.id), 'landscape 20s with destination=theatre MUST appear in /api/feed/theatre');
   assert(!theatreIds.includes(portRow.id), '20s portrait reel must NOT appear in /api/feed/theatre');
+  assert(!theatreIds.includes(vert3MinReelRow.id), 'vertical 3-min reel must NOT appear in /api/feed/theatre');
   assert(!theatreIds.includes(sqRow.id), 'square video must NOT appear in /api/feed/theatre');
 
   const homeResp = await request(app).get('/api/feed?limit=20');
@@ -307,7 +341,9 @@ function makeMockPool() {
   assert(homeIds.includes(landRow.id), 'landscape video appears in Home');
   assert(homeIds.includes(portRow.id), 'portrait reel appears in Home');
   assert(homeIds.includes(sqRow.id), 'square video appears in Home');
+  assert(homeIds.includes(vert3MinReelRow.id), 'vertical 3-min reel appears in Home');
+  assert(homeIds.includes(land20TheatreRow.id), 'landscape 20s theatre appears in Home');
 
-  console.log('PASS 2: /api/feed/reels, /api/feed/theatre, and /api/feed enforce YouTube-style feed matrix');
+  console.log('PASS 2: /api/feed/reels, /api/feed/theatre, and /api/feed filter purely by content_type');
   console.log('\nALL FEED RULE TESTS PASSED ✅\n');
 })();

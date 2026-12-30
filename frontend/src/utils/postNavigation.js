@@ -36,6 +36,7 @@ export function isPortraitVideoPost(post) {
   const ct = determineContentType(post);
   if (ct !== 'video') return false;
   const storedCt = String(post.content_type || '').toLowerCase();
+  if (storedCt === 'reel') return true;
   if (storedCt === 'long_form') return false;
   if (storedCt === 'video' && String(post.type || '').toLowerCase() === 'home') return false;
   return isReelsEligibleOrientation(post) && String(post.type || '').toLowerCase() !== 'landscape';
@@ -188,6 +189,16 @@ export function openPostFromGrid(
   saveProfileScrollPosition(currentRouteKey, scrollTop);
 
   const target = resolveGridPostTarget(hydrated);
+  const storedCt = String(hydrated.content_type || '').toLowerCase();
+  if (target.kind === 'reels' && storedCt === 'reel') {
+    const ratio = getPostAspectRatio(hydrated);
+    if (ratio !== null && ratio >= 1.2) {
+      console.warn(
+        '[postNavigation] Landscape video routed to Reels per user choice (content_type=reel):',
+        hydrated.id
+      );
+    }
+  }
   const queueList = Array.isArray(queue) ? queue : [];
 
   if (target.kind === 'reels') {
