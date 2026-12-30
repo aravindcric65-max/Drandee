@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCcw, Timer, X, Zap } from 'lucide-react';
+import { Clapperboard, Film, Image as ImageIcon, RefreshCcw, Timer, X, Zap } from 'lucide-react';
 import GallerySheet from './GallerySheet';
 import TextComposer from './TextComposer';
 import { lockScroll, unlockScroll } from '../../utils/scrollLock';
@@ -8,6 +8,15 @@ import './CameraStage.css';
 
 const HOLD_TO_RECORD_MS = 120;
 const MAX_RECORD_SECONDS = 90;
+const SWIPE_MODE_THRESHOLD_PX = 36;
+
+export const CAMERA_MODE_ORDER = ['reel', 'long_form', 'photo', 'text'];
+export const CAMERA_MODE_LABELS = {
+  reel: 'Reels',
+  long_form: 'Long-form',
+  photo: 'Photo',
+  text: 'Text',
+};
 
 export function pickSupportedRecorderMime() {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
@@ -31,6 +40,8 @@ function formatTimerChip(seconds) {
 }
 
 export default function CameraStage({
+  cameraMode = 'reel',
+  onCameraModeChange,
   adjustments,
   onAdjustmentsChange,
   coverText,
@@ -49,6 +60,7 @@ export default function CameraStage({
   uploadHookOptions,
   cameraErrorNotice,
 }) {
+  const activeMode = CAMERA_MODE_ORDER.includes(cameraMode) ? cameraMode : 'reel';
   const [facingMode, setFacingMode] = useState('environment');
   const [cameraState, setCameraState] = useState('requesting'); // 'requesting' | 'ready' | 'denied'
   const [flashOn, setFlashOn] = useState(false);
@@ -59,6 +71,8 @@ export default function CameraStage({
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [hintMessage, setHintMessage] = useState('');
+  const [modeBadgeTick, setModeBadgeTick] = useState(0);
+  const [showModeToast, setShowModeToast] = useState(false);
   const [focusRing, setFocusRing] = useState(null);
 
   const [activeTool, setActiveTool] = useState(null); // 'text' | 'audio' | 'adjust' | null
@@ -69,15 +83,21 @@ export default function CameraStage({
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const recorderRef = useRef(null);
+  const photoPickerRef = useRef(null);
   const chunksRef = useRef([]);
   const holdTimerRef = useRef(null);
   const recordIntervalRef = useRef(null);
   const countdownIntervalRef = useRef(null);
   const focusTimerRef = useRef(null);
   const hintTimerRef = useRef(null);
+  const modeToastTimerRef = useRef(null);
   const dragCancelStartXRef = useRef(null);
   const cancelledByDragRef = useRef(false);
   const recordingActiveRef = useRef(false);
+  const bottomSwipeStartXRef = useRef(null);
+  const swipeGestureKindRef = useRef(null); // 'touch' | 'pointer' | null
+  const activeModeRef = useRef(activeMode);
+  activeModeRef.current = activeMode;
 
   const showHint = useCallback((msg) => {
     setHintMessage(msg);
@@ -102,7 +122,37 @@ export default function CameraStage({
     }
   }, []);
 
-  // Request back camera ('environment') immediately on mount / flip
+  const selectCameraMode = useCallback(
+    (nextMode, { fromSwipe = false } = {}) => {
+      if (recordingActiveRef.current) return;
+      const target = CAMERA_MODE_ORDER.includes(nextMode) ? nextMode : 'reel';
+      const changed = target !== activeModeRef.current;
+      if (changed) {
+        onCameraModeChange?.(target);
+        setModeBadgeTick((k) => k + 1);
+        setShowModeToast(true);
+        if (modeToastTimerRef.current) clearTimeout(modeToastTimerRef.current);
+        modeToastTimerRef.current = setTimeout(() => setShowModeToast(false), 1600);
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(10);
+        }
+      }
+      if (!fromSwipe) {
+        if (target === 'text') {
+          setTextComposerOpen(true);
+        } else if (target === 'photo' && !changed) {
+          photoPickerRef.current?.click();
+        }
+      }
+    },
+    [onCameraModeChange]
+  );
+
+  // Request back camera ('environment') once per mount / flip; adjust track constraints smoothly on mode switch
+  const videoAspectMode = activeMode === 'long_form' ? 'long_form' : 'reel';
+  const videoAspectModeRef = useRef(videoAspectMode);
+  videoAspectModeRef.current = videoAspectMode;
+
   useEffect(() => {
     let cancelled = false;
     async function initCamera() {
@@ -111,9 +161,13 @@ export default function CameraStage({
         return;
       }
       setCameraState('requesting');
+      const videoConstraints =
+        videoAspectModeRef.current === 'long_form'
+          ? { facingMode, width: { ideal: 1280 }, height: { ideal: 720 } }
+          : { facingMode, width: { ideal: 720 }, height: { ideal: 1280 } };
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode, width: { ideal: 720 }, height: { ideal: 1280 } },
+          video: videoConstraints,
           audio: true,
         });
         if (cancelled) {
@@ -136,6 +190,21 @@ export default function CameraStage({
     };
   }, [facingMode, stopCameraTracks]);
 
+  useEffect(() => {
+    const track = streamRef.current?.getVideoTracks?.()[0];
+    if (!track?.applyConstraints) return;
+    const nextConstraints =
+      videoAspectMode === 'long_form'
+        ? { width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { width: { ideal: 720 }, height: { ideal: 1280 } };
+    try {
+      const p = track.applyConstraints(nextConstraints);
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // Ignore constraint rejection on constrained webcams
+    }
+  }, [videoAspectMode]);
+
   // Clear timers on unmount
   useEffect(() => {
     return () => {
@@ -144,6 +213,7 @@ export default function CameraStage({
       if (countdownIntervalRef.current) clearInterval(countdownIntervalRef.current);
       if (focusTimerRef.current) clearTimeout(focusTimerRef.current);
       if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+      if (modeToastTimerRef.current) clearTimeout(modeToastTimerRef.current);
     };
   }, []);
 
@@ -241,7 +311,8 @@ export default function CameraStage({
         type: resolvedMime,
         lastModified: Date.now(),
       });
-      onCaptureComplete?.(file);
+      const capturedMode = activeModeRef.current === 'long_form' ? 'long_form' : 'reel';
+      onCaptureComplete?.(file, { mode: capturedMode, fromCamera: true });
     };
 
     recorderRef.current = recorder;
@@ -253,10 +324,11 @@ export default function CameraStage({
     navigator.vibrate?.(20);
     recorder.start(250);
 
+    const enforceReelCap = activeModeRef.current === 'reel';
     recordIntervalRef.current = setInterval(() => {
       setElapsedSec((prev) => {
         const next = prev + 1;
-        if (next >= MAX_RECORD_SECONDS) {
+        if (enforceReelCap && next >= MAX_RECORD_SECONDS) {
           showHint('Max 90 seconds');
           stopRecordingInternal(false);
           return MAX_RECORD_SECONDS;
@@ -286,6 +358,9 @@ export default function CameraStage({
 
   const handleRecordPointerDown = (e) => {
     if (e.button !== undefined && e.button !== 0) return;
+    if (activeModeRef.current === 'photo' || activeModeRef.current === 'text') {
+      return;
+    }
     if (recordingActiveRef.current) {
       stopRecordingInternal(false);
       return;
@@ -309,6 +384,14 @@ export default function CameraStage({
   };
 
   const handleRecordPointerUp = () => {
+    if (activeModeRef.current === 'photo') {
+      photoPickerRef.current?.click();
+      return;
+    }
+    if (activeModeRef.current === 'text') {
+      setTextComposerOpen(true);
+      return;
+    }
     dragCancelStartXRef.current = null;
     if (holdTimerRef.current) {
       clearTimeout(holdTimerRef.current);
@@ -321,6 +404,35 @@ export default function CameraStage({
       stopRecordingInternal(false);
     } else {
       setIsPressed(false);
+    }
+  };
+
+  const handleBottomSwipeStart = (clientX, target, kind = 'touch') => {
+    if (recordingActiveRef.current) return;
+    if (target?.closest?.('[data-testid="record-button"]')) return;
+    swipeGestureKindRef.current = kind;
+    bottomSwipeStartXRef.current = clientX;
+  };
+
+  const handleBottomSwipeEnd = (clientX, kind = 'touch') => {
+    if (swipeGestureKindRef.current && swipeGestureKindRef.current !== kind) return;
+    const startX = bottomSwipeStartXRef.current;
+    bottomSwipeStartXRef.current = null;
+    swipeGestureKindRef.current = null;
+    if (startX == null || recordingActiveRef.current) return;
+    const dx = clientX - startX;
+    if (Math.abs(dx) < SWIPE_MODE_THRESHOLD_PX) return;
+    const idx = CAMERA_MODE_ORDER.indexOf(activeModeRef.current);
+    const delta = dx < 0 ? 1 : -1;
+    const nextIdx = (idx + delta + CAMERA_MODE_ORDER.length) % CAMERA_MODE_ORDER.length;
+    selectCameraMode(CAMERA_MODE_ORDER[nextIdx], { fromSwipe: true });
+  };
+
+  const handlePhotoModeInputChange = (e) => {
+    const picked = Array.from(e.target?.files || []);
+    if (e.target) e.target.value = '';
+    if (picked.length > 0) {
+      onPickGalleryFiles?.(picked);
     }
   };
 
@@ -346,7 +458,9 @@ export default function CameraStage({
       onClick={handlePreviewTap}
     >
       <div className="camera-stage__viewport">
-        <div className="camera-stage__frame">
+        <div
+          className={`camera-stage__frame${activeMode === 'long_form' ? ' camera-stage__frame--native' : ''}`}
+        >
           <video
             ref={videoRef}
             autoPlay
@@ -633,10 +747,130 @@ export default function CameraStage({
         </div>
       )}
 
+      {showModeToast && (
+        <div
+          key={modeBadgeTick}
+          className="camera-stage__mode-toast"
+          role="status"
+          data-testid="camera-mode-toast"
+        >
+          {CAMERA_MODE_LABELS[activeMode]}
+        </div>
+      )}
+
       {/* Bottom Bar */}
-      <div className="camera-stage__bottom">
-        <div className="camera-stage__bottom-left">
-          {!isRecording && (
+      <div
+        className="camera-stage__bottom"
+        data-testid="camera-bottom-bar"
+        onTouchStart={(e) => handleBottomSwipeStart(e.touches?.[0]?.clientX ?? null, e.target, 'touch')}
+        onTouchEnd={(e) => {
+          const x = e.changedTouches?.[0]?.clientX;
+          if (x !== undefined) handleBottomSwipeEnd(x, 'touch');
+        }}
+        onPointerDown={(e) => {
+          if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+            handleBottomSwipeStart(e.clientX, e.target, 'pointer');
+          }
+        }}
+        onPointerUp={(e) => {
+          if (e.pointerType === 'mouse' || e.pointerType === 'pen') {
+            handleBottomSwipeEnd(e.clientX, 'pointer');
+          }
+        }}
+      >
+        <div className="camera-stage__bottom-main">
+          {/* Left third: 2-tab vertical stack (Reels / Long-form) */}
+          <div className="camera-stage__mode-stack camera-stage__mode-stack--left" role="group" aria-label="Video format modes">
+            {!isRecording && (
+              <>
+                <button
+                  type="button"
+                  data-testid="camera-mode-reel"
+                  aria-pressed={activeMode === 'reel'}
+                  className={`camera-stage__mode-tab${activeMode === 'reel' ? ' camera-stage__mode-tab--active' : ''}`}
+                  onClick={() => selectCameraMode('reel')}
+                >
+                  <Film size={14} aria-hidden="true" />
+                  <span className="camera-stage__mode-tab-text">Reels</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="camera-mode-long_form"
+                  aria-pressed={activeMode === 'long_form'}
+                  className={`camera-stage__mode-tab${activeMode === 'long_form' ? ' camera-stage__mode-tab--active' : ''}`}
+                  onClick={() => selectCameraMode('long_form')}
+                >
+                  <Clapperboard size={14} aria-hidden="true" />
+                  <span className="camera-stage__mode-tab-text">Long-form</span>
+                </button>
+              </>
+            )}
+          </div>
+
+          {/* Center: stationary white-fill record button + fixed-height label */}
+          <div className="camera-stage__center-slot">
+            <button
+              type="button"
+              className={`camera-stage__record-wrap${isPressed ? ' camera-stage__record-wrap--pressed' : ''}${isRecording ? ' camera-stage__record-wrap--recording' : ''}`}
+              onPointerDown={handleRecordPointerDown}
+              onPointerMove={handleRecordPointerMove}
+              onPointerUp={handleRecordPointerUp}
+              onPointerCancel={handleRecordPointerUp}
+              aria-label={
+                isRecording
+                  ? 'Stop recording'
+                  : activeMode === 'photo'
+                  ? 'Choose photo'
+                  : activeMode === 'text'
+                  ? 'Open text composer'
+                  : 'Hold to record'
+              }
+              data-testid="record-button"
+            >
+              <span className="camera-stage__record-core" aria-hidden="true" />
+            </button>
+            <span
+              className={`camera-stage__record-label${activeMode === 'photo' || activeMode === 'text' ? ' camera-stage__record-label--hidden' : ''}`}
+              data-testid="camera-record-label"
+              aria-hidden={activeMode === 'photo' || activeMode === 'text'}
+            >
+              {activeMode === 'reel' ? 'Hold for reel' : activeMode === 'long_form' ? 'Hold to record' : 'Hold to record'}
+            </span>
+          </div>
+
+          {/* Right third: 2-tab vertical stack (Photo / Text) */}
+          <div className="camera-stage__mode-stack camera-stage__mode-stack--right" role="group" aria-label="Photo and text modes">
+            {!isRecording && (
+              <>
+                <button
+                  type="button"
+                  data-testid="camera-mode-photo"
+                  aria-pressed={activeMode === 'photo'}
+                  className={`camera-stage__mode-tab${activeMode === 'photo' ? ' camera-stage__mode-tab--active' : ''}`}
+                  onClick={() => selectCameraMode('photo')}
+                >
+                  <ImageIcon size={14} aria-hidden="true" />
+                  <span className="camera-stage__mode-tab-text">Photo</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="camera-mode-text"
+                  aria-label="Text post"
+                  aria-pressed={activeMode === 'text'}
+                  className={`camera-stage__mode-tab${activeMode === 'text' ? ' camera-stage__mode-tab--active' : ''}`}
+                  onClick={() => selectCameraMode('text')}
+                >
+                  <span className="camera-stage__text-aa" aria-hidden="true">Aa</span>
+                  <span className="camera-stage__mode-tab-text">Text</span>
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Bottom gallery / utility swipe strip */}
+        {!isRecording && (
+          <div className="camera-stage__gallery-strip" data-testid="camera-swipe-strip">
             <button
               type="button"
               className="camera-stage__pill"
@@ -645,46 +879,27 @@ export default function CameraStage({
             >
               Gallery
             </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          className={`camera-stage__record-wrap${isPressed ? ' camera-stage__record-wrap--pressed' : ''}${isRecording ? ' camera-stage__record-wrap--recording' : ''}`}
-          onPointerDown={handleRecordPointerDown}
-          onPointerMove={handleRecordPointerMove}
-          onPointerUp={handleRecordPointerUp}
-          onPointerCancel={handleRecordPointerUp}
-          aria-label={isRecording ? 'Stop recording' : 'Hold to record'}
-          data-testid="record-button"
-        >
-          <span className="camera-stage__record-core" aria-hidden="true" />
-        </button>
-
-        <div className="camera-stage__bottom-right">
-          {!isRecording && (
-            <>
-              <button
-                type="button"
-                className="camera-stage__pill camera-stage__pill--text"
-                onClick={() => setTextComposerOpen(true)}
-                aria-label="Text post"
-              >
-                <span className="camera-stage__text-aa" aria-hidden="true">Aa</span>
-                <span>Text</span>
-              </button>
-              <button
-                type="button"
-                className="camera-stage__pill"
-                onClick={handleFlipCamera}
-                aria-label="Flip"
-              >
-                Flip
-              </button>
-            </>
-          )}
-        </div>
+            <button
+              type="button"
+              className="camera-stage__pill"
+              onClick={handleFlipCamera}
+              aria-label="Flip"
+            >
+              Flip
+            </button>
+          </div>
+        )}
       </div>
+
+      <input
+        ref={photoPickerRef}
+        type="file"
+        accept="image/*"
+        multiple
+        onChange={handlePhotoModeInputChange}
+        style={{ display: 'none' }}
+        data-testid="camera-photo-picker"
+      />
 
       <TextComposer
         isOpen={textComposerOpen}
@@ -699,6 +914,7 @@ export default function CameraStage({
       <GallerySheet
         isOpen={galleryOpen}
         items={galleryItems}
+        defaultTab={activeMode === 'photo' ? 'photos' : 'videos'}
         onClose={() => setGalleryOpen(false)}
         onSelectItem={(item) => {
           setGalleryOpen(false);

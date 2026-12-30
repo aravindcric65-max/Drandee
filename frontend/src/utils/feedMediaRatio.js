@@ -64,35 +64,30 @@ export function resolveFeedMediaAspectRatio(post, naturalSize = null) {
 }
 
 /**
- * Orientation & content_type routing rule for Reels vs Home Feed:
- * - content_type === 'long_form' -> NEVER Reels (even if portrait)
- * - Home-only explicit video (content_type === 'video' && type === 'home') -> Home ONLY
- * - duration > 90s -> NEVER Reels
- * - Portrait video (aspectRatio <= 0.8 and <= 90s) -> Home feed AND Reels
- * - Square (> 0.8 and < 1.2) or Landscape (>= 1.2) -> Home feed / Theatre ONLY (excluded from Reels)
+ * User-choice-first Reels eligibility rule:
+ * - content_type === 'reel' -> ALWAYS eligible (user chose Reels; no duration/ratio override)
+ * - content_type === 'long_form' | non-video -> NEVER Reels
+ * - Explicit Home-only video (content_type === 'video' && type === 'home') -> NEVER Reels
+ * - Legacy posts without explicit 'reel'/'long_form' content_type fall back to ratio <= 0.8
  */
 export function isReelsEligibleOrientation(post) {
   if (!post) return false;
   const storedCt = String(post.content_type || '').toLowerCase();
-  if (storedCt === 'long_form' || storedCt === 'photo' || storedCt === 'image' || storedCt === 'carousel' || storedCt === 'text' || storedCt === 'poll') {
+  if (storedCt === 'reel') return true;
+  if (
+    storedCt === 'long_form' ||
+    storedCt === 'photo' ||
+    storedCt === 'image' ||
+    storedCt === 'carousel' ||
+    storedCt === 'text' ||
+    storedCt === 'poll'
+  ) {
     return false;
   }
   if (storedCt === 'video' && String(post.type || '').toLowerCase() === 'home') {
     return false;
   }
   if (post.shareToReels === false || post.share_to_reels === false) return false;
-
-  const rawMs = post.durationMs ?? post.duration_ms;
-  const rawSec = post.duration ?? post.content?.duration;
-  const durationSec =
-    rawMs != null && Number.isFinite(Number(rawMs)) && Number(rawMs) > 0
-      ? Number(rawMs) / 1000
-      : rawSec != null && Number.isFinite(Number(rawSec)) && Number(rawSec) > 0
-        ? Number(rawSec)
-        : null;
-  if (durationSec !== null && durationSec > 90) {
-    return false;
-  }
 
   const rawRatio = parseRawAspectRatio(post);
   if (rawRatio != null && Number.isFinite(rawRatio) && rawRatio > 0) {

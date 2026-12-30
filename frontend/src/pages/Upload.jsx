@@ -251,7 +251,8 @@ export function getDefaultPublishDestination({ width, height, aspectRatio, durat
 
   if (ratio >= 1.2) return 'long_form';
   if (ratio <= 0.8) {
-    return durSec > 90 ? 'long_form' : 'reel';
+    if (durSec > 90) return 'home';
+    return 'reel';
   }
   return 'home';
 }
@@ -318,6 +319,23 @@ export default function Upload({
   const [location, setLocation] = useState('');
   const [scheduledAt, setScheduledAt] = useState('');
   const [portfolio, setPortfolio] = useState(false);
+  const [cameraMode, setCameraMode] = useState(() => {
+    try {
+      const saved = window.localStorage?.getItem('drandee_upload_camera_mode');
+      return ['reel', 'long_form', 'photo', 'text'].includes(saved) ? saved : 'reel';
+    } catch {
+      return 'reel';
+    }
+  });
+  const handleCameraModeChange = useCallback((nextMode) => {
+    const safeMode = ['reel', 'long_form', 'photo', 'text'].includes(nextMode) ? nextMode : 'reel';
+    setCameraMode(safeMode);
+    try {
+      window.localStorage?.setItem('drandee_upload_camera_mode', safeMode);
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
   const [publishDestination, setPublishDestination] = useState('reel'); // 'reel' | 'long_form' | 'home'
   const shareToReels = publishDestination === 'reel';
 
@@ -778,10 +796,14 @@ export default function Upload({
   );
 
   const openVideoInDetails = useCallback(
-    async (file) => {
+    async (file, options = {}) => {
       setCameraErrorNotice('');
+      const capturedMode = options?.mode || null;
+      const fromCamera = Boolean(options?.fromCamera);
+      const effectiveMode = capturedMode || cameraMode;
+      const skipDurationLimit = effectiveMode === 'long_form';
       const meta = await probeVideoFn(file);
-      const durCheck = validateVideoFile(file, meta?.durationMs ?? null);
+      const durCheck = validateVideoFile(file, meta?.durationMs ?? null, { skipDurationLimit });
       if (!durCheck.ok) {
         setCameraErrorNotice(durCheck.error);
         return;
@@ -801,7 +823,8 @@ export default function Upload({
       const w = Number(meta?.width || 720);
       const h = Number(meta?.height || 1280);
       const ratio = w > 0 && h > 0 ? w / h : 0.5625;
-      const totalSec = Math.max(1, Math.min(90, Math.round((meta?.durationMs || 1000) / 1000)));
+      const rawDurSec = Math.max(1, Math.round((meta?.durationMs || 1000) / 1000));
+      const totalSec = skipDurationLimit ? rawDurSec : Math.min(90, rawDurSec);
       const objectUrl = typeof URL?.createObjectURL === 'function' ? URL.createObjectURL(file) : '';
 
       setMediaMode('video');
@@ -815,12 +838,17 @@ export default function Upload({
         thumbnailDataUrl: meta?.thumbnailDataUrl || extracted[0]?.dataUrl || null,
       });
       setFrames(extracted);
-      const defaultDest = getDefaultPublishDestination({
+      const hintDest = getDefaultPublishDestination({
         width: w,
         height: h,
         aspectRatio: ratio,
         durationMs: meta?.durationMs,
       });
+      const defaultDest = fromCamera
+        ? (effectiveMode === 'long_form' ? 'long_form' : 'reel')
+        : effectiveMode === 'long_form'
+        ? 'long_form'
+        : hintDest;
 
       const existingDraft = loadUploadDraft(fileChecksum);
       if (existingDraft) {
@@ -853,11 +881,11 @@ export default function Upload({
       setPublishedPost(null);
       setStep('details');
     },
-    [checksumFn, extractFramesFn, probeVideoFn]
+    [cameraMode, checksumFn, extractFramesFn, probeVideoFn]
   );
 
   const handleIncomingFile = useCallback(
-    async (file, { skipMobileWarning = false } = {}) => {
+    async (file, { skipMobileWarning = false, mode = null, fromCamera = false } = {}) => {
       if (!file) return;
       setCameraErrorNotice('');
 
@@ -866,7 +894,8 @@ export default function Upload({
         return;
       }
 
-      const initialCheck = validateVideoFile(file);
+      const skipDurationLimit = (mode || cameraMode) === 'long_form';
+      const initialCheck = validateVideoFile(file, null, { skipDurationLimit });
       if (!initialCheck.ok) {
         setCameraErrorNotice(initialCheck.error);
         return;
@@ -878,9 +907,9 @@ export default function Upload({
         return;
       }
 
-      await openVideoInDetails(file);
+      await openVideoInDetails(file, { mode, fromCamera });
     },
-    [openPhotoInDetails, openVideoInDetails]
+    [cameraMode, openPhotoInDetails, openVideoInDetails]
   );
 
   const handleConfirmMobileWarning = async () => {
@@ -1215,6 +1244,8 @@ export default function Upload({
       {step === 'camera' && (
         <Suspense fallback={<div className="upload-camera-skeleton" aria-busy="true" />}>
           <CameraStage
+            cameraMode={cameraMode}
+            onCameraModeChange={handleCameraModeChange}
             adjustments={adjustments}
             onAdjustmentsChange={setAdjustments}
             coverText={coverText}
@@ -1226,7 +1257,7 @@ export default function Upload({
             onDiscardSessionClick={handleDiscardResume}
             galleryItems={galleryItems}
             onClose={() => navigate(-1)}
-            onCaptureComplete={(file) => handleIncomingFile(file)}
+            onCaptureComplete={(file, meta) => handleIncomingFile(file, meta)}
             onSelectGalleryItem={handleSelectGalleryItem}
             onPickGalleryFiles={handlePickGalleryFiles}
             uploadHookOptions={uploadHookOptions}

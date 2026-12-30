@@ -54,15 +54,15 @@ const safeTags = (value) => {
 
 
 const determineContentType = (row) => {
-  const rawPostType = String(row.post_type || "").toLowerCase();
-  if (rawPostType === "text" || rawPostType === "poll") {
-    return "text";
-  }
-
-  // Check database content_type first
+  // Database content_type always wins when set; never recompute from media.
   if (row.content_type) {
     if (row.content_type === 'photo') return 'image';
     return row.content_type;
+  }
+
+  const rawPostType = String(row.post_type || "").toLowerCase();
+  if (rawPostType === "text" || rawPostType === "poll") {
+    return "text";
   }
 
   // Fallback: detect from fields

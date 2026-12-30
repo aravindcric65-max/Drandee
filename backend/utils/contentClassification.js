@@ -67,35 +67,49 @@ function resolvePublishVideoDestination({
     .trim()
     .toLowerCase();
 
-  if (explicit === 'long_form') {
-    return { contentType: 'long_form', legacyType: 'long_form' };
-  }
-  if (explicit === 'reel') {
+  if (explicit === 'reel' || explicit === 'reels') {
     return { contentType: 'reel', legacyType: 'reel' };
+  }
+  if (explicit === 'long_form' || explicit === 'theatre' || explicit === 'theater') {
+    return { contentType: 'long_form', legacyType: 'long_form' };
   }
   if (explicit === 'home' || (destination && explicit === 'video')) {
     return { contentType: 'video', legacyType: 'home' };
   }
+  if (explicit === 'photo' || explicit === 'image') {
+    return { contentType: 'photo', legacyType: 'image' };
+  }
+  if (explicit === 'carousel') {
+    return { contentType: 'carousel', legacyType: 'carousel' };
+  }
+  if (explicit === 'text') {
+    return { contentType: 'text', legacyType: 'text' };
+  }
+  if (explicit === 'poll') {
+    return { contentType: 'poll', legacyType: 'poll' };
+  }
 
   const rawLegacyType = String(type || '').trim().toLowerCase();
-  if (rawLegacyType === 'long_form') {
+  if (rawLegacyType === 'long_form' || rawLegacyType === 'theatre' || rawLegacyType === 'theater') {
     return { contentType: 'long_form', legacyType: 'long_form' };
   }
   if (rawLegacyType === 'home') {
     return { contentType: 'video', legacyType: 'home' };
   }
-  if (rawLegacyType === 'reel') {
+  if (rawLegacyType === 'reel' || rawLegacyType === 'reels') {
     return { contentType: 'reel', legacyType: 'reel' };
   }
 
-  // Fallback inference from duration + ratio when no explicit destination was supplied
-  if (durationSec !== null && durationSec > REEL_MAX_DURATION_SEC) {
-    return { contentType: 'long_form', legacyType: 'long_form' };
-  }
+  // Defaults ONLY when the user did not choose (no duration > 90s auto-override):
   if (ratio !== null && ratio >= LONG_FORM_MIN_RATIO) {
     return { contentType: 'long_form', legacyType: 'long_form' };
   }
-  if (ratio !== null && ratio <= REEL_MAX_RATIO && shareToReels !== false) {
+  if (
+    ratio !== null &&
+    ratio <= REEL_MAX_RATIO &&
+    (durationSec === null || durationSec <= REEL_MAX_DURATION_SEC) &&
+    shareToReels !== false
+  ) {
     return { contentType: 'reel', legacyType: 'reel' };
   }
   if (ratio !== null && ratio > REEL_MAX_RATIO && ratio < LONG_FORM_MIN_RATIO) {
@@ -113,28 +127,12 @@ function isReelPost(post = {}) {
   if (pt === 'text' || pt === 'poll' || pt === 'photo') return false;
 
   const ct = String(post.content_type || '').toLowerCase();
-  if (ct === 'long_form' || ct === 'photo' || ct === 'image' || ct === 'carousel' || ct === 'text' || ct === 'poll') {
-    return false;
+  if (ct) {
+    return ct === 'reel';
   }
 
   const legacyType = String(post.type || '').toLowerCase();
-  if (ct === 'video' && legacyType === 'home') return false;
-  if (post.shareToReels === false || post.share_to_reels === false) return false;
-
-  const hasVideo = Boolean(post.video_url || post.videoUrl || post.content?.videoUrl) || ct === 'reel' || ct === 'video';
-  if (!hasVideo) return false;
-
-  const durationSec = getPostDurationSec(post);
-  if (durationSec !== null && durationSec > REEL_MAX_DURATION_SEC) {
-    return false;
-  }
-
-  const ratio = getPostRatio(post);
-  if (ratio !== null && ratio > REEL_MAX_RATIO) {
-    return false;
-  }
-
-  return true;
+  return legacyType === 'reel';
 }
 
 function isTheatrePost(post = {}) {
@@ -143,22 +141,12 @@ function isTheatrePost(post = {}) {
   if (pt === 'text' || pt === 'poll' || pt === 'photo') return false;
 
   const ct = String(post.content_type || '').toLowerCase();
-  if (ct === 'reel' || ct === 'photo' || ct === 'image' || ct === 'carousel' || ct === 'text' || ct === 'poll') {
-    return false;
+  if (ct) {
+    return ct === 'long_form';
   }
 
   const legacyType = String(post.type || '').toLowerCase();
-  if (ct === 'video' && legacyType === 'home') return false;
-
-  const hasVideo = Boolean(post.video_url || post.videoUrl || post.content?.videoUrl) || ct === 'long_form' || ct === 'video';
-  if (!hasVideo) return false;
-
-  if (ct === 'long_form') {
-    return true;
-  }
-
-  const ratio = getPostRatio(post);
-  return ratio !== null && ratio >= LONG_FORM_MIN_RATIO;
+  return legacyType === 'long_form';
 }
 
 module.exports = {

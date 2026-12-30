@@ -198,7 +198,7 @@ export async function computeSampledChecksum(file) {
 /**
  * Validates file size, mime, optional duration, and emits mobile data warning (>25MB).
  */
-export function validateVideoFile(file, durationMs = null) {
+export function validateVideoFile(file, durationMs = null, options = {}) {
   if (!file) {
     return { ok: false, code: 'NO_FILE', error: 'Please select a video file' };
   }
@@ -221,7 +221,13 @@ export function validateVideoFile(file, durationMs = null) {
     };
   }
 
-  if (durationMs !== null && durationMs !== undefined && Number(durationMs) > MAX_VIDEO_DURATION_MS) {
+  const skipDurationLimit = Boolean(options?.skipDurationLimit);
+  if (
+    !skipDurationLimit &&
+    durationMs !== null &&
+    durationMs !== undefined &&
+    Number(durationMs) > MAX_VIDEO_DURATION_MS
+  ) {
     return {
       ok: false,
       code: 'DURATION_TOO_LONG',
