@@ -10,6 +10,10 @@ const {
   getViewerFromReq,
   buildVisibilityPredicate,
 } = require('../utils/visibility');
+const {
+  parseSearchQueryOperators,
+  resolveTabTypeConflict,
+} = require('../utils/searchOperators');
 
 const VALID_TABS = new Set(['all', 'reels', 'theatre', 'photos', 'text', 'people', 'tags']);
 const TAB_ALIASES = {
@@ -107,33 +111,33 @@ function getClientIp(req) {
 }
 
 function buildDateWhere(dateFilter) {
-  if (dateFilter === 'day' || dateFilter === '24h') {
+  const parts = String(dateFilter || 'any')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s && s !== 'any');
+  if (parts.length === 0) return '';
+  if (parts.includes('year')) return `AND p.created_at >= NOW() - INTERVAL '365 days'`;
+  if (parts.includes('month')) return `AND p.created_at >= NOW() - INTERVAL '30 days'`;
+  if (parts.includes('week')) return `AND p.created_at >= NOW() - INTERVAL '7 days'`;
+  if (parts.includes('day') || parts.includes('24h')) {
     return `AND p.created_at >= NOW() - INTERVAL '24 hours'`;
-  }
-  if (dateFilter === 'week') {
-    return `AND p.created_at >= NOW() - INTERVAL '7 days'`;
-  }
-  if (dateFilter === 'month') {
-    return `AND p.created_at >= NOW() - INTERVAL '30 days'`;
-  }
-  if (dateFilter === 'year') {
-    return `AND p.created_at >= NOW() - INTERVAL '365 days'`;
   }
   return '';
 }
 
 function buildDurationWhere(durationFilter) {
   const durSecExpr = `COALESCE(NULLIF(p.duration, 0), ROUND(COALESCE(p.duration_ms, med.media_duration_ms, 0) / 1000.0))`;
-  if (durationFilter === 'short') {
-    return `AND ${durSecExpr} > 0 AND ${durSecExpr} < 60`;
-  }
-  if (durationFilter === 'medium') {
-    return `AND ${durSecExpr} >= 60 AND ${durSecExpr} <= 180`;
-  }
-  if (durationFilter === 'long') {
-    return `AND ${durSecExpr} > 180`;
-  }
-  return '';
+  const parts = String(durationFilter || 'any')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s && s !== 'any');
+  if (parts.length === 0) return '';
+  const clauses = [];
+  if (parts.includes('short')) clauses.push(`(${durSecExpr} > 0 AND ${durSecExpr} < 60)`);
+  if (parts.includes('medium')) clauses.push(`(${durSecExpr} >= 60 AND ${durSecExpr} <= 180)`);
+  if (parts.includes('long')) clauses.push(`(${durSecExpr} > 180)`);
+  if (clauses.length === 0) return '';
+  return `AND (${clauses.join(' OR ')})`;
 }
 
 function buildPostTabWhere(tab) {
@@ -256,22 +260,33 @@ module.exports = (pool) => {
     `;
   };
 
-  async function searchPosts(q, viewerId, { tab, sort, date, duration, limit, cursorObj }) {
+  async function searchPosts(q, viewerId, { tab, sort, date, duration, limit, cursorObj, operators = {}, authorId = null }) {
     const cleanTab = TAB_ALIASES[tab] || (VALID_TABS.has(tab) ? tab : 'all');
     const cleanSort = VALID_SORTS.has(sort) ? sort : 'relevance';
-    const cleanDate = VALID_DATES.has(date) ? date : 'any';
-    const cleanDuration = VALID_DURATIONS.has(duration) ? duration : 'any';
+    const cleanDate = String(date || 'any');
+    const cleanDuration = String(duration || 'any');
 
-    const normQ = normalizeSearchQuery(q);
-    const useStrictWebsearch = hasWebsearchOperators(q);
+    const opType = operators.type || null;
+    const effectiveTypeTab =
+      opType === 'reel' ? 'reels'
+      : opType === 'long_form' ? 'theatre'
+      : opType === 'photo' ? 'photos'
+      : opType === 'text' ? 'text'
+      : cleanTab;
+
+    const textQuery = preserveScriptQuery(q);
+    const hasTextQuery = textQuery.length > 0;
+    const normQ = normalizeSearchQuery(textQuery);
+    const useStrictWebsearch = hasWebsearchOperators(textQuery);
     const privacyWhere = buildPostVisibilityWhere('$2');
-    const tabWhere = buildPostTabWhere(cleanTab);
+    const tabWhere = buildPostTabWhere(effectiveTypeTab);
     const dateWhere = buildDateWhere(cleanDate);
     const durationWhere = buildDurationWhere(cleanDuration);
 
     const tsvExpr = `COALESCE(p.search_tsv, to_tsvector('simple'::regconfig, COALESCE(p.caption, '') || ' ' || COALESCE(p.text_body, '')))`;
     const tsqueryExpr = `websearch_to_tsquery('simple'::regconfig, $1)`;
-    const relevanceExpr = `
+    const relevanceExpr = hasTextQuery
+      ? `
       (
         0.6 * ts_rank(${tsvExpr}, ${tsqueryExpr})
         + 0.2 * GREATEST(
@@ -281,7 +296,12 @@ module.exports = (pool) => {
         + 0.1 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - COALESCE(p.created_at, NOW())))) / 86400.0 / 30.0))
         + 0.1 * LEAST(1.0, (COALESCE(p.total_respects, 0) + COALESCE(p.comment_count, 0))::double precision / 100.0)
       )::double precision
-    `;
+    `
+      : `(
+        0.8
+        + 0.1 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - COALESCE(p.created_at, NOW())))) / 86400.0 / 30.0))
+        + 0.1 * LEAST(1.0, (COALESCE(p.total_respects, 0) + COALESCE(p.comment_count, 0))::double precision / 100.0)
+      )::double precision`;
 
     const sortExpr =
       cleanSort === 'new'
@@ -291,7 +311,9 @@ module.exports = (pool) => {
         : relevanceExpr;
 
     // Match predicate: language-agnostic tsvector OR trigram/substring fallback (and empty tsquery safe)
-    const matchWhere = useStrictWebsearch
+    const matchWhere = !hasTextQuery
+      ? 'TRUE'
+      : useStrictWebsearch
       ? `(
           (${tsqueryExpr} <> ''::tsquery AND ${tsvExpr} @@ ${tsqueryExpr})
           OR (${tsqueryExpr} = ''::tsquery AND (
@@ -311,11 +333,42 @@ module.exports = (pool) => {
           )
         )`;
 
-    const params = [q, viewerId, normQ, limit + 1];
+    const params = [textQuery, viewerId, normQ, limit + 1];
+    let operatorWhere = '';
+    if (authorId != null) {
+      params.push(authorId);
+      operatorWhere += ` AND COALESCE(p.creator_id, p.user_id) = $${params.length}`;
+    }
+    if (Array.isArray(operators.tags) && operators.tags.length > 0) {
+      for (const opTag of operators.tags) {
+        params.push(String(opTag).toLowerCase());
+        operatorWhere += ` AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) opt WHERE lower(TRIM(LEADING '#' FROM opt)) = $${params.length})`;
+      }
+    }
+    if (operators.before) {
+      params.push(`${operators.before}T23:59:59.999Z`);
+      operatorWhere += ` AND p.created_at <= $${params.length}::timestamptz`;
+    }
+    if (operators.after) {
+      params.push(`${operators.after}T00:00:00.000Z`);
+      operatorWhere += ` AND p.created_at >= $${params.length}::timestamptz`;
+    }
+    const durSecExpr = `COALESCE(NULLIF(p.duration, 0), ROUND(COALESCE(p.duration_ms, med.media_duration_ms, 0) / 1000.0))`;
+    if (operators.min != null) {
+      params.push(operators.min);
+      operatorWhere += ` AND ${durSecExpr} >= $${params.length} AND (LOWER(COALESCE(p.content_type, '')) IN ('reel', 'long_form', 'video'))`;
+    }
+    if (operators.max != null) {
+      params.push(operators.max);
+      operatorWhere += ` AND ${durSecExpr} > 0 AND ${durSecExpr} <= $${params.length} AND (LOWER(COALESCE(p.content_type, '')) IN ('reel', 'long_form', 'video'))`;
+    }
+
     let cursorWhere = '';
     if (cursorObj) {
       params.push(cursorObj.score, cursorObj.id);
-      cursorWhere = `AND (sort_score < $5 OR (sort_score = $5 AND id < $6))`;
+      const scoreIdx = params.length - 1;
+      const idIdx = params.length;
+      cursorWhere = `AND (sort_score < $${scoreIdx} OR (sort_score = $${scoreIdx} AND id < $${idIdx}))`;
     }
 
     const sql = `
@@ -354,6 +407,7 @@ module.exports = (pool) => {
           ${tabWhere}
           ${dateWhere}
           ${durationWhere}
+          ${operatorWhere}
       )
       SELECT *
       FROM ranked_posts
@@ -866,6 +920,124 @@ module.exports = (pool) => {
   });
 
   /*
+   * S3 Saved Searches: GET / POST / PATCH / DELETE /api/search/saved (auth)
+   * Cap 25 per user. Label defaults to query text q when omitted.
+   */
+  router.get('/saved', authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const result = await pool.query(
+        `SELECT id, label, query, created_at
+         FROM saved_searches
+         WHERE user_id = $1
+         ORDER BY created_at DESC, id DESC
+         LIMIT 25`,
+        [userId]
+      );
+      return res.json({ saved: result.rows });
+    } catch (err) {
+      console.error('GET /search/saved error:', err.message);
+      return res.status(500).json({ error: 'Failed to load saved searches.' });
+    }
+  });
+
+  router.post('/saved', authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const rawQ = preserveScriptQuery(req.body?.q || req.body?.query?.q);
+      if (!rawQ) {
+        return res.status(400).json({ error: 'Search query is required to save.' });
+      }
+      const rawLabel = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 80) : '';
+      const label = rawLabel || rawQ;
+
+      const queryObj = {
+        q: rawQ,
+        tab: TAB_ALIASES[req.body?.tab] || (VALID_TABS.has(req.body?.tab) ? req.body.tab : 'all'),
+        sort: VALID_SORTS.has(req.body?.sort) ? req.body.sort : 'relevance',
+        date: String(req.body?.date || 'any').slice(0, 40),
+        duration: String(req.body?.duration || 'any').slice(0, 40),
+      };
+
+      const countRes = await pool.query(
+        `SELECT COUNT(*)::int AS cnt FROM saved_searches WHERE user_id = $1`,
+        [userId]
+      );
+      if (parseInt(countRes.rows[0]?.cnt || 0, 10) >= 25) {
+        return res.status(400).json({
+          error: 'Saved search limit of 25 reached. Delete an older saved search first.',
+        });
+      }
+
+      const ins = await pool.query(
+        `INSERT INTO saved_searches (user_id, label, query, created_at)
+         VALUES ($1, $2, $3::jsonb, NOW())
+         RETURNING id, label, query, created_at`,
+        [userId, label, JSON.stringify(queryObj)]
+      );
+
+      return res.status(201).json({ ok: true, saved: ins.rows[0] });
+    } catch (err) {
+      console.error('POST /search/saved error:', err.message);
+      return res.status(500).json({ error: 'Failed to save search.' });
+    }
+  });
+
+  router.patch('/saved/:id', authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const savedId = parseInt(req.params.id, 10);
+      const label = typeof req.body?.label === 'string' ? req.body.label.trim().slice(0, 80) : '';
+      if (!Number.isInteger(savedId) || savedId <= 0 || !label) {
+        return res.status(400).json({ error: 'Valid saved search id and label required.' });
+      }
+      const upd = await pool.query(
+        `UPDATE saved_searches
+         SET label = $1
+         WHERE id = $2 AND user_id = $3
+         RETURNING id, label, query, created_at`,
+        [label, savedId, userId]
+      );
+      if (upd.rows.length === 0) {
+        return res.status(404).json({ error: 'Saved search not found.' });
+      }
+      return res.json({ ok: true, saved: upd.rows[0] });
+    } catch (err) {
+      console.error('PATCH /search/saved error:', err.message);
+      return res.status(500).json({ error: 'Failed to rename saved search.' });
+    }
+  });
+
+  router.delete('/saved/:id', authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const savedId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(savedId) || savedId <= 0) {
+        return res.status(400).json({ error: 'Valid saved search id required.' });
+      }
+      const del = await pool.query(
+        `DELETE FROM saved_searches WHERE id = $1 AND user_id = $2 RETURNING id`,
+        [savedId, userId]
+      );
+      if (del.rows.length === 0) {
+        return res.status(404).json({ error: 'Saved search not found.' });
+      }
+      return res.json({ ok: true, deletedId: savedId });
+    } catch (err) {
+      console.error('DELETE /search/saved error:', err.message);
+      return res.status(500).json({ error: 'Failed to delete saved search.' });
+    }
+  });
+
+  /*
    * GET /api/search?q=&tab=&sort=&date=&duration=&cursor=&limit=
    * Auth optional. Rate limit 30/min per IP.
    */
@@ -879,7 +1051,12 @@ module.exports = (pool) => {
     }
 
     const q = preserveScriptQuery(req.query.q);
-    if (q.length < 2) {
+    const parsedOps = parseSearchQueryOperators(q);
+    if (parsedOps.error) {
+      return res.status(400).json({ error: parsedOps.error });
+    }
+    const textQuery = preserveScriptQuery(parsedOps.textQuery || '');
+    if (!parsedOps.hasOperators && q.length < 2) {
       return res.status(400).json({
         error: 'Search query must be at least 2 characters.',
       });
@@ -887,16 +1064,23 @@ module.exports = (pool) => {
 
     const rawTab = String(req.query.tab || req.query.scope || 'all').trim().toLowerCase();
     const mappedTab = TAB_ALIASES[rawTab] || rawTab;
-    const tab = VALID_TABS.has(mappedTab) ? mappedTab : 'all';
+    const requestedTab = VALID_TABS.has(mappedTab) ? mappedTab : 'all';
+
+    const { effectiveTab: tab, tabNote, switchedTab } = resolveTabTypeConflict(
+      requestedTab,
+      parsedOps.operators.type
+    );
 
     const rawSort = String(req.query.sort || 'relevance').trim().toLowerCase();
     const sort = VALID_SORTS.has(rawSort) ? rawSort : 'relevance';
 
     const rawDate = String(req.query.date || 'any').trim().toLowerCase();
-    const date = VALID_DATES.has(rawDate) ? rawDate : 'any';
+    const dateParts = rawDate.split(',').map((s) => s.trim()).filter((s) => VALID_DATES.has(s) && s !== 'any');
+    const date = dateParts.length > 0 ? dateParts.join(',') : 'any';
 
     const rawDuration = String(req.query.duration || 'any').trim().toLowerCase();
-    const duration = VALID_DURATIONS.has(rawDuration) ? rawDuration : 'any';
+    const durationParts = rawDuration.split(',').map((s) => s.trim()).filter((s) => VALID_DURATIONS.has(s) && s !== 'any');
+    const duration = durationParts.length > 0 ? durationParts.join(',') : 'any';
 
     const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
     const cursorObj = decodeCursor(req.query.cursor);
@@ -905,6 +1089,23 @@ module.exports = (pool) => {
       const viewer = await resolveOptionalViewer(req, pool);
       const viewerId = viewer?.userId ?? null;
 
+      let authorId = null;
+      if (parsedOps.operators.from) {
+        const userLookup = await pool.query(
+          `SELECT id, username, is_protected, account_status FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1`,
+          [parsedOps.operators.from]
+        );
+        if (
+          userLookup.rows.length === 0 ||
+          (userLookup.rows[0].account_status && userLookup.rows[0].account_status !== 'ACTIVE')
+        ) {
+          return res.status(400).json({
+            error: `Unknown author "@${parsedOps.operators.from}" in from: operator.`,
+          });
+        }
+        authorId = userLookup.rows[0].id;
+      }
+
       let posts = [];
       let people = [];
       let tags = [];
@@ -912,31 +1113,62 @@ module.exports = (pool) => {
 
       if (tab === 'all') {
         const [pPostRes, pPeopleRes, pTagsRes] = await Promise.all([
-          searchPosts(q, viewerId, { tab: 'all', sort, date, duration, limit, cursorObj }),
-          cursorObj ? Promise.resolve({ people: [] }) : searchPeople(q, viewerId, { limit: 5, cursorObj: null }),
-          cursorObj ? Promise.resolve({ tags: [] }) : searchTags(q, viewerId, { limit: 5, offset: 0 }),
+          searchPosts(textQuery, viewerId, {
+            tab: 'all',
+            sort,
+            date,
+            duration,
+            limit,
+            cursorObj,
+            operators: parsedOps.operators,
+            authorId,
+          }),
+          cursorObj || parsedOps.hasOperators || textQuery.length < 2
+            ? Promise.resolve({ people: [] })
+            : searchPeople(textQuery, viewerId, { limit: 5, cursorObj: null }),
+          cursorObj || parsedOps.hasOperators || textQuery.length < 2
+            ? Promise.resolve({ tags: [] })
+            : searchTags(textQuery, viewerId, { limit: 5, offset: 0 }),
         ]);
         posts = pPostRes.posts;
         people = pPeopleRes.people;
         tags = pTagsRes.tags;
         nextCursor = pPostRes.nextCursor;
       } else if (tab === 'people') {
-        const pPeopleRes = await searchPeople(q, viewerId, { limit, cursorObj });
+        const peopleQuery = textQuery || parsedOps.operators.from || '';
+        const pPeopleRes = peopleQuery
+          ? await searchPeople(peopleQuery, viewerId, { limit, cursorObj })
+          : { people: [], nextCursor: null };
         people = pPeopleRes.people;
         nextCursor = pPeopleRes.nextCursor;
       } else if (tab === 'tags') {
         const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
-        const tRes = await searchTags(q, viewerId, { limit, offset: (pageNum - 1) * limit });
+        const tagQuery = textQuery || parsedOps.operators.tags[0] || '';
+        const tRes = tagQuery
+          ? await searchTags(tagQuery, viewerId, { limit, offset: (pageNum - 1) * limit })
+          : { tags: [], hasMore: false };
         tags = tRes.tags;
         nextCursor = tRes.hasMore ? encodeCursor(tags.length, pageNum + 1) : null;
       } else {
-        const pPostRes = await searchPosts(q, viewerId, { tab, sort, date, duration, limit, cursorObj });
+        const pPostRes = await searchPosts(textQuery, viewerId, {
+          tab,
+          sort,
+          date,
+          duration,
+          limit,
+          cursorObj,
+          operators: parsedOps.operators,
+          authorId,
+        });
         posts = pPostRes.posts;
         nextCursor = pPostRes.nextCursor;
       }
 
       const total = posts.length + people.length + tags.length;
-      const didYouMean = total === 0 && !cursorObj ? await findDidYouMean(q, viewerId) : null;
+      const didYouMean =
+        total === 0 && !cursorObj && textQuery.length >= 2 && !parsedOps.hasOperators
+          ? await findDidYouMean(textQuery, viewerId)
+          : null;
 
       if (!cursorObj) {
         const normQ = normalizeSearchQuery(q);
@@ -949,8 +1181,15 @@ module.exports = (pool) => {
 
       return res.json({
         q,
+        textQuery,
         tab,
+        requestedTab,
+        tabNote,
+        switchedTab,
+        parsedOperators: parsedOps.chips,
         sort,
+        date,
+        duration,
         total,
         nextCursor,
         posts,

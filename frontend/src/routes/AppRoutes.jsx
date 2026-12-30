@@ -16,6 +16,9 @@ const Navbar = lazyWithRetry(() => import('../components/Navbar'));
 
 // Heavy non-landing routes (Lazy with 1 chunk retry)
 const About = lazyWithRetry(() => import('../pages/About'));
+const Explore = lazyWithRetry(() => import('../pages/Explore'));
+const CreatorsInfo = lazyWithRetry(() => import('../pages/CreatorsInfo'));
+const ForBrands = lazyWithRetry(() => import('../pages/ForBrands'));
 const HowItWorks = lazyWithRetry(() => import('../pages/HowItWorks'));
 const CreatorGuidelines = lazyWithRetry(() => import('../pages/CreatorGuidelines'));
 const Faq = lazyWithRetry(() => import('../pages/Faq'));
@@ -181,7 +184,7 @@ const AppRoutes = () => {
   }, [location.pathname]);
   // ── end GA4 tracker ───────────────────────────────────────────────────────
 
-  const hideNavbarRoutes = ['/login', '/spotlight', '/reels', '/theatre', '/upload', '/', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
+  const hideNavbarRoutes = ['/login', '/spotlight', '/reels', '/theatre', '/upload', '/', '/explore', '/creators', '/for-brands', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
 
   return (
@@ -196,10 +199,12 @@ const AppRoutes = () => {
         {/* ===== PUBLIC CONTENT PAGES (no login required) ===== */}
         <Route path="/about" element={wrapRoute(<About />)} />
         <Route path="/how-it-works" element={wrapRoute(<HowItWorks />)} />
+        <Route path="/creators" element={wrapRoute(<CreatorsInfo />)} />
+        <Route path="/for-brands" element={wrapRoute(<ForBrands />)} />
         <Route path="/creator-guidelines" element={wrapRoute(<CreatorGuidelines />)} />
         <Route path="/faq" element={wrapRoute(<Faq />)} />
 
-        <Route path="/explore" element={<Navigate to="/search" replace />} />
+        <Route path="/explore" element={wrapRoute(<PublicProfileRoute><Explore /></PublicProfileRoute>)} />
         <Route path="/terms" element={wrapRoute(<TermsOfService />)} />
         <Route path="/privacy" element={wrapRoute(<PrivacyPolicy />)} />
         <Route path="/grievance" element={wrapRoute(<GrievanceOfficer />)} />
@@ -207,7 +212,7 @@ const AppRoutes = () => {
 
         {/* ===== PROTECTED ROUTES ===== */}
         <Route path="/feed" element={wrapRoute(<ProtectedRoute><Home /></ProtectedRoute>)} />
-        <Route path="/reels" element={wrapRoute(<ProtectedRoute><Reels /></ProtectedRoute>)} />
+        <Route path="/reels" element={wrapRoute(<PublicProfileRoute><Reels /></PublicProfileRoute>)} />
         <Route path="/theatre" element={wrapRoute(<PublicProfileRoute><Theatre /></PublicProfileRoute>)} />
         <Route path="/profile" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
         <Route path="/profile/:id" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />

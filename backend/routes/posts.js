@@ -517,7 +517,9 @@ module.exports = (pool, options = {}) => {
 
         postLimiter.record(userId);
         recordRecentTextPost(userId, dupKey, nowMs);
-        return res.status(201).json({ success: true, post });
+        req.app?.invalidateSitemapCache?.();
+        req.app?.invalidateSitemapCache?.();
+      return res.status(201).json({ success: true, post });
       }
 
       if (!resolvedImageUrl && resolvedImagesList.length > 0) {
@@ -717,6 +719,7 @@ module.exports = (pool, options = {}) => {
         );
       }
 
+      req.app?.invalidateSitemapCache?.();
       return res.status(201).json({ success: true, post });
     } catch (err) {
       console.error("Create post error:", err.message);

@@ -105,6 +105,7 @@ const Reels = () => {
   const [feed, setFeed] = useState([]);
   const [cur, setCur] = useState(_savedCur);
   const [paused, setPaused] = useState(false);
+  const isSearchOrigin = typeof location.state?.from === 'string' && location.state.from.startsWith('/search');
   const hasPassedQueueRef = useRef(Array.isArray(location.state?.queue) && location.state.queue.length > 0);
   const [apiFeed, setApiFeed] = useState(() => {
     const stateQueue = Array.isArray(location.state?.queue)
@@ -120,9 +121,11 @@ const Reels = () => {
       if (statePost && isPortraitVideoPost(statePost) && !merged.some((x) => String(x.id) === String(statePost.id))) {
         merged.unshift(statePost);
       }
-      for (const item of _savedApiFeed || []) {
-        if (item && !merged.some((x) => String(x.id) === String(item.id))) {
-          merged.push(item);
+      if (!isSearchOrigin) {
+        for (const item of _savedApiFeed || []) {
+          if (item && !merged.some((x) => String(x.id) === String(item.id))) {
+            merged.push(item);
+          }
         }
       }
       return merged;
@@ -136,7 +139,7 @@ const Reels = () => {
 
   /* ── Infinite Scroll Pagination ── */
   const [offset, setOffset] = useState(_savedOffset);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(!(isSearchOrigin && hasPassedQueueRef.current));
 
   /* ── Optimistic trackers ── */
   const [respectedTracker, setRespectedTracker] = useState({});
@@ -1148,6 +1151,7 @@ const Reels = () => {
         }}
         onTabDoubleTap={refreshReels}
         onSearch={() => navigate("/search")}
+        onClose={location.state?.from ? () => navigate(-1) : undefined}
         onViewsClick={() => feed[cur] && setOpenViews(feed[cur].id)}
         muted={isMuted}
         muteVisible={controlsVisible}

@@ -15,6 +15,9 @@ import {
   usePostFocusSync,
 } from '../utils/engagementSync';
 import { API_URL } from '../api';
+import { applySeoHead } from '../utils/seoHead';
+import { resolveMediaUrl } from '../utils/mediaUrl';
+import { DEFAULT_OG_IMAGE, SITE_URL } from '../config/seo';
 
 export default function PostDetail() {
   const { id } = useParams();
@@ -98,6 +101,80 @@ export default function PostDetail() {
   const replyPolicy =
     post?.reply_policy ||
     (post?.privacy?.commentsEnabled === false ? 'no_one' : 'everyone');
+
+  useEffect(() => {
+    if (!post) return;
+    const baseUrl = (SITE_URL || 'https://drandee.in').replace(/\/+$/, '');
+    const creatorName = post.creatorName || post.creator?.displayName || post.creatorUsername || 'Creator';
+    const creatorUsername = post.creatorUsername || post.creator?.username || '';
+    const rawText = String(post.caption || post.text_body || '').trim();
+    const snippet = rawText.length > 70 ? `${rawText.slice(0, 69)}…` : rawText;
+    const title = snippet ? `${creatorName} on Drandee — "${snippet}"` : `${creatorName} on Drandee`;
+    const description = rawText ? rawText.slice(0, 155) : `Explore post by ${creatorName} on Drandee.`;
+    const canonicalPath = `/post/${encodeURIComponent(String(post.id))}`;
+    const resolvedVideo = resolveMediaUrl(post.videoUrl || post.video_url || post.content?.videoUrl);
+    const resolvedThumb =
+      resolveMediaUrl(post.thumbnailUrl || post.thumbnail_url || post.content?.thumbnailUrl || post.imageUrl || post.image_url) ||
+      DEFAULT_OG_IMAGE;
+    const uploadDate = post.created_at ? new Date(post.created_at).toISOString() : undefined;
+    const authorUrl = creatorUsername ? `${baseUrl}/u/${encodeURIComponent(creatorUsername)}` : `${baseUrl}/`;
+    const durSec = Number(post.duration) > 0
+      ? Math.round(Number(post.duration))
+      : Number(post.duration_ms) > 0
+        ? Math.round(Number(post.duration_ms) / 1000)
+        : 0;
+
+    const mainSchema = resolvedVideo
+      ? {
+          '@context': 'https://schema.org',
+          '@type': 'VideoObject',
+          name: title,
+          description,
+          thumbnailUrl: resolvedThumb,
+          uploadDate,
+          contentUrl: resolvedVideo,
+          embedUrl: `${baseUrl}/v/${encodeURIComponent(String(post.id))}`,
+          ...(durSec > 0 ? { duration: `PT${durSec}S` } : {}),
+          creator: { '@type': 'Person', name: creatorName, url: authorUrl },
+          author: { '@type': 'Person', name: creatorName, url: authorUrl },
+        }
+      : {
+          '@context': 'https://schema.org',
+          '@type': post.text_body || post.post_type === 'text' || post.post_type === 'poll' ? 'DiscussionForumPosting' : 'Article',
+          headline: title,
+          description,
+          image: resolvedThumb,
+          datePublished: uploadDate,
+          url: `${baseUrl}${canonicalPath}`,
+          author: { '@type': 'Person', name: creatorName, url: authorUrl },
+        };
+
+    const breadcrumbSchema = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+        ...(creatorUsername
+          ? [{ '@type': 'ListItem', position: 2, name: creatorName, item: authorUrl }]
+          : []),
+        {
+          '@type': 'ListItem',
+          position: creatorUsername ? 3 : 2,
+          name: snippet || `Post #${post.id}`,
+          item: `${baseUrl}${canonicalPath}`,
+        },
+      ],
+    };
+
+    applySeoHead({
+      title,
+      description,
+      canonicalPath,
+      image: resolvedThumb,
+      type: resolvedVideo ? 'video.other' : 'article',
+      jsonLd: [mainSchema, breadcrumbSchema],
+    });
+  }, [post]);
   const repliesDisabled = replyPolicy === 'no_one';
 
   const handleSendReply = async (e) => {

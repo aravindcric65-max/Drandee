@@ -127,8 +127,11 @@ const S = {
 
 const FOOTER_LINKS = [
   { label: 'Home',               path: '/' },
+  { label: 'Explore',            path: '/explore' },
   { label: 'About',              path: '/about' },
   { label: 'How it works',       path: '/how-it-works' },
+  { label: 'Creators',           path: '/creators' },
+  { label: 'For Brands',         path: '/for-brands' },
   { label: 'Creator guidelines', path: '/creator-guidelines' },
   { label: 'FAQ',                path: '/faq' },
   { label: 'Terms',              path: '/terms' },

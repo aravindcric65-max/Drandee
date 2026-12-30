@@ -443,6 +443,13 @@ const Profile = () => {
   };
 
   // Dynamic page title, canonical URL, and Person JSON-LD SEO
+  const profileFollowersCount = Number(
+    profileData?.followersCount ??
+    profileData?.followers?.length ??
+    0
+  );
+  const profilePostsCount = Number(profileData?.postsCount ?? 0);
+
   useEffect(() => {
     const rawHandle = isOwn
       ? (user?.username || '')
@@ -485,17 +492,49 @@ const Profile = () => {
       noindex: isProtected || !hasPublicHandle,
       jsonLd:
         !isProtected && hasPublicHandle
-          ? {
-              '@context': 'https://schema.org',
-              '@type': 'Person',
-              name: displayName,
-              alternateName: `@${cleanHandle}`,
-              url: `${SITE_URL}/u/${encodeURIComponent(cleanHandle)}`,
-              description:
-                rawBio.trim() || `${displayName} (@${cleanHandle}) on Drandee.`,
-              ...(resolvedAvatar ? { image: resolvedAvatar } : {}),
-              ...(nicheList.length > 0 ? { knowsAbout: nicheList } : {}),
-            }
+          ? [
+              {
+                '@context': 'https://schema.org',
+                '@type': 'ProfilePage',
+                url: `${SITE_URL}/u/${encodeURIComponent(cleanHandle)}`,
+                name: `${displayName} (@${cleanHandle}) — Drandee`,
+                mainEntity: {
+                  '@type': 'Person',
+                  name: displayName,
+                  alternateName: `@${cleanHandle}`,
+                  url: `${SITE_URL}/u/${encodeURIComponent(cleanHandle)}`,
+                  description:
+                    rawBio.trim() || `${displayName} (@${cleanHandle}) on Drandee.`,
+                  ...(resolvedAvatar ? { image: resolvedAvatar } : {}),
+                  ...(nicheList.length > 0 ? { knowsAbout: nicheList } : {}),
+                  interactionStatistic: [
+                    {
+                      '@type': 'InteractionCounter',
+                      interactionType: 'https://schema.org/FollowAction',
+                      userInteractionCount: profileFollowersCount,
+                    },
+                    {
+                      '@type': 'InteractionCounter',
+                      interactionType: 'https://schema.org/WriteAction',
+                      userInteractionCount: profilePostsCount,
+                    },
+                  ],
+                },
+              },
+              {
+                '@context': 'https://schema.org',
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                  { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE_URL}/` },
+                  {
+                    '@type': 'ListItem',
+                    position: 2,
+                    name: `${displayName} (@${cleanHandle})`,
+                    item: `${SITE_URL}/u/${encodeURIComponent(cleanHandle)}`,
+                  },
+                ],
+              },
+            ]
           : null,
     });
   }, [
@@ -517,6 +556,8 @@ const Profile = () => {
     profileData?.niche,
     profileData?.isProtected,
     profileData?.is_private,
+    profileFollowersCount,
+    profilePostsCount,
     crUsername,
     crName,
   ]);

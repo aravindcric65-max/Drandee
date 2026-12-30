@@ -103,7 +103,11 @@ export default function Theatre() {
   useEffect(() => {
     let cancelled = false;
     async function load() {
-      if (!targetPostId && queue.length > 0) {
+      const fromSearchQueue =
+        typeof location.state?.from === 'string' &&
+        location.state.from.startsWith('/search') &&
+        queue.length > 0;
+      if ((!targetPostId && queue.length > 0) || fromSearchQueue) {
         setLoading(false);
         return;
       }
