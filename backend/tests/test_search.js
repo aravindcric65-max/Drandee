@@ -41,9 +41,11 @@ function createStatefulTestApp(seed = {}) {
   const blocks = seed.blocks || []; // [{ blocker_id, blocked_id }]
   const follows = seed.follows || []; // [{ follower_id, following_id }]
   const recent = []; // [{ id, user_id, q, normalized_q, updated_at }]
+  const savedSearches = []; // [{ id, user_id, label, query, created_at }]
   const searchLog = seed.searchLog || [];
   const capturedSql = [];
   let recentSeq = 1;
+  let savedSeq = 1;
 
   const isVisibleToViewer = (p, viewerId) => {
     if (p.is_deleted) return false;
@@ -75,6 +77,54 @@ function createStatefulTestApp(seed = {}) {
     async query(sql, params = []) {
       const s = String(sql).replace(/\s+/g, ' ').trim();
       capturedSql.push({ sql: s, params });
+
+      // saved_searches handlers
+      if (s.includes('FROM saved_searches WHERE user_id = $1') && s.includes('COUNT(*)')) {
+        const uid = params[0];
+        return { rows: [{ cnt: savedSearches.filter((x) => x.user_id === uid).length }] };
+      }
+      if (s.includes('FROM saved_searches WHERE user_id = $1')) {
+        const uid = params[0];
+        return {
+          rows: savedSearches
+            .filter((x) => x.user_id === uid)
+            .sort((a, b) => b.created_at - a.created_at || b.id - a.id)
+            .slice(0, 25),
+        };
+      }
+      if (s.includes('INSERT INTO saved_searches')) {
+        const [uid, label, queryJson] = params;
+        const row = {
+          id: savedSeq++,
+          user_id: uid,
+          label,
+          query: typeof queryJson === 'string' ? JSON.parse(queryJson) : queryJson,
+          created_at: new Date(Date.now() + savedSeq * 10),
+        };
+        savedSearches.push(row);
+        return { rows: [row] };
+      }
+      if (s.includes('UPDATE saved_searches SET label = $1')) {
+        const [label, sid, uid] = params;
+        const found = savedSearches.find((x) => x.id === sid && x.user_id === uid);
+        if (!found) return { rows: [] };
+        found.label = label;
+        return { rows: [found] };
+      }
+      if (s.includes('DELETE FROM saved_searches WHERE id = $1 AND user_id = $2')) {
+        const [sid, uid] = params;
+        const idx = savedSearches.findIndex((x) => x.id === sid && x.user_id === uid);
+        if (idx < 0) return { rows: [] };
+        const [removed] = savedSearches.splice(idx, 1);
+        return { rows: [{ id: removed.id }] };
+      }
+
+      // from: author lookup
+      if (s.includes('FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1')) {
+        const target = String(params[0] || '').toLowerCase();
+        const found = users.find((u) => String(u.username || '').toLowerCase() === target);
+        return { rows: found ? [found] : [] };
+      }
 
       // user_recent_searches handlers
       if (s.includes('INSERT INTO user_recent_searches')) {
@@ -237,12 +287,43 @@ function createStatefulTestApp(seed = {}) {
       if (s.includes('WITH ranked_posts AS')) {
         const [q, viewerId, normQ, limitVal] = params;
         const lowQ = String(normQ || '').toLowerCase();
-        const tokens = lowQ.split(/\s+/).filter(Boolean);
+        const tokens = lowQ.replace(/"/g, '').split(/\s+/).filter(Boolean);
         let filtered = posts.filter((p) => {
           if (!isVisibleToViewer(p, viewerId)) return false;
+          if (tokens.length === 0) return true;
           const haystack = `${p.caption || ''} ${p.text_body || ''} ${(p.tags || []).join(' ')} ${p.category || ''}`.toLowerCase();
           return tokens.some((tok) => haystack.includes(tok));
         });
+
+        // Simulate operator clauses sequentially from params[4..] matching SQL construction order
+        let pIdx = 4;
+        if (s.includes('AND COALESCE(p.creator_id, p.user_id) = $')) {
+          const aid = params[pIdx++];
+          filtered = filtered.filter((p) => (p.creator_id ?? p.user_id) === aid);
+        }
+        const tagClauseCount = (s.match(/opt WHERE lower\(TRIM\(LEADING '#' FROM opt\)\) = \$/g) || []).length;
+        for (let ti = 0; ti < tagClauseCount; ti += 1) {
+          const tNeedle = String(params[pIdx++] || '').toLowerCase();
+          filtered = filtered.filter((p) =>
+            (p.tags || []).some((rt) => String(rt).replace(/^#+/, '').toLowerCase() === tNeedle)
+          );
+        }
+        if (s.includes('AND p.created_at <= $')) {
+          const bCutoff = new Date(params[pIdx++]).getTime();
+          filtered = filtered.filter((p) => new Date(p.created_at).getTime() <= bCutoff);
+        }
+        if (s.includes('AND p.created_at >= $')) {
+          const aCutoff = new Date(params[pIdx++]).getTime();
+          filtered = filtered.filter((p) => new Date(p.created_at).getTime() >= aCutoff);
+        }
+        if (s.includes('>= $') && s.includes("IN ('reel', 'long_form', 'video')")) {
+          const minS = Number(params[pIdx++]);
+          filtered = filtered.filter((p) => ['reel', 'long_form', 'video'].includes(String(p.content_type || '').toLowerCase()) && Number(p.duration || 0) >= minS);
+        }
+        if (s.includes('<= $') && s.includes("IN ('reel', 'long_form', 'video')")) {
+          const maxS = Number(params[pIdx++]);
+          filtered = filtered.filter((p) => ['reel', 'long_form', 'video'].includes(String(p.content_type || '').toLowerCase()) && Number(p.duration || 0) > 0 && Number(p.duration || 0) <= maxS);
+        }
 
         // Apply tab SQL checks mirror
         if (s.includes("LOWER(COALESCE(p.content_type, '')) = 'reel'")) {
@@ -265,7 +346,7 @@ function createStatefulTestApp(seed = {}) {
         }
 
         // Apply duration filter
-        if (s.includes('> 0 AND')) {
+        if (s.includes('< 60)')) {
           filtered = filtered.filter((p) => Number(p.duration || 0) > 0 && Number(p.duration || 0) < 60);
         } else if (s.includes('>= 60 AND')) {
           filtered = filtered.filter((p) => Number(p.duration || 0) >= 60 && Number(p.duration || 0) <= 180);
@@ -292,9 +373,9 @@ function createStatefulTestApp(seed = {}) {
         });
 
         let finalRows = mapped.sort((a, b) => b.sort_score - a.sort_score || b.id - a.id);
-        if (params.length >= 6) {
-          const cScore = Number(params[4]);
-          const cId = Number(params[5]);
+        if (s.includes('sort_score < $') && params.length >= pIdx + 2) {
+          const cScore = Number(params[pIdx]);
+          const cId = Number(params[pIdx + 1]);
           finalRows = finalRows.filter((r) => r.sort_score < cScore || (r.sort_score === cScore && r.id < cId));
         }
 
@@ -622,12 +703,81 @@ async function runTests() {
     console.log('PASS 4: Recent dedupe/cap-10/delete + trending 7d without PII');
   }
 
-  // 5. Optional real PostgreSQL verification (multilingual simple tsvector + unaccent + pg_trgm inside rolled-back tx)
-  if (process.env.DATABASE_URL && process.env.SKIP_PG_SEARCH_CHECK !== '1') {
+  // 5b. S3 Advanced operators + conflict auto-switch + Saved Searches CRUD
+  {
+    const { app, userIdRef } = createStatefulTestApp(seed);
+
+    // from:<username> filters to one author
+    const fromRes = await request(app).get('/api/search?q=from:tamil_filmmaker');
+    assert.strictEqual(fromRes.status, 200);
+    assert(fromRes.body.posts.length > 0 && fromRes.body.posts.every((p) => p.creatorId === 10));
+
+    // unknown from:<username> -> 400
+    const badFrom = await request(app).get('/api/search?q=from:nobody_here_xyz');
+    assert.strictEqual(badFrom.status, 400);
+
+    // tag:<name> filters by hashtag
+    const tagRes = await request(app).get('/api/search?q=tag:photography');
+    assert.strictEqual(tagRes.status, 200);
+    assert.deepStrictEqual(tagRes.body.posts.map((p) => p.id), [103]);
+
+    // type:photo in Reels -> switches tab to all with clear note
+    const conflictRes = await request(app).get(`/api/search?q=${encodeURIComponent('type:photo தமிழ்')}&tab=reels`);
+    assert.strictEqual(conflictRes.status, 200);
+    assert.strictEqual(conflictRes.body.tab, 'all');
+    assert.strictEqual(conflictRes.body.tabNote, 'Photo results are not in Reels. Showing All instead.');
+    assert.deepStrictEqual(conflictRes.body.posts.map((p) => p.id), [103]);
+
+    // before / after date operators + invalid date 400
+    const dateRangeRes = await request(app).get('/api/search?q=after:2025-01-01+before:2099-12-31+tag:cinema');
+    assert.strictEqual(dateRangeRes.status, 200);
+    assert(dateRangeRes.body.posts.length >= 1);
+    const badDateRes = await request(app).get('/api/search?q=before:2026-02-31');
+    assert.strictEqual(badDateRes.status, 400);
+
+    // min / max duration bounds
+    const durRes = await request(app).get('/api/search?q=min:100+max:300');
+    assert.strictEqual(durRes.status, 200);
+    assert.deepStrictEqual(durRes.body.posts.map((p) => p.id), [102]);
+    const badDurRes = await request(app).get('/api/search?q=min:300+max:100');
+    assert.strictEqual(badDurRes.status, 400);
+
+    // Saved searches round-trip + cap 25
+    userIdRef.current = 1;
+    const c1 = await request(app).post('/api/search/saved').send({ q: 'from:tamil_maker type:reel', tab: 'reels', sort: 'top' });
+    assert.strictEqual(c1.status, 201);
+    assert.strictEqual(c1.body.saved.label, 'from:tamil_maker type:reel');
+
+    const l1 = await request(app).get('/api/search/saved');
+    assert.strictEqual(l1.status, 200);
+    assert.strictEqual(l1.body.saved.length, 1);
+
+    const p1 = await request(app).patch(`/api/search/saved/${c1.body.saved.id}`).send({ label: 'Tamil Creator Reels' });
+    assert.strictEqual(p1.status, 200);
+    assert.strictEqual(p1.body.saved.label, 'Tamil Creator Reels');
+
+    const d1 = await request(app).delete(`/api/search/saved/${c1.body.saved.id}`);
+    assert.strictEqual(d1.status, 200);
+    const afterDel = await request(app).get('/api/search/saved');
+    assert.strictEqual(afterDel.body.saved.length, 0);
+
+    // Cap 25 enforcement
+    for (let i = 1; i <= 25; i += 1) {
+      const r = await request(app).post('/api/search/saved').send({ q: `saved_${i}` });
+      assert.strictEqual(r.status, 201);
+    }
+    const overCap = await request(app).post('/api/search/saved').send({ q: 'saved_26' });
+    assert.strictEqual(overCap.status, 400);
+
+    console.log('PASS 5: S3 advanced operators (from/tag/type/before/after/min/max) and saved_searches CRUD/cap-25');
+  }
+
+  // 6. [integration] Real PostgreSQL verification (skipped in CI unless DB_URL is set)
+  if (process.env.DB_URL && process.env.SKIP_PG_SEARCH_CHECK !== '1') {
     const { Pool } = require('pg');
     const realPool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: process.env.DATABASE_URL.includes('localhost') ? false : { rejectUnauthorized: false },
+      connectionString: process.env.DB_URL,
+      ssl: process.env.DB_URL.includes('localhost') ? false : { rejectUnauthorized: false },
     });
     const client = await realPool.connect();
     try {
@@ -665,6 +815,8 @@ async function runTests() {
       client.release();
       await realPool.end();
     }
+  } else {
+    console.log('SKIP [integration]: live PostgreSQL search check skipped (DB_URL not set)');
   }
 
   console.log('\nALL MULTILINGUAL SEARCH BACKEND TESTS PASSED ✅\n');

@@ -1,12 +1,12 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { CheckCircle2, Film, Hash, Play, Search as SearchIcon, User } from 'lucide-react';
+import { Bookmark, CheckCircle2, Film, Hash, Play, Search as SearchIcon, SlidersHorizontal, User, X } from 'lucide-react';
 import Navbar from '../components/Navbar';
 import { SearchBar } from '../components/search/SearchBar';
 import { SuggestList, flattenSuggestions } from '../components/search/SuggestList';
+import { SavedSearches } from '../components/search/SavedSearches';
 import { RecentSearches } from '../components/search/RecentSearches';
 import { TrendingSearches } from '../components/search/TrendingSearches';
-import { SearchReelsModal } from '../components/search/SearchReelsModal';
 import { TextPostCard } from '../components/feed/TextPostCard';
 import { MediaThumb } from '../components/common/MediaThumb';
 import { SafeImage } from '../components/common/SafeImage';
@@ -14,8 +14,10 @@ import { UserContext } from '../context/UserContext';
 import { HighlightText } from '../utils/highlightText';
 import { normalizePost } from '../utils/normalizePost';
 import { getPostThumbSources } from '../utils/media';
-import { openPostFromGrid } from '../utils/postNavigation';
+import { consumeProfileScrollPosition, openPostFromGrid } from '../utils/postNavigation';
+import { extractOperatorChips, removeOperatorToken } from '../utils/searchOperatorsClient';
 import { formatNumber } from '../utils/formatNumber';
+import { applySeoHead } from '../utils/seoHead';
 import './Search.css';
 
 export const SEARCH_TABS = [
@@ -29,30 +31,35 @@ export const SEARCH_TABS = [
 ];
 
 const SORT_OPTIONS = [
-  { id: 'relevance', label: 'Sort: Relevance' },
-  { id: 'new', label: 'Sort: New' },
-  { id: 'top', label: 'Sort: Top' },
+  { id: 'relevance', label: 'Relevance' },
+  { id: 'new', label: 'New' },
+  { id: 'top', label: 'Top' },
 ];
 
 const DATE_OPTIONS = [
-  { id: 'any', label: 'Date: Any' },
-  { id: 'day', label: 'Date: 24h' },
-  { id: 'week', label: 'Date: Week' },
-  { id: 'month', label: 'Date: Month' },
-  { id: 'year', label: 'Date: Year' },
+  { id: 'day', label: '24h' },
+  { id: 'week', label: 'Week' },
+  { id: 'month', label: 'Month' },
+  { id: 'year', label: 'Year' },
 ];
 
 const DURATION_OPTIONS = [
-  { id: 'any', label: 'Duration: Any' },
-  { id: 'short', label: 'Duration: Short (<1m)' },
-  { id: 'medium', label: 'Duration: Medium (1–3m)' },
-  { id: 'long', label: 'Duration: Long (>3m)' },
+  { id: 'short', label: 'Short' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'long', label: 'Long' },
 ];
 
 const VALID_TABS = new Set(SEARCH_TABS.map((t) => t.id));
 const VALID_SORTS = new Set(SORT_OPTIONS.map((o) => o.id));
 const VALID_DATES = new Set(DATE_OPTIONS.map((o) => o.id));
 const VALID_DURATIONS = new Set(DURATION_OPTIONS.map((o) => o.id));
+
+function parseMultiList(rawValue, validSet) {
+  return String(rawValue || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => s && s !== 'any' && validSet.has(s));
+}
 
 function formatDurationLabel(seconds) {
   const sec = Number(seconds);
@@ -93,17 +100,26 @@ export function SearchPage() {
   const urlTab = VALID_TABS.has(urlTabRaw) ? urlTabRaw : 'all';
   const urlSortRaw = searchParams.get('sort') || 'relevance';
   const urlSort = VALID_SORTS.has(urlSortRaw) ? urlSortRaw : 'relevance';
-  const urlDateRaw = searchParams.get('date') || 'any';
-  const urlDate = VALID_DATES.has(urlDateRaw) ? urlDateRaw : 'any';
-  const urlDurationRaw = searchParams.get('duration') || 'any';
-  const urlDuration = VALID_DURATIONS.has(urlDurationRaw) ? urlDurationRaw : 'any';
+  const urlDateList = useMemo(() => parseMultiList(searchParams.get('date'), VALID_DATES), [searchParams]);
+  const urlDurationList = useMemo(() => parseMultiList(searchParams.get('duration'), VALID_DURATIONS), [searchParams]);
+  const urlDateParam = urlDateList.length > 0 ? urlDateList.join(',') : 'any';
+  const urlDurationParam = urlDurationList.length > 0 ? urlDurationList.join(',') : 'any';
+
+  const currentRouteKey = useMemo(() => {
+    const qs = searchParams.toString();
+    return qs ? `/search?${qs}` : '/search';
+  }, [searchParams]);
 
   const [inputValue, setInputValue] = useState(urlQ);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestLoading, setSuggestLoading] = useState(false);
   const [suggestions, setSuggestions] = useState({ people: [], tags: [], queries: [] });
   const [activeSuggestIndex, setActiveSuggestIndex] = useState(-1);
+  const [filtersOpen, setFiltersOpen] = useState(
+    () => urlSort !== 'relevance' || urlDateList.length > 0 || urlDurationList.length > 0
+  );
 
+  const [savedItems, setSavedItems] = useState([]);
   const [recentItems, setRecentItems] = useState([]);
   const [trendingItems, setTrendingItems] = useState([]);
   const [trendingLoading, setTrendingLoading] = useState(false);
@@ -115,23 +131,32 @@ export function SearchPage() {
     total: 0,
     nextCursor: null,
     didYouMean: null,
+    tabNote: null,
   });
   const [resultsLoading, setResultsLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchError, setSearchError] = useState('');
-  const [activeReelId, setActiveReelId] = useState(null);
   const [followOverrides, setFollowOverrides] = useState({});
 
   const inputRef = useRef(null);
   const sentinelRef = useRef(null);
   const suggestAbortRef = useRef(null);
   const resultsAbortRef = useRef(null);
+  const restoredScrollRef = useRef('');
 
-  // Sync local input when URL q changes externally (e.g. back/forward or did-you-mean)
+  useEffect(() => {
+    applySeoHead({
+      title: urlQ.trim() ? `${urlQ.trim()} — Search Drandee` : 'Search Drandee — Creators, Reels & Topics',
+      description: 'Search Drandee in Tamil, Hindi, and English across Reels, Theatre videos, Photos, Text posts, Creators, and Hashtags.',
+      canonicalPath: '/search',
+    });
+  }, [urlQ]);
+
   useEffect(() => {
     setInputValue(urlQ);
   }, [urlQ]);
 
+  const operatorChips = useMemo(() => extractOperatorChips(inputValue), [inputValue]);
   const flatSuggestions = useMemo(() => flattenSuggestions(suggestions), [suggestions]);
   const hasSuggestions = flatSuggestions.length > 0;
   const isSuggestDropdownOpen = Boolean(showSuggestions && inputValue.trim().length >= 2 && (suggestLoading || hasSuggestions));
@@ -140,20 +165,29 @@ export function SearchPage() {
       ? `search-suggest-opt-${activeSuggestIndex}`
       : undefined;
 
-  // Load recent (if authenticated) + trending searches on mount / empty screen
+  const activeFilterCount =
+    (urlSort !== 'relevance' ? 1 : 0) + urlDateList.length + urlDurationList.length;
+
+  // Discovery lists (saved, recent, trending)
   const fetchEmptyDiscovery = useCallback(async () => {
     setTrendingLoading(true);
     try {
-      const requests = [fetch('/api/search/trending').then((r) => (r.ok ? r.json() : null)).catch(() => null)];
+      const requests = [
+        fetch('/api/search/trending').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ];
       if (isAuthenticated) {
         requests.push(fetch('/api/search/recent').then((r) => (r.ok ? r.json() : null)).catch(() => null));
+        requests.push(fetch('/api/search/saved').then((r) => (r.ok ? r.json() : null)).catch(() => null));
       }
-      const [trendData, recentData] = await Promise.all(requests);
+      const [trendData, recentData, savedData] = await Promise.all(requests);
       if (trendData && Array.isArray(trendData.trending)) {
         setTrendingItems(trendData.trending);
       }
       if (recentData && Array.isArray(recentData.recent)) {
         setRecentItems(recentData.recent);
+      }
+      if (savedData && Array.isArray(savedData.saved)) {
+        setSavedItems(savedData.saved);
       }
     } finally {
       setTrendingLoading(false);
@@ -211,12 +245,12 @@ export function SearchPage() {
     };
   }, [inputValue, showSuggestions]);
 
-  // Execute S2 tabbed search whenever URL params change
+  // S2+S3 Search execution
   const fetchSearchResults = useCallback(
     async ({ q, tab, sort, date, duration, cursor = null, append = false }) => {
       const trimmed = String(q || '').trim();
       if (!trimmed) {
-        setResults({ posts: [], people: [], tags: [], total: 0, nextCursor: null, didYouMean: null });
+        setResults({ posts: [], people: [], tags: [], total: 0, nextCursor: null, didYouMean: null, tabNote: null });
         setResultsLoading(false);
         setLoadingMore(false);
         setSearchError('');
@@ -247,11 +281,17 @@ export function SearchPage() {
         const res = await fetch(`/api/search?${params.toString()}`, {
           signal: controller.signal,
         });
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error(`Search failed (${res.status})`);
+          throw new Error(data?.error || `Search failed (${res.status})`);
         }
-        const data = await res.json();
         if (controller.signal.aborted) return;
+
+        if (data?.switchedTab && data?.tab && data.tab !== tab) {
+          const synced = new URLSearchParams(searchParams);
+          synced.set('tab', data.tab);
+          setSearchParams(synced, { replace: true });
+        }
 
         const nextPosts = Array.isArray(data?.posts) ? data.posts : [];
         const nextPeople = Array.isArray(data?.people) ? data.people : [];
@@ -266,6 +306,7 @@ export function SearchPage() {
               total: Number(data?.total ?? (nextPosts.length + nextPeople.length + nextTags.length)),
               nextCursor: data?.nextCursor || null,
               didYouMean: data?.didYouMean || null,
+              tabNote: data?.tabNote || null,
             };
           }
           const seenPosts = new Set(prev.posts.map((p) => String(p.id)));
@@ -281,11 +322,13 @@ export function SearchPage() {
             total: Math.max(prev.total, Number(data?.total ?? (mergedPosts.length + mergedPeople.length + mergedTags.length))),
             nextCursor: data?.nextCursor || null,
             didYouMean: prev.didYouMean || data?.didYouMean || null,
+            tabNote: data?.tabNote || prev.tabNote || null,
           };
         });
       } catch (err) {
         if (err?.name !== 'AbortError' && !controller.signal.aborted) {
-          setSearchError('Could not load search results. Please try again.');
+          setResults({ posts: [], people: [], tags: [], total: 0, nextCursor: null, didYouMean: null, tabNote: null });
+          setSearchError(err?.message || 'Could not load search results. Please try again.');
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -294,7 +337,7 @@ export function SearchPage() {
         }
       }
     },
-    []
+    [searchParams, setSearchParams]
   );
 
   useEffect(() => {
@@ -302,17 +345,28 @@ export function SearchPage() {
       q: urlQ,
       tab: urlTab,
       sort: urlSort,
-      date: urlDate,
-      duration: urlDuration,
+      date: urlDateParam,
+      duration: urlDurationParam,
       append: false,
     });
-  }, [urlQ, urlTab, urlSort, urlDate, urlDuration, fetchSearchResults]);
+  }, [urlQ, urlTab, urlSort, urlDateParam, urlDurationParam, fetchSearchResults]);
+
+  // Restore saved scroll position when returning via Back from Reels / Theatre / Post
+  useEffect(() => {
+    if (resultsLoading || !urlQ.trim()) return;
+    if (restoredScrollRef.current === currentRouteKey) return;
+    const savedY = consumeProfileScrollPosition(currentRouteKey);
+    restoredScrollRef.current = currentRouteKey;
+    if (savedY != null && savedY > 0 && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: savedY, behavior: 'auto' });
+    }
+  }, [currentRouteKey, resultsLoading, urlQ]);
 
   const updateQueryParams = useCallback(
     (patch) => {
       const next = new URLSearchParams(searchParams);
       for (const [k, v] of Object.entries(patch)) {
-        if (v == null || v === '') {
+        if (v == null || v === '' || v === 'any' || (k === 'sort' && v === 'relevance')) {
           next.delete(k);
         } else {
           next.set(k, v);
@@ -354,6 +408,39 @@ export function SearchPage() {
     },
     [isAuthenticated, searchParams, setSearchParams, urlTab]
   );
+
+  const handleRemoveOperatorChip = useCallback(
+    (chip) => {
+      const nextQ = removeOperatorToken(inputValue, chip.rawToken);
+      setInputValue(nextQ);
+      commitSearch(nextQ, urlTab);
+    },
+    [commitSearch, inputValue, urlTab]
+  );
+
+  const handleToggleDateChip = useCallback(
+    (dateId) => {
+      const next = urlDateList.includes(dateId)
+        ? urlDateList.filter((d) => d !== dateId)
+        : [...urlDateList, dateId];
+      updateQueryParams({ date: next.length > 0 ? next.join(',') : null });
+    },
+    [updateQueryParams, urlDateList]
+  );
+
+  const handleToggleDurationChip = useCallback(
+    (durId) => {
+      const next = urlDurationList.includes(durId)
+        ? urlDurationList.filter((d) => d !== durId)
+        : [...urlDurationList, durId];
+      updateQueryParams({ duration: next.length > 0 ? next.join(',') : null });
+    },
+    [updateQueryParams, urlDurationList]
+  );
+
+  const handleClearFilters = useCallback(() => {
+    updateQueryParams({ sort: null, date: null, duration: null });
+  }, [updateQueryParams]);
 
   const handleClearSearch = useCallback(() => {
     setInputValue('');
@@ -419,6 +506,85 @@ export function SearchPage() {
     [activeSuggestIndex, flatSuggestions, handleSelectSuggestion, isSuggestDropdownOpen]
   );
 
+  // Saved search handlers (B1)
+  const matchingSavedEntry = useMemo(() => {
+    const trimmed = urlQ.trim().toLowerCase();
+    if (!trimmed) return null;
+    return savedItems.find((s) => {
+      const sq = s?.query || {};
+      return (
+        String(sq.q || '').trim().toLowerCase() === trimmed &&
+        (sq.tab || 'all') === urlTab &&
+        (sq.sort || 'relevance') === urlSort &&
+        (sq.date || 'any') === urlDateParam &&
+        (sq.duration || 'any') === urlDurationParam
+      );
+    }) || null;
+  }, [savedItems, urlDateParam, urlDurationParam, urlQ, urlSort, urlTab]);
+
+  const handleToggleSaveSearch = useCallback(async () => {
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+    if (matchingSavedEntry) {
+      const id = matchingSavedEntry.id;
+      setSavedItems((prev) => prev.filter((item) => item.id !== id));
+      await fetch(`/api/search/saved/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+      return;
+    }
+    try {
+      const res = await fetch('/api/search/saved', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          q: urlQ.trim(),
+          tab: urlTab,
+          sort: urlSort,
+          date: urlDateParam,
+          duration: urlDurationParam,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.saved) {
+        setSavedItems((prev) => [data.saved, ...prev]);
+      } else if (data?.error) {
+        setSearchError(data.error);
+      }
+    } catch {
+      // ignore save error
+    }
+  }, [isAuthenticated, matchingSavedEntry, navigate, urlDateParam, urlDurationParam, urlQ, urlSort, urlTab]);
+
+  const handleRestoreSaved = useCallback(
+    (entry) => {
+      const qObj = entry?.query || {};
+      const next = new URLSearchParams();
+      if (qObj.q) next.set('q', qObj.q);
+      if (qObj.tab) next.set('tab', qObj.tab);
+      if (qObj.sort && qObj.sort !== 'relevance') next.set('sort', qObj.sort);
+      if (qObj.date && qObj.date !== 'any') next.set('date', qObj.date);
+      if (qObj.duration && qObj.duration !== 'any') next.set('duration', qObj.duration);
+      setShowSuggestions(false);
+      setSearchParams(next);
+    },
+    [setSearchParams]
+  );
+
+  const handleRenameSaved = useCallback(async (id, label) => {
+    setSavedItems((prev) => prev.map((x) => (x.id === id ? { ...x, label } : x)));
+    await fetch(`/api/search/saved/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ label }),
+    }).catch(() => {});
+  }, []);
+
+  const handleDeleteSaved = useCallback(async (id) => {
+    setSavedItems((prev) => prev.filter((x) => x.id !== id));
+    await fetch(`/api/search/saved/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+  }, []);
+
   const handleRemoveRecent = useCallback((q) => {
     setRecentItems((prev) => prev.filter((item) => (item.q || item) !== q));
     fetch(`/api/search/recent?q=${encodeURIComponent(q)}`, { method: 'DELETE' }).catch(() => {});
@@ -435,14 +601,13 @@ export function SearchPage() {
       q: urlQ,
       tab: urlTab,
       sort: urlSort,
-      date: urlDate,
-      duration: urlDuration,
+      date: urlDateParam,
+      duration: urlDurationParam,
       cursor: results.nextCursor,
       append: true,
     });
-  }, [fetchSearchResults, loadingMore, results.nextCursor, resultsLoading, urlDate, urlDuration, urlQ, urlSort, urlTab]);
+  }, [fetchSearchResults, loadingMore, results.nextCursor, resultsLoading, urlDateParam, urlDurationParam, urlQ, urlSort, urlTab]);
 
-  // Infinite scroll IntersectionObserver
   useEffect(() => {
     const node = sentinelRef.current;
     if (!node || !results.nextCursor || typeof IntersectionObserver === 'undefined') return undefined;
@@ -483,7 +648,7 @@ export function SearchPage() {
     [followOverrides, followUser, isAuthenticated, navigate, unfollowUser, user?.following]
   );
 
-  // Partition posts by kind for All & dedicated tabs
+  // Partition posts by kind preserving normalized content_type for openPostFromGrid
   const partitionedPosts = useMemo(() => {
     const reels = [];
     const theatre = [];
@@ -493,8 +658,8 @@ export function SearchPage() {
     for (const raw of results.posts) {
       const normalized = normalizePost(raw) || raw;
       const kind = getPostKind(normalized);
-      if (kind === 'reel') reels.push(normalized);
-      else if (kind === 'theatre') theatre.push(normalized);
+      if (kind === 'reel') reels.push({ ...normalized, content_type: 'reel' });
+      else if (kind === 'theatre') theatre.push({ ...normalized, content_type: 'long_form' });
       else if (kind === 'text') textPosts.push(normalized);
       else photos.push(normalized);
     }
@@ -504,12 +669,19 @@ export function SearchPage() {
 
   const hasActiveQuery = Boolean(urlQ.trim());
   const showFilterRow = hasActiveQuery && urlTab !== 'people' && urlTab !== 'tags';
-  const hasNonDefaultFilters = urlSort !== 'relevance' || urlDate !== 'any' || urlDuration !== 'any';
 
-  const activeReelIndex = useMemo(() => {
-    if (!activeReelId) return -1;
-    return partitionedPosts.reels.findIndex((r) => String(r.id) === String(activeReelId));
-  }, [activeReelId, partitionedPosts.reels]);
+  const openGridTarget = useCallback(
+    (item, queue = []) => {
+      const scrollTop = typeof window !== 'undefined' ? window.scrollY : 0;
+      openPostFromGrid(item, {
+        navigate,
+        queue,
+        fromPath: currentRouteKey,
+        scrollTop,
+      });
+    },
+    [currentRouteKey, navigate]
+  );
 
   const renderPersonRow = (person) => {
     const idKey = String(person.id);
@@ -535,6 +707,8 @@ export function SearchPage() {
               <SafeImage
                 src={person.profile_pic}
                 alt={person.username}
+                width={44}
+                height={44}
                 className="h-full w-full object-cover"
                 fallback="tile"
               />
@@ -622,8 +796,8 @@ export function SearchPage() {
             type="button"
             className="search-video-tile"
             data-testid={`search-reel-card-${reel.id}`}
-            onClick={() => setActiveReelId(reel.id)}
-            aria-label={`Play reel by @${creatorUsername}`}
+            onClick={() => openGridTarget(reel, reels)}
+            aria-label={`Open reel by @${creatorUsername}`}
           >
             <MediaThumb
               src={thumbs.src}
@@ -634,6 +808,12 @@ export function SearchPage() {
               className="search-video-tile-media"
             />
             <div className="search-video-tile-scrim" />
+            <span
+              className="search-card-type-badge absolute left-2 top-2 rounded bg-black/55 px-1.5 py-0.5"
+              data-testid={`card-type-badge-${reel.id}`}
+            >
+              Reel
+            </span>
             <div className="absolute right-2 top-2 rounded-full bg-black/55 p-1 text-white" aria-hidden="true">
               <Play size={12} fill="currentColor" />
             </div>
@@ -665,13 +845,7 @@ export function SearchPage() {
             key={`theatre-card-${video.id}`}
             type="button"
             data-testid={`search-theatre-card-${video.id}`}
-            onClick={() =>
-              openPostFromGrid(video, {
-                navigate,
-                queue: videos,
-                fromPath: `/search?${searchParams.toString()}`,
-              })
-            }
+            onClick={() => openGridTarget(video, videos)}
             className="flex flex-col overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] text-left transition-colors hover:border-[var(--text-muted)]"
           >
             <div className="relative aspect-video w-full overflow-hidden bg-[#121215]">
@@ -683,6 +857,15 @@ export function SearchPage() {
                 alt={video.caption || `Video by @${creatorUsername}`}
                 className="h-full w-full object-cover"
               />
+              <span
+                className="search-card-type-badge absolute left-2 top-2 rounded bg-black/55 px-1.5 py-0.5"
+                data-testid={`card-type-badge-${video.id}`}
+              >
+                Theatre
+              </span>
+              <div className="absolute right-2 top-2 rounded-full bg-black/60 p-1.5 text-white" aria-hidden="true">
+                <Play size={13} fill="currentColor" />
+              </div>
               {durationText && (
                 <span className="absolute bottom-2 right-2 rounded bg-black/80 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                   {durationText}
@@ -715,13 +898,7 @@ export function SearchPage() {
             key={`photo-card-${photo.id}`}
             type="button"
             data-testid={`search-photo-card-${photo.id}`}
-            onClick={() =>
-              openPostFromGrid(photo, {
-                navigate,
-                queue: photos,
-                fromPath: `/search?${searchParams.toString()}`,
-              })
-            }
+            onClick={() => openGridTarget(photo, photos)}
             className="group relative aspect-[4/5] overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] text-left"
           >
             <MediaThumb
@@ -733,6 +910,12 @@ export function SearchPage() {
               className="h-full w-full object-cover"
             />
             <div className="search-video-tile-scrim" />
+            <span
+              className="search-card-type-badge absolute left-2 top-2 rounded bg-black/55 px-1.5 py-0.5"
+              data-testid={`card-type-badge-${photo.id}`}
+            >
+              Photo
+            </span>
             <div className="absolute inset-x-2.5 bottom-2.5 text-white">
               {photo.caption && (
                 <div className="line-clamp-2 text-[12px] font-medium leading-snug">
@@ -753,8 +936,15 @@ export function SearchPage() {
         <div
           key={`text-card-${post.id}`}
           data-testid={`search-text-card-${post.id}`}
-          className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)]"
+          onClick={() => openGridTarget(post, textPosts)}
+          className="relative cursor-pointer overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)]"
         >
+          <span
+            className="search-card-type-badge pointer-events-none absolute right-3 top-2.5 z-10"
+            data-testid={`card-type-badge-${post.id}`}
+          >
+            Text
+          </span>
           <TextPostCard
             post={post}
             interactionProps={{
@@ -812,6 +1002,34 @@ export function SearchPage() {
         listboxId="search-suggest-listbox"
       />
 
+      {operatorChips.length > 0 && (
+        <div
+          className="border-b border-[var(--border)] bg-[var(--bg-primary)] px-3 py-1.5 sm:px-4"
+          data-testid="search-operator-chips"
+        >
+          <div className="mx-auto flex w-full max-w-[820px] flex-wrap items-center gap-1.5">
+            {operatorChips.map((chip) => (
+              <span
+                key={chip.id}
+                data-testid={`operator-chip-${chip.key}`}
+                className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] px-2.5 text-[12px] font-medium text-[var(--text-primary)]"
+              >
+                <span>{chip.label}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove operator ${chip.label}`}
+                  data-testid={`remove-operator-${chip.key}`}
+                  onClick={() => handleRemoveOperatorChip(chip)}
+                  className="grid h-5 w-5 place-items-center rounded-full text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  <X size={12} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
       {isSuggestDropdownOpen && (
         <div className="relative z-20 px-3 sm:px-4">
           <SuggestList
@@ -833,72 +1051,109 @@ export function SearchPage() {
           data-testid="search-tabs-bar"
         >
           <div className="mx-auto w-full max-w-[820px]">
-            <div role="tablist" aria-label="Search categories" className="search-tabs-scroll">
-              {SEARCH_TABS.map((t) => {
-                const isSelected = urlTab === t.id;
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="tab"
-                    id={`search-tab-${t.id}`}
-                    data-testid={`search-tab-${t.id}`}
-                    aria-selected={isSelected}
-                    onClick={() => updateQueryParams({ tab: t.id })}
-                    className="search-tab-btn"
-                  >
-                    {t.label}
-                  </button>
-                );
-              })}
+            <div className="flex items-center justify-between gap-2">
+              <div role="tablist" aria-label="Search categories" className="search-tabs-scroll flex-1">
+                {SEARCH_TABS.map((t) => {
+                  const isSelected = urlTab === t.id;
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="tab"
+                      id={`search-tab-${t.id}`}
+                      data-testid={`search-tab-${t.id}`}
+                      aria-selected={isSelected}
+                      onClick={() => updateQueryParams({ tab: t.id })}
+                      className="search-tab-btn"
+                    >
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {showFilterRow && (
+                <button
+                  type="button"
+                  data-testid="search-filters-toggle-btn"
+                  aria-expanded={filtersOpen}
+                  onClick={() => setFiltersOpen((prev) => !prev)}
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] px-3 text-[12px] font-semibold text-[var(--text-primary)]"
+                >
+                  <SlidersHorizontal size={14} aria-hidden="true" />
+                  <span>Filters</span>
+                  {activeFilterCount > 0 && (
+                    <span
+                      data-testid="search-filter-count-badge"
+                      className="grid h-4 min-w-[16px] place-items-center rounded-full bg-[#FF073A] px-1 text-[10px] font-bold text-white"
+                    >
+                      {activeFilterCount}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
 
-            {showFilterRow && (
+            {showFilterRow && filtersOpen && (
               <div
                 className="search-filters-scroll border-t border-[var(--border)] py-2"
                 data-testid="search-filter-row"
               >
-                <select
-                  aria-label="Sort results"
-                  data-testid="search-filter-sort"
-                  value={urlSort}
-                  onChange={(e) => updateQueryParams({ sort: e.target.value })}
-                  className="search-filter-select"
-                >
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Sort by">
                   {SORT_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={urlSort === opt.id}
+                      data-testid={`search-filter-sort-${opt.id}`}
+                      onClick={() => updateQueryParams({ sort: opt.id })}
+                      className="search-filter-pill"
+                    >
                       {opt.label}
-                    </option>
+                    </button>
                   ))}
-                </select>
+                </div>
 
-                <select
-                  aria-label="Date range"
-                  data-testid="search-filter-date"
-                  value={urlDate}
-                  onChange={(e) => updateQueryParams({ date: e.target.value })}
-                  className="search-filter-select"
-                >
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Date range">
                   {DATE_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={urlDateList.includes(opt.id)}
+                      data-testid={`search-filter-date-${opt.id}`}
+                      onClick={() => handleToggleDateChip(opt.id)}
+                      className="search-filter-pill"
+                    >
                       {opt.label}
-                    </option>
+                    </button>
                   ))}
-                </select>
+                </div>
 
-                <select
-                  aria-label="Duration"
-                  data-testid="search-filter-duration"
-                  value={urlDuration}
-                  onChange={(e) => updateQueryParams({ duration: e.target.value })}
-                  className="search-filter-select"
-                >
+                <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Duration">
                   {DURATION_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={urlDurationList.includes(opt.id)}
+                      data-testid={`search-filter-duration-${opt.id}`}
+                      onClick={() => handleToggleDurationChip(opt.id)}
+                      className="search-filter-pill"
+                    >
                       {opt.label}
-                    </option>
+                    </button>
                   ))}
-                </select>
+                </div>
+
+                {activeFilterCount > 0 && (
+                  <button
+                    type="button"
+                    data-testid="search-clear-filters-btn"
+                    onClick={handleClearFilters}
+                    className="min-h-[36px] px-2 text-[12px] font-semibold text-[#FF073A]"
+                  >
+                    Clear all
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -908,6 +1163,15 @@ export function SearchPage() {
       <main className="mx-auto w-full max-w-[820px] px-4 py-4">
         {!hasActiveQuery ? (
           <div data-testid="search-empty-discovery">
+            {isAuthenticated && (
+              <SavedSearches
+                items={savedItems}
+                onSelect={handleRestoreSaved}
+                onRename={handleRenameSaved}
+                onDelete={handleDeleteSaved}
+              />
+            )}
+
             {isAuthenticated && (
               <RecentSearches
                 items={recentItems}
@@ -923,37 +1187,68 @@ export function SearchPage() {
               onSelect={(q) => commitSearch(q)}
             />
 
-            {!trendingLoading && trendingItems.length === 0 && recentItems.length === 0 && (
+            {!trendingLoading && trendingItems.length === 0 && recentItems.length === 0 && savedItems.length === 0 && (
               <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] p-6 text-center">
                 <SearchIcon size={28} className="mx-auto mb-2 text-[var(--text-muted)]" />
                 <p className="text-[15px] font-semibold text-[var(--text-primary)]">
                   Search Drandee in any language
                 </p>
                 <p className="mt-1 text-[13px] text-[var(--text-muted)]">
-                  Find reels, videos, photos, posts, creators, and hashtags in Tamil, Hindi, English, and more.
+                  Try operators like <code className="text-[var(--text-primary)]">from:user</code>,{' '}
+                  <code className="text-[var(--text-primary)]">tag:tamil</code>, or{' '}
+                  <code className="text-[var(--text-primary)]">type:reel</code>.
                 </p>
               </div>
             )}
           </div>
         ) : (
           <div role="tabpanel" aria-labelledby={`search-tab-${urlTab}`} data-testid="search-results-panel">
+            {results.tabNote && (
+              <div
+                role="status"
+                data-testid="search-tab-conflict-note"
+                className="mb-3 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] px-3.5 py-2 text-[13px] text-[var(--text-secondary)]"
+              >
+                {results.tabNote}
+              </div>
+            )}
+
             {searchError && (
-              <div className="mb-4 rounded-2xl border border-[#FF073A]/40 bg-[#FF073A]/10 px-4 py-3 text-[13px] text-[#FF073A]">
+              <div
+                role="alert"
+                data-testid="search-error-banner"
+                className="mb-4 rounded-2xl border border-[#FF073A]/40 bg-[#FF073A]/10 px-4 py-3 text-[13px] text-[#FF073A]"
+              >
                 {searchError}
               </div>
             )}
 
-            {!resultsLoading && !isCurrentTabEmpty && (
+            {!resultsLoading && !searchError && !isCurrentTabEmpty && (
               <div
                 className="mb-4 flex items-center justify-between gap-2 text-[13px] text-[var(--text-muted)]"
                 data-testid="search-results-header"
               >
-                <span>
+                <span className="min-w-0 truncate">
                   Showing results for &ldquo;<strong className="text-[var(--text-primary)]">{urlQ}</strong>&rdquo;
-                </span>
-                <span>
+                  {' · '}
                   {formatNumber(Number(results.total || 0))} {results.total === 1 ? 'result' : 'results'}
                 </span>
+
+                <button
+                  type="button"
+                  data-testid="save-search-btn"
+                  aria-label={matchingSavedEntry ? 'Remove saved search' : 'Save this search'}
+                  title={matchingSavedEntry ? 'Remove saved search' : 'Save this search'}
+                  onClick={handleToggleSaveSearch}
+                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] px-3 text-[12px] font-semibold text-[var(--text-primary)]"
+                >
+                  <Bookmark
+                    size={16}
+                    style={{ color: matchingSavedEntry ? '#FF073A' : 'currentColor' }}
+                    fill={matchingSavedEntry ? '#FF073A' : 'none'}
+                  />
+                  <span className="hidden sm:inline">{matchingSavedEntry ? 'Saved' : 'Save search'}</span>
+                </button>
               </div>
             )}
 
@@ -966,7 +1261,7 @@ export function SearchPage() {
                   />
                 ))}
               </div>
-            ) : isCurrentTabEmpty ? (
+            ) : !searchError && isCurrentTabEmpty ? (
               <div
                 className="rounded-2xl border border-[var(--border)] bg-[var(--bg-secondary)] px-4 py-8 text-center"
                 data-testid="search-no-results"
@@ -996,10 +1291,10 @@ export function SearchPage() {
                   Try fewer words, check spelling, or switch to another tab.
                 </p>
 
-                {hasNonDefaultFilters && (
+                {activeFilterCount > 0 && (
                   <button
                     type="button"
-                    onClick={() => updateQueryParams({ sort: 'relevance', date: 'any', duration: 'any' })}
+                    onClick={handleClearFilters}
                     className="mt-4 min-h-[44px] rounded-full border border-[var(--border)] bg-[var(--bg-primary)] px-4 text-[13px] font-semibold text-[var(--text-primary)]"
                   >
                     Reset filters
@@ -1093,17 +1388,6 @@ export function SearchPage() {
           </div>
         )}
       </main>
-
-      {activeReelIndex >= 0 && partitionedPosts.reels.length > 0 && (
-        <SearchReelsModal
-          videos={partitionedPosts.reels}
-          initialPostId={partitionedPosts.reels[activeReelIndex].id}
-          onClose={() => setActiveReelId(null)}
-          onActivePostChange={(post) => {
-            if (post?.id) setActiveReelId(post.id);
-          }}
-        />
-      )}
     </div>
   );
 }

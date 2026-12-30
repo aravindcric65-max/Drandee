@@ -62,7 +62,16 @@ const analyticsRoutes = require('./routes/analytics')(pool);
 const studioRoutes = require('./routes/studio');
 const sharePreviewModule = require('./routes/sharePreview');
 const sharePreviewRoutes = sharePreviewModule(pool, redisClient);
-const { escapeHtml, buildPlainHeading, SR_ONLY_STYLE } = sharePreviewModule;
+const {
+  MARKDOWN_PAGES,
+  seoPrerenderHandler,
+  buildSitemapIndexXmlForTypes,
+  buildPagesSitemapXml,
+  buildProfilesSitemapXml,
+  buildTagsSitemapXml,
+  buildVideoSitemapXml,
+  buildLlmsTxt,
+} = require('./utils/seoPrerender');
 
 const app = express();
 
@@ -219,7 +228,9 @@ app.use((req, res, next) => {
     const level =
       res.statusCode >= 500 ? 'error' :
       res.statusCode >= 400 ? 'warn' : 'info';
-    const route = (req.route ? req.route.path : req.path).replace(/\/\d+/g, '/:id');
+    const rawRoute = req.route ? req.route.path : req.path;
+    const routeStr = Array.isArray(rawRoute) ? req.path : String(rawRoute || '');
+    const route = routeStr.replace(/\/\d+/g, '/:id');
     logger[level]({
       requestId: req.requestId,
       method: req.method,
@@ -334,15 +345,23 @@ app.use('/api/cron', require('./routes/cron'));
 app.use('/api/theatre', require('./routes/theatre'));
 
 // ============================================
-// Root API Info
+// SEO / Social Preview Interceptor
 // ============================================
-app.get('/', (req, res) => {
-  res.json({
-    success: true,
-    message: 'Drandee API running',
-    version: '1.0.0',
-    environment: NODE_ENV,
-  });
+const seoInterceptor = (req, res, next) => seoPrerenderHandler(req, res, next, { pool, isProd: IS_PROD });
+
+// Root serves prerendered HTML for crawlers/browsers (`Accept: */*` or `text/html`),
+// and keeps JSON API status when explicitly requested with `Accept: application/json`.
+app.get('/', (req, res, next) => {
+  const accept = String(req.headers?.accept || '');
+  if (accept.includes('application/json') && !accept.includes('text/html')) {
+    return res.json({
+      success: true,
+      message: 'Drandee API running',
+      version: '1.0.0',
+      environment: NODE_ENV,
+    });
+  }
+  return seoInterceptor(req, res, next);
 });
 
 // ============================================
@@ -352,258 +371,40 @@ app.get('/', (req, res) => {
 // ============================================
 app.use('/v', publicSeoLimiter, sharePreviewRoutes);
 
-// ============================================
-// SEO / Social Preview Interceptor
-// ============================================
-const STATIC_PAGE_META = {
-  '/about': {
-    title: 'About Drandee | Creator Discovery Ranked by Respect',
-    description: 'Learn what Drandee is, why it was built, and how a respect-based ranking system puts genuine creative skill at the centre of discovery.',
-    heading: 'About Drandee',
-    summary: 'Drandee is a creator discovery platform where rank is earned through respect, not follower counts.',
-  },
-  '/how-it-works': {
-    title: 'How Drandee Works | Respects, Ranks & Discovery Feed',
-    description: 'Understand how Drandee ranks creators through respects, how the discovery feed works, and how you can grow your rank by posting consistently.',
-    heading: 'How Drandee Works',
-    summary: 'Drandee ranks creators by the respects their posts earn. Post consistently, earn respects, and rise through 10 named levels from Newcomer to Legend.',
-  },
-  '/creator-guidelines': {
-    title: 'Creator Guidelines & Content Rules | Drandee Platform',
-    description: 'Read the Drandee creator guidelines: what you can post, what is not allowed, how content is reported, and how moderation decisions are made.',
-    heading: 'Creator Guidelines',
-    summary: 'Rules for posting on Drandee: share original work, respect others, and report violations using the in-app report menu.',
-  },
-  '/faq': {
-    title: 'Drandee FAQ | Accounts, Ranks, Respects & Support Help',
-    description: 'Answers to common questions about Drandee: accounts, respects, creator ranks, the discovery feed, privacy, reporting, and how to contact support.',
-    heading: 'Drandee FAQ',
-    summary: 'Common questions about Drandee: accounts, respects, creator ranks, the discovery feed, privacy, reporting, and how to contact support.',
-  },
-  '/terms': {
-    title: 'Terms of Service | Drandee',
-    description: 'Read the Drandee Terms of Service — the rules that govern your use of the platform.',
-    heading: 'Terms of Service',
-    summary: 'The terms that govern your use of Drandee.',
-  },
-  '/privacy': {
-    title: 'Privacy Policy | Drandee',
-    description: 'Read the Drandee Privacy Policy — how we collect, use and protect your data.',
-    heading: 'Privacy Policy',
-    summary: 'How Drandee collects, uses and protects your data.',
-  },
-  '/grievance': {
-    title: 'Grievance Officer | Drandee',
-    description: "Contact the Drandee Grievance Officer for complaints under India's IT Rules 2021 and DPDP Act 2023.",
-    heading: 'Grievance Officer',
-    summary: 'Contact details and procedure for the Drandee Grievance Officer.',
-  },
-  '/support': {
-    title: 'Help & Support | Drandee',
-    description: 'Get help with Drandee. Contact our support team.',
-    heading: 'Help & Support',
-    summary: 'Get help with Drandee.',
-  },
-};
-
-function replaceMetaContent(html, attrName, attrValue, newContent) {
-  const pattern = new RegExp(`(<meta\\s+[^>]*${attrName}=["']${attrValue}["'][^>]*\\scontent=["'])([^"']*)(["'])`, 'gi');
-  return html.replace(pattern, `$1${newContent}$3`);
-}
-
-const seoInterceptor = async (req, res, next) => {
-  try {
-    const staticMeta = STATIC_PAGE_META[req.path];
-    const isReel = req.path.startsWith('/reel/');
-    const isCreator = req.path.startsWith('/creator/') || req.path.startsWith('/u/');
-    const isTag = req.path.startsWith('/tag/');
-    const id = req.params.id;
-
-    let indexPath = path.join(__dirname, '../frontend/build/index.html');
-    if (!fs.existsSync(indexPath)) {
-      indexPath = path.join(__dirname, '../frontend/public/index.html');
-    }
-
-    if (!fs.existsSync(indexPath)) {
-      return next();
-    }
-
-    let html = fs.readFileSync(indexPath, 'utf8');
-    let title = 'Drandee';
-    let heading = 'Discover Talent. Not Just Followers.';
-    let description = 'Check out this content on Drandee!';
-    const SEO_BASE = getSiteUrl();
-    let imageUrl = `${SEO_BASE}/og-image.png`;
-    let ogUrl = `${SEO_BASE}${req.path}`;
-    let type = staticMeta ? 'website' : (isReel ? 'video.other' : (isCreator ? 'profile' : 'website'));
-    let allowIndex = true;
-    let jsonLdObj = null;
-
-    if (staticMeta) {
-      title = staticMeta.title;
-      heading = staticMeta.heading;
-      description = staticMeta.description;
-    } else if (isTag && id) {
-      const cleanTag = decodeURIComponent(String(id)).replace(/^#+/, '').toLowerCase();
-      title = `#${cleanTag} Creators & Posts | Drandee`;
-      heading = `#${cleanTag} on Drandee`;
-      description = `Explore top #${cleanTag} videos, photos, and creators on Drandee.`;
-      ogUrl = `${SEO_BASE}/tag/${encodeURIComponent(cleanTag)}`;
-      jsonLdObj = {
-        '@context': 'https://schema.org',
-        '@type': 'CollectionPage',
-        name: `#${cleanTag} on Drandee`,
-        description,
-        url: ogUrl,
-      };
-    } else if (isReel && !isNaN(id)) {
-      try {
-        const db = req.app.get('db') || pool;
-        const postResult = await db.query(
-          'SELECT id, caption, image_url, thumbnail_url, video_url, content_type, created_at, creator_name, creator_id, is_private, is_deleted FROM posts WHERE id = $1 LIMIT 1',
-          [id]
-        );
-        if (postResult.rows.length > 0) {
-          const post = postResult.rows[0];
-          if (post.is_private || post.is_deleted) {
-            allowIndex = false;
-          } else {
-            const creatorLabel = post.creator_name || 'Creator';
-            title = post.caption ? `${creatorLabel} on Drandee — "${post.caption.slice(0, 60)}"` : `${creatorLabel} on Drandee`;
-            heading = post.caption ? `${creatorLabel} on Drandee: ${post.caption.slice(0, 60)}` : `${creatorLabel} on Drandee`;
-            description = post.caption || description;
-            imageUrl = post.thumbnail_url || post.image_url || `${SEO_BASE}/og-image.png`;
-            ogUrl = `${SEO_BASE}/v/${post.id}`;
-            jsonLdObj = {
-              '@context': 'https://schema.org',
-              '@type': post.video_url ? 'VideoObject' : 'SocialMediaPosting',
-              name: title,
-              description,
-              thumbnailUrl: imageUrl,
-              url: ogUrl,
-            };
-          }
-        }
-      } catch (e) {}
-    } else if (isCreator) {
-      try {
-        const db = req.app.get('db') || pool;
-        let userResult;
-        if (isNaN(id)) {
-          userResult = await db.query(
-            'SELECT id, name, username, bio, profile_pic, niche, is_protected, account_status FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1',
-            [id]
-          );
-        } else {
-          userResult = await db.query(
-            'SELECT id, name, username, bio, profile_pic, niche, is_protected, account_status FROM users WHERE id = $1 LIMIT 1',
-            [id]
-          );
-        }
-        if (userResult.rows.length > 0) {
-          const user = userResult.rows[0];
-          if (user.is_protected || (user.account_status && user.account_status !== 'ACTIVE')) {
-            allowIndex = false;
-          } else {
-            const displayName = user.name || user.username || 'Creator';
-            const handle = user.username || id;
-            title = `${displayName} (@${handle}) | Drandee Creator`;
-            heading = `${displayName} (@${handle}) on Drandee`;
-            description = user.bio || `Discover ${displayName} (@${handle}) on Drandee — short videos, posts, and creator rank.`;
-            imageUrl = user.profile_pic || imageUrl;
-            ogUrl = `${SEO_BASE}/u/${encodeURIComponent(handle)}`;
-            jsonLdObj = {
-              '@context': 'https://schema.org',
-              '@type': 'Person',
-              name: displayName,
-              alternateName: `@${handle}`,
-              description,
-              image: imageUrl,
-              url: ogUrl,
-            };
-          }
-        }
-      } catch (e) {}
-    }
-
-    const eTitle = escapeHtml(title);
-    const eDesc = escapeHtml(description);
-    const eImage = escapeHtml(imageUrl);
-    const eUrl = escapeHtml(ogUrl);
-    const robotsValue = (IS_PROD && allowIndex) ? 'index,follow' : 'noindex,nofollow';
-
-    html = html
-      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${eTitle}</title>`)
-      .replace(/(<link\s+rel=["']canonical["']\s+href=["'])([^"']*)(["'])/i, `$1${eUrl}$3`);
-
-    html = replaceMetaContent(html, 'name', 'description', eDesc);
-    html = replaceMetaContent(html, 'property', 'og:title', eTitle);
-    html = replaceMetaContent(html, 'property', 'og:description', eDesc);
-    html = replaceMetaContent(html, 'property', 'og:image', eImage);
-    html = replaceMetaContent(html, 'property', 'og:url', eUrl);
-    html = replaceMetaContent(html, 'property', 'og:type', type);
-    html = replaceMetaContent(html, 'name', 'twitter:title', eTitle);
-    html = replaceMetaContent(html, 'name', 'twitter:description', eDesc);
-    html = replaceMetaContent(html, 'name', 'twitter:image', eImage);
-
-    if (/<meta\s+name=["']robots["']/i.test(html)) {
-      html = replaceMetaContent(html, 'name', 'robots', robotsValue);
-    } else {
-      html = html.replace(/<\/head>/i, `  <meta name="robots" content="${robotsValue}" />\n  </head>`);
-    }
-
-    if (staticMeta) {
-      const noscriptHtml = `<noscript><main><p><strong>${escapeHtml(staticMeta.heading)}</strong></p><p>${escapeHtml(staticMeta.summary)}</p><nav><a href="/">Home</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/creator-guidelines">Creator guidelines</a> · <a href="/faq">FAQ</a></nav></main></noscript>`;
-      html = html.replace(/<noscript>[\s\S]*?<\/noscript>/i, noscriptHtml);
-    }
-
-    const eHeading = escapeHtml(buildPlainHeading(heading, 150) || 'Discover Talent. Not Just Followers.');
-    html = html.replace(
-      /<div\s+id=["']root["'][^>]*>[\s\S]*?<\/div>/i,
-      `<div id="root"><h1 style="${SR_ONLY_STYLE}">${eHeading}</h1></div>`
-    );
-
-    if (jsonLdObj && typeof jsonLdObj === 'object' && Object.keys(jsonLdObj).length > 0) {
-      const ldScript = `  <script type="application/ld+json">${JSON.stringify(jsonLdObj).replace(/</g, '\\u003c')}</script>\n`;
-      html = html.replace(/<\/head>/i, `${ldScript}  </head>`);
-    }
-
-    res.setHeader('Cache-Control', staticMeta ? 'public, max-age=3600' : 'public, max-age=300');
-    return res.send(html);
-  } catch (error) {
-    logger.error({ err: error, path: req.path }, 'SEO interception failed');
-    next();
-  }
-};
-
-// Backward compatibility: /reel/:id and /post/:id redirect to /v/:id
-app.get('/reel/:id', (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const baseUrl = getSiteUrl();
-  if (Number.isInteger(id) && id > 0) {
-    return res.redirect(301, `${baseUrl}/v/${id}`);
-  }
-  return res.redirect(301, `${baseUrl}/feed`);
-});
-app.get('/post/:id', (req, res) => {
-  const id = parseInt(req.params.id, 10);
-  const baseUrl = getSiteUrl();
-  if (Number.isInteger(id) && id > 0) {
-    return res.redirect(301, `${baseUrl}/v/${id}`);
-  }
-  return res.redirect(301, `${baseUrl}/feed`);
-});
+// Prerendered HTML with <title>, description, canonical, OG/Twitter, JSON-LD, and crawler body
+app.get('/explore', seoInterceptor);
+app.get('/search', seoInterceptor);
+app.get('/theatre', seoInterceptor);
+app.get('/reels', seoInterceptor);
+app.get('/reel/:id', seoInterceptor);
+app.get('/post/:id', seoInterceptor);
 app.get('/creator/:id', seoInterceptor);
 app.get('/u/:id', seoInterceptor);
 app.get('/tag/:id', seoInterceptor);
 app.get('/about', seoInterceptor);
 app.get('/how-it-works', seoInterceptor);
+app.get('/creators', seoInterceptor);
+app.get('/for-brands', seoInterceptor);
 app.get('/creator-guidelines', seoInterceptor);
 app.get('/faq', seoInterceptor);
 app.get('/terms', seoInterceptor);
 app.get('/privacy', seoInterceptor);
 app.get('/grievance', seoInterceptor);
 app.get('/support', seoInterceptor);
+
+app.get('/llms.txt', (_req, res) => {
+  res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(buildLlmsTxt(getSiteUrl()));
+});
+
+app.get(['/about.md', '/how-it-works.md', '/creators.md', '/for-brands.md', '/creator-guidelines.md', '/faq.md'], (req, res) => {
+  const md = MARKDOWN_PAGES[req.path];
+  if (!md) return res.status(404).send('Not found');
+  res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(md);
+});
 
 // ============================================
 // SEO / Robots & Sitemap
@@ -723,6 +524,8 @@ async function generateSitemapData(db, baseUrl) {
        LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
        WHERE p.is_deleted = false
          AND p.is_private = false
+         AND (p.status IS NULL OR LOWER(p.status) = 'ready')
+         AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
          AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
          AND (p.rights_status = 'licensed' OR p.rights_status IS NULL)
          AND (p.rights_expires_at IS NULL OR p.rights_expires_at > NOW())
@@ -777,9 +580,13 @@ app.get('/robots.txt', (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /settings\nDisallow: /login\nDisallow: /upload\nDisallow: /notifications\nDisallow: /onboarding\nDisallow: /creator/\nDisallow: /profile\n\nSitemap: ${baseUrl}/sitemap.xml\n`
+    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /settings\nDisallow: /login\nDisallow: /upload\nDisallow: /notifications\nDisallow: /onboarding\nDisallow: /creator/\nDisallow: /profile\n\nSitemap: ${baseUrl}/sitemap.xml\nSitemap: ${baseUrl}/sitemap-index.xml\nSitemap: ${baseUrl}/sitemap-videos.xml\n`
   );
 });
+
+app.invalidateSitemapCache = () => {
+  sitemapCache.clear();
+};
 
 async function getCachedSitemapData(db, baseUrl) {
   const useCache = db === pool;
@@ -846,6 +653,42 @@ app.get('/sitemap.xml', publicSeoLimiter, async (req, res) => {
     } catch (_) {}
     return res.status(500).send('Sitemap temporarily unavailable');
   }
+});
+
+app.get('/sitemap-index.xml', publicSeoLimiter, (_req, res) => {
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(buildSitemapIndexXmlForTypes(getSiteUrl()));
+});
+
+app.get('/sitemap-pages.xml', publicSeoLimiter, (_req, res) => {
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(buildPagesSitemapXml(getSiteUrl()));
+});
+
+app.get('/sitemap-profiles.xml', publicSeoLimiter, async (req, res) => {
+  const db = req.app.get('db') || pool;
+  const xml = await buildProfilesSitemapXml(db, getSiteUrl());
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(xml);
+});
+
+app.get('/sitemap-tags.xml', publicSeoLimiter, async (req, res) => {
+  const db = req.app.get('db') || pool;
+  const xml = await buildTagsSitemapXml(db, getSiteUrl());
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(xml);
+});
+
+app.get('/sitemap-videos.xml', publicSeoLimiter, async (req, res) => {
+  const db = req.app.get('db') || pool;
+  const xml = await buildVideoSitemapXml(db, getSiteUrl());
+  res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=3600');
+  return res.status(200).send(xml);
 });
 
 app.get('/sitemap-:page.xml', publicSeoLimiter, async (req, res) => {

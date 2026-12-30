@@ -1,7 +1,8 @@
-import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { LEVELS } from '../utils/badgeSystem';
 import { applySeoHead } from '../utils/seoHead';
+import { SITE_URL } from '../config/seo';
 
 // Rank ladder — names only, top-to-bottom reversed so Legend is at top
 const RANK_NAMES = [...LEVELS].reverse().map((l) => l.title);
@@ -224,15 +225,64 @@ const RANK_COLORS = [...LEVELS].reverse().map((l) => LANDING_RANK_COLOR_MAP[l.ti
 
 const Landing = () => {
   const navigate = useNavigate();
+  const [trendingTags, setTrendingTags] = useState([
+    'தமிழ்',
+    'filmmaking',
+    'music',
+    'design',
+    'storytelling',
+  ]);
 
   useEffect(() => {
+    const baseUrl = (SITE_URL || 'https://drandee.in').replace(/\/+$/, '');
     applySeoHead({
       title: 'Drandee — Creator Discovery Without Algorithmic Clutter',
       description:
         'Discover authentic voices and original creators without algorithmic clutter. Rank by genuine respect on Drandee — from Emerging Voice to Legend.',
       canonicalPath: '/',
       type: 'website',
+      jsonLd: [
+        {
+          '@context': 'https://schema.org',
+          '@type': 'Organization',
+          name: 'Drandee',
+          url: `${baseUrl}/`,
+          logo: `${baseUrl}/logo192.png?v=3`,
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: 'Drandee',
+          url: `${baseUrl}/`,
+          potentialAction: {
+            '@type': 'SearchAction',
+            target: `${baseUrl}/search?q={search_term_string}`,
+            'query-input': 'required name=search_term_string',
+          },
+        },
+      ],
     });
+  }, []);
+
+  useEffect(() => {
+    if (typeof fetch !== 'function') return undefined;
+    let cancelled = false;
+    fetch('/api/search/trending')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data?.trending) && data.trending.length > 0) {
+          setTrendingTags(
+            data.trending
+              .map((t) => String(t?.q || '').replace(/^#+/, '').trim())
+              .filter(Boolean)
+              .slice(0, 8)
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const handleBtnHover = (e, enter) => {
@@ -369,6 +419,52 @@ const Landing = () => {
 
         <hr style={styles.separator} aria-hidden="true" />
 
+        {/* ── FORMATS & FEATURES ────────────────────────────── */}
+        <section style={styles.section} aria-labelledby="features-heading">
+          <h2 id="features-heading" style={styles.h2}>Built for every format</h2>
+          <p style={styles.bodyText}>
+            Share vertical Reels, widescreen Theatre films, photo carousels, and long-form Text posts.
+            Search seamlessly in Tamil, Hindi, English, and mixed scripts without algorithmic clutter.
+          </p>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
+            <Link to="/explore" style={styles.btnSecondary}>Explore Trending</Link>
+            <Link to="/search" style={styles.btnSecondary}>Search Creators</Link>
+            <Link to="/creators" style={styles.btnSecondary}>For Creators</Link>
+            <Link to="/for-brands" style={styles.btnSecondary}>For Brands</Link>
+          </div>
+          {trendingTags.length > 0 && (
+            <div style={{ marginTop: 24 }}>
+              <p style={{ ...styles.bodyText, fontSize: 13, marginBottom: 10, color: 'var(--text-muted)' }}>
+                Trending topics on Drandee
+              </p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {trendingTags.map((tag) => (
+                  <Link
+                    key={tag}
+                    to={`/tag/${encodeURIComponent(tag)}`}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      minHeight: 38,
+                      padding: '0 14px',
+                      borderRadius: 9999,
+                      border: '1px solid var(--border)',
+                      color: 'var(--text-primary)',
+                      textDecoration: 'none',
+                      fontSize: 13,
+                      fontWeight: 500,
+                    }}
+                  >
+                    #{tag}
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <hr style={styles.separator} aria-hidden="true" />
+
         {/* ── CLOSING CTA ───────────────────────────────────── */}
         <section style={{ ...styles.section, paddingBottom: 48 }} aria-labelledby="cta-heading">
           <h2 id="cta-heading" style={{ ...styles.h2, maxWidth: 480 }}>
@@ -406,6 +502,9 @@ const Landing = () => {
       {/* ── FOOTER ────────────────────────────────────────── */}
       <footer style={{ borderTop: '1px solid var(--border)', padding: '20px 24px calc(24px + env(safe-area-inset-bottom))', textAlign: 'center' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', justifyContent: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+          <a href="/explore" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Explore</a>
+          <a href="/creators" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Creators</a>
+          <a href="/for-brands" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>For Brands</a>
           <a href="/about" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>About</a>
           <a href="/how-it-works" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>How It Works</a>
           <a href="/faq" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>FAQ</a>

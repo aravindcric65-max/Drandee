@@ -1,0 +1,296 @@
+'use strict';
+
+/**
+ * Offline SEO / Prerender / JSON-LD / Sitemap verification script.
+ * Boots backend/app.js in-process on a random localhost port with a mocked query layer
+ * seeded with 3 fixture users and 3 fixture posts — zero network / zero live Neon DB required.
+ *
+ * Usage: node scripts/verify_seo_local.js (from C:\dev\Drandee\backend)
+ */
+
+const http = require('http');
+const app = require('../app');
+
+const FIXTURE_USERS = [
+  {
+    id: 10,
+    name: 'Alice Tamil',
+    username: 'alice',
+    bio: 'Independent Tamil & English filmmaker on Drandee.',
+    profile_pic: 'https://cdn.example.com/avatars/alice.jpg',
+    niche: 'Filmmaking',
+    is_protected: false,
+    account_status: 'ACTIVE',
+    updated_at: new Date('2026-12-28T00:00:00Z'),
+  },
+  {
+    id: 11,
+    name: 'Kavin Beats',
+    username: 'kavin_beats',
+    bio: 'Indie sound designer and vertical Reels creator.',
+    profile_pic: 'https://cdn.example.com/avatars/kavin.jpg',
+    niche: 'Music',
+    is_protected: false,
+    account_status: 'ACTIVE',
+    updated_at: new Date('2026-12-27T00:00:00Z'),
+  },
+  {
+    id: 12,
+    name: 'Meera Writes',
+    username: 'meera_writes',
+    bio: 'Essays and cultural commentary on Drandee.',
+    profile_pic: 'https://cdn.example.com/avatars/meera.jpg',
+    niche: 'Writing',
+    is_protected: false,
+    account_status: 'ACTIVE',
+    updated_at: new Date('2026-12-26T00:00:00Z'),
+  },
+];
+
+const FIXTURE_POSTS = [
+  {
+    id: 101,
+    caption: 'Chennai Dawn Documentary in 4K',
+    text_body: null,
+    image_url: null,
+    thumbnail_url: 'https://cdn.example.com/thumbs/101.jpg',
+    video_url: 'https://cdn.example.com/videos/101.mp4',
+    content_type: 'long_form',
+    post_type: 'video',
+    type: 'video',
+    duration: 215,
+    duration_ms: 215000,
+    tags: ['tamil', 'chennai', 'documentary'],
+    created_at: new Date('2026-12-20T10:00:00Z'),
+    status: 'ready',
+    scheduled_at: null,
+    is_private: false,
+    is_deleted: false,
+    moderation_status: 'approved',
+    creator_name: 'Alice Tamil',
+    creator_id: 10,
+    total_respects: 84,
+    watch_count: 510,
+    comment_count: 11,
+    owner_name: 'Alice Tamil',
+    owner_username: 'alice',
+    creator_username: 'alice',
+    is_protected: false,
+    account_status: 'ACTIVE',
+  },
+  {
+    id: 102,
+    caption: 'Midnight Monsoon Acoustic Reel',
+    text_body: null,
+    image_url: null,
+    thumbnail_url: 'https://cdn.example.com/thumbs/102.jpg',
+    video_url: 'https://cdn.example.com/videos/102.mp4',
+    content_type: 'reel',
+    post_type: 'video',
+    type: 'video',
+    duration: 42,
+    duration_ms: 42000,
+    tags: ['music', 'indie'],
+    created_at: new Date('2026-12-21T10:00:00Z'),
+    status: 'ready',
+    scheduled_at: null,
+    is_private: false,
+    is_deleted: false,
+    moderation_status: 'approved',
+    creator_name: 'Kavin Beats',
+    creator_id: 11,
+    total_respects: 61,
+    watch_count: 340,
+    comment_count: 7,
+    owner_name: 'Kavin Beats',
+    owner_username: 'kavin_beats',
+    creator_username: 'kavin_beats',
+    is_protected: false,
+    account_status: 'ACTIVE',
+  },
+  {
+    id: 103,
+    caption: 'Why multilingual discovery matters',
+    text_body: 'Searching without English stemming preserves Tamil and Hindi intent.',
+    image_url: null,
+    thumbnail_url: null,
+    video_url: null,
+    content_type: 'text',
+    post_type: 'text',
+    type: 'text',
+    duration: null,
+    duration_ms: null,
+    tags: ['tamil', 'discovery'],
+    created_at: new Date('2026-12-22T10:00:00Z'),
+    status: 'ready',
+    scheduled_at: null,
+    is_private: false,
+    is_deleted: false,
+    moderation_status: 'approved',
+    creator_name: 'Meera Writes',
+    creator_id: 12,
+    total_respects: 33,
+    watch_count: 0,
+    comment_count: 9,
+    owner_name: 'Meera Writes',
+    owner_username: 'meera_writes',
+    creator_username: 'meera_writes',
+    is_protected: false,
+    account_status: 'ACTIVE',
+  },
+];
+
+const stubDb = {
+  async query(sql, params = []) {
+    const s = String(sql).replace(/\s+/g, ' ');
+    if (s.includes('FROM posts p') && s.includes('WHERE p.id = $1')) {
+      const targetId = Number(params[0]);
+      const found = FIXTURE_POSTS.find((p) => p.id === targetId);
+      return { rows: found ? [found] : [] };
+    }
+    if (s.includes('FROM users') && s.includes('LOWER(username) = LOWER($1)')) {
+      const uname = String(params[0] || '').toLowerCase();
+      const found = FIXTURE_USERS.find((u) => u.username.toLowerCase() === uname);
+      return { rows: found ? [found] : [] };
+    }
+    if (s.includes('FROM follows WHERE following_id')) return { rows: [{ cnt: 140 }] };
+    if (s.includes('FROM posts WHERE COALESCE(creator_id, user_id)')) return { rows: [{ cnt: 12 }] };
+    if (s.includes('ORDER BY COALESCE(respect_score')) {
+      return { rows: FIXTURE_USERS.map((u) => ({ username: u.username, name: u.name })) };
+    }
+    if (s.includes('GROUP BY TRIM(LEADING')) {
+      return {
+        rows: [
+          { tag_name: 'tamil', cnt: 2, lastmod: new Date('2026-12-28T00:00:00Z') },
+          { tag_name: 'chennai', cnt: 1, lastmod: new Date('2026-12-28T00:00:00Z') },
+          { tag_name: 'music', cnt: 1, lastmod: new Date('2026-12-27T00:00:00Z') },
+        ],
+      };
+    }
+    if (s.includes('FROM users') && s.includes('LIMIT $1')) {
+      return { rows: FIXTURE_USERS.map((u) => ({ username: u.username, updated_at: u.updated_at })) };
+    }
+    if (s.includes('p.video_url IS NOT NULL')) {
+      return { rows: FIXTURE_POSTS.filter((p) => Boolean(p.video_url)) };
+    }
+    if (s.includes('FROM posts p') && s.includes('LIMIT $1')) {
+      return { rows: FIXTURE_POSTS };
+    }
+    return { rows: [] };
+  },
+};
+
+function fetchLocal(port, reqPath) {
+  return new Promise((resolve, reject) => {
+    http.get({ hostname: '127.0.0.1', port, path: reqPath }, (res) => {
+      let body = '';
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
+    }).on('error', reject);
+  });
+}
+
+function extractJsonLdTypes(html) {
+  const types = [];
+  const matches = html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi);
+  for (const m of matches) {
+    try {
+      const parsed = JSON.parse(m[1]);
+      if (parsed && parsed['@type']) types.push(parsed['@type']);
+    } catch (_) {}
+  }
+  return types;
+}
+
+(async () => {
+  app.set('db', stubDb);
+  const server = await new Promise((resolve) => {
+    const s = http.createServer(app);
+    s.listen(0, '127.0.0.1', () => resolve(s));
+  });
+  const { port } = server.address();
+
+  const htmlRoutes = [
+    { path: '/', expectedLd: ['Organization', 'WebSite'] },
+    { path: '/explore', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/about', expectedLd: ['BreadcrumbList'] },
+    { path: '/how-it-works', expectedLd: ['BreadcrumbList'] },
+    { path: '/creators', expectedLd: ['BreadcrumbList'] },
+    { path: '/for-brands', expectedLd: ['BreadcrumbList'] },
+    { path: '/search', expectedLd: ['Organization', 'WebSite'] },
+    { path: '/tag/tamil', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/u/alice', expectedLd: ['ProfilePage', 'BreadcrumbList'] },
+    { path: '/post/101', expectedLd: ['VideoObject', 'BreadcrumbList'] },
+    { path: '/post/103', expectedLd: ['DiscussionForumPosting', 'BreadcrumbList'] },
+  ];
+
+  const xmlRoutes = [
+    '/sitemap.xml',
+    '/sitemap-index.xml',
+    '/sitemap-pages.xml',
+    '/sitemap-profiles.xml',
+    '/sitemap-tags.xml',
+    '/sitemap-videos.xml',
+  ];
+
+  let passed = 0;
+  let failed = 0;
+
+  try {
+    console.log('=== OFFLINE SEO PRERENDER & SITEMAP VERIFICATION ===');
+
+    for (const r of htmlRoutes) {
+      const res = await fetchLocal(port, r.path);
+      const titleMatch = res.body.match(/<title>([^<]+)<\/title>/i);
+      const hasDesc = /<meta\s+name=["']description["']\s+content=["'][^"']+["']/i.test(res.body);
+      const hasCanon = /<link\s+rel=["']canonical["']\s+href=["'][^"']+["']/i.test(res.body);
+      const ldTypes = extractJsonLdTypes(res.body);
+      const missingLd = r.expectedLd.filter((t) => !ldTypes.includes(t));
+
+      const ok =
+        res.status === 200 &&
+        Boolean(titleMatch?.[1]?.trim()) &&
+        hasDesc &&
+        hasCanon &&
+        ldTypes.length > 0 &&
+        missingLd.length === 0;
+
+      if (ok) {
+        passed++;
+        console.log(`PASS  ${r.path} | status=${res.status} | title="${titleMatch[1]}" | JSON-LD=[${ldTypes.join(', ')}]`);
+      } else {
+        failed++;
+        console.error(
+          `FAIL  ${r.path} | status=${res.status} | hasTitle=${Boolean(titleMatch)} | hasDesc=${hasDesc} | hasCanon=${hasCanon} | missingLd=[${missingLd.join(', ')}]`
+        );
+      }
+    }
+
+    for (const xr of xmlRoutes) {
+      const res = await fetchLocal(port, xr);
+      const hasDecl = res.body.startsWith('<?xml version="1.0" encoding="UTF-8"?>');
+      const hasRoot = res.body.includes('<urlset') || res.body.includes('<sitemapindex');
+      const locCount = (res.body.match(/<loc>/g) || []).length;
+      const ok = res.status === 200 && hasDecl && hasRoot && locCount > 0;
+      if (ok) {
+        passed++;
+        console.log(`PASS  ${xr} | status=${res.status} | urls=${locCount}`);
+      } else {
+        failed++;
+        console.error(`FAIL  ${xr} | status=${res.status} | hasDecl=${hasDecl} | hasRoot=${hasRoot} | urls=${locCount}`);
+      }
+    }
+
+    console.log(`\nSummary: ${passed} passed, ${failed} failed`);
+  } finally {
+    await new Promise((r) => server.close(r));
+    try {
+      const { pool } = require('../config/database');
+      await pool.end();
+    } catch (_) {}
+    setImmediate(() => process.exit(failed > 0 ? 1 : 0));
+  }
+})().catch((err) => {
+  console.error('verify_seo_local failed:', err);
+  process.exit(1);
+});

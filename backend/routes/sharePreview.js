@@ -217,7 +217,8 @@ module.exports = (pool, redisClient) => {
       const result = await pool.query(
         `SELECT
            p.id, p.caption, p.image_url, p.video_url, p.thumbnail_url,
-           p.content_type, p.type, p.is_deleted, p.is_private,
+           p.content_type, p.type, p.duration, p.duration_ms,
+           p.is_deleted, p.is_private,
            p.moderation_status, p.created_at,
            COALESCE(p.total_respects, 0) AS total_respects,
            COALESCE(p.watch_count, 0) AS watch_count,
@@ -275,9 +276,15 @@ module.exports = (pool, redisClient) => {
 
       // Determine OG type
       const ct = row.content_type || row.type;
-      const isVideo = ct === 'video' || ct === 'reel';
+      const isVideo = ct === 'video' || ct === 'reel' || ct === 'long_form';
       const ogType = isVideo ? 'video.other' : 'website';
       const twitterCard = 'summary_large_image';
+      const durSec = Number(row.duration) > 0
+        ? Math.round(Number(row.duration))
+        : Number(row.duration_ms) > 0
+          ? Math.round(Number(row.duration_ms) / 1000)
+          : 0;
+      const isoDuration = durSec > 0 ? `PT${durSec}S` : undefined;
 
       // Only include og:video if we have a real https video URL
       let videoUrl = null;
@@ -320,6 +327,9 @@ module.exports = (pool, redisClient) => {
         'thumbnailUrl': imageUrl,
         'uploadDate': row.created_at ? new Date(row.created_at).toISOString() : undefined,
         'url': canonicalUrl,
+        'embedUrl': canonicalUrl,
+        ...(isoDuration ? { 'duration': isoDuration } : {}),
+        'creator': authorObj,
         'author': authorObj,
         'publisher': publisherObj,
         'interactionStatistic': interactionStats,
