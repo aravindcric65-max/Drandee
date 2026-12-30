@@ -1408,6 +1408,19 @@ const Home = () => {
               </div>
             </div>
 
+            <div className="px-4 pb-2 lg:pt-2">
+              <button
+                type="button"
+                data-testid="home-search-field"
+                onClick={() => navigate('/search')}
+                aria-label="Search Drandee"
+                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] px-3.5 text-left text-[14px] text-[var(--text-muted)] transition-colors hover:border-[var(--text-muted)]"
+              >
+                <Search size={16} strokeWidth={2} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">Search creators, reels, tags…</span>
+              </button>
+            </div>
+
             <FeedModeTabs mode={feedMode} setMode={setFeedMode} />
 
             {/* Location status bar: pin+city tag when set; Set location button when unset */}

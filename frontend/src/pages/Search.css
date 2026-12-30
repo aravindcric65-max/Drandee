@@ -1,5 +1,66 @@
-/* ─── Search Video Grid & Reels Modal Polish ─── */
+/* Drandee Search S1/S2 — Multilingual, responsive, reduced-motion aware */
+.search-page-shell {
+  min-height: 100vh;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  overflow-x: clip;
+}
 
+.search-tabs-scroll {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.search-tabs-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.search-tab-btn {
+  position: relative;
+  min-height: 44px;
+  padding: 0 14px;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.search-tab-btn[aria-selected="true"] {
+  color: var(--text-primary);
+  border-bottom-color: #FF073A;
+}
+
+.search-filters-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.search-filter-select {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  max-width: 100%;
+}
+
+/* Reels Grid: 3-col mobile (<=480px), 4-col tablet (481-1024px), 5-col desktop (>1024px) */
 .search-video-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -20,41 +81,18 @@
   }
 }
 
-.search-video-mini-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 4px;
-}
-
-@media (min-width: 481px) {
-  .search-video-mini-grid {
-    gap: 6px;
-  }
-}
-
-@keyframes searchCardEnter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .search-video-tile {
   position: relative;
   aspect-ratio: 9 / 16;
   border-radius: 8px;
   overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, 0.06);
   background: #121215;
-  padding: 0;
-  width: 100%;
   cursor: pointer;
-  animation: searchCardEnter 220ms ease-out both;
-  transition: transform 180ms ease-out, border-color 180ms ease-out;
+  border: none;
+  padding: 0;
+  text-align: left;
+  width: 100%;
+  display: block;
 }
 
 .search-video-tile:focus-visible {
@@ -62,91 +100,68 @@
   outline-offset: 2px;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .search-video-tile:hover {
-    transform: scale(1.04);
-    border: 1px solid rgba(255, 255, 255, 0.18);
-    z-index: 2;
+.search-video-tile-media {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.2s ease;
+}
+
+@media (hover: hover) {
+  .search-video-tile:hover .search-video-tile-media {
+    transform: scale(1.03);
   }
 }
 
 .search-video-tile-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.55) 0%, rgba(0, 0, 0, 0) 48%);
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.78) 0%,
+    rgba(0, 0, 0, 0.25) 38%,
+    rgba(0, 0, 0, 0) 65%
+  );
   pointer-events: none;
-  z-index: 2;
 }
 
-@keyframes searchModalEnter {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+.search-theatre-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 
-.search-reels-modal-shell {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  background: #080808;
-  overflow: hidden;
-  animation: searchModalEnter 180ms ease-out both;
-}
-
-.search-reels-modal-shell .reels-top-bar {
-  top: 0;
-  left: 0;
-  right: 0;
-}
-
-@keyframes searchSwipeHintPulse {
-  0%, 100% {
-    transform: translate(-50%, 0);
-  }
-  50% {
-    transform: translate(-50%, 4px);
+@media (min-width: 640px) {
+  .search-theatre-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
   }
 }
 
-.search-reels-swipe-hint {
-  position: absolute;
-  bottom: 200px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 75;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: 9999px;
-  background: rgba(18, 18, 21, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #FFFFFF;
-  font-size: 12px;
-  font-weight: 600;
-  animation: searchSwipeHintPulse 900ms ease-in-out infinite;
+.search-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (min-width: 640px) {
+  .search-photo-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .search-video-tile {
-    animation: none;
-    transition: border-color 180ms ease-out;
+  .search-video-tile-media,
+  .search-tab-btn,
+  .animate-pulse {
+    transition: none !important;
+    animation: none !important;
   }
-  @media (hover: hover) and (pointer: fine) {
-    .search-video-tile:hover {
-      transform: none;
-    }
-  }
-  .search-reels-modal-shell {
-    animation: none;
-  }
-  .search-reels-swipe-hint {
-    animation: none;
+  .search-video-tile:hover .search-video-tile-media {
+    transform: none !important;
   }
 }

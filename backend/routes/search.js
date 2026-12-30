@@ -6,15 +6,33 @@ const { formatPost } = require('../models/postModel');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
 const {
   applyPrivateNoStore,
+  resolveOptionalViewer,
   getViewerFromReq,
   buildVisibilityPredicate,
 } = require('../utils/visibility');
 
-const VALID_SCOPES = new Set(['all', 'people', 'videos', 'tags', 'audio']);
-const UNIFIED_RATE_LIMIT = 30;
+const VALID_TABS = new Set(['all', 'reels', 'theatre', 'photos', 'text', 'people', 'tags']);
+const TAB_ALIASES = {
+  videos: 'reels',
+};
+const VALID_SORTS = new Set(['relevance', 'new', 'top']);
+const VALID_DATES = new Set(['any', 'day', '24h', 'week', 'month', 'year']);
+const VALID_DURATIONS = new Set(['any', 'short', 'medium', 'long']);
+
+const SEARCH_RATE_LIMIT = 30;
+const SUGGEST_RATE_LIMIT = 60;
 const RATE_WINDOW_MS = 60 * 1000;
-const SUGGEST_CACHE_TTL_MS = 5 * 60 * 1000;
-const TRENDING_CACHE_TTL_MS = 10 * 60 * 1000;
+const SUGGEST_CACHE_TTL_MS = 60 * 1000;
+const TRENDING_CACHE_TTL_MS = 60 * 1000;
+
+function preserveScriptQuery(raw) {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/\s+/g, ' ').slice(0, 80);
+}
+
+function normalizeSearchQuery(raw) {
+  return preserveScriptQuery(raw).toLowerCase();
+}
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -30,11 +48,12 @@ function escapeRegExp(str) {
 }
 
 /**
- * Escapes HTML first, then wraps matched query tokens in <mark>...</mark> (case-insensitive).
+ * Escapes HTML first, then wraps matched query tokens in <mark>...</mark>.
+ * Safe for Tamil, Hindi, English, and mixed-script inputs.
  */
 function buildHighlight(rawText, rawQuery) {
   const escapedText = escapeHtml(rawText || '');
-  const cleanQuery = String(rawQuery || '').trim();
+  const cleanQuery = preserveScriptQuery(rawQuery);
   if (!escapedText || !cleanQuery) return escapedText;
 
   const terms = Array.from(
@@ -48,24 +67,35 @@ function buildHighlight(rawText, rawQuery) {
 
   if (terms.length === 0) return escapedText;
 
-  const pattern = new RegExp(`(${terms.map((t) => escapeRegExp(escapeHtml(t))).join('|')})`, 'gi');
+  const pattern = new RegExp(`(${terms.map((t) => escapeRegExp(escapeHtml(t))).join('|')})`, 'giu');
   return escapedText.replace(pattern, '<mark>$1</mark>');
 }
 
-function extractInterestsArray(userInterestsVal, tableInterestsVal) {
-  const collect = new Set();
-  for (const src of [userInterestsVal, tableInterestsVal]) {
-    if (Array.isArray(src)) {
-      for (const item of src) {
-        if (typeof item === 'string' && item.trim()) {
-          collect.add(item.trim().toLowerCase());
-        } else if (item && typeof item === 'object' && typeof item.tag === 'string' && item.tag.trim()) {
-          collect.add(item.tag.trim().toLowerCase());
-        }
-      }
+function encodeCursor(score, id) {
+  if (id == null || !Number.isFinite(Number(score)) || !Number.isInteger(Number(id))) return null;
+  return Buffer.from(JSON.stringify({ score: Number(score), id: Number(id) }), 'utf8').toString('base64');
+}
+
+function decodeCursor(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(raw, 'base64').toString('utf8'));
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      Number.isFinite(Number(parsed.score)) &&
+      Number.isInteger(Number(parsed.id))
+    ) {
+      return { score: Number(parsed.score), id: Number(parsed.id) };
     }
+  } catch {
+    // ignore invalid cursor
   }
-  return Array.from(collect);
+  return null;
+}
+
+function hasWebsearchOperators(q) {
+  return /"|\sOR\s|(?:^|\s)-\S/.test(String(q || ''));
 }
 
 function getClientIp(req) {
@@ -76,50 +106,84 @@ function getClientIp(req) {
   return req.ip || (req.socket && req.socket.remoteAddress) || '127.0.0.1';
 }
 
-function interleaveResults({ people, videos, tags, audio }) {
-  const buckets = [people, videos, tags, audio].filter((b) => b.length > 0);
-  const out = [];
-  const maxLen = buckets.reduce((m, b) => Math.max(m, b.length), 0);
-  for (let i = 0; i < maxLen; i += 1) {
-    for (const bucket of buckets) {
-      if (i < bucket.length) out.push(bucket[i]);
-    }
+function buildDateWhere(dateFilter) {
+  if (dateFilter === 'day' || dateFilter === '24h') {
+    return `AND p.created_at >= NOW() - INTERVAL '24 hours'`;
   }
-  return out;
+  if (dateFilter === 'week') {
+    return `AND p.created_at >= NOW() - INTERVAL '7 days'`;
+  }
+  if (dateFilter === 'month') {
+    return `AND p.created_at >= NOW() - INTERVAL '30 days'`;
+  }
+  if (dateFilter === 'year') {
+    return `AND p.created_at >= NOW() - INTERVAL '365 days'`;
+  }
+  return '';
+}
+
+function buildDurationWhere(durationFilter) {
+  const durSecExpr = `COALESCE(NULLIF(p.duration, 0), ROUND(COALESCE(p.duration_ms, med.media_duration_ms, 0) / 1000.0))`;
+  if (durationFilter === 'short') {
+    return `AND ${durSecExpr} > 0 AND ${durSecExpr} < 60`;
+  }
+  if (durationFilter === 'medium') {
+    return `AND ${durSecExpr} >= 60 AND ${durSecExpr} <= 180`;
+  }
+  if (durationFilter === 'long') {
+    return `AND ${durSecExpr} > 180`;
+  }
+  return '';
+}
+
+function buildPostTabWhere(tab) {
+  if (tab === 'reels') {
+    return `AND LOWER(COALESCE(p.content_type, '')) = 'reel'`;
+  }
+  if (tab === 'theatre') {
+    return `AND LOWER(COALESCE(p.content_type, '')) = 'long_form'`;
+  }
+  if (tab === 'photos') {
+    return `AND (LOWER(COALESCE(p.content_type, '')) IN ('photo', 'image', 'carousel') OR (p.content_type IS NULL AND LOWER(COALESCE(p.post_type, '')) = 'photo'))`;
+  }
+  if (tab === 'text') {
+    return `AND (LOWER(COALESCE(p.content_type, '')) IN ('text', 'poll') OR LOWER(COALESCE(p.post_type, '')) IN ('text', 'poll'))`;
+  }
+  return '';
 }
 
 module.exports = (pool) => {
   const router = express.Router();
 
-  // In-memory 30 req/min per IP limiter for unified search endpoints (with TTL eviction)
-  const ipRateMap = new Map();
-  let lastPruneAt = Date.now();
-
-  const checkIpRateLimit = (ip) => {
-    const now = Date.now();
-    if (now - lastPruneAt > RATE_WINDOW_MS) {
-      for (const [key, entry] of ipRateMap.entries()) {
-        if (now > entry.expiresAt) ipRateMap.delete(key);
+  const createRateChecker = (maxReq) => {
+    const map = new Map();
+    let lastPruneAt = Date.now();
+    return (ip) => {
+      const now = Date.now();
+      if (now - lastPruneAt > RATE_WINDOW_MS) {
+        for (const [k, v] of map.entries()) {
+          if (now > v.expiresAt) map.delete(k);
+        }
+        lastPruneAt = now;
       }
-      lastPruneAt = now;
-    }
-
-    const existing = ipRateMap.get(ip);
-    const recent = existing ? existing.timestamps.filter((t) => now - t < RATE_WINDOW_MS) : [];
-    if (recent.length >= UNIFIED_RATE_LIMIT) {
-      ipRateMap.set(ip, { timestamps: recent, expiresAt: now + RATE_WINDOW_MS });
-      return false;
-    }
-    recent.push(now);
-    ipRateMap.set(ip, { timestamps: recent, expiresAt: now + RATE_WINDOW_MS });
-    return true;
+      const existing = map.get(ip);
+      const recent = existing ? existing.timestamps.filter((t) => now - t < RATE_WINDOW_MS) : [];
+      if (recent.length >= maxReq) {
+        map.set(ip, { timestamps: recent, expiresAt: now + RATE_WINDOW_MS });
+        return false;
+      }
+      recent.push(now);
+      map.set(ip, { timestamps: recent, expiresAt: now + RATE_WINDOW_MS });
+      return true;
+    };
   };
 
-  // In-memory caches for suggest (5 min) and trending (10 min)
+  const checkSearchIpLimit = createRateChecker(SEARCH_RATE_LIMIT);
+  const checkSuggestIpLimit = createRateChecker(SUGGEST_RATE_LIMIT);
+
   const suggestCache = new Map();
   let trendingCache = null;
 
-  // Legacy per-user rate limit map (kept for legacy sub-endpoints compatibility)
   const rateLimits = {
     MAX_SEARCH_REQUESTS_PER_MINUTE: 60,
     userRequests: new Map(),
@@ -137,86 +201,200 @@ module.exports = (pool) => {
     return true;
   };
 
-  const sanitizeQuery = (query) => {
-    if (!query || typeof query !== 'string') return '';
-    return query.trim().slice(0, 100);
-  };
-
+  const sanitizeQuery = (query) => preserveScriptQuery(query).slice(0, 100);
   const toPositiveInteger = (value, fallback = 0) => {
     const result = parseInt(value, 10);
     return Number.isInteger(result) && result >= 0 ? result : fallback;
   };
 
-  /**
-   * Optional auth resolver: populates viewerId & lowercased interests when a valid
-   * Firebase JWT is supplied, and degrades cleanly to guest (viewerId = null) otherwise.
-   */
-  const resolveOptionalViewer = async (req) => {
-    let viewerId = req.auth?.userId ?? null;
-    let interests = [];
-
-    const loadUserInterests = async (uid) => {
-      try {
-        const res = await pool.query(
-          `SELECT u.interests AS user_interests, ui.interests AS table_interests
-           FROM users u
-           LEFT JOIN user_interests ui ON ui.user_id = u.id
-           WHERE u.id = $1
-           LIMIT 1`,
-          [uid]
-        );
-        if (res.rows.length > 0) {
-          interests = extractInterestsArray(res.rows[0].user_interests, res.rows[0].table_interests);
-        }
-      } catch (_) {
-        // Optional personalization should never fail search
-      }
-    };
-
-    if (viewerId != null) {
-      await loadUserInterests(viewerId);
-      return { viewerId, interests };
-    }
-
-    const authHeader = req.headers?.authorization;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      if (token) {
-        try {
-          const { getAuth } = require('../config/firebase');
-          const decoded = await getAuth().verifyIdToken(token);
-          if (decoded && decoded.uid) {
-            const uRow = await pool.query(
-              `SELECT u.id, u.account_status, u.interests AS user_interests, ui.interests AS table_interests
-               FROM users u
-               LEFT JOIN user_interests ui ON ui.user_id = u.id
-               WHERE u.firebase_uid = $1
-               LIMIT 1`,
-              [decoded.uid]
-            );
-            if (uRow.rows.length > 0) {
-              const st = uRow.rows[0].account_status;
-              if (st !== 'DEACTIVATED' && st !== 'DELETED' && st !== 'SUSPENDED') {
-                viewerId = uRow.rows[0].id;
-                interests = extractInterestsArray(
-                  uRow.rows[0].user_interests,
-                  uRow.rows[0].table_interests
-                );
-              }
-            }
-          }
-        } catch (_) {
-          // Guest or invalid/expired token — continue unauthenticated
-        }
-      }
-    }
-
-    return { viewerId, interests };
+  const buildPostVisibilityWhere = (viewerParam = '$2') => {
+    const visPredicate = buildVisibilityPredicate({
+      viewerParam,
+      userAlias: 'u',
+      postAlias: 'p',
+      isPrivileged: false,
+      checkPostPrivate: true,
+    });
+    return `
+      p.is_deleted = false
+      AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
+      AND (p.status IS NULL OR LOWER(p.status) = 'ready')
+      AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+      AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+      AND (
+        p.visibility IS NULL
+        OR LOWER(p.visibility) = 'public'
+        OR (
+          ${viewerParam}::int IS NOT NULL
+          AND (
+            COALESCE(p.creator_id, p.user_id) = ${viewerParam}::int
+            OR (
+              LOWER(p.visibility) = 'friends'
+              AND EXISTS (
+                SELECT 1 FROM follows fp
+                WHERE fp.follower_id = ${viewerParam}::int
+                  AND fp.following_id = COALESCE(p.creator_id, p.user_id)
+              )
+            )
+          )
+        )
+      )
+      AND ${visPredicate}
+      AND NOT EXISTS (
+        SELECT 1 FROM media md
+        WHERE md.video_url = p.video_url
+          AND p.video_url IS NOT NULL
+          AND md.deleted_at IS NOT NULL
+      )
+      AND (
+        ${viewerParam}::int IS NULL OR (
+          NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = ${viewerParam}::int AND ub.blocked_id = COALESCE(p.creator_id, p.user_id))
+          AND NOT EXISTS (SELECT 1 FROM user_blocks ub2 WHERE ub2.blocker_id = COALESCE(p.creator_id, p.user_id) AND ub2.blocked_id = ${viewerParam}::int)
+          AND NOT EXISTS (SELECT 1 FROM user_mutes um WHERE um.user_id = ${viewerParam}::int AND um.muted_id = COALESCE(p.creator_id, p.user_id))
+        )
+      )
+    `;
   };
 
-  async function searchPeople(q, viewerId, limit, offset) {
+  async function searchPosts(q, viewerId, { tab, sort, date, duration, limit, cursorObj }) {
+    const cleanTab = TAB_ALIASES[tab] || (VALID_TABS.has(tab) ? tab : 'all');
+    const cleanSort = VALID_SORTS.has(sort) ? sort : 'relevance';
+    const cleanDate = VALID_DATES.has(date) ? date : 'any';
+    const cleanDuration = VALID_DURATIONS.has(duration) ? duration : 'any';
+
+    const normQ = normalizeSearchQuery(q);
+    const useStrictWebsearch = hasWebsearchOperators(q);
+    const privacyWhere = buildPostVisibilityWhere('$2');
+    const tabWhere = buildPostTabWhere(cleanTab);
+    const dateWhere = buildDateWhere(cleanDate);
+    const durationWhere = buildDurationWhere(cleanDuration);
+
+    const tsvExpr = `COALESCE(p.search_tsv, to_tsvector('simple'::regconfig, COALESCE(p.caption, '') || ' ' || COALESCE(p.text_body, '')))`;
+    const tsqueryExpr = `websearch_to_tsquery('simple'::regconfig, $1)`;
+    const relevanceExpr = `
+      (
+        0.6 * ts_rank(${tsvExpr}, ${tsqueryExpr})
+        + 0.2 * GREATEST(
+            similarity(lower(COALESCE(p.caption, '') || ' ' || COALESCE(p.text_body, '')), $3),
+            0.0
+          )
+        + 0.1 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - COALESCE(p.created_at, NOW())))) / 86400.0 / 30.0))
+        + 0.1 * LEAST(1.0, (COALESCE(p.total_respects, 0) + COALESCE(p.comment_count, 0))::double precision / 100.0)
+      )::double precision
+    `;
+
+    const sortExpr =
+      cleanSort === 'new'
+        ? `EXTRACT(EPOCH FROM COALESCE(p.created_at, NOW()))::double precision`
+        : cleanSort === 'top'
+        ? `(COALESCE(p.total_respects, 0) + COALESCE(p.comment_count, 0))::double precision`
+        : relevanceExpr;
+
+    // Match predicate: language-agnostic tsvector OR trigram/substring fallback (and empty tsquery safe)
+    const matchWhere = useStrictWebsearch
+      ? `(
+          (${tsqueryExpr} <> ''::tsquery AND ${tsvExpr} @@ ${tsqueryExpr})
+          OR (${tsqueryExpr} = ''::tsquery AND (
+            lower(COALESCE(p.caption, '')) LIKE '%' || $3 || '%'
+            OR lower(COALESCE(p.text_body, '')) LIKE '%' || $3 || '%'
+          ))
+        )`
+      : `(
+          (${tsqueryExpr} <> ''::tsquery AND ${tsvExpr} @@ ${tsqueryExpr})
+          OR lower(COALESCE(p.caption, '')) % $3
+          OR lower(COALESCE(p.text_body, '')) % $3
+          OR lower(COALESCE(p.caption, '')) LIKE '%' || $3 || '%'
+          OR lower(COALESCE(p.text_body, '')) LIKE '%' || $3 || '%'
+          OR EXISTS (
+            SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) pt
+            WHERE lower(TRIM(LEADING '#' FROM pt)) LIKE '%' || $3 || '%'
+          )
+        )`;
+
+    const params = [q, viewerId, normQ, limit + 1];
+    let cursorWhere = '';
+    if (cursorObj) {
+      params.push(cursorObj.score, cursorObj.id);
+      cursorWhere = `AND (sort_score < $5 OR (sort_score = $5 AND id < $6))`;
+    }
+
+    const sql = `
+      WITH ranked_posts AS (
+        SELECT
+          p.*,
+          med.media_width,
+          med.media_height,
+          med.media_duration_ms,
+          COALESCE(u.current_badge, 'new') AS creator_badge,
+          u.id AS creator_id,
+          u.name AS creator_name,
+          u.name AS creator_display_name,
+          u.username AS creator_username,
+          u.profile_pic AS creator_avatar,
+          u.identity_level AS creator_identity_level,
+          u.is_protected AS creator_is_protected,
+          EXISTS (
+            SELECT 1 FROM respects r WHERE r.post_id = p.id AND ($2::int IS NOT NULL AND r.user_id = $2::int)
+          ) AS has_respected,
+          EXISTS (
+            SELECT 1 FROM saved_posts sp WHERE sp.post_id = p.id AND ($2::int IS NOT NULL AND sp.user_id = $2::int)
+          ) AS has_saved,
+          (${sortExpr}) AS sort_score
+        FROM posts p
+        LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
+        LEFT JOIN LATERAL (
+          SELECT m.width AS media_width, m.height AS media_height, m.duration_ms AS media_duration_ms
+          FROM media m
+          WHERE m.video_url = p.video_url AND p.video_url IS NOT NULL AND m.deleted_at IS NULL
+          ORDER BY m.created_at DESC
+          LIMIT 1
+        ) med ON TRUE
+        WHERE ${matchWhere}
+          AND ${privacyWhere}
+          ${tabWhere}
+          ${dateWhere}
+          ${durationWhere}
+      )
+      SELECT *
+      FROM ranked_posts
+      WHERE 1=1
+        ${cursorWhere}
+      ORDER BY sort_score DESC, id DESC
+      LIMIT $4
+    `;
+
+    const res = await pool.query(sql, params);
+    const hasMore = res.rows.length > limit;
+    const sliced = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const posts = sliced.map((row) => {
+      const formatted = formatPost(row, { viewerId }) || {};
+      const sortScore = Number(Number(row.sort_score ?? 0).toFixed(6));
+      return {
+        ...formatted,
+        respects: formatted.totalRespects ?? parseInt(row.total_respects || 0, 10),
+        comments: formatted.comments ?? parseInt(row.comment_count || 0, 10),
+        highlight: buildHighlight(formatted.caption || formatted.text_body || '', q),
+        score: sortScore,
+      };
+    });
+
+    const lastRow = sliced[sliced.length - 1];
+    const nextCursor =
+      hasMore && lastRow ? encodeCursor(Number(lastRow.sort_score ?? 0), Number(lastRow.id)) : null;
+
+    return { posts, nextCursor, hasMore };
+  }
+
+  async function searchPeople(q, viewerId, { limit, cursorObj }) {
+    const normQ = normalizeSearchQuery(q);
+    const isFollowingExpr = `($2::int IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $2::int AND f.following_id = u.id))`;
+    const followerExpr = `(SELECT COUNT(*)::int FROM follows fc WHERE fc.following_id = u.id)`;
     const baseWhere = `
       (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+      AND (
+        u.is_protected IS NOT TRUE
+        OR ($2::int IS NOT NULL AND (u.id = $2::int OR ${isFollowingExpr}))
+      )
       AND (
         $2::int IS NULL OR (
           NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = $2::int AND ub.blocked_id = u.id)
@@ -226,41 +404,30 @@ module.exports = (pool) => {
       )
     `;
 
-    const followerExpr = `(SELECT COUNT(*)::int FROM follows fc WHERE fc.following_id = u.id)`;
-    const isFollowingExpr = `($2::int IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $2::int AND f.following_id = u.id))`;
-
-    const primarySql = `
-      SELECT
-        u.id,
-        u.username,
-        u.name,
-        u.profile_pic,
-        u.is_protected,
-        u.is_verified,
-        ${isFollowingExpr} AS is_following,
-        (
-          (
-            0.55 * ts_rank_cd(u.search_vector, websearch_to_tsquery('simple'::regconfig, $1))
-            + 0.25 * LN(1 + COALESCE(u.respect_score, 0) + ${followerExpr})
-            + 0.15 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - COALESCE(u.last_active_at, u.joined_since, NOW())))) / 3600 / 72.0))
-          )
-          * (CASE WHEN ${isFollowingExpr} THEN 1.5 ELSE 1.0 END)
-        ) AS score
-      FROM users u
-      WHERE u.search_vector @@ websearch_to_tsquery('simple'::regconfig, $1)
-        AND ${baseWhere}
-      ORDER BY score DESC, u.id DESC
-      LIMIT $3 OFFSET $4
+    const scoreExpr = `
+      (
+        0.5 * CASE
+          WHEN lower(COALESCE(u.username, '')) LIKE $3 || '%' THEN 1.0
+          WHEN lower(COALESCE(u.name, '')) LIKE $3 || '%' THEN 0.85
+          ELSE 0.0
+        END
+        + 0.35 * GREATEST(
+          similarity(lower(COALESCE(u.username, '')), $3),
+          similarity(lower(COALESCE(u.name, '')), $3)
+        )
+        + 0.15 * LEAST(1.0, LN(1 + COALESCE(u.respect_score, 0) + ${followerExpr}) / 10.0)
+      )::double precision
     `;
 
-    const primaryRes = await pool.query(primarySql, [q, viewerId, limit + 1, offset]);
-    let rows = primaryRes.rows;
+    const params = [q, viewerId, normQ, limit + 1];
+    let cursorWhere = '';
+    if (cursorObj) {
+      params.push(cursorObj.score, cursorObj.id);
+      cursorWhere = `AND (sort_score < $5 OR (sort_score = $5 AND id < $6))`;
+    }
 
-    // Typo / partial-match fallback via pg_trgm similarity() + prefix/substring
-    if (offset === 0 && rows.length < 5) {
-      const seenIds = rows.map((r) => r.id);
-      const remaining = limit + 1 - rows.length;
-      const fallbackSql = `
+    const sql = `
+      WITH ranked_people AS (
         SELECT
           u.id,
           u.username,
@@ -269,554 +436,272 @@ module.exports = (pool) => {
           u.is_protected,
           u.is_verified,
           ${isFollowingExpr} AS is_following,
-          (
-            (
-              0.55 * GREATEST(similarity(COALESCE(u.username, ''), $1), similarity(COALESCE(u.name, ''), $1), 0.1)
-              + 0.25 * LN(1 + COALESCE(u.respect_score, 0) + ${followerExpr})
-              + 0.15 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - COALESCE(u.last_active_at, u.joined_since, NOW())))) / 3600 / 72.0))
-            )
-            * (CASE WHEN ${isFollowingExpr} THEN 1.5 ELSE 1.0 END)
-          ) AS score
+          (${scoreExpr}) AS sort_score
         FROM users u
-        WHERE (u.username % $1 OR u.username ILIKE '%' || $1 || '%' OR u.name ILIKE '%' || $1 || '%')
-          AND ${baseWhere}
-          AND (cardinality($4::int[]) = 0 OR NOT (u.id = ANY($4::int[])))
-        ORDER BY similarity(COALESCE(u.username, ''), $1) DESC, score DESC, u.id DESC
-        LIMIT $3
-      `;
-      const fbRes = await pool.query(fallbackSql, [q, viewerId, remaining, seenIds]);
-      rows = rows.concat(fbRes.rows);
-    }
-
-    const hasMore = rows.length > limit;
-    const sliced = hasMore ? rows.slice(0, limit) : rows;
-    const items = sliced
-      .map((row) => ({
-        id: row.id,
-        type: 'person',
-        username: row.username || '',
-        name: row.name || '',
-        profilePic: normalizeMediaUrl(row.profile_pic),
-        avatarUrl: normalizeMediaUrl(row.profile_pic),
-        isFollowing: Boolean(row.is_following),
-        isProtected: Boolean(row.is_protected),
-        score: Number(Number(row.score || 0).toFixed(6)),
-        highlight: buildHighlight(
-          row.name ? `${row.name} (@${row.username || ''})` : `@${row.username || ''}`,
-          q
-        ),
-      }))
-      .sort((a, b) => b.score - a.score);
-
-    return { items, hasMore };
-  }
-
-  async function searchVideos(q, viewerId, interests, limit, offset) {
-    const cleanInterests = Array.isArray(interests) ? interests : [];
-    const privacyWhere = `
-      p.is_deleted = false
-      AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
-      AND (p.visibility IS NULL OR p.visibility IN ('public'))
-      AND (p.is_private IS NOT TRUE)
-      AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
-      AND (
-        u.is_protected IS NOT TRUE
-        OR ($2::int IS NOT NULL AND u.id = $2::int)
-        OR ($2::int IS NOT NULL AND EXISTS (
-          SELECT 1 FROM follows fp WHERE fp.follower_id = $2::int AND fp.following_id = u.id
-        ))
-      )
-      AND (
-        $2::int IS NULL OR (
-          NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = $2::int AND ub.blocked_id = u.id)
-          AND NOT EXISTS (SELECT 1 FROM user_blocks ub2 WHERE ub2.blocker_id = u.id AND ub2.blocked_id = $2::int)
-          AND NOT EXISTS (SELECT 1 FROM user_mutes um WHERE um.user_id = $2::int AND um.muted_id = u.id)
-        )
-      )
-    `;
-
-    const isFollowedExpr = `($2::int IS NOT NULL AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $2::int AND f.following_id = COALESCE(p.creator_id, p.user_id)))`;
-    const isInterestMatchExprPrimary = `(cardinality($5::text[]) > 0 AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) pt WHERE LOWER(pt) = ANY($5::text[])))`;
-    const isInterestMatchExprFallback = `(cardinality($4::text[]) > 0 AND EXISTS (SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) pt WHERE LOWER(pt) = ANY($4::text[])))`;
-
-    const primarySql = `
-      SELECT
-        p.id,
-        p.thumbnail_url,
-        p.image_url,
-        p.video_url,
-        p.caption,
-        p.tags,
-        p.duration_ms,
-        p.duration,
-        p.created_at,
-        p.total_respects,
-        p.comment_count,
-        p.share_count,
-        p.save_count,
-        u.id AS creator_id,
-        u.username AS creator_username,
-        u.name AS creator_name,
-        u.profile_pic AS creator_avatar,
-        (
-          (
-            0.55 * ts_rank_cd(p.search_vector, websearch_to_tsquery('simple'::regconfig, $1))
-            + 0.25 * LN(1 + (
-                COALESCE(p.total_respects, 0)
-              + 2 * COALESCE(p.comment_count, 0)
-              + 3 * COALESCE(p.share_count, 0)
-              + 2.5 * COALESCE(p.save_count, 0)
-            ))
-            + 0.15 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - p.created_at))) / 3600 / 72.0))
-          )
-          * (CASE WHEN ${isFollowedExpr} THEN 1.5 ELSE 1.0 END)
-          * (CASE WHEN ${isInterestMatchExprPrimary} THEN 1.3 ELSE 1.0 END)
-        ) AS score
-      FROM posts p
-      LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
-      WHERE p.search_vector @@ websearch_to_tsquery('simple'::regconfig, $1)
-        AND ${privacyWhere}
-      ORDER BY score DESC, p.created_at DESC
-      LIMIT $3 OFFSET $4
-    `;
-
-    const primaryRes = await pool.query(primarySql, [q, viewerId, limit + 1, offset, cleanInterests]);
-    let rows = primaryRes.rows;
-
-    // Typo fallback: if videos return < 5 rows, query similarity() via pg_trgm + caption/tags match
-    if (offset === 0 && rows.length < 5) {
-      const seenIds = rows.map((r) => r.id);
-      const remaining = limit + 1 - rows.length;
-      const fallbackSql = `
-        SELECT
-          p.id,
-          p.thumbnail_url,
-          p.image_url,
-          p.video_url,
-          p.caption,
-          p.tags,
-          p.duration_ms,
-          p.duration,
-          p.created_at,
-          p.total_respects,
-          p.comment_count,
-          p.share_count,
-          p.save_count,
-          u.id AS creator_id,
-          u.username AS creator_username,
-          u.name AS creator_name,
-          u.profile_pic AS creator_avatar,
-          (
-            (
-              0.55 * GREATEST(similarity(COALESCE(p.caption, ''), $1), 0.1)
-              + 0.25 * LN(1 + (
-                  COALESCE(p.total_respects, 0)
-                + 2 * COALESCE(p.comment_count, 0)
-                + 3 * COALESCE(p.share_count, 0)
-                + 2.5 * COALESCE(p.save_count, 0)
-              ))
-              + 0.15 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - p.created_at))) / 3600 / 72.0))
-            )
-            * (CASE WHEN ${isFollowedExpr} THEN 1.5 ELSE 1.0 END)
-            * (CASE WHEN ${isInterestMatchExprFallback} THEN 1.3 ELSE 1.0 END)
-          ) AS score
-        FROM posts p
-        LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
         WHERE (
-            p.caption % $1
-            OR p.caption ILIKE '%' || $1 || '%'
-            OR EXISTS (
-              SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) pt WHERE pt ILIKE '%' || $1 || '%'
-            )
+            (websearch_to_tsquery('simple'::regconfig, $1) <> ''::tsquery AND u.search_vector @@ websearch_to_tsquery('simple'::regconfig, $1))
+            OR lower(COALESCE(u.username, '')) LIKE '%' || $3 || '%'
+            OR lower(COALESCE(u.name, '')) LIKE '%' || $3 || '%'
+            OR similarity(lower(COALESCE(u.username, '')), $3) >= 0.25
+            OR similarity(lower(COALESCE(u.name, '')), $3) >= 0.25
           )
-          AND ${privacyWhere}
-          AND (cardinality($5::int[]) = 0 OR NOT (p.id = ANY($5::int[])))
-        ORDER BY similarity(COALESCE(p.caption, ''), $1) DESC, score DESC, p.created_at DESC
-        LIMIT $3
-      `;
-      const fbRes = await pool.query(fallbackSql, [q, viewerId, remaining, cleanInterests, seenIds]);
-      rows = rows.concat(fbRes.rows);
-    }
-
-    const hasMore = rows.length > limit;
-    const sliced = hasMore ? rows.slice(0, limit) : rows;
-    const items = sliced
-      .map((row) => ({
-        id: row.id,
-        type: 'video',
-        thumbnailUrl: normalizeMediaUrl(row.thumbnail_url),
-        thumbnail_url: normalizeMediaUrl(row.thumbnail_url),
-        imageUrl: normalizeMediaUrl(row.image_url),
-        thumbnail: normalizeMediaUrl(row.thumbnail_url || row.image_url),
-        videoUrl: normalizeMediaUrl(row.video_url),
-        caption: row.caption || '',
-        tags: Array.isArray(row.tags) ? row.tags : [],
-        durationMs: row.duration_ms != null ? Number(row.duration_ms) : (row.duration != null ? Number(row.duration) * 1000 : null),
-        createdAt: row.created_at,
-        creator: {
-          id: row.creator_id,
-          username: row.creator_username || '',
-          avatarUrl: normalizeMediaUrl(row.creator_avatar),
-        },
-        respects: parseInt(row.total_respects || 0, 10),
-        comments: parseInt(row.comment_count || 0, 10),
-        shares: parseInt(row.share_count || 0, 10),
-        saves: parseInt(row.save_count || 0, 10),
-        score: Number(Number(row.score || 0).toFixed(6)),
-        highlight: buildHighlight(row.caption || '', q),
-      }))
-      .sort((a, b) => b.score - a.score);
-
-    return { items, hasMore };
-  }
-
-  async function searchTags(q, viewerId, limit, offset) {
-    const sql = `
-      SELECT
-        TRIM(LEADING '#' FROM t) AS name,
-        COUNT(*)::int AS post_count
-      FROM posts p
-      LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
-      CROSS JOIN LATERAL unnest(p.tags) AS t
-      WHERE t ILIKE '%' || $1 || '%'
-        AND p.is_deleted = false
-        AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
-        AND (p.visibility IS NULL OR p.visibility IN ('public'))
-        AND (p.is_private IS NOT TRUE)
-        AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
-        AND (
-          u.is_protected IS NOT TRUE
-          OR ($2::int IS NOT NULL AND u.id = $2::int)
-          OR ($2::int IS NOT NULL AND EXISTS (
-            SELECT 1 FROM follows fp WHERE fp.follower_id = $2::int AND fp.following_id = u.id
-          ))
-        )
-      GROUP BY TRIM(LEADING '#' FROM t)
-      ORDER BY post_count DESC, name ASC
-      LIMIT $3 OFFSET $4
+          AND ${baseWhere}
+      )
+      SELECT *
+      FROM ranked_people
+      WHERE 1=1
+        ${cursorWhere}
+      ORDER BY sort_score DESC, id DESC
+      LIMIT $4
     `;
 
-    const res = await pool.query(sql, [q, viewerId, limit + 1, offset]);
+    const res = await pool.query(sql, params);
     const hasMore = res.rows.length > limit;
     const sliced = hasMore ? res.rows.slice(0, limit) : res.rows;
-    const items = sliced.map((row) => ({
+    const people = sliced.map((row) => ({
+      id: row.id,
+      type: 'person',
+      username: row.username || '',
+      displayName: row.name || '',
+      name: row.name || '',
+      avatar: normalizeMediaUrl(row.profile_pic),
+      avatarUrl: normalizeMediaUrl(row.profile_pic),
+      profilePic: normalizeMediaUrl(row.profile_pic),
+      verified: Boolean(row.is_verified),
+      isVerified: Boolean(row.is_verified),
+      isProtected: Boolean(row.is_protected),
+      isFollowing: Boolean(row.is_following),
+      score: Number(Number(row.sort_score ?? 0).toFixed(6)),
+      highlight: buildHighlight(
+        row.name ? `${row.name} (@${row.username || ''})` : `@${row.username || ''}`,
+        q
+      ),
+    }));
+
+    const lastRow = sliced[sliced.length - 1];
+    const nextCursor =
+      hasMore && lastRow ? encodeCursor(Number(lastRow.sort_score ?? 0), Number(lastRow.id)) : null;
+
+    return { people, nextCursor, hasMore };
+  }
+
+  async function searchTags(q, viewerId, { limit, offset = 0 }) {
+    const normQ = normalizeSearchQuery(q).replace(/^#+/, '');
+    const privacyWhere = buildPostVisibilityWhere('$2');
+    const sql = `
+      SELECT
+        TRIM(LEADING '#' FROM pt) AS name,
+        COUNT(*)::int AS count
+      FROM posts p
+      LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
+      CROSS JOIN LATERAL unnest(p.tags) AS pt
+      WHERE lower(TRIM(LEADING '#' FROM pt)) LIKE '%' || $1 || '%'
+        AND ${privacyWhere}
+      GROUP BY TRIM(LEADING '#' FROM pt)
+      ORDER BY (lower(TRIM(LEADING '#' FROM pt)) LIKE $1 || '%') DESC, count DESC, name ASC
+      LIMIT $3 OFFSET $4
+    `;
+    const res = await pool.query(sql, [normQ, viewerId, limit + 1, offset]);
+    const hasMore = res.rows.length > limit;
+    const sliced = hasMore ? res.rows.slice(0, limit) : res.rows;
+    const tags = sliced.map((row) => ({
       id: row.name,
       type: 'tag',
       name: row.name,
-      postCount: parseInt(row.post_count || 0, 10),
-      score: parseInt(row.post_count || 0, 10),
+      count: parseInt(row.count || 0, 10),
+      postCount: parseInt(row.count || 0, 10),
       highlight: buildHighlight(`#${row.name}`, q),
     }));
-
-    return { items, hasMore };
+    return { tags, hasMore };
   }
 
-  async function searchAudio(q, limit, offset) {
-    const primaryAudiosSql = `
-      SELECT
-        a.id,
-        a.name,
-        a.artist AS artist_or_creator,
-        COALESCE(a.usage_count, 0)::int AS usage_count,
-        a.thumbnail_url AS cover_url,
-        (
-          0.55 * ts_rank_cd(a.search_vector, websearch_to_tsquery('simple'::regconfig, $1))
-          + 0.25 * LN(1 + COALESCE(a.usage_count, 0))
-          + 0.15 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - a.created_at))) / 3600 / 72.0))
-        ) AS score
-      FROM audios a
-      WHERE a.search_vector @@ websearch_to_tsquery('simple'::regconfig, $1)
-      ORDER BY score DESC, a.usage_count DESC
-      LIMIT $2 OFFSET $3
-    `;
-
-    const audiosRes = await pool.query(primaryAudiosSql, [q, limit + 1, offset]);
-    let rows = audiosRes.rows;
-
-    if (offset === 0 && rows.length === 0) {
-      const audiosFallbackSql = `
-        SELECT
-          a.id,
-          a.name,
-          a.artist AS artist_or_creator,
-          COALESCE(a.usage_count, 0)::int AS usage_count,
-          a.thumbnail_url AS cover_url,
-          (
-            0.55 * GREATEST(similarity(COALESCE(a.name, ''), $1), 0.1)
-            + 0.25 * LN(1 + COALESCE(a.usage_count, 0))
-            + 0.15 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - a.created_at))) / 3600 / 72.0))
-          ) AS score
-        FROM audios a
-        WHERE a.name % $1 OR a.name ILIKE '%' || $1 || '%' OR a.artist ILIKE '%' || $1 || '%'
-        ORDER BY score DESC, a.usage_count DESC
-        LIMIT $2
-      `;
-      const fbAudios = await pool.query(audiosFallbackSql, [q, limit + 1]);
-      rows = fbAudios.rows;
-    }
-
-    // Fall back to secondary `audio` table only if `audios` yielded 0 matching rows
-    if (rows.length === 0) {
-      const secondarySql = `
-        SELECT
-          a.id,
-          a.name,
-          a.creator_name AS artist_or_creator,
-          COALESCE(a.total_views, 0)::int AS usage_count,
-          NULL::text AS cover_url,
-          (
-            0.55 * GREATEST(
-              ts_rank_cd(a.search_vector, websearch_to_tsquery('simple'::regconfig, $1)),
-              similarity(COALESCE(a.name, ''), $1)
-            )
-            + 0.25 * LN(1 + COALESCE(a.total_views, 0))
-            + 0.15 * (1.0 / (1.0 + GREATEST(0, EXTRACT(EPOCH FROM (NOW() - a.created_at))) / 3600 / 72.0))
-          ) AS score
-        FROM audio a
-        WHERE a.search_vector @@ websearch_to_tsquery('simple'::regconfig, $1)
-           OR a.name % $1
-           OR a.name ILIKE '%' || $1 || '%'
-        ORDER BY score DESC, a.total_views DESC
-        LIMIT $2 OFFSET $3
-      `;
-      const secRes = await pool.query(secondarySql, [q, limit + 1, offset]);
-      rows = secRes.rows;
-    }
-
-    const hasMore = rows.length > limit;
-    const sliced = hasMore ? rows.slice(0, limit) : rows;
-    const items = sliced.map((row) => ({
-      id: row.id,
-      type: 'audio',
-      name: row.name || '',
-      artistOrCreator: row.artist_or_creator || '',
-      usageCount: parseInt(row.usage_count || 0, 10),
-      coverUrl: normalizeMediaUrl(row.cover_url),
-      score: Number(Number(row.score || 0).toFixed(6)),
-      highlight: buildHighlight(row.name || '', q),
-    }));
-
-    return { items, hasMore };
-  }
-
-  async function findDidYouMean(q) {
+  async function findDidYouMean(q, viewerId) {
+    const normQ = normalizeSearchQuery(q);
+    if (normQ.length < 2) return null;
     try {
       const res = await pool.query(
-        `SELECT term, sim FROM (
-           SELECT username AS term, similarity(username, $1) AS sim
-           FROM users
-           WHERE username IS NOT NULL
-             AND (account_status IS NULL OR account_status = 'ACTIVE')
-             AND similarity(username, $1) > 0.3
+        `SELECT term, kind, sim FROM (
+           SELECT u.username AS term, 'person' AS kind, similarity(lower(u.username), $1) AS sim
+           FROM users u
+           WHERE u.username IS NOT NULL
+             AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+             AND u.is_protected IS NOT TRUE
+             AND (
+               $2::int IS NULL OR (
+                 NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = $2::int AND ub.blocked_id = u.id)
+                 AND NOT EXISTS (SELECT 1 FROM user_blocks ub2 WHERE ub2.blocker_id = u.id AND ub2.blocked_id = $2::int)
+               )
+             )
+             AND similarity(lower(u.username), $1) > 0.4
            UNION ALL
-           SELECT name AS term, similarity(name, $1) AS sim
-           FROM audios
-           WHERE name IS NOT NULL AND similarity(name, $1) > 0.3
-           UNION ALL
-           SELECT name AS term, similarity(name, $1) AS sim
-           FROM audio
-           WHERE name IS NOT NULL AND similarity(name, $1) > 0.3
+           SELECT t.name AS term, 'tag' AS kind, similarity(lower(t.name), $1) AS sim
+           FROM (
+             SELECT DISTINCT TRIM(LEADING '#' FROM pt) AS name
+             FROM posts p
+             CROSS JOIN LATERAL unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
+             WHERE p.is_deleted = false AND (p.is_private IS NOT TRUE)
+             LIMIT 500
+           ) t
+           WHERE similarity(lower(t.name), $1) > 0.4
          ) candidates
-         ORDER BY sim DESC
+         ORDER BY sim DESC, length(term) ASC
          LIMIT 1`,
-        [q]
+        [normQ, viewerId]
       );
-      return res.rows.length > 0 ? res.rows[0].term : null;
-    } catch (_) {
+      if (res.rows.length > 0 && Number(res.rows[0].sim || 0) > 0.4) {
+        return res.rows[0].term;
+      }
+      return null;
+    } catch {
       return null;
     }
   }
 
   /*
-   * GET /api/search?q=&scope=all|people|videos|tags|audio&page=1&limit=20
-   * Unified ranked full-text search across People, Videos, Tags, Audio.
-   */
-  router.get('/', async (req, res) => {
-    applyPrivateNoStore(res);
-    const ip = getClientIp(req);
-    if (!checkIpRateLimit(ip)) {
-      return res.status(429).json({
-        error: 'Too many search requests. Please slow down.',
-      });
-    }
-
-    const rawQ = typeof req.query.q === 'string' ? req.query.q : '';
-    const trimmed = rawQ.trim();
-    if (trimmed.length < 2) {
-      return res.status(400).json({
-        error: 'Search query must be at least 2 characters.',
-      });
-    }
-    const q = trimmed.slice(0, 80);
-
-    const rawScope = typeof req.query.scope === 'string' ? req.query.scope.trim().toLowerCase() : 'all';
-    const scope = VALID_SCOPES.has(rawScope) ? rawScope : 'all';
-
-    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
-    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
-    const offset = (page - 1) * limit;
-
-    try {
-      const { viewerId, interests } = await resolveOptionalViewer(req);
-
-      let results = [];
-      let hasMore = false;
-      let emptyScopes = [];
-
-      if (scope === 'all') {
-        const [pRes, vRes, tRes, aRes] = await Promise.all([
-          searchPeople(q, viewerId, 6, 0),
-          searchVideos(q, viewerId, interests, 6, 0),
-          searchTags(q, viewerId, 4, 0),
-          searchAudio(q, 4, 0),
-        ]);
-
-        results = interleaveResults({
-          people: pRes.items,
-          videos: vRes.items,
-          tags: tRes.items,
-          audio: aRes.items,
-        });
-
-        if (results.length > 0) {
-          if (pRes.items.length === 0) emptyScopes.push('people');
-          if (vRes.items.length === 0) emptyScopes.push('videos');
-          if (tRes.items.length === 0) emptyScopes.push('tags');
-          if (aRes.items.length === 0) emptyScopes.push('audio');
-        }
-        hasMore = false;
-      } else if (scope === 'people') {
-        const pRes = await searchPeople(q, viewerId, limit, offset);
-        results = pRes.items;
-        hasMore = pRes.hasMore;
-      } else if (scope === 'videos') {
-        const vRes = await searchVideos(q, viewerId, interests, limit, offset);
-        results = vRes.items;
-        hasMore = vRes.hasMore;
-      } else if (scope === 'tags') {
-        const tRes = await searchTags(q, viewerId, limit, offset);
-        results = tRes.items;
-        hasMore = tRes.hasMore;
-      } else if (scope === 'audio') {
-        const aRes = await searchAudio(q, limit, offset);
-        results = aRes.items;
-        hasMore = aRes.hasMore;
-      }
-
-      const total = results.length;
-      const suggestion = total === 0 ? await findDidYouMean(q) : null;
-
-      let queryId = null;
-      try {
-        const logRes = await pool.query(
-          `INSERT INTO search_queries (user_id, query, scope, result_count)
-           VALUES ($1, $2, $3, $4)
-           RETURNING id`,
-          [viewerId, q, scope, total]
-        );
-        if (logRes.rows[0]?.id != null) {
-          queryId = Number(logRes.rows[0].id);
-        }
-      } catch (_) {
-        // Logging failure must never break search
-      }
-
-      return res.json({
-        results,
-        page,
-        hasMore,
-        total,
-        queryId,
-        suggestion,
-        emptyScopes,
-      });
-    } catch (err) {
-      console.error('Unified search error:', err.message);
-      return res.status(500).json({ error: 'Search failed. Please try again.' });
-    }
-  });
-
-  /*
-   * GET /api/search/suggest?q=
-   * Prefix autocomplete (top 8 across users, audios, audio) ordered by popularity.
-   * 5-min in-memory cache per prefix. Returns [{ type, label, value }].
+   * GET /api/search/suggest?q=&limit=8
+   * Auth optional. Rate limit 60/min per IP. Cache 60s per normalized q.
+   * Returns { q, people:[{id,username,displayName,avatar,verified}], tags:[{name,count}], queries:[string] }
    */
   router.get('/suggest', async (req, res) => {
+    applyPrivateNoStore(res);
     const ip = getClientIp(req);
-    if (!checkIpRateLimit(ip)) {
-      return res.status(429).json({ error: 'Too many search requests. Please slow down.' });
+    if (!checkSuggestIpLimit(ip)) {
+      return res.status(429).json({ error: 'Too many search suggestions requests. Please slow down.' });
     }
 
-    const q = (typeof req.query.q === 'string' ? req.query.q : '').trim().slice(0, 80);
-    if (q.length < 1) {
-      return res.json([]);
+    const q = preserveScriptQuery(req.query.q);
+    const normQ = normalizeSearchQuery(q);
+    if (q.length < 2) {
+      return res.status(200).json({ q, people: [], tags: [], queries: [] });
     }
 
-    const cacheKey = q.toLowerCase();
-    const cached = suggestCache.get(cacheKey);
-    if (cached && cached.expiresAt > Date.now()) {
-      return res.json(cached.data);
-    }
+    const maxLimit = Math.min(15, Math.max(1, parseInt(req.query.limit, 10) || 8));
+    const viewer = await resolveOptionalViewer(req, pool);
+    const viewerId = viewer?.userId ?? null;
+
+    const cachedBase = suggestCache.get(normQ);
+    let baseData = cachedBase && cachedBase.expiresAt > Date.now() ? cachedBase.data : null;
 
     try {
-      const prefix = `${q}%`;
-      const [usersRes, audiosRes, audioRes] = await Promise.all([
-        pool.query(
-          `SELECT u.username, u.name, COUNT(f.id)::int AS pop
-           FROM users u
-           LEFT JOIN follows f ON f.following_id = u.id
-           WHERE (u.username ILIKE $1 OR u.name ILIKE $1)
-             AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
-           GROUP BY u.id, u.username, u.name
-           ORDER BY pop DESC, u.id DESC
-           LIMIT 8`,
-          [prefix]
-        ),
-        pool.query(
-          `SELECT name, COALESCE(usage_count, 0)::int AS pop
-           FROM audios
-           WHERE name ILIKE $1
-           ORDER BY usage_count DESC NULLS LAST, id DESC
-           LIMIT 4`,
-          [prefix]
-        ).catch(() => ({ rows: [] })),
-        pool.query(
-          `SELECT name, COALESCE(total_views, 0)::int AS pop
-           FROM audio
-           WHERE name ILIKE $1
-           ORDER BY total_views DESC NULLS LAST, id DESC
-           LIMIT 4`,
-          [prefix]
-        ).catch(() => ({ rows: [] })),
-      ]);
+      if (!baseData) {
+        const cleanTagPrefix = normQ.replace(/^#+/, '');
+        const [peopleRes, tagsRes, popRes] = await Promise.all([
+          pool.query(
+            `SELECT
+               u.id,
+               u.username,
+               u.name,
+               u.profile_pic,
+               u.is_verified,
+               (lower(COALESCE(u.username, '')) LIKE $1 || '%') AS is_prefix,
+               GREATEST(
+                 similarity(lower(COALESCE(u.username, '')), $1),
+                 similarity(lower(COALESCE(u.name, '')), $1)
+               ) AS sim
+             FROM users u
+             WHERE (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+               AND u.is_protected IS NOT TRUE
+               AND (
+                 lower(COALESCE(u.username, '')) LIKE $1 || '%'
+                 OR lower(COALESCE(u.name, '')) LIKE $1 || '%'
+                 OR similarity(lower(COALESCE(u.username, '')), $1) >= 0.3
+                 OR similarity(lower(COALESCE(u.name, '')), $1) >= 0.3
+               )
+             ORDER BY is_prefix DESC, sim DESC, u.id DESC
+             LIMIT 6`,
+            [normQ]
+          ),
+          pool.query(
+            `SELECT
+               TRIM(LEADING '#' FROM pt) AS name,
+               COUNT(*)::int AS count
+             FROM posts p
+             LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
+             CROSS JOIN LATERAL unnest(p.tags) AS pt
+             WHERE lower(TRIM(LEADING '#' FROM pt)) LIKE $1 || '%'
+               AND p.is_deleted = false
+               AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
+               AND (p.status IS NULL OR LOWER(p.status) = 'ready')
+               AND (p.visibility IS NULL OR LOWER(p.visibility) = 'public')
+               AND (p.is_private IS NOT TRUE)
+               AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+               AND (u.is_protected IS NOT TRUE)
+             GROUP BY TRIM(LEADING '#' FROM pt)
+             ORDER BY count DESC, name ASC
+             LIMIT 3`,
+            [cleanTagPrefix]
+          ).catch(() => ({ rows: [] })),
+          pool.query(
+            `SELECT MIN(q) AS term, COUNT(*)::int AS cnt
+             FROM search_log
+             WHERE normalized_q LIKE '%' || $1 || '%'
+               AND created_at >= NOW() - INTERVAL '30 days'
+             GROUP BY normalized_q
+             ORDER BY cnt DESC, term ASC
+             LIMIT 4`,
+            [normQ]
+          ).catch(() => ({ rows: [] })),
+        ]);
 
-      const combined = [
-        ...usersRes.rows.map((r) => ({
-          type: 'person',
-          label: r.name ? `${r.name} (@${r.username})` : `@${r.username}`,
-          value: r.username || r.name || '',
-          pop: Number(r.pop || 0),
-        })),
-        ...audiosRes.rows.map((r) => ({
-          type: 'audio',
-          label: r.name,
-          value: r.name,
-          pop: Number(r.pop || 0),
-        })),
-        ...audioRes.rows.map((r) => ({
-          type: 'audio',
-          label: r.name,
-          value: r.name,
-          pop: Number(r.pop || 0),
-        })),
-      ]
-        .filter((item) => item.value)
-        .sort((a, b) => b.pop - a.pop)
-        .slice(0, 8)
-        .map(({ type, label, value }) => ({ type, label, value }));
+        baseData = {
+          people: peopleRes.rows.map((r) => ({
+            id: r.id,
+            username: r.username || '',
+            displayName: r.name || '',
+            avatar: normalizeMediaUrl(r.profile_pic),
+            verified: Boolean(r.is_verified),
+          })),
+          tags: tagsRes.rows.slice(0, 3).map((r) => ({
+            name: r.name,
+            count: parseInt(r.count || 0, 10),
+          })),
+          popularQueries: popRes.rows.map((r) => r.term).filter(Boolean),
+        };
+        suggestCache.set(normQ, { data: baseData, expiresAt: Date.now() + SUGGEST_CACHE_TTL_MS });
+      }
 
-      suggestCache.set(cacheKey, { data: combined, expiresAt: Date.now() + SUGGEST_CACHE_TTL_MS });
-      return res.json(combined);
+      let people = baseData.people;
+      let userRecent = [];
+      if (viewerId != null) {
+        const [blkRes, recRes] = await Promise.all([
+          pool.query(
+            `SELECT blocked_id AS uid FROM user_blocks WHERE blocker_id = $1
+             UNION
+             SELECT blocker_id AS uid FROM user_blocks WHERE blocked_id = $1
+             UNION
+             SELECT muted_id AS uid FROM user_mutes WHERE user_id = $1`,
+            [viewerId]
+          ).catch(() => ({ rows: [] })),
+          pool.query(
+            `SELECT DISTINCT q
+             FROM user_recent_searches
+             WHERE user_id = $1 AND normalized_q LIKE '%' || $2 || '%'
+             ORDER BY q ASC
+             LIMIT 2`,
+            [viewerId, normQ]
+          ).catch(() => ({ rows: [] })),
+        ]);
+        const blockedSet = new Set(blkRes.rows.map((r) => String(r.uid)));
+        people = people.filter((p) => !blockedSet.has(String(p.id)));
+        userRecent = recRes.rows.map((r) => r.q).filter(Boolean);
+      }
+
+      const seenQ = new Set();
+      const queries = [];
+      for (const item of [...userRecent, ...(baseData.popularQueries || [])]) {
+        const key = String(item || '').trim().toLowerCase();
+        if (!key || seenQ.has(key)) continue;
+        seenQ.add(key);
+        queries.push(String(item).trim());
+        if (queries.length >= 2) break;
+      }
+
+      return res.status(200).json({
+        q,
+        people: people.slice(0, Math.min(3, maxLimit)),
+        tags: baseData.tags.slice(0, Math.min(3, maxLimit)),
+        queries: queries.slice(0, 2),
+      });
     } catch (err) {
       console.error('Search suggest error:', err.message);
       return res.status(500).json({ error: 'Failed to load suggestions.' });
@@ -824,39 +709,156 @@ module.exports = (pool) => {
   });
 
   /*
-   * GET /api/search/trending
-   * Top 8 lower(query) from search_queries in last 7 days, count DESC.
-   * 10-min cache. Returns [{ query, count }].
+   * GET /api/search/recent (auth) - last 10 searches for this user
+   */
+  router.get('/recent', authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const result = await pool.query(
+        `SELECT q, normalized_q, updated_at
+         FROM user_recent_searches
+         WHERE user_id = $1
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 10`,
+        [userId]
+      );
+      return res.json({
+        recent: result.rows.map((r) => r.q),
+        items: result.rows,
+      });
+    } catch (err) {
+      console.error('GET /search/recent error:', err.message);
+      return res.status(500).json({ error: 'Failed to load recent searches.' });
+    }
+  });
+
+  /*
+   * POST /api/search/recent (auth) - { q } upsert, dedupe case-insensitively, cap 10
+   */
+  router.post('/recent', authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const q = preserveScriptQuery(req.body?.q);
+      const normQ = normalizeSearchQuery(q);
+      if (!q || normQ.length < 1) {
+        return res.status(400).json({ error: 'Valid search query required.' });
+      }
+
+      await pool.query(
+        `INSERT INTO user_recent_searches (user_id, q, normalized_q, updated_at)
+         VALUES ($1, $2, $3, NOW())
+         ON CONFLICT (user_id, normalized_q)
+         DO UPDATE SET q = EXCLUDED.q, updated_at = NOW()`,
+        [userId, q, normQ]
+      );
+
+      await pool.query(
+        `DELETE FROM user_recent_searches
+         WHERE user_id = $1
+           AND id NOT IN (
+             SELECT id FROM user_recent_searches
+             WHERE user_id = $1
+             ORDER BY updated_at DESC, id DESC
+             LIMIT 10
+           )`,
+        [userId]
+      );
+
+      const listRes = await pool.query(
+        `SELECT q, normalized_q, updated_at
+         FROM user_recent_searches
+         WHERE user_id = $1
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 10`,
+        [userId]
+      );
+
+      return res.json({
+        ok: true,
+        recent: listRes.rows.map((r) => r.q),
+        items: listRes.rows,
+      });
+    } catch (err) {
+      console.error('POST /search/recent error:', err.message);
+      return res.status(500).json({ error: 'Failed to save recent search.' });
+    }
+  });
+
+  /*
+   * DELETE /api/search/recent (auth) - clear all or single ?q=
+   */
+  router.delete('/recent', authMiddleware, async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const viewer = getViewerFromReq(req);
+      const userId = viewer.userId;
+      const targetNorm = normalizeSearchQuery(req.query?.q);
+      if (targetNorm) {
+        await pool.query(
+          `DELETE FROM user_recent_searches WHERE user_id = $1 AND normalized_q = $2`,
+          [userId, targetNorm]
+        );
+      } else {
+        await pool.query(`DELETE FROM user_recent_searches WHERE user_id = $1`, [userId]);
+      }
+
+      const listRes = await pool.query(
+        `SELECT q, normalized_q, updated_at
+         FROM user_recent_searches
+         WHERE user_id = $1
+         ORDER BY updated_at DESC, id DESC
+         LIMIT 10`,
+        [userId]
+      );
+
+      return res.json({
+        ok: true,
+        recent: listRes.rows.map((r) => r.q),
+        items: listRes.rows,
+      });
+    } catch (err) {
+      console.error('DELETE /search/recent error:', err.message);
+      return res.status(500).json({ error: 'Failed to clear recent searches.' });
+    }
+  });
+
+  /*
+   * GET /api/search/trending - top 10 search terms in last 7 days from search_log (no PII)
    */
   router.get('/trending', async (req, res) => {
     const ip = getClientIp(req);
-    if (!checkIpRateLimit(ip)) {
+    if (!checkSuggestIpLimit(ip)) {
       return res.status(429).json({ error: 'Too many search requests. Please slow down.' });
     }
 
     if (trendingCache && trendingCache.expiresAt > Date.now()) {
-      return res.json(trendingCache.data);
+      return res.json({ trending: trendingCache.data });
     }
 
     try {
       const result = await pool.query(
-        `SELECT LOWER(query) AS query, COUNT(*)::int AS count
-         FROM search_queries
+        `SELECT MIN(q) AS q, normalized_q, COUNT(*)::int AS count
+         FROM search_log
          WHERE created_at >= NOW() - INTERVAL '7 days'
-           AND query IS NOT NULL
-           AND LENGTH(TRIM(query)) >= 2
-         GROUP BY LOWER(query)
-         ORDER BY count DESC, query ASC
-         LIMIT 8`
+           AND q IS NOT NULL
+           AND LENGTH(TRIM(q)) >= 2
+         GROUP BY normalized_q
+         ORDER BY count DESC, normalized_q ASC
+         LIMIT 10`
       );
 
       const list = result.rows.map((row) => ({
-        query: row.query,
+        q: row.q,
+        query: row.q,
         count: parseInt(row.count || 0, 10),
       }));
 
       trendingCache = { data: list, expiresAt: Date.now() + TRENDING_CACHE_TTL_MS };
-      return res.json(list);
+      return res.json({ trending: list });
     } catch (err) {
       console.error('Trending search error:', err.message);
       return res.status(500).json({ error: 'Failed to load trending searches.' });
@@ -864,30 +866,114 @@ module.exports = (pool) => {
   });
 
   /*
-   * POST /api/search/click
-   * Body { queryId, clickedId }. Fire-and-forget click tracking. No PII.
+   * GET /api/search?q=&tab=&sort=&date=&duration=&cursor=&limit=
+   * Auth optional. Rate limit 30/min per IP.
    */
-  router.post('/click', (req, res) => {
-    const queryId = parseInt(req.body?.queryId, 10);
-    const rawClicked = req.body?.clickedId;
-    const clickedId = parseInt(rawClicked, 10);
-
-    if (!Number.isInteger(queryId) || queryId <= 0) {
-      return res.status(400).json({ error: 'Valid queryId required' });
+  router.get('/', async (req, res) => {
+    applyPrivateNoStore(res);
+    const ip = getClientIp(req);
+    if (!checkSearchIpLimit(ip)) {
+      return res.status(429).json({
+        error: 'Too many search requests. Please slow down.',
+      });
     }
 
-    if (Number.isInteger(clickedId) && clickedId > 0) {
-      pool.query(
-        'UPDATE search_queries SET clicked_id = $2 WHERE id = $1',
-        [queryId, clickedId]
-      ).catch(() => {});
+    const q = preserveScriptQuery(req.query.q);
+    if (q.length < 2) {
+      return res.status(400).json({
+        error: 'Search query must be at least 2 characters.',
+      });
     }
 
+    const rawTab = String(req.query.tab || req.query.scope || 'all').trim().toLowerCase();
+    const mappedTab = TAB_ALIASES[rawTab] || rawTab;
+    const tab = VALID_TABS.has(mappedTab) ? mappedTab : 'all';
+
+    const rawSort = String(req.query.sort || 'relevance').trim().toLowerCase();
+    const sort = VALID_SORTS.has(rawSort) ? rawSort : 'relevance';
+
+    const rawDate = String(req.query.date || 'any').trim().toLowerCase();
+    const date = VALID_DATES.has(rawDate) ? rawDate : 'any';
+
+    const rawDuration = String(req.query.duration || 'any').trim().toLowerCase();
+    const duration = VALID_DURATIONS.has(rawDuration) ? rawDuration : 'any';
+
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const cursorObj = decodeCursor(req.query.cursor);
+
+    try {
+      const viewer = await resolveOptionalViewer(req, pool);
+      const viewerId = viewer?.userId ?? null;
+
+      let posts = [];
+      let people = [];
+      let tags = [];
+      let nextCursor = null;
+
+      if (tab === 'all') {
+        const [pPostRes, pPeopleRes, pTagsRes] = await Promise.all([
+          searchPosts(q, viewerId, { tab: 'all', sort, date, duration, limit, cursorObj }),
+          cursorObj ? Promise.resolve({ people: [] }) : searchPeople(q, viewerId, { limit: 5, cursorObj: null }),
+          cursorObj ? Promise.resolve({ tags: [] }) : searchTags(q, viewerId, { limit: 5, offset: 0 }),
+        ]);
+        posts = pPostRes.posts;
+        people = pPeopleRes.people;
+        tags = pTagsRes.tags;
+        nextCursor = pPostRes.nextCursor;
+      } else if (tab === 'people') {
+        const pPeopleRes = await searchPeople(q, viewerId, { limit, cursorObj });
+        people = pPeopleRes.people;
+        nextCursor = pPeopleRes.nextCursor;
+      } else if (tab === 'tags') {
+        const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+        const tRes = await searchTags(q, viewerId, { limit, offset: (pageNum - 1) * limit });
+        tags = tRes.tags;
+        nextCursor = tRes.hasMore ? encodeCursor(tags.length, pageNum + 1) : null;
+      } else {
+        const pPostRes = await searchPosts(q, viewerId, { tab, sort, date, duration, limit, cursorObj });
+        posts = pPostRes.posts;
+        nextCursor = pPostRes.nextCursor;
+      }
+
+      const total = posts.length + people.length + tags.length;
+      const didYouMean = total === 0 && !cursorObj ? await findDidYouMean(q, viewerId) : null;
+
+      if (!cursorObj) {
+        const normQ = normalizeSearchQuery(q);
+        pool.query(
+          `INSERT INTO search_log (user_id, q, normalized_q, created_at)
+           VALUES ($1, $2, $3, NOW())`,
+          [viewerId, q, normQ]
+        ).catch(() => {});
+      }
+
+      return res.json({
+        q,
+        tab,
+        sort,
+        total,
+        nextCursor,
+        posts,
+        people,
+        tags,
+        didYouMean,
+        suggestion: didYouMean,
+      });
+    } catch (err) {
+      console.error('Search error:', err.message);
+      return res.status(500).json({ error: 'Search failed. Please try again.' });
+    }
+  });
+
+  /*
+   * POST /api/search/click (telemetry-safe no-PII click tracking)
+   */
+  router.post('/click', (_req, res) => {
     return res.status(200).json({ ok: true });
   });
 
   /* ============================================================================
-   * Legacy sub-endpoints (kept intact for existing tests & backwards callers)
+   * Legacy sub-endpoints (kept for backwards compatibility)
    * ============================================================================ */
 
   const formatUser = (row, viewer = { userId: null, isPrivileged: false }) => {
@@ -923,13 +1009,6 @@ module.exports = (pool) => {
     };
   };
 
-  const formatHashtag = (row) => ({
-    id: row.id,
-    tag: row.tag,
-    postCount: row.post_count,
-    trendingScore: row.trending_score,
-  });
-
   router.get('/posts', authMiddleware, async (req, res) => {
     applyPrivateNoStore(res);
     try {
@@ -942,17 +1021,10 @@ module.exports = (pool) => {
       const sortBy = req.query.sort || 'relevance';
 
       if (!checkRateLimit(userId)) {
-        return res.status(429).json({
-          success: false,
-          error: 'Too many requests. Please slow down.',
-        });
+        return res.status(429).json({ success: false, error: 'Too many requests. Please slow down.' });
       }
-
       if (!query) {
-        return res.status(400).json({
-          success: false,
-          error: 'Search query required',
-        });
+        return res.status(400).json({ success: false, error: 'Search query required' });
       }
 
       const visPredicate = buildVisibilityPredicate({
@@ -966,105 +1038,54 @@ module.exports = (pool) => {
       let whereClause = `
         AND p.is_deleted = false
         AND ${visPredicate}
-        AND NOT EXISTS (
-          SELECT 1 FROM user_blocks ub
-          WHERE ub.blocker_id = $2 AND ub.blocked_id = p.user_id
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM user_blocks ub2
-          WHERE ub2.blocker_id = p.user_id AND ub2.blocked_id = $2
-        )
-        AND NOT EXISTS (
-          SELECT 1 FROM user_mutes um
-          WHERE um.user_id = $2 AND um.muted_id = p.user_id
-        )
+        AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = $2 AND ub.blocked_id = p.user_id)
+        AND NOT EXISTS (SELECT 1 FROM user_blocks ub2 WHERE ub2.blocker_id = p.user_id AND ub2.blocked_id = $2)
+        AND NOT EXISTS (SELECT 1 FROM user_mutes um WHERE um.user_id = $2 AND um.muted_id = p.user_id)
       `;
 
       if (type === 'video') {
-        whereClause += ` AND (p.content_type = 'video' OR p.video_url IS NOT NULL)`;
+        whereClause += ` AND (p.content_type IN ('video', 'reel', 'long_form') OR p.video_url IS NOT NULL)`;
       } else if (type === 'image') {
-        whereClause += ` AND (p.content_type IN ('image', 'carousel') OR p.image_url IS NOT NULL) AND p.video_url IS NULL`;
+        whereClause += ` AND (p.content_type IN ('image', 'carousel', 'photo') OR p.image_url IS NOT NULL) AND p.video_url IS NULL`;
       } else if (type === 'text') {
-        whereClause += ` AND (p.content_type = 'text' OR (p.image_url IS NULL AND p.video_url IS NULL))`;
+        whereClause += ` AND (p.content_type IN ('text', 'poll') OR (p.image_url IS NULL AND p.video_url IS NULL))`;
       }
 
       let orderBy = 'ts_rank DESC';
-      if (sortBy === 'recent') {
-        orderBy = 'p.created_at DESC';
-      } else if (sortBy === 'popular') {
-        orderBy = 'p.total_respects DESC';
-      }
+      if (sortBy === 'recent') orderBy = 'p.created_at DESC';
+      else if (sortBy === 'popular') orderBy = 'p.total_respects DESC';
 
       const searchQuery = `
         SELECT
-          p.id,
-          p.user_id,
-          u.name AS creator_name,
-          u.username AS creator_username,
-          u.profile_pic AS creator_avatar,
-          u.identity_level AS creator_identity_level,
-          p.caption,
-          p.overlay_text,
-          p.content_type,
-          p.video_url,
-          p.image_url,
-          p.thumbnail_url,
-          p.tags,
-          p.total_respects,
-          p.comment_count,
-          p.share_count,
-          p.save_count,
-          p.watch_count,
-          p.created_at,
-          EXISTS (
-            SELECT 1 FROM respects r
-            WHERE r.post_id = p.id AND r.user_id = $2
-          ) AS has_respected,
-          EXISTS (
-            SELECT 1 FROM saved_posts sp
-            WHERE sp.post_id = p.id AND sp.user_id = $2
-          ) AS has_saved,
-          ts_rank_cd(
-            to_tsvector('english', COALESCE(p.caption, '') || ' ' || COALESCE(p.overlay_text, '')),
-            plainto_tsquery('english', $1)
-          ) AS ts_rank
+          p.id, p.user_id, u.name AS creator_name, u.username AS creator_username,
+          u.profile_pic AS creator_avatar, u.identity_level AS creator_identity_level,
+          p.caption, p.overlay_text, p.content_type, p.video_url, p.image_url,
+          p.thumbnail_url, p.tags, p.total_respects, p.comment_count,
+          p.share_count, p.save_count, p.watch_count, p.created_at,
+          EXISTS (SELECT 1 FROM respects r WHERE r.post_id = p.id AND r.user_id = $2) AS has_respected,
+          EXISTS (SELECT 1 FROM saved_posts sp WHERE sp.post_id = p.id AND sp.user_id = $2) AS has_saved,
+          ts_rank_cd(to_tsvector('simple', COALESCE(p.caption, '') || ' ' || COALESCE(p.text_body, '')), plainto_tsquery('simple', $1)) AS ts_rank
         FROM posts p
         INNER JOIN users u ON u.id = p.user_id
-        WHERE (p.caption ILIKE $1 OR p.overlay_text ILIKE $1 OR p.tags::text ILIKE $1)
+        WHERE (p.caption ILIKE $1 OR p.text_body ILIKE $1 OR p.tags::text ILIKE $1)
           ${whereClause}
         ORDER BY ${orderBy}
-        LIMIT $${params.length + 1} OFFSET $${params.length + 2}
+        LIMIT $3 OFFSET $4
       `;
 
       params.push(limit, offset);
-
       const result = await pool.query(searchQuery, params);
-
-      pool.query(
-        `INSERT INTO search_queries (user_id, query, result_count, created_at)
-         VALUES ($1, $2, $3, NOW())`,
-        [userId, query, result.rows.length]
-      ).catch(() => {});
-
       return res.json({
         success: true,
         posts: result.rows.map(formatPost),
-        pagination: {
-          limit,
-          offset,
-          count: result.rows.length,
-          hasMore: result.rows.length === limit,
-        },
+        pagination: { limit, offset, count: result.rows.length, hasMore: result.rows.length === limit },
         query,
         type,
         sortBy,
       });
     } catch (err) {
       console.error('Search posts error:', err.message);
-      return res.status(500).json({
-        success: false,
-        error: 'Server error',
-      });
+      return res.status(500).json({ success: false, error: 'Server error' });
     }
   });
 
@@ -1078,47 +1099,21 @@ module.exports = (pool) => {
       const offset = toPositiveInteger(req.query.offset) || 0;
 
       if (!checkRateLimit(userId)) {
-        return res.status(429).json({
-          success: false,
-          error: 'Too many requests. Please slow down.',
-        });
+        return res.status(429).json({ success: false, error: 'Too many requests. Please slow down.' });
       }
-
       if (!query) {
-        return res.status(400).json({
-          success: false,
-          error: 'Search query required',
-        });
+        return res.status(400).json({ success: false, error: 'Search query required' });
       }
 
       const result = await pool.query(
-        `SELECT
-          id,
-          name,
-          username,
-          profile_pic AS avatar_url,
-          bio,
-          is_verified,
-          is_protected,
-          EXISTS (
-            SELECT 1 FROM follows f_priv
-            WHERE f_priv.follower_id = $2 AND f_priv.following_id = users.id
-          ) AS is_following
+        `SELECT id, name, username, profile_pic AS avatar_url, bio, is_verified, is_protected,
+                EXISTS (SELECT 1 FROM follows f_priv WHERE f_priv.follower_id = $2 AND f_priv.following_id = users.id) AS is_following
          FROM users
          WHERE (name ILIKE $1 OR username ILIKE $1)
            AND id != $2
-           AND NOT EXISTS (
-             SELECT 1 FROM user_blocks ub
-             WHERE ub.blocker_id = $2 AND ub.blocked_id = users.id
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_blocks ub2
-             WHERE ub2.blocker_id = users.id AND ub2.blocked_id = $2
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_mutes um
-             WHERE um.user_id = $2 AND um.muted_id = users.id
-           )
+           AND NOT EXISTS (SELECT 1 FROM user_blocks ub WHERE ub.blocker_id = $2 AND ub.blocked_id = users.id)
+           AND NOT EXISTS (SELECT 1 FROM user_blocks ub2 WHERE ub2.blocker_id = users.id AND ub2.blocked_id = $2)
+           AND NOT EXISTS (SELECT 1 FROM user_mutes um WHERE um.user_id = $2 AND um.muted_id = users.id)
          ORDER BY id DESC
          LIMIT $3 OFFSET $4`,
         [`%${query}%`, userId, limit, offset]
@@ -1127,190 +1122,12 @@ module.exports = (pool) => {
       return res.json({
         success: true,
         users: result.rows.map((row) => formatUser(row, viewer)),
-        pagination: {
-          limit,
-          offset,
-          count: result.rows.length,
-          hasMore: result.rows.length === limit,
-        },
+        pagination: { limit, offset, count: result.rows.length, hasMore: result.rows.length === limit },
         query,
       });
     } catch (err) {
       console.error('Search users error:', err.message);
-      return res.status(500).json({
-        success: false,
-        error: 'Server error',
-      });
-    }
-  });
-
-  router.get('/hashtags', authMiddleware, async (req, res) => {
-    try {
-      const userId = req.auth.userId;
-      const query = sanitizeQuery(req.query.q);
-      const limit = Math.min(toPositiveInteger(req.query.limit) || 20, 100);
-      const offset = toPositiveInteger(req.query.offset) || 0;
-
-      if (!checkRateLimit(userId)) {
-        return res.status(429).json({
-          success: false,
-          error: 'Too many requests. Please slow down.',
-        });
-      }
-
-      if (!query) {
-        return res.status(400).json({
-          success: false,
-          error: 'Search query required',
-        });
-      }
-
-      const result = await pool.query(
-        `SELECT
-          id,
-          tag,
-          post_count,
-          trending_score
-         FROM hashtags
-         WHERE tag ILIKE $1
-         ORDER BY trending_score DESC, post_count DESC
-         LIMIT $2 OFFSET $3`,
-        [`%${query}%`, limit, offset]
-      );
-
-      return res.json({
-        success: true,
-        hashtags: result.rows.map(formatHashtag),
-        pagination: {
-          limit,
-          offset,
-          count: result.rows.length,
-          hasMore: result.rows.length === limit,
-        },
-        query,
-      });
-    } catch (err) {
-      console.error('Search hashtags error:', err.message);
-      return res.status(500).json({
-        success: false,
-        error: 'Server error',
-      });
-    }
-  });
-
-  router.get('/suggestions', authMiddleware, async (req, res) => {
-    applyPrivateNoStore(res);
-    try {
-      const userId = req.auth.userId;
-      const query = sanitizeQuery(req.query.q);
-      const limit = Math.min(toPositiveInteger(req.query.limit) || 10, 20);
-
-      if (!checkRateLimit(userId)) {
-        return res.status(429).json({
-          success: false,
-          error: 'Too many requests. Please slow down.',
-        });
-      }
-
-      if (!query || query.length < 2) {
-        return res.json({
-          success: true,
-          suggestions: [],
-          query,
-        });
-      }
-
-      const [users, hashtags, recent] = await Promise.all([
-        pool.query(
-          `SELECT name, username, profile_pic AS avatar_url, 'user' AS type
-           FROM users
-           WHERE (name ILIKE $1 OR username ILIKE $1)
-           ORDER BY id DESC
-           LIMIT $2`,
-          [`${query}%`, limit]
-        ),
-        pool.query(
-          `SELECT tag, 'hashtag' AS type
-           FROM hashtags
-           WHERE tag ILIKE $1
-           ORDER BY trending_score DESC
-           LIMIT $2`,
-          [`${query}%`, limit]
-        ).catch(() => ({ rows: [] })),
-        pool.query(
-          `SELECT query AS text, 'recent' AS type
-           FROM search_queries
-           WHERE user_id = $1 AND query ILIKE $2
-           ORDER BY created_at DESC
-           LIMIT $3`,
-          [userId, `${query}%`, limit]
-        ).catch(() => ({ rows: [] })),
-      ]);
-
-      const suggestions = [
-        ...users.rows.map((row) => ({
-          type: 'user',
-          text: row.name,
-          subtext: `@${row.username}`,
-          avatar: row.avatar_url,
-        })),
-        ...hashtags.rows.map((row) => ({
-          type: 'hashtag',
-          text: `#${row.tag}`,
-          subtext: 'Hashtag',
-        })),
-        ...recent.rows.map((row) => ({
-          type: 'recent',
-          text: row.text,
-          subtext: 'Recent search',
-        })),
-      ].slice(0, limit);
-
-      return res.json({
-        success: true,
-        suggestions,
-        query,
-      });
-    } catch (err) {
-      console.error('Search suggestions error:', err.message);
-      return res.status(500).json({
-        success: false,
-        error: 'Server error',
-      });
-    }
-  });
-
-  router.post('/log', authMiddleware, async (req, res) => {
-    try {
-      const userId = req.auth.userId;
-      const { query, resultCount, clickedPostId } = req.body;
-
-      if (!query) {
-        return res.status(400).json({
-          success: false,
-          error: 'query required',
-        });
-      }
-
-      pool.query(
-        `INSERT INTO search_queries (
-          user_id,
-          query,
-          result_count,
-          clicked_id,
-          created_at
-        )
-        VALUES ($1, $2, $3, $4, NOW())`,
-        [userId, query, resultCount || 0, clickedPostId || null]
-      ).catch(() => {});
-
-      return res.json({ success: true });
-    } catch (err) {
-      console.error('Search log error:', err.message);
-      return res.status(500).json({
-        success: false,
-        error: 'Server error',
-      });
+      return res.status(500).json({ success: false, error: 'Server error' });
     }
   });
 
