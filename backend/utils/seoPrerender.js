@@ -40,7 +40,21 @@ const NOINDEX_PATHS = new Set([
   '/creator/audience',
 ]);
 
-const EXCLUDED_SITEMAP_USERNAMES = new Set(['testuser', 'drandeeuser']);
+const EXCLUDED_SITEMAP_USERNAMES = new Set(['testuser', 'drandeeuser', 'drandreeuser']);
+
+const SITEMAP_STATIC_PAGES = [
+  { path: '/',                   priority: '1.0', changefreq: 'daily' },
+  { path: '/explore',            priority: '0.9', changefreq: 'hourly' },
+  { path: '/search',             priority: '0.6', changefreq: 'weekly' },
+  { path: '/about',              priority: '0.7', changefreq: 'monthly' },
+  { path: '/how-it-works',       priority: '0.7', changefreq: 'monthly' },
+  { path: '/creators',           priority: '0.7', changefreq: 'monthly' },
+  { path: '/for-brands',         priority: '0.6', changefreq: 'monthly' },
+  { path: '/creator-guidelines', priority: '0.5', changefreq: 'yearly' },
+  { path: '/faq',                priority: '0.6', changefreq: 'monthly' },
+  { path: '/terms',              priority: '0.3', changefreq: 'yearly' },
+  { path: '/privacy',            priority: '0.3', changefreq: 'yearly' },
+];
 
 function isExcludedSitemapUsername(username) {
   const clean = String(username || '').trim().toLowerCase();
@@ -857,23 +871,13 @@ function buildSitemapIndexXmlForTypes(baseUrl) {
 
 function buildPagesSitemapXml(baseUrl, lastmodIso = null) {
   const effectiveLastmod = lastmodIso || new Date().toISOString();
-  const pages = [
-    { path: '/', priority: '1.0' },
-    { path: '/explore', priority: '0.9' },
-    { path: '/search', priority: '0.8' },
-    { path: '/about', priority: '0.9' },
-    { path: '/how-it-works', priority: '0.9' },
-    { path: '/creators', priority: '0.9' },
-    { path: '/for-brands', priority: '0.8' },
-    { path: '/creator-guidelines', priority: '0.8' },
-    { path: '/faq', priority: '0.8' },
-  ];
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
-  for (const pg of pages) {
+  for (const pg of SITEMAP_STATIC_PAGES) {
     xml += '  <url>\n';
     xml += `    <loc>${escapeXml(`${baseUrl}${pg.path}`)}</loc>\n`;
     xml += `    <lastmod>${escapeXml(effectiveLastmod)}</lastmod>\n`;
+    xml += `    <changefreq>${escapeXml(pg.changefreq)}</changefreq>\n`;
     xml += `    <priority>${pg.priority}</priority>\n`;
     xml += '  </url>\n';
   }
@@ -887,7 +891,7 @@ async function buildProfilesSitemapXml(db, baseUrl) {
      WHERE (is_protected = false OR is_protected IS NULL)
        AND (account_status IS NULL OR account_status = 'ACTIVE')
        AND username IS NOT NULL AND username != ''
-       AND LOWER(username) NOT IN ('testuser', 'drandeeuser')
+       AND LOWER(username) NOT IN ('testuser', 'drandeeuser', 'drandreeuser')
      ORDER BY id DESC LIMIT $1`,
     [5000]
   ).catch(() => ({ rows: [] }));
@@ -1020,6 +1024,7 @@ function buildLlmsTxt(baseUrl) {
 
 module.exports = {
   STATIC_PAGE_META,
+  SITEMAP_STATIC_PAGES,
   MARKDOWN_PAGES,
   NOINDEX_PATHS,
   isCrawlerOrBotRequest,

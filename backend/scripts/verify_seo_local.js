@@ -320,14 +320,34 @@ function extractJsonLdTypes(html) {
       const hasDecl = res.body.startsWith('<?xml version="1.0" encoding="UTF-8"?>');
       const hasRoot = res.body.includes('<urlset') || res.body.includes('<sitemapindex');
       const locCount = (res.body.match(/<loc>/g) || []).length;
-      const ok = res.status === 200 && hasDecl && hasRoot && locCount > 0;
+      let extraXmlOk = true;
+      if (xr === '/sitemap.xml') {
+        extraXmlOk =
+          res.body.includes('https://drandee.in/explore') &&
+          res.body.includes('https://drandee.in/terms') &&
+          res.body.includes('https://drandee.in/privacy') &&
+          res.body.includes('https://drandee.in/post/101') &&
+          res.body.includes('<changefreq>hourly</changefreq>');
+      } else if (xr === '/sitemap-pages.xml') {
+        extraXmlOk = locCount === 11 && res.body.includes('https://drandee.in/terms');
+      }
+      const ok = res.status === 200 && hasDecl && hasRoot && locCount > 0 && extraXmlOk;
       if (ok) {
         passed++;
         console.log(`PASS  ${xr} | status=${res.status} | urls=${locCount}`);
       } else {
         failed++;
-        console.error(`FAIL  ${xr} | status=${res.status} | hasDecl=${hasDecl} | hasRoot=${hasRoot} | urls=${locCount}`);
+        console.error(`FAIL  ${xr} | status=${res.status} | hasDecl=${hasDecl} | hasRoot=${hasRoot} | urls=${locCount} | extra=${extraXmlOk}`);
       }
+    }
+
+    const idxNowRes = await fetchLocal(port, '/o0gyujneq2s761vklxhmprdf4cw89tb5.txt');
+    if (idxNowRes.status === 200 && idxNowRes.body === 'o0gyujneq2s761vklxhmprdf4cw89tb5') {
+      passed++;
+      console.log(`PASS  /o0gyujneq2s761vklxhmprdf4cw89tb5.txt | status=${idxNowRes.status}`);
+    } else {
+      failed++;
+      console.error(`FAIL  /o0gyujneq2s761vklxhmprdf4cw89tb5.txt | status=${idxNowRes.status}`);
     }
 
     console.log(`\nSummary: ${passed} passed, ${failed} failed`);

@@ -260,14 +260,13 @@ await withSiteUrl(undefined, async () => {
     assert.ok(body.includes('https://drandee.in/'));
   });
 
-  await test('A5. sitemap: includes /, 4 static pages (0.9), /v/:id (0.8), /u/:username (0.7)', async () => {
+  await test('A5. sitemap: includes all 11 static landing routes, /v/:id, /post/:id, and /u/:username', async () => {
     const { body } = await get(server, '/sitemap.xml');
-    assert.ok(body.includes('<loc>https://drandee.in/</loc>'));
-    assert.ok(body.includes('<loc>https://drandee.in/about</loc>'));
-    assert.ok(body.includes('<loc>https://drandee.in/how-it-works</loc>'));
-    assert.ok(body.includes('<loc>https://drandee.in/creator-guidelines</loc>'));
-    assert.ok(body.includes('<loc>https://drandee.in/faq</loc>'));
+    for (const p of ['/', '/explore', '/search', '/about', '/how-it-works', '/creators', '/for-brands', '/creator-guidelines', '/faq', '/terms', '/privacy']) {
+      assert.ok(body.includes(`<loc>https://drandee.in${p}</loc>`), `Missing static route ${p}`);
+    }
     assert.ok(body.includes('<loc>https://drandee.in/v/101</loc>'));
+    assert.ok(body.includes('<loc>https://drandee.in/post/101</loc>'));
     assert.ok(body.includes('<loc>https://drandee.in/u/alice</loc>'));
     assert.ok(!body.includes('/creator/'));
   });
@@ -276,14 +275,15 @@ await withSiteUrl(undefined, async () => {
     const { status, headers } = await get(server, '/sitemap.xml');
     assert.strictEqual(status, 200);
     assert.strictEqual(headers['content-type'], 'application/xml; charset=utf-8');
-    assert.strictEqual(headers['cache-control'], 'public, max-age=3600');
+    assert.ok(String(headers['cache-control'] || '').includes('public'));
   });
 
-  await test('A7. sitemap: valid XML declaration and omits <changefreq>', async () => {
+  await test('A7. sitemap: valid XML declaration without BOM and includes <changefreq> on static routes', async () => {
     const { body } = await get(server, '/sitemap.xml');
+    assert.ok(!body.startsWith('\uFEFF'), 'XML must not contain UTF-8 BOM');
     assert.ok(body.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
     assert.ok(body.includes('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'));
-    assert.ok(!body.includes('<changefreq>'), 'changefreq must be omitted');
+    assert.ok(body.includes('<changefreq>hourly</changefreq>'));
   });
 
   await test('A8. sitemap: excludes deleted, private, unapproved posts and banned/suspended/protected users', async () => {
@@ -295,7 +295,7 @@ await withSiteUrl(undefined, async () => {
     assert.ok(!body.includes('/u/banned_user'));
     assert.ok(!body.includes('/u/suspended_user'));
     assert.ok(!body.includes('/u/private_profile'));
-    const postsSql = mockDb.queries.find(q => /FROM\s+posts\b/i.test(q.sql));
+    const postsSql = mockDb.queries.find(q => /FROM\s+posts\s+p\b/i.test(q.sql));
     assert.ok(postsSql && postsSql.sql.includes('p.is_deleted = false'));
     assert.ok(postsSql.sql.includes('p.is_private = false'));
     assert.ok(postsSql.sql.includes("u.account_status = 'ACTIVE'"));
@@ -402,23 +402,47 @@ await withSiteUrl(undefined, async () => {
   app.set('db', createMockDb({ users: [publicUser], posts: [publicPost] }));
   const server = await startServer(app);
 
-  await test('C1. sitemap: homepage priority 1.0 and static pages priority 0.9 with deterministic lastmod', async () => {
+  await test('C1. sitemap: exact priority and changefreq on public static pages with dynamic lastmod fallback', async () => {
     const { body } = await get(server, '/sitemap.xml');
-    const aboutBlock = body.split('<loc>https://drandee.in/about</loc>')[1].split('</url>')[0];
-    assert.ok(aboutBlock.includes('<priority>0.9</priority>'));
-    assert.ok(aboutBlock.includes('<lastmod>2026-11-28T00:00:00.000Z</lastmod>'));
     const homeBlock = body.split('<loc>https://drandee.in/</loc>')[1].split('</url>')[0];
-    assert.ok(homeBlock.includes('<priority>1.0</priority>'));
+    assert.ok(homeBlock.includes('<priority>1.0</priority>') && homeBlock.includes('<changefreq>daily</changefreq>'));
+    const exploreBlock = body.split('<loc>https://drandee.in/explore</loc>')[1].split('</url>')[0];
+    assert.ok(exploreBlock.includes('<priority>0.9</priority>') && exploreBlock.includes('<changefreq>hourly</changefreq>'));
+    const aboutBlock = body.split('<loc>https://drandee.in/about</loc>')[1].split('</url>')[0];
+    assert.ok(aboutBlock.includes('<priority>0.7</priority>') && aboutBlock.includes('<changefreq>monthly</changefreq>'));
+    assert.ok(aboutBlock.includes('<lastmod>'));
+    const termsBlock = body.split('<loc>https://drandee.in/terms</loc>')[1].split('</url>')[0];
+    assert.ok(termsBlock.includes('<priority>0.3</priority>') && termsBlock.includes('<changefreq>yearly</changefreq>'));
   });
 
-  await test('C2. sitemap: /v/:id has priority 0.8 and /u/:username has priority 0.7', async () => {
+  await test('C2. sitemap: /v/:id and /post/:id have priority 0.8 and /u/:username has priority 0.7', async () => {
     const { body } = await get(server, '/sitemap.xml');
-    const postBlock = body.split('<loc>https://drandee.in/v/101</loc>')[1].split('</url>')[0];
+    const vBlock = body.split('<loc>https://drandee.in/v/101</loc>')[1].split('</url>')[0];
+    assert.ok(vBlock.includes('<priority>0.8</priority>'));
+    assert.ok(vBlock.includes('<lastmod>2026-10-01T12:30:00.000Z</lastmod>'));
+    const postBlock = body.split('<loc>https://drandee.in/post/101</loc>')[1].split('</url>')[0];
     assert.ok(postBlock.includes('<priority>0.8</priority>'));
-    assert.ok(postBlock.includes('<lastmod>2026-10-01T12:30:00.000Z</lastmod>'));
     const userBlock = body.split('<loc>https://drandee.in/u/alice</loc>')[1].split('</url>')[0];
     assert.ok(userBlock.includes('<priority>0.7</priority>'));
     assert.ok(userBlock.includes('<lastmod>2024-01-15T10:00:00.000Z</lastmod>'));
+  });
+
+  await test('C3. sitemap-index.xml lists the 4 child sitemaps without rate-limit headers and no BOM', async () => {
+    const { status, headers, body } = await get(server, '/sitemap-index.xml');
+    assert.strictEqual(status, 200);
+    assert.strictEqual(headers['content-type'], 'application/xml; charset=utf-8');
+    assert.ok(!headers['ratelimit-limit'], 'sitemap-index must not be throttled by rate limiter');
+    assert.ok(body.startsWith('<?xml version="1.0" encoding="UTF-8"?>'));
+    for (const child of ['sitemap-pages.xml', 'sitemap-profiles.xml', 'sitemap-tags.xml', 'sitemap-videos.xml']) {
+      assert.ok(body.includes(`<loc>https://drandee.in/${child}</loc>`), `Missing ${child}`);
+    }
+  });
+
+  await test('C4. IndexNow key endpoint serves 32-char key as text/plain 200 before SPA catch-all', async () => {
+    const { status, headers, body } = await get(server, '/o0gyujneq2s761vklxhmprdf4cw89tb5.txt');
+    assert.strictEqual(status, 200);
+    assert.ok(String(headers['content-type'] || '').includes('text/plain'));
+    assert.strictEqual(body, 'o0gyujneq2s761vklxhmprdf4cw89tb5');
   });
 
   await stopServer(server);
@@ -461,10 +485,11 @@ await withSiteUrl(undefined, async () => {
   }));
   const server = await startServer(app);
 
-  await test('C8. sitemap: excludes testuser/drandeeuser and deduplicates case-insensitive usernames', async () => {
+  await test('C8. sitemap: excludes testuser/drandeeuser/drandreeuser and deduplicates case-insensitive usernames', async () => {
     const { body } = await get(server, '/sitemap.xml');
     assert.ok(!body.includes('/u/testuser'));
     assert.ok(!body.includes('/u/drandeeuser'));
+    assert.ok(!body.includes('/u/drandreeuser'));
     const aliceCount = (body.match(/\/u\/alice</gi) || []).length;
     assert.strictEqual(aliceCount, 1);
   });

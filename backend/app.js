@@ -65,6 +65,7 @@ const sharePreviewRoutes = sharePreviewModule(pool, redisClient);
 const {
   MARKDOWN_PAGES,
   NOINDEX_PATHS,
+  SITEMAP_STATIC_PAGES,
   isExcludedSitemapUsername,
   seoPrerenderHandler,
   buildSitemapIndexXmlForTypes,
@@ -443,6 +444,7 @@ function buildUrlsetXml(urlEntries) {
     xml += '  <url>\n';
     xml += `    <loc>${escapeXml(u.loc)}</loc>\n`;
     if (u.lastmod) xml += `    <lastmod>${escapeXml(u.lastmod)}</lastmod>\n`;
+    if (u.changefreq) xml += `    <changefreq>${escapeXml(u.changefreq)}</changefreq>\n`;
     xml += `    <priority>${escapeXml(u.priority)}</priority>\n`;
     xml += '  </url>\n';
   }
@@ -487,11 +489,32 @@ function chunkUrlsForSitemap(urls, maxUrls = SITEMAP_MAX_URLS, maxBytes = SITEMA
 }
 
 async function generateSitemapData(db, baseUrl) {
-  const urls = STATIC_SITEMAP_PAGES.map(page => ({
-    loc: `${baseUrl}${page.path}`,
-    lastmod: page.lastmod,
-    priority: page.priority,
-  }));
+  let latestPostLastmod = null;
+  try {
+    const latestRes = await db.query(
+      `SELECT MAX(created_at) AS latest FROM posts WHERE is_deleted = false AND is_private = false`
+    );
+    if (latestRes?.rows?.[0]?.latest) {
+      latestPostLastmod = new Date(latestRes.rows[0].latest).toISOString();
+    }
+  } catch (_) {}
+
+  const urls = [];
+  const seenLocs = new Set();
+  const pushUnique = (entry) => {
+    if (!entry || !entry.loc || seenLocs.has(entry.loc)) return;
+    seenLocs.add(entry.loc);
+    urls.push(entry);
+  };
+
+  for (const page of SITEMAP_STATIC_PAGES) {
+    pushUnique({
+      loc: `${baseUrl}${page.path}`,
+      lastmod: latestPostLastmod || STATIC_SITEMAP_LASTMOD,
+      changefreq: page.changefreq,
+      priority: page.priority,
+    });
+  }
 
   // ── Query 1: public user profiles ────────────────────────────────
   try {
@@ -501,7 +524,7 @@ async function generateSitemapData(db, baseUrl) {
          AND (account_status IS NULL OR account_status = 'ACTIVE')
          AND username IS NOT NULL
          AND username != ''
-         AND LOWER(username) NOT IN ('testuser', 'drandeeuser')
+         AND LOWER(username) NOT IN ('testuser', 'drandeeuser', 'drandreeuser')
        ORDER BY id DESC
        LIMIT $1`,
       [5000]
@@ -509,10 +532,10 @@ async function generateSitemapData(db, baseUrl) {
     const seenUsers = new Set();
     usersResult.rows.forEach(u => {
       const uname = String(u.username || '').trim();
-      const key = uname.toLowerCase();
-      if (isExcludedSitemapUsername(uname) || seenUsers.has(key)) return;
-      seenUsers.add(key);
-      urls.push({
+      const lowerKey = uname.toLowerCase();
+      if (isExcludedSitemapUsername(uname) || seenUsers.has(lowerKey)) return;
+      seenUsers.add(lowerKey);
+      pushUnique({
         loc: `${baseUrl}/u/${encodeURIComponent(uname)}`,
         lastmod: u.updated_at ? new Date(u.updated_at).toISOString() : null,
         priority: '0.7',
@@ -547,19 +570,27 @@ async function generateSitemapData(db, baseUrl) {
     const seenTags = new Set();
     videoResult.rows.forEach(p => {
       const isReel = p.content_type === 'video' || p.content_type === 'reel';
-      urls.push({
-        loc: `${baseUrl}/v/${encodeURIComponent(String(p.id))}`,
-        lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
-        priority: isReel && Number(p.total_respects || 0) > 0 ? '0.9' : '0.8',
+      const postPriority = isReel && Number(p.total_respects || 0) > 0 ? '0.9' : '0.8';
+      const postLastmod = p.created_at ? new Date(p.created_at).toISOString() : null;
+      const encodedId = encodeURIComponent(String(p.id));
+      pushUnique({
+        loc: `${baseUrl}/v/${encodedId}`,
+        lastmod: postLastmod,
+        priority: postPriority,
+      });
+      pushUnique({
+        loc: `${baseUrl}/post/${encodedId}`,
+        lastmod: postLastmod,
+        priority: postPriority,
       });
       if (Array.isArray(p.tags)) {
         for (const rawTag of p.tags) {
           const cleanTag = String(rawTag || '').replace(/^#+/, '').trim().toLowerCase();
           if (cleanTag && seenTags.size < 200 && !seenTags.has(cleanTag)) {
             seenTags.add(cleanTag);
-            urls.push({
+            pushUnique({
               loc: `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`,
-              lastmod: p.created_at ? new Date(p.created_at).toISOString() : null,
+              lastmod: postLastmod,
               priority: '0.6',
             });
           }
@@ -635,14 +666,14 @@ async function getCachedSitemapData(db, baseUrl) {
   return data;
 }
 
-app.get('/sitemap.xml', publicSeoLimiter, async (req, res) => {
+app.get('/sitemap.xml', async (req, res) => {
   try {
     const baseUrl = getSiteUrl();
     const db = req.app.get('db') || pool;
     const data = await getCachedSitemapData(db, baseUrl);
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'public, max-age=300');
     return res.status(200).send(data.indexXml);
   } catch (err) {
     logger.error(
@@ -665,13 +696,13 @@ app.get('/sitemap.xml', publicSeoLimiter, async (req, res) => {
   }
 });
 
-app.get('/sitemap-index.xml', publicSeoLimiter, (_req, res) => {
+app.get('/sitemap-index.xml', (_req, res) => {
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(buildSitemapIndexXmlForTypes(getSiteUrl()));
 });
 
-app.get('/sitemap-pages.xml', publicSeoLimiter, async (req, res) => {
+app.get('/sitemap-pages.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
   let lastmodIso = null;
   try {
@@ -683,35 +714,35 @@ app.get('/sitemap-pages.xml', publicSeoLimiter, async (req, res) => {
     }
   } catch (_) {}
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(buildPagesSitemapXml(getSiteUrl(), lastmodIso));
 });
 
-app.get('/sitemap-profiles.xml', publicSeoLimiter, async (req, res) => {
+app.get('/sitemap-profiles.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
   const xml = await buildProfilesSitemapXml(db, getSiteUrl());
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);
 });
 
-app.get('/sitemap-tags.xml', publicSeoLimiter, async (req, res) => {
+app.get('/sitemap-tags.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
   const xml = await buildTagsSitemapXml(db, getSiteUrl());
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);
 });
 
-app.get('/sitemap-videos.xml', publicSeoLimiter, async (req, res) => {
+app.get('/sitemap-videos.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
   const xml = await buildVideoSitemapXml(db, getSiteUrl());
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, max-age=3600');
+  res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);
 });
 
-app.get('/sitemap-:page.xml', publicSeoLimiter, async (req, res) => {
+app.get('/sitemap-:page.xml', async (req, res) => {
   try {
     const pageNum = parseInt(req.params.page, 10);
     if (!Number.isInteger(pageNum) || pageNum < 1) {
@@ -728,12 +759,33 @@ app.get('/sitemap-:page.xml', publicSeoLimiter, async (req, res) => {
     }
 
     res.setHeader('Content-Type', 'application/xml; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'public, max-age=300');
     return res.status(200).send(pageXml);
   } catch (err) {
     logger.error({ err }, 'Sitemap page generation failed');
     res.status(500).send('Internal Server Error generating sitemap');
   }
+});
+
+// Serve IndexNow verification key file (<32-char lowercase alphanumeric>.txt) as text/plain
+app.get(/^\/([a-z0-9]{32})\.txt$/, (req, res, next) => {
+  const requestedKey = String(req.params[0] || '');
+  const envKey = String(process.env.INDEXNOW_KEY || '').trim();
+  if (envKey && envKey === requestedKey) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.status(200).send(requestedKey);
+  }
+  const publicKeyFile = path.join(__dirname, '../frontend/public', `${requestedKey}.txt`);
+  if (fs.existsSync(publicKeyFile)) {
+    const content = fs.readFileSync(publicKeyFile, 'utf8').trim();
+    if (content === requestedKey) {
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      return res.status(200).send(content);
+    }
+  }
+  return next();
 });
 
 // ============================================
