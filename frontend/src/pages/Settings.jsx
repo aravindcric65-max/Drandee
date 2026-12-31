@@ -6,6 +6,7 @@ import Navbar from '../components/Navbar';
 import BackButton from '../components/settings/BackButton';
 import SettingsHome from '../components/settings/SettingsHome';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
+import { useNoindex } from '../hooks/useNoindex';
 
 const LogoutConfirm = lazyWithRetry(() => import('../components/settings/SubPages/LogoutConfirm'));
 const ActivityLog = lazyWithRetry(() => import('../components/settings/SubPages/ActivityLog'));
@@ -49,6 +50,7 @@ export default function Settings() {
   const { logout } = useContext(UserContext) || {};
 
   React.useEffect(() => { document.title = 'Settings — Drandee'; }, []);
+  useNoindex('noindex, follow');
 
   React.useEffect(() => {
     if (isDesktop && !activeSection) setActiveSection('account');

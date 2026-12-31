@@ -62,6 +62,7 @@ export function applySeoHead({
   image,
   type = 'website',
   noindex = false,
+  robots = null,
   jsonLd = null,
 } = {}) {
   if (typeof document === 'undefined') return;
@@ -72,9 +73,11 @@ export function applySeoHead({
     'Discover authentic voices and original creators without algorithmic clutter. Rank by authentic respect on Drandee.';
   const canonicalUrl = resolveAbsoluteUrl(canonicalPath, '/');
   const resolvedImage = resolveAbsoluteUrl(image || DEFAULT_OG_IMAGE || '/icon-512.png', '/icon-512.png');
-  const robotsContent = noindex
-    ? 'noindex, nofollow'
-    : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
+  const robotsContent = robots
+    ? String(robots)
+    : noindex
+      ? 'noindex, follow'
+      : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1';
 
   document.title = resolvedTitle;
   upsertCanonical(canonicalUrl);

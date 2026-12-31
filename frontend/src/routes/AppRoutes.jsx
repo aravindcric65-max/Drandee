@@ -2,10 +2,10 @@ import React, { Suspense, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
-import { isProductionHost } from '../config/seo';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import BrandLoader from '../components/BrandLoader';
+import NotFoundView from '../components/common/NotFoundView';
 import { trackPageView } from '../utils/analytics';
 
 import Landing from '../pages/Landing';
@@ -128,23 +128,6 @@ const PublicProfileRoute = ({ children }) => {
   return children;
 };
 
-// Not-found page — sets noindex so Google doesn't index unknown SPA routes
-const NotFound = () => {
-  useEffect(() => {
-    let meta = document.querySelector('meta[name="robots"]');
-    if (!meta) { meta = document.createElement('meta'); meta.name = 'robots'; document.head.appendChild(meta); }
-    meta.content = 'noindex,nofollow';
-    return () => { meta.content = isProductionHost() ? 'index,follow' : 'noindex,nofollow'; };
-  }, []);
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '100dvh', background: 'var(--bg-primary)', color: 'var(--text-primary)', gap: 16, fontFamily: 'Inter, sans-serif' }}>
-      <h1 style={{ fontSize: 24, fontWeight: 700 }}>Page not found</h1>
-      <p style={{ fontSize: 14, color: 'var(--text-muted)' }}>The page you're looking for doesn't exist.</p>
-      <a href="/" style={{ color: 'var(--text-link, var(--primary))', textDecoration: 'underline', fontSize: 14 }}>Go home</a>
-    </div>
-  );
-};
-
 // 4. AuthGate — avoids blocking first paint for logged-out visitors while Firebase initializes;
 // returning signed-in sessions keep showing RouteSkeleton until /feed redirect resolves.
 const hasStoredSessionHint = () => {
@@ -217,7 +200,7 @@ const AppRoutes = () => {
         <Route path="/profile" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
         <Route path="/profile/:id" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
         <Route path="/u/:username" element={wrapRoute(<PublicProfileRoute><Profile /></PublicProfileRoute>)} />
-        <Route path="/creator/:id" element={wrapRoute(<ProtectedRoute><Profile /></ProtectedRoute>)} />
+        <Route path="/creator/:id" element={wrapRoute(<PublicProfileRoute><Profile /></PublicProfileRoute>)} />
         <Route path="/search" element={wrapRoute(<PublicProfileRoute><Search /></PublicProfileRoute>)} />
         <Route path="/notifications" element={wrapRoute(<ProtectedRoute><Notifications /></ProtectedRoute>)} />
         <Route path="/settings" element={wrapRoute(<ProtectedRoute><Settings /></ProtectedRoute>)} />
@@ -236,7 +219,7 @@ const AppRoutes = () => {
         <Route path="/analytics" element={wrapRoute(<ProtectedRoute><AnalyticsDashboard /></ProtectedRoute>)} />
 
         {/* 404 — sets noindex so Google doesn't waste crawl budget on SPA routes */}
-        <Route path="*" element={<ErrorBoundary variant="route"><NotFound /></ErrorBoundary>} />
+        <Route path="*" element={<ErrorBoundary variant="route"><NotFoundView /></ErrorBoundary>} />
       </Routes>
 
       {shouldShowNavbar && (

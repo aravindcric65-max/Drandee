@@ -64,6 +64,8 @@ const sharePreviewModule = require('./routes/sharePreview');
 const sharePreviewRoutes = sharePreviewModule(pool, redisClient);
 const {
   MARKDOWN_PAGES,
+  NOINDEX_PATHS,
+  isExcludedSitemapUsername,
   seoPrerenderHandler,
   buildSitemapIndexXmlForTypes,
   buildPagesSitemapXml,
@@ -391,6 +393,7 @@ app.get('/terms', seoInterceptor);
 app.get('/privacy', seoInterceptor);
 app.get('/grievance', seoInterceptor);
 app.get('/support', seoInterceptor);
+app.get([...NOINDEX_PATHS, '/admin/*', '/messages/*'], seoInterceptor);
 
 app.get('/llms.txt', (_req, res) => {
   res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
@@ -498,13 +501,19 @@ async function generateSitemapData(db, baseUrl) {
          AND (account_status IS NULL OR account_status = 'ACTIVE')
          AND username IS NOT NULL
          AND username != ''
+         AND LOWER(username) NOT IN ('testuser', 'drandeeuser')
        ORDER BY id DESC
        LIMIT $1`,
       [5000]
     );
+    const seenUsers = new Set();
     usersResult.rows.forEach(u => {
+      const uname = String(u.username || '').trim();
+      const key = uname.toLowerCase();
+      if (isExcludedSitemapUsername(uname) || seenUsers.has(key)) return;
+      seenUsers.add(key);
       urls.push({
-        loc: `${baseUrl}/u/${encodeURIComponent(u.username)}`,
+        loc: `${baseUrl}/u/${encodeURIComponent(uname)}`,
         lastmod: u.updated_at ? new Date(u.updated_at).toISOString() : null,
         priority: '0.7',
       });
@@ -587,6 +596,7 @@ app.get('/robots.txt', (req, res) => {
 app.invalidateSitemapCache = () => {
   sitemapCache.clear();
 };
+global.__drandeeInvalidateSitemapCache = app.invalidateSitemapCache;
 
 async function getCachedSitemapData(db, baseUrl) {
   const useCache = db === pool;
@@ -661,10 +671,20 @@ app.get('/sitemap-index.xml', publicSeoLimiter, (_req, res) => {
   return res.status(200).send(buildSitemapIndexXmlForTypes(getSiteUrl()));
 });
 
-app.get('/sitemap-pages.xml', publicSeoLimiter, (_req, res) => {
+app.get('/sitemap-pages.xml', publicSeoLimiter, async (req, res) => {
+  const db = req.app.get('db') || pool;
+  let lastmodIso = null;
+  try {
+    const r = await db.query(
+      `SELECT MAX(created_at) AS latest FROM posts WHERE is_deleted = false AND (is_private IS NOT TRUE)`
+    );
+    if (r?.rows?.[0]?.latest) {
+      lastmodIso = new Date(r.rows[0].latest).toISOString();
+    }
+  } catch (_) {}
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=3600');
-  return res.status(200).send(buildPagesSitemapXml(getSiteUrl()));
+  return res.status(200).send(buildPagesSitemapXml(getSiteUrl(), lastmodIso));
 });
 
 app.get('/sitemap-profiles.xml', publicSeoLimiter, async (req, res) => {
@@ -714,6 +734,38 @@ app.get('/sitemap-:page.xml', publicSeoLimiter, async (req, res) => {
     logger.error({ err }, 'Sitemap page generation failed');
     res.status(500).send('Internal Server Error generating sitemap');
   }
+});
+
+// ============================================
+// Frontend Static + SPA Fallback (after SEO prerender & XML routes)
+// ============================================
+const frontendBuildDir = path.join(__dirname, '../frontend/build');
+const frontendBuildIndex = path.join(frontendBuildDir, 'index.html');
+const frontendPublicIndex = path.join(__dirname, '../frontend/public/index.html');
+if (fs.existsSync(frontendBuildDir)) {
+  app.use(express.static(frontendBuildDir, { index: false }));
+}
+
+const STATIC_EXT_RE = /\.(?:js|css|map|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|eot|json|xml|txt|md|mp4|webm|mov)$/i;
+app.get('*', (req, res, next) => {
+  if (
+    req.path.startsWith('/api/') ||
+    req.path === '/api' ||
+    req.path.startsWith('/health') ||
+    req.path.startsWith('/uploads/') ||
+    req.path.startsWith('/media/') ||
+    STATIC_EXT_RE.test(req.path)
+  ) {
+    return next();
+  }
+  const indexFile = fs.existsSync(frontendBuildIndex) ? frontendBuildIndex : frontendPublicIndex;
+  if (!fs.existsSync(indexFile)) {
+    return next();
+  }
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  res.setHeader('Vary', 'User-Agent');
+  return res.sendFile(indexFile);
 });
 
 // ============================================

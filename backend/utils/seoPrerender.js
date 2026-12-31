@@ -8,11 +8,50 @@ const { normalizeMediaUrl } = require('./mediaUrl');
 const SR_ONLY_STYLE =
   'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0';
 
-const STATIC_SITEMAP_LASTMOD = '2026-12-30T00:00:00.000Z';
+const CRAWLER_UA_RE =
+  /(googlebot|adsbot-google|mediapartners-google|google-inspectiontool|bingbot|msnbot|bingpreview|applebot|duckduckbot|baiduspider|yandexbot|slurp|gptbot|oai-searchbot|chatgpt-user|claudebot|claude-web|anthropic-ai|perplexitybot|perplexity-user|cohere-ai|bytespider|ccbot|meta-externalagent|facebookexternalhit|facebot|twitterbot|linkedinbot|whatsapp|slackbot|discordbot|telegrambot|pinterest|embedly|quora|outbrain|vkshare|w3c_validator|lighthouse|chrome-lighthouse|pagespeed|gtmetrix|curl|wget|python-requests|httpie|node-fetch|undici|axios|go-http-client)/i;
+const BROWSER_UA_RE = /(Mozilla\/|Chrome\/|Safari\/|Firefox\/|Edg\/|OPR\/)/i;
+
+function isCrawlerOrBotRequest(req) {
+  if (String(req?.query?.prerender || '') === '1') return true;
+  const ua = String(req?.headers?.['user-agent'] || '').trim();
+  if (!ua) return true;
+  if (CRAWLER_UA_RE.test(ua)) return true;
+  return !BROWSER_UA_RE.test(ua);
+}
+
+const STATIC_SITEMAP_LASTMOD = new Date().toISOString();
+
+const NOINDEX_PATHS = new Set([
+  '/settings',
+  '/upload',
+  '/notifications',
+  '/messages',
+  '/admin',
+  '/login',
+  '/onboarding',
+  '/profile',
+  '/feed',
+  '/spotlight',
+  '/analytics',
+  '/creator/dashboard',
+  '/creator/analytics',
+  '/creator/top-posts',
+  '/creator/audience',
+]);
+
+const EXCLUDED_SITEMAP_USERNAMES = new Set(['testuser', 'drandeeuser']);
+
+function isExcludedSitemapUsername(username) {
+  const clean = String(username || '').trim().toLowerCase();
+  if (!clean) return true;
+  if (EXCLUDED_SITEMAP_USERNAMES.has(clean)) return true;
+  return /^(?:test[-_]?user|drandee[-_]?test|demo[-_]?user|dummy[-_]?user|fake[-_]?user)[0-9]*$/i.test(clean);
+}
 
 const STATIC_PAGE_META = {
   '/': {
-    title: 'Drandee — Creator Discovery Without Algorithmic Clutter',
+    title: 'Drandee \u2014 Creator Discovery Without Algorithmic Clutter',
     description:
       'Discover authentic voices and original creators without algorithmic clutter. Earn Respects on Reels, Theatre videos, Photos, and Text on Drandee.',
     heading: 'Discover Talent. Not Just Followers.',
@@ -113,7 +152,7 @@ const STATIC_PAGE_META = {
   '/terms': {
     title: 'Terms of Service | Drandee',
     description:
-      'Read the Drandee Terms of Service — the rules that govern your use of the platform.',
+      'Read the Drandee Terms of Service \u2014 the rules that govern your use of the platform.',
     heading: 'Terms of Service',
     summary: 'The terms that govern your use of Drandee.',
     markdownPath: null,
@@ -121,7 +160,7 @@ const STATIC_PAGE_META = {
   '/privacy': {
     title: 'Privacy Policy | Drandee',
     description:
-      'Read the Drandee Privacy Policy — how we collect, use and protect your data.',
+      'Read the Drandee Privacy Policy \u2014 how we collect, use and protect your data.',
     heading: 'Privacy Policy',
     summary: 'How Drandee collects, uses and protects your data.',
     markdownPath: null,
@@ -276,26 +315,52 @@ function loadTemplateHtml() {
 }
 
 async function resolvePrerenderContext(req, db, baseUrl) {
-  const reqPath = req.path || '/';
+  const rawPath = req.path || '/';
+  const reqPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
   const staticMeta = STATIC_PAGE_META[reqPath];
   const isPost = reqPath.startsWith('/post/');
   const isReel = reqPath.startsWith('/reel/');
-  const isCreator = reqPath.startsWith('/creator/') || reqPath.startsWith('/u/');
+  const isCreator =
+    (reqPath.startsWith('/creator/') && !NOINDEX_PATHS.has(reqPath)) ||
+    reqPath.startsWith('/u/');
   const isTag = reqPath.startsWith('/tag/');
+  const isExplicitNoindex =
+    NOINDEX_PATHS.has(reqPath) ||
+    reqPath.startsWith('/admin/') ||
+    reqPath.startsWith('/messages/');
 
   let statusCode = 200;
-  let title = staticMeta?.title || 'Drandee — Creator Discovery Without Algorithmic Clutter';
+  let title = staticMeta?.title || 'Drandee \u2014 Creator Discovery Without Algorithmic Clutter';
   let heading = staticMeta?.heading || 'Discover Talent. Not Just Followers.';
   let description = staticMeta?.description || 'Discover authentic creators ranked by Respects on Drandee.';
   let imageUrl = `${baseUrl}/og-image.png`;
   let ogUrl = `${baseUrl}${reqPath === '/' ? '/' : reqPath}`;
   let ogType = 'website';
-  let allowIndex = true;
+  let allowIndex = !isExplicitNoindex;
+  let robotsDirective = allowIndex ? null : 'noindex, follow';
   let markdownPath = staticMeta?.markdownPath || null;
   const jsonLdEntries = [];
   let semanticBodyHtml = '';
 
-  if (reqPath === '/') {
+  const applyNotFound = (message) => {
+    statusCode = 404;
+    allowIndex = false;
+    robotsDirective = 'noindex, nofollow';
+    title = 'Not Found | Drandee';
+    heading = 'Not Found';
+    description = message;
+    jsonLdEntries.length = 0;
+    semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(message)}</p><nav><a href="/explore">Explore Drandee</a> <a href="/">Home</a></nav></main>`;
+  };
+
+  if (isExplicitNoindex) {
+    const cleanLabel = reqPath.replace(/^\//, '').split('/')[0] || 'Page';
+    const labelCap = cleanLabel.charAt(0).toUpperCase() + cleanLabel.slice(1);
+    title = `${labelCap} | Drandee`;
+    heading = labelCap;
+    description = `${labelCap} on Drandee.`;
+    semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore</a> <a href="/">Home</a></nav></main>`;
+  } else if (reqPath === '/') {
     jsonLdEntries.push(...buildSiteWideJsonLd(baseUrl));
     let creatorsHtml = '';
     let tagsHtml = '';
@@ -339,8 +404,62 @@ async function resolvePrerenderContext(req, db, baseUrl) {
       { name: 'Home', path: '/' },
       { name: 'Explore', path: '/explore' },
     ]));
-    semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/reels">Reels</a> <a href="/theatre">Theatre</a> <a href="/search">Search</a></nav></main>`;
+    let exploreCreatorsHtml = '';
+    let exploreTagsHtml = '';
+    let explorePostsHtml = '';
+    try {
+      const [uRes, tRes, pRes] = await Promise.all([
+        db.query(
+          `SELECT username, name FROM users
+           WHERE (is_protected = false OR is_protected IS NULL)
+             AND (account_status IS NULL OR account_status = 'ACTIVE')
+             AND username IS NOT NULL AND username != ''
+           ORDER BY COALESCE(respect_score, 0) DESC, id DESC LIMIT 6`
+        ).catch(() => ({ rows: [] })),
+        db.query(
+          `SELECT TRIM(LEADING '#' FROM pt) AS tag_name, COUNT(*)::int AS cnt
+           FROM posts p
+           CROSS JOIN LATERAL unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
+           WHERE p.is_deleted = false AND (p.is_private IS NOT TRUE)
+           GROUP BY TRIM(LEADING '#' FROM pt)
+           ORDER BY cnt DESC LIMIT 8`
+        ).catch(() => ({ rows: [] })),
+        db.query(
+          `SELECT id, caption, content_type FROM posts
+           WHERE is_deleted = false AND (is_private IS NOT TRUE)
+             AND (moderation_status = 'approved' OR moderation_status IS NULL)
+           ORDER BY COALESCE(total_respects, 0) DESC, created_at DESC LIMIT 6`
+        ).catch(() => ({ rows: [] })),
+      ]);
+      if (uRes.rows?.length) {
+        exploreCreatorsHtml = `<section><h2>Creators</h2><ul>${uRes.rows.map((u) => `<li><a href="/u/${encodeURIComponent(u.username)}">${escapeHtml(u.name || u.username)} (@${escapeHtml(u.username)})</a></li>`).join('')}</ul></section>`;
+      }
+      if (tRes.rows?.length) {
+        exploreTagsHtml = `<section><h2>Trending Hashtags</h2><ul>${tRes.rows.map((t) => `<li><a href="/tag/${encodeURIComponent(t.tag_name)}">#${escapeHtml(t.tag_name)}</a></li>`).join('')}</ul></section>`;
+      }
+      if (pRes.rows?.length) {
+        explorePostsHtml = `<section><h2>Featured Posts</h2><ul>${pRes.rows.map((p) => `<li><a href="/post/${encodeURIComponent(String(p.id))}">${escapeHtml(truncateDescription(p.caption || `Post #${p.id}`, 90))}</a></li>`).join('')}</ul></section>`;
+      }
+    } catch (_) {}
+    semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/">Home</a> <a href="/reels">Reels</a> <a href="/theatre">Theatre</a> <a href="/search">Search</a></nav>${exploreTagsHtml}${exploreCreatorsHtml}${explorePostsHtml}</main>`;
   } else if (reqPath === '/search' || reqPath === '/theatre' || reqPath === '/reels') {
+    const q = req.query || {};
+    const hasSearchParams =
+      reqPath === '/search' &&
+      Boolean(
+        String(q.q || '').trim() ||
+        String(q.sort || '').trim() ||
+        String(q.date || '').trim() ||
+        String(q.duration || '').trim() ||
+        String(q.type || '').trim() ||
+        (String(q.tab || '').trim() && String(q.tab).trim().toLowerCase() !== 'all')
+      );
+    if (hasSearchParams) {
+      allowIndex = false;
+      robotsDirective = 'noindex, follow';
+      const cleanQ = String(q.q || '').trim();
+      title = cleanQ ? `${cleanQ} \u2014 Search Drandee` : 'Search Drandee | Filtered Results';
+    }
     jsonLdEntries.push(...buildSiteWideJsonLd(baseUrl));
     if (reqPath !== '/search') {
       jsonLdEntries.push({
@@ -361,30 +480,61 @@ async function resolvePrerenderContext(req, db, baseUrl) {
   } else if (isTag) {
     const rawId = req.params?.id || reqPath.slice('/tag/'.length);
     const cleanTag = decodeURIComponent(String(rawId || '')).replace(/^#+/, '').trim().toLowerCase();
-    title = `#${cleanTag} Creators & Posts | Drandee`;
-    heading = `#${cleanTag} on Drandee`;
-    description = `Explore #${cleanTag} videos, photos, and authentic creators ranked by Respects on Drandee.`;
-    ogUrl = `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`;
-    jsonLdEntries.push({
-      '@context': 'https://schema.org',
-      '@type': 'CollectionPage',
-      name: `#${cleanTag} on Drandee`,
-      description,
-      url: ogUrl,
-    });
-    jsonLdEntries.push(buildBreadcrumbList(baseUrl, [
-      { name: 'Home', path: '/' },
-      { name: 'Explore', path: '/explore' },
-      { name: `#${cleanTag}`, path: `/tag/${encodeURIComponent(cleanTag)}` },
-    ]));
-    semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p></main>`;
+    if (!cleanTag) {
+      applyNotFound('Tag not found on Drandee.');
+    } else {
+      let tagCount = null;
+      try {
+        const tagCountRes = await db.query(
+          `SELECT COUNT(*)::int AS cnt
+           FROM posts p
+           LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
+           WHERE p.is_deleted = false
+             AND (p.is_private IS NOT TRUE)
+             AND (p.status IS NULL OR LOWER(p.status) = 'ready')
+             AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+             AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+             AND (u.is_protected = false OR u.is_protected IS NULL)
+             AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+             AND EXISTS (
+               SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
+               WHERE LOWER(TRIM(LEADING '#' FROM pt)) = LOWER($1)
+             )`,
+          [cleanTag]
+        );
+        if (tagCountRes?.rows?.length > 0 && tagCountRes.rows[0].cnt !== undefined) {
+          tagCount = Number(tagCountRes.rows[0].cnt);
+        }
+      } catch (_) {}
+
+      if (tagCount === 0) {
+        ogUrl = `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`;
+        applyNotFound(`No public posts found for #${cleanTag} on Drandee.`);
+      } else {
+        title = `#${cleanTag} Creators & Posts | Drandee`;
+        heading = `#${cleanTag} on Drandee`;
+        description = `Explore #${cleanTag} videos, photos, and authentic creators ranked by Respects on Drandee.`;
+        ogUrl = `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`;
+        jsonLdEntries.push({
+          '@context': 'https://schema.org',
+          '@type': 'CollectionPage',
+          name: `#${cleanTag} on Drandee`,
+          description,
+          url: ogUrl,
+        });
+        jsonLdEntries.push(buildBreadcrumbList(baseUrl, [
+          { name: 'Home', path: '/' },
+          { name: 'Explore', path: '/explore' },
+          { name: `#${cleanTag}`, path: `/tag/${encodeURIComponent(cleanTag)}` },
+        ]));
+        semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore Drandee</a> <a href="/">Home</a></nav></main>`;
+      }
+    }
   } else if (isPost || isReel) {
     const rawId = req.params?.id || reqPath.split('/').pop();
     const idNum = parseInt(rawId, 10);
     if (!Number.isInteger(idNum) || idNum <= 0) {
-      statusCode = 404;
-      allowIndex = false;
-      heading = 'Post Not Found';
+      applyNotFound('This post could not be found on Drandee.');
     } else {
       try {
         const postResult = await db.query(
@@ -404,9 +554,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
           [idNum]
         );
         if (postResult.rows.length === 0) {
-          statusCode = 404;
-          allowIndex = false;
-          heading = 'Post Not Found';
+          applyNotFound('This post does not exist or has been removed on Drandee.');
         } else {
           const post = postResult.rows[0];
           const isScheduledFuture = post.scheduled_at && new Date(post.scheduled_at).getTime() > Date.now();
@@ -415,6 +563,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
           const isBadCreator = post.is_protected === true || (post.account_status != null && post.account_status !== 'ACTIVE');
           if (post.is_private || post.is_deleted || isScheduledFuture || !isReady || isBadMod || isBadCreator) {
             allowIndex = false;
+            robotsDirective = 'noindex, nofollow';
             title = 'Drandee';
             heading = 'Drandee Post';
             description = 'View this post on Drandee.';
@@ -422,7 +571,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
             const creatorLabel = post.owner_name || post.creator_name || post.owner_username || 'Creator';
             const rawSnippet = post.caption || post.text_body || '';
             const shortCap = rawSnippet ? truncateDescription(rawSnippet, 70) : '';
-            title = shortCap ? `${creatorLabel} on Drandee — "${shortCap}"` : `${creatorLabel} on Drandee`;
+            title = shortCap ? `${creatorLabel} on Drandee \u2014 "${shortCap}"` : `${creatorLabel} on Drandee`;
             heading = rawSnippet ? `${creatorLabel} on Drandee: ${shortCap}` : `${creatorLabel} on Drandee`;
             description = rawSnippet ? truncateDescription(rawSnippet, 155) : `Explore post by ${creatorLabel} on Drandee.`;
             const thumbNorm = normalizeMediaUrl(post.thumbnail_url || post.image_url);
@@ -495,80 +644,95 @@ async function resolvePrerenderContext(req, db, baseUrl) {
       } catch (_) {}
     }
   } else if (isCreator) {
-    const rawId = req.params?.id || reqPath.split('/').pop();
-    const isNumeric = /^\d+$/.test(String(rawId || ''));
-    try {
-      const userResult = isNumeric
-        ? await db.query(
-            `SELECT id, name, username, bio, profile_pic, niche, is_protected, account_status FROM users WHERE id = $1 LIMIT 1`,
-            [rawId]
-          )
-        : await db.query(
-            `SELECT id, name, username, bio, profile_pic, niche, is_protected, account_status FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1`,
-            [rawId]
-          );
+    const rawSegment = req.params?.id || reqPath.split('/').pop();
+    const rawId = decodeURIComponent(String(rawSegment || '')).replace(/^@+/, '').trim();
+    const isNumeric = /^\d+$/.test(rawId);
+    if (!rawId) {
+      applyNotFound('Creator profile not found on Drandee.');
+    } else {
+      try {
+        const userResult = isNumeric
+          ? await db.query(
+              `SELECT id, name, username, bio, profile_pic, niche, is_protected, account_status FROM users WHERE id = $1 LIMIT 1`,
+              [rawId]
+            )
+          : await db.query(
+              `SELECT id, name, username, bio, profile_pic, niche, is_protected, account_status FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1`,
+              [rawId]
+            );
 
-      if (userResult.rows.length > 0) {
-        const user = userResult.rows[0];
-        if (user.is_protected || (user.account_status && user.account_status !== 'ACTIVE')) {
-          allowIndex = false;
+        if (userResult.rows.length === 0) {
+          applyNotFound('This creator profile does not exist on Drandee.');
         } else {
-          const displayName = user.name || user.username || 'Creator';
-          const handle = user.username || rawId;
-          title = `${displayName} (@${handle}) | Drandee Creator`;
-          heading = `${displayName} (@${handle}) on Drandee`;
-          description = truncateDescription(
-            user.bio || `Discover ${displayName} (@${handle}) on Drandee — original Reels, Theatre videos, and authentic Respect rank.`,
-            155
-          );
-          const avatarNorm = normalizeMediaUrl(user.profile_pic);
-          imageUrl = avatarNorm || `${baseUrl}/og-image.png`;
-          ogUrl = `${baseUrl}/u/${encodeURIComponent(handle)}`;
-          ogType = 'profile';
+          const user = userResult.rows[0];
+          if (user.is_protected || (user.account_status && user.account_status !== 'ACTIVE')) {
+            allowIndex = false;
+            robotsDirective = 'noindex, follow';
+            title = 'Private Profile | Drandee';
+            heading = 'Private Profile';
+            description = 'This creator profile is private on Drandee.';
+            if (user.username) {
+              ogUrl = `${baseUrl}/u/${encodeURIComponent(user.username)}`;
+            }
+            semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore</a> <a href="/">Home</a></nav></main>`;
+          } else {
+            const displayName = user.name || user.username || 'Creator';
+            const handle = user.username || rawId;
+            title = `${displayName} (@${handle}) | Drandee Creator`;
+            heading = `${displayName} (@${handle}) on Drandee`;
+            description = truncateDescription(
+              user.bio || `Discover ${displayName} (@${handle}) on Drandee \u2014 original Reels, Theatre videos, and authentic Respect rank.`,
+              155
+            );
+            const avatarNorm = normalizeMediaUrl(user.profile_pic);
+            imageUrl = avatarNorm || `${baseUrl}/og-image.png`;
+            ogUrl = `${baseUrl}/u/${encodeURIComponent(handle)}`;
+            ogType = 'profile';
 
-          const [fRes, pRes] = await Promise.all([
-            db.query(`SELECT COUNT(*)::int AS cnt FROM follows WHERE following_id = $1`, [user.id]).catch(() => ({ rows: [] })),
-            db.query(`SELECT COUNT(*)::int AS cnt FROM posts WHERE COALESCE(creator_id, user_id) = $1 AND is_deleted = false AND (is_private IS NOT TRUE)`, [user.id]).catch(() => ({ rows: [] })),
-          ]);
-          const followersCnt = Number(fRes.rows[0]?.cnt || 0);
-          const postsCnt = Number(pRes.rows[0]?.cnt || 0);
+            const [fRes, pRes] = await Promise.all([
+              db.query(`SELECT COUNT(*)::int AS cnt FROM follows WHERE following_id = $1`, [user.id]).catch(() => ({ rows: [] })),
+              db.query(`SELECT COUNT(*)::int AS cnt FROM posts WHERE COALESCE(creator_id, user_id) = $1 AND is_deleted = false AND (is_private IS NOT TRUE)`, [user.id]).catch(() => ({ rows: [] })),
+            ]);
+            const followersCnt = Number(fRes.rows[0]?.cnt || 0);
+            const postsCnt = Number(pRes.rows[0]?.cnt || 0);
 
-          const personObj = {
-            '@type': 'Person',
-            name: displayName,
-            alternateName: `@${handle}`,
-            description,
-            image: imageUrl,
-            url: ogUrl,
-            interactionStatistic: [
-              {
-                '@type': 'InteractionCounter',
-                interactionType: 'https://schema.org/FollowAction',
-                userInteractionCount: followersCnt,
-              },
-              {
-                '@type': 'InteractionCounter',
-                interactionType: 'https://schema.org/WriteAction',
-                userInteractionCount: postsCnt,
-              },
-            ],
-          };
+            const personObj = {
+              '@type': 'Person',
+              name: displayName,
+              alternateName: `@${handle}`,
+              description,
+              image: imageUrl,
+              url: ogUrl,
+              interactionStatistic: [
+                {
+                  '@type': 'InteractionCounter',
+                  interactionType: 'https://schema.org/FollowAction',
+                  userInteractionCount: followersCnt,
+                },
+                {
+                  '@type': 'InteractionCounter',
+                  interactionType: 'https://schema.org/WriteAction',
+                  userInteractionCount: postsCnt,
+                },
+              ],
+            };
 
-          jsonLdEntries.push({
-            '@context': 'https://schema.org',
-            '@type': 'ProfilePage',
-            mainEntity: personObj,
-            url: ogUrl,
-            name: title,
-          });
-          jsonLdEntries.push(buildBreadcrumbList(baseUrl, [
-            { name: 'Home', path: '/' },
-            { name: `${displayName} (@${handle})`, path: `/u/${encodeURIComponent(handle)}` },
-          ]));
-          semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><p>${followersCnt} followers · ${postsCnt} posts</p></main>`;
+            jsonLdEntries.push({
+              '@context': 'https://schema.org',
+              '@type': 'ProfilePage',
+              mainEntity: personObj,
+              url: ogUrl,
+              name: title,
+            });
+            jsonLdEntries.push(buildBreadcrumbList(baseUrl, [
+              { name: 'Home', path: '/' },
+              { name: `${displayName} (@${handle})`, path: `/u/${encodeURIComponent(handle)}` },
+            ]));
+            semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><p>${followersCnt} followers \u00b7 ${postsCnt} posts</p><nav><a href="/explore">Explore</a> <a href="/">Home</a></nav></main>`;
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
   }
 
   return {
@@ -580,6 +744,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
     ogUrl,
     ogType,
     allowIndex,
+    robotsDirective,
     markdownPath,
     jsonLdEntries,
     semanticBodyHtml,
@@ -588,6 +753,10 @@ async function resolvePrerenderContext(req, db, baseUrl) {
 
 async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
   try {
+    if (!isCrawlerOrBotRequest(req)) {
+      return next();
+    }
+
     let html = loadTemplateHtml();
     if (!html) {
       return next();
@@ -601,7 +770,19 @@ async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
     const eDesc = escapeHtml(ctx.description);
     const eImage = escapeHtml(ctx.imageUrl);
     const eUrl = escapeHtml(ctx.ogUrl);
-    const robotsValue = (isProd && ctx.allowIndex) ? 'index,follow' : 'noindex,nofollow';
+    const robotsValue = (isProd && ctx.allowIndex)
+      ? 'index, follow'
+      : (isProd && ctx.robotsDirective)
+        ? ctx.robotsDirective
+        : 'noindex, nofollow';
+
+    // Ensure <meta charset="UTF-8" /> is the VERY FIRST child tag inside <head> (BUG 2)
+    html = html
+      .replace(/<meta\s+charset=["'][^"']*["'][^>]*\/?>\s*/gi, '')
+      .replace(/<head([^>]*)>/i, '<head$1>\n    <meta charset="UTF-8" />');
+
+    // Remove any static imagekit preconnect/dns-prefetch tags if reading an unbuilt/older template
+    html = html.replace(/<link[^>]+ik\.imagekit\.io[^>]*>\s*/gi, '');
 
     html = html
       .replace(/<title>[\s\S]*?<\/title>/i, `<title>${eTitle}</title>`)
@@ -634,6 +815,7 @@ async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
 
     // Remove template root-level static JSON-LD scripts only when route provides specific JSON-LD
     if (ctx.jsonLdEntries.length > 0) {
+      html = html.replace(/<script\s+type=["']application\/ld\+json["'][^>]*>[\s\S]*?<\/script>\s*/gi, '');
       for (const ld of ctx.jsonLdEntries) {
         if (ld && typeof ld === 'object') {
           extraHeadTags.push(`  <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`);
@@ -652,6 +834,7 @@ async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Vary', 'User-Agent');
     return res.status(ctx.statusCode || 200).send(html);
   } catch (err) {
     console.error('[seoPrerender] error:', err.message);
@@ -672,7 +855,8 @@ function buildSitemapIndexXmlForTypes(baseUrl) {
   return xml;
 }
 
-function buildPagesSitemapXml(baseUrl) {
+function buildPagesSitemapXml(baseUrl, lastmodIso = null) {
+  const effectiveLastmod = lastmodIso || new Date().toISOString();
   const pages = [
     { path: '/', priority: '1.0' },
     { path: '/explore', priority: '0.9' },
@@ -689,7 +873,7 @@ function buildPagesSitemapXml(baseUrl) {
   for (const pg of pages) {
     xml += '  <url>\n';
     xml += `    <loc>${escapeXml(`${baseUrl}${pg.path}`)}</loc>\n`;
-    xml += `    <lastmod>${STATIC_SITEMAP_LASTMOD}</lastmod>\n`;
+    xml += `    <lastmod>${escapeXml(effectiveLastmod)}</lastmod>\n`;
     xml += `    <priority>${pg.priority}</priority>\n`;
     xml += '  </url>\n';
   }
@@ -703,15 +887,21 @@ async function buildProfilesSitemapXml(db, baseUrl) {
      WHERE (is_protected = false OR is_protected IS NULL)
        AND (account_status IS NULL OR account_status = 'ACTIVE')
        AND username IS NOT NULL AND username != ''
+       AND LOWER(username) NOT IN ('testuser', 'drandeeuser')
      ORDER BY id DESC LIMIT $1`,
     [5000]
   ).catch(() => ({ rows: [] }));
 
+  const seenUsernames = new Set();
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
   for (const u of res.rows) {
+    const uname = String(u.username || '').trim();
+    const key = uname.toLowerCase();
+    if (isExcludedSitemapUsername(uname) || seenUsernames.has(key)) continue;
+    seenUsernames.add(key);
     xml += '  <url>\n';
-    xml += `    <loc>${escapeXml(`${baseUrl}/u/${encodeURIComponent(u.username)}`)}</loc>\n`;
+    xml += `    <loc>${escapeXml(`${baseUrl}/u/${encodeURIComponent(uname)}`)}</loc>\n`;
     if (u.updated_at) xml += `    <lastmod>${escapeXml(new Date(u.updated_at).toISOString())}</lastmod>\n`;
     xml += '    <priority>0.7</priority>\n';
     xml += '  </url>\n';
@@ -782,7 +972,7 @@ async function buildVideoSitemapXml(db, baseUrl) {
       ? Math.round(Number(row.duration))
       : Number(row.duration_ms) > 0
         ? Math.round(Number(row.duration_ms) / 1000)
-        : null;
+        : 30;
 
     xml += '  <url>\n';
     xml += `    <loc>${escapeXml(`${baseUrl}/post/${encodeURIComponent(String(row.id))}`)}</loc>\n`;
@@ -797,9 +987,7 @@ async function buildVideoSitemapXml(db, baseUrl) {
     if (row.created_at) {
       xml += `      <video:publication_date>${escapeXml(new Date(row.created_at).toISOString())}</video:publication_date>\n`;
     }
-    if (durSec && durSec > 0) {
-      xml += `      <video:duration>${durSec}</video:duration>\n`;
-    }
+    xml += `      <video:duration>${durSec}</video:duration>\n`;
     xml += '    </video:video>\n';
     xml += '  </url>\n';
   }
@@ -833,6 +1021,9 @@ function buildLlmsTxt(baseUrl) {
 module.exports = {
   STATIC_PAGE_META,
   MARKDOWN_PAGES,
+  NOINDEX_PATHS,
+  isCrawlerOrBotRequest,
+  isExcludedSitemapUsername,
   seoPrerenderHandler,
   buildSitemapIndexXmlForTypes,
   buildPagesSitemapXml,

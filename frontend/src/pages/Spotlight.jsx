@@ -53,6 +53,7 @@ export default function Spotlight() {
         "Spotlight is coming to Drandee. Discover the best original creators across every niche before anyone else.",
       canonicalPath: "/spotlight",
       type: "website",
+      noindex: true,
     });
 
     // Intersection Observer for active section tracking

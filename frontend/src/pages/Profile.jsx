@@ -32,6 +32,7 @@ import { SafeImage } from '../components/common/SafeImage';
 import { MediaThumb } from '../components/common/MediaThumb';
 import { applySeoHead } from '../utils/seoHead';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
+import NotFoundView from '../components/common/NotFoundView';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
 import ErrorBoundary from '../components/ErrorBoundary';
 import { trackEvent } from '../utils/analytics';
@@ -451,9 +452,20 @@ const Profile = () => {
   const profilePostsCount = Number(profileData?.postsCount ?? 0);
 
   useEffect(() => {
+    if (!isOwn && resolveError === 'not_found') {
+      applySeoHead({
+        title: 'Not Found | Drandee',
+        description: 'This creator profile does not exist or has been removed on Drandee.',
+        canonicalPath: location.pathname || '/profile',
+        noindex: true,
+        robots: 'noindex, nofollow',
+      });
+      return;
+    }
+
     const rawHandle = isOwn
       ? (user?.username || '')
-      : (profileData?.username || crUsername || '');
+      : (profileData?.username || crUsername || routeUsername || '');
     const cleanHandle = String(rawHandle || '').replace(/^@/, '').trim();
     const displayName = isOwn
       ? (user?.nickname || user?.name || cleanHandle || 'Profile')
@@ -478,18 +490,19 @@ const Profile = () => {
     const canonicalPath = hasPublicHandle
       ? `/u/${encodeURIComponent(cleanHandle)}`
       : '/profile';
+    const isResolvingPublicRoute = !isOwn && resolveLoading && Boolean(routeUsername);
 
     applySeoHead({
       title: cleanHandle
-        ? `${displayName} (@${cleanHandle}) — Drandee`
-        : `${displayName} — Drandee`,
+        ? `${displayName} (@${cleanHandle}) | Drandee Creator`
+        : `${displayName} | Drandee`,
       description:
         rawBio.trim() ||
         `Discover ${displayName} on Drandee. Browse original reels, posts, and authentic respect rankings.`,
       canonicalPath,
       image: resolvedAvatar,
       type: 'profile',
-      noindex: isProtected || !hasPublicHandle,
+      noindex: !isResolvingPublicRoute && (isOwn || isProtected || !hasPublicHandle),
       jsonLd:
         !isProtected && hasPublicHandle
           ? [
@@ -497,7 +510,7 @@ const Profile = () => {
                 '@context': 'https://schema.org',
                 '@type': 'ProfilePage',
                 url: `${SITE_URL}/u/${encodeURIComponent(cleanHandle)}`,
-                name: `${displayName} (@${cleanHandle}) — Drandee`,
+                name: `${displayName} (@${cleanHandle}) | Drandee Creator`,
                 mainEntity: {
                   '@type': 'Person',
                   name: displayName,
@@ -560,6 +573,10 @@ const Profile = () => {
     profilePostsCount,
     crUsername,
     crName,
+    resolveError,
+    resolveLoading,
+    routeUsername,
+    location.pathname,
   ]);
 
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -975,9 +992,19 @@ const Profile = () => {
   // Error / not-found state (after resolution attempt)
   if (!isOwn && resolveError) {
     const isNotFound = resolveError === 'not_found';
+    if (isNotFound) {
+      return (
+        <div className="lg:pl-[240px] lg:pt-16">
+          <NotFoundView
+            title="Creator not found"
+            message="This account does not exist or has been removed."
+          />
+        </div>
+      );
+    }
     return (
       <div className="lg:pl-[240px] lg:pt-16" style={{ minHeight: '100dvh', background: 'var(--bg-primary)', color: 'var(--text-primary)', display: 'flex', flexDirection: 'column', fontFamily: '-apple-system,system-ui,sans-serif' }}>
-        <h1 style={S.srOnly}>{isNotFound ? 'Profile not found' : 'Profile unavailable'}</h1>
+        <h1 style={S.srOnly}>Profile unavailable</h1>
         <div style={{ display: 'flex', alignItems: 'center', padding: 'calc(12px + env(safe-area-inset-top)) 16px 12px', borderBottom: '1px solid var(--border)' }}>
           <IBtn onClick={() => navigate(-1)}><BackIco color='var(--text-primary)' /></IBtn>
           <span style={{ flex: 1, textAlign: 'center', fontWeight: 600, fontSize: 15 }}>Profile</span>
@@ -985,7 +1012,7 @@ const Profile = () => {
         </div>
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: '0 24px' }}>
           <span style={{ fontSize: 15, color: 'var(--text-muted)', textAlign: 'center' }}>
-            {isNotFound ? 'This account does not exist or has been removed.' : 'Could not load profile. Check your connection.'}
+            Could not load profile. Check your connection.
           </span>
           <button style={{ padding: '10px 24px', background: 'var(--bg-elevated, var(--bg-secondary))', color: 'var(--text-primary)', border: '1px solid var(--border)', borderRadius: 10, fontSize: 14, cursor: 'pointer' }} onClick={() => navigate(-1)}>Go back</button>
         </div>

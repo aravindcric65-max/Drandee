@@ -7,6 +7,7 @@ import { publishToast } from '../context/PublishToastContext';
 import { dispatchNewPostPublished } from '../utils/engagementSync';
 import { lockScroll, unlockAllScroll, unlockScroll } from '../utils/scrollLock';
 import PostSettingsSheet from '../components/upload/PostSettingsSheet';
+import { useNoindex } from '../hooks/useNoindex';
 import { formatSpeed } from '../components/upload/UploadProgress';
 import { useChunkedUpload } from '../hooks/useChunkedUpload';
 import {
@@ -282,6 +283,7 @@ export default function Upload({
   categories: propCategories = null,
 } = {}) {
   const navigate = useNavigate();
+  useNoindex('noindex, follow');
   const { user } = useContext(UserContext) || {};
 
   const detailsVideoRef = useRef(null);

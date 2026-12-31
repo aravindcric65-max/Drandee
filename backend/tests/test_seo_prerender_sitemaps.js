@@ -140,10 +140,10 @@ function startServer(expressApp) {
   });
 }
 
-function get(server, urlPath) {
+function get(server, urlPath, headers = {}) {
   const { port } = server.address();
   return new Promise((resolve, reject) => {
-    http.get({ hostname: '127.0.0.1', port, path: urlPath }, (res) => {
+    http.get({ hostname: '127.0.0.1', port, path: urlPath, headers }, (res) => {
       let body = '';
       res.on('data', (chunk) => { body += chunk; });
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body }));
@@ -167,6 +167,13 @@ function get(server, urlPath) {
         return { rows: found ? [found] : [] };
       }
 
+      if (s.includes('EXISTS ( SELECT 1 FROM unnest')) {
+        const targetTag = String(params[0] || '').toLowerCase();
+        const cnt = FIXTURE_POSTS.filter((p) =>
+          Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase() === targetTag)
+        ).length;
+        return { rows: [{ cnt }] };
+      }
       if (s.includes('FROM follows WHERE following_id')) return { rows: [{ cnt: 140 }] };
       if (s.includes('FROM posts WHERE COALESCE(creator_id, user_id)')) return { rows: [{ cnt: 12 }] };
 
@@ -274,6 +281,42 @@ function get(server, urlPath) {
     const aboutMd = await get(server, '/about.md');
     assert.strictEqual(aboutMd.status, 200);
     assert(aboutMd.headers['content-type'].includes('text/markdown'));
+
+    // 7. Googlebot gets prerendered JSON-LD + custom title + Vary: User-Agent; Browser UA gets SPA shell
+    const botHome = await get(server, '/', { 'User-Agent': 'Googlebot/2.1 (+http://www.google.com/bot.html)' });
+    assert.strictEqual(botHome.status, 200);
+    assert(botHome.body.includes('"@type":"SearchAction"'), 'Googlebot / must get SearchAction JSON-LD');
+    assert(String(botHome.headers['vary'] || '').includes('User-Agent'));
+
+    const botProfile = await get(server, '/u/alice', { 'User-Agent': 'Googlebot/2.1' });
+    assert.strictEqual(botProfile.status, 200);
+    assert(botProfile.body.includes('Alice Tamil (@alice)'), 'Googlebot /u/alice must get creator title');
+    assert(botProfile.body.includes('"@type":"ProfilePage"'), 'Googlebot /u/alice must get ProfilePage JSON-LD');
+
+    const browserUa = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+    const browserHome = await get(server, '/', { 'User-Agent': browserUa });
+    assert.strictEqual(browserHome.status, 200);
+    assert(browserHome.body.includes('<div id="root">'), 'Browser UA / must receive SPA shell');
+    assert(!browserHome.body.includes('"@type":"SearchAction"'), 'Browser UA / must receive SPA index.html rather than bot prerender payload');
+    assert(String(browserHome.headers['vary'] || '').includes('User-Agent'));
+
+    const browserProfile = await get(server, '/u/alice', { 'User-Agent': browserUa });
+    assert.strictEqual(browserProfile.status, 200);
+    assert(browserProfile.body.includes('<div id="root">'), 'Browser UA /u/alice must receive SPA shell');
+    assert(!browserProfile.body.includes('"@type":"ProfilePage"'), 'Browser UA /u/alice must receive SPA shell without bot ProfilePage JSON-LD');
+
+    // 8. 404 unknown entities + charset first + /tag -> /explore + filtered search noindex
+    const missingUser = await get(server, '/u/unknown-user');
+    assert.strictEqual(missingUser.status, 404);
+    assert(missingUser.body.includes('<title>Not Found | Drandee</title>'));
+    assert(missingUser.body.includes('noindex'));
+
+    const missingPost = await get(server, '/post/99999');
+    assert.strictEqual(missingPost.status, 404);
+
+    const tagPage = await get(server, '/tag/tamil');
+    assert.strictEqual(tagPage.status, 200);
+    assert(tagPage.body.includes('href="/explore"'), '/tag/:name must link to /explore');
 
     console.log('ALL SEO PRERENDER, JSON-LD, VIDEO SITEMAP, AND AEO TESTS PASSED ✅');
   } finally {

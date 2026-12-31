@@ -51,8 +51,8 @@ export default function PrivacyPolicy() {
         <h2 style={S.h2}>3. Data retention <span style={S.review}>LAWYER REVIEW — specific retention periods per category</span></h2>
         <p style={S.p}>Specific retention periods for each category of personal data are pending legal review. When you delete your account, your data enters a 30-day grace period before permanent deletion. After 30 days, all personally identifiable data is erased.</p>
 
-        <h2 style={S.h2}>4. Third-party services <span style={S.review}>LAWYER REVIEW — Firebase, ImageKit, Neon, Render, Redis processor list, DPAs</span></h2>
-        <p style={S.p}>Drandee uses third-party services including Firebase (authentication), ImageKit (media CDN), Neon (database), Render (hosting), and Redis (caching). The complete processor list, Data Processing Agreements, and sub-processor disclosure are pending legal review.</p>
+        <h2 style={S.h2}>4. Third-party services <span style={S.review}>LAWYER REVIEW — Firebase, Supabase, Neon, Render, Redis processor list, DPAs</span></h2>
+        <p style={S.p}>Drandee uses third-party services including Firebase (authentication), Supabase Storage (media hosting), Neon (database), Render (hosting), and Redis (caching). The complete processor list, Data Processing Agreements, and sub-processor disclosure are pending legal review.</p>
 
         <h2 style={S.h2}>5. Cookies <span style={S.review}>LAWYER REVIEW — cookie policy, consent mechanism</span></h2>
         <p style={S.p}>Drandee uses cookies and similar technologies. The full cookie policy, consent mechanism, and opt-out options are pending legal review.</p>

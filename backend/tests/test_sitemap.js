@@ -331,6 +331,36 @@ await (async () => {
     const vRoute = vercelJson.routes.find(r => r.src === '^/v/([^/]+)$');
     assert.ok(vRoute && vRoute.dest.includes('drandee.onrender.com'));
   });
+
+  await test('D1. vercel.json: CSP removes retired imagekit origins and includes supabase', () => {
+    const raw = fs.readFileSync(vercelJsonPath, 'utf8');
+    assert.ok(!/imagekit\.io/i.test(raw), 'vercel.json must not reference imagekit.io');
+    assert.ok(raw.includes('https://*.supabase.co'), 'vercel.json CSP must allow supabase.co');
+  });
+
+  await test('D2. vercel.json: crawler User-Agent routes on /, public pages, and /u/* proxy to Express BEFORE filesystem', () => {
+    const vercelJson = JSON.parse(fs.readFileSync(vercelJsonPath, 'utf8'));
+    const fsIdx = vercelJson.routes.findIndex(r => r.handle === 'filesystem');
+    assert.ok(fsIdx > 0, 'handle: filesystem must exist');
+
+    const rootBotIdx = vercelJson.routes.findIndex(
+      r => r.src === '^/$' && Array.isArray(r.has) && r.has.some(h => h.key === 'user-agent' && h.value.toLowerCase().includes('googlebot'))
+    );
+    assert.ok(rootBotIdx !== -1 && rootBotIdx < fsIdx, 'Root bot-UA proxy rule must run before filesystem');
+    assert.ok(vercelJson.routes[rootBotIdx].dest === 'https://drandee.onrender.com/');
+    assert.ok(vercelJson.routes[rootBotIdx].headers?.Vary === 'User-Agent');
+
+    const profileBotIdx = vercelJson.routes.findIndex(
+      r => r.src && r.src.includes('(u|tag|creator|profile)') && Array.isArray(r.has)
+    );
+    assert.ok(profileBotIdx !== -1 && profileBotIdx < fsIdx, 'Profile/tag bot-UA proxy rule must run before filesystem');
+
+    const sitemapIdxRoute = vercelJson.routes.findIndex(r => r.src && r.src.includes('sitemap-(index|pages'));
+    assert.ok(sitemapIdxRoute !== -1 && sitemapIdxRoute < fsIdx, 'Sub-sitemap routes must run before filesystem');
+
+    const exploreRedir = vercelJson.routes.find(r => r.src === '^/explore$' && r.status === 308);
+    assert.ok(!exploreRedir, '/explore must not 308 redirect to /search');
+  });
 })();
 
 await withSiteUrl(undefined, async () => {
@@ -414,6 +444,29 @@ await withSiteUrl(undefined, async () => {
   await test('C6. sitemap: special chars in username are URL-encoded and XML-safe', async () => {
     const { body } = await get(server, '/sitemap.xml');
     assert.ok(body.includes('/u/hello%20world%26%3Ctest%3E'));
+  });
+
+  await stopServer(server);
+});
+
+await withSiteUrl(undefined, async () => {
+  app.set('db', createMockDb({
+    users: [
+      { username: 'alice', updated_at: null, is_protected: false, account_status: 'ACTIVE' },
+      { username: 'testuser', updated_at: null, is_protected: false, account_status: 'ACTIVE' },
+      { username: 'drandeeuser', updated_at: null, is_protected: false, account_status: 'ACTIVE' },
+      { username: 'drandeeuser', updated_at: null, is_protected: false, account_status: 'ACTIVE' },
+      { username: 'Alice', updated_at: null, is_protected: false, account_status: 'ACTIVE' },
+    ],
+  }));
+  const server = await startServer(app);
+
+  await test('C8. sitemap: excludes testuser/drandeeuser and deduplicates case-insensitive usernames', async () => {
+    const { body } = await get(server, '/sitemap.xml');
+    assert.ok(!body.includes('/u/testuser'));
+    assert.ok(!body.includes('/u/drandeeuser'));
+    const aliceCount = (body.match(/\/u\/alice</gi) || []).length;
+    assert.strictEqual(aliceCount, 1);
   });
 
   await stopServer(server);

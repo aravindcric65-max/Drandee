@@ -207,6 +207,9 @@ async function publishPost(jobData = {}, deps = {}) {
     const scheduledMs = post.scheduled_at ? new Date(post.scheduled_at).getTime() : null;
     const isFutureScheduled = Number.isFinite(scheduledMs) && scheduledMs > now();
     const nextStatus = isFutureScheduled ? 'scheduled' : 'ready';
+    if (nextStatus === 'ready' && typeof global.__drandeeInvalidateSitemapCache === 'function') {
+      try { global.__drandeeInvalidateSitemapCache(); } catch (_) {}
+    }
 
     const hasUpdated = await checkPostsHasUpdatedAt(pool);
     const setUpdated = hasUpdated ? ', updated_at = NOW()' : '';

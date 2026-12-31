@@ -15,6 +15,7 @@ import {
   usePostFocusSync,
 } from '../utils/engagementSync';
 import { API_URL } from '../api';
+import NotFoundView from '../components/common/NotFoundView';
 import { applySeoHead } from '../utils/seoHead';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { DEFAULT_OG_IMAGE, SITE_URL } from '../config/seo';
@@ -236,9 +237,10 @@ export default function PostDetail() {
         )}
 
         {error && !post && (
-          <div className="p-6 text-center text-[#FF073A]" role="alert">
-            {error}
-          </div>
+          <NotFoundView
+            title="Post not found"
+            message="This post does not exist or has been removed."
+          />
         )}
 
         {post && (

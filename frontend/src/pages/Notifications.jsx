@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { UserContext } from "../context/UserContext";
 import { motion } from "framer-motion";
 import DefaultAvatar from "../components/DefaultAvatar";
+import { useNoindex } from "../hooks/useNoindex";
 
 const AnimatedNumber = ({ value }) => {
   const [displayValue, setDisplayValue] = useState(0);
@@ -49,6 +50,7 @@ const Notifications = () => {
     if (markAllRead) markAllRead();
   }, [markAllRead]);
   useEffect(() => { document.title = 'Notifications — Drandee'; }, []);
+  useNoindex('noindex, follow');
   const [followState, setFollowState] = useState({});
   const [requestedState, setRequestedState] = useState({});
   const [followLoading, setFollowLoading] = useState({});

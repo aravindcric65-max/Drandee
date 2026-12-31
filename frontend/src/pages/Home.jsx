@@ -5,7 +5,7 @@ import { UserContext } from '../context/UserContext';
 import { useSettings } from '../context/SettingsContext';
 import { Search, Bell, RefreshCw, MapPin } from 'lucide-react';
 import { detectApproximateCityRegion } from '../utils/locationLookup';
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import DrandeeLogo from '../components/brand/DrandeeLogo';
 import DrandeeWordmark from '../components/brand/DrandeeWordmark';
@@ -23,6 +23,7 @@ import { getPostThumbSources } from '../utils/media';
 import { trackEvent } from '../utils/analytics';
 import { postUrl } from '../config/seo';
 import { API_URL } from '../api';
+import { useNoindex } from '../hooks/useNoindex';
 
 function extractPostTags(post) {
   const raw = [];
@@ -553,6 +554,7 @@ const Home = () => {
   const theatreEndedOnceRef = useRef(false);
 
   React.useEffect(() => { document.title = 'Feed — Drandee'; }, []);
+  useNoindex('noindex, follow');
 
   const { giveRespect, savePost, incrementShare, unreadCount, muteCreator, user, userFeedback, updateUser, markWatched } = useContext(UserContext) || {};
   const dataSaverMode = Boolean(
@@ -1369,6 +1371,12 @@ const Home = () => {
                 <DrandeeWordmark className="text-xl" showGradient={false} />
               </div>
               <div className="flex items-center gap-2">
+              <Link
+                to="/explore"
+                className="inline-flex h-11 items-center rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] px-3 text-[13px] font-semibold text-[var(--text-primary)] no-underline hover:border-[#FF073A]"
+              >
+                Explore
+              </Link>
               <button 
                 onClick={() => navigate('/search')}
                 className="grid h-11 w-11 place-items-center rounded-xl border border-[var(--border)] bg-[var(--bg-secondary)] p-0 text-[var(--text-primary)]"

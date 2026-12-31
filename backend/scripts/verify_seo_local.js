@@ -153,6 +153,13 @@ const stubDb = {
       const found = FIXTURE_USERS.find((u) => u.username.toLowerCase() === uname);
       return { rows: found ? [found] : [] };
     }
+    if (s.includes('EXISTS ( SELECT 1 FROM unnest')) {
+      const targetTag = String(params[0] || '').toLowerCase();
+      const cnt = FIXTURE_POSTS.filter((p) =>
+        Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase() === targetTag)
+      ).length;
+      return { rows: [{ cnt }] };
+    }
     if (s.includes('FROM follows WHERE following_id')) return { rows: [{ cnt: 140 }] };
     if (s.includes('FROM posts WHERE COALESCE(creator_id, user_id)')) return { rows: [{ cnt: 12 }] };
     if (s.includes('ORDER BY COALESCE(respect_score')) {
@@ -242,27 +249,69 @@ function extractJsonLdTypes(html) {
     for (const r of htmlRoutes) {
       const res = await fetchLocal(port, r.path);
       const titleMatch = res.body.match(/<title>([^<]+)<\/title>/i);
+      const canonMatch = res.body.match(/<link\s+rel=["']canonical["']\s+href=["']([^"']+)["']/i);
+      const headMatch = res.body.match(/<head[^>]*>([\s\S]*?)<\/head>/i);
+      const headHtml = headMatch ? headMatch[1] : '';
       const hasDesc = /<meta\s+name=["']description["']\s+content=["'][^"']+["']/i.test(res.body);
-      const hasCanon = /<link\s+rel=["']canonical["']\s+href=["'][^"']+["']/i.test(res.body);
+      const hasCanon = Boolean(canonMatch && canonMatch[1]);
+      const contentType = String(res.headers['content-type'] || '');
+      const hasUtf8Header = /charset=utf-8/i.test(contentType);
+      const firstTagMatch = headHtml.trim().match(/^<meta\s+charset=["']utf-8["']\s*\/?>/i);
+      const noCorruption = !String(titleMatch?.[1] || '').includes('???');
+      const noImagekitHead = !headHtml.includes('ik.imagekit.io');
       const ldTypes = extractJsonLdTypes(res.body);
       const missingLd = r.expectedLd.filter((t) => !ldTypes.includes(t));
+
+      let extraOk = true;
+      if (r.path === '/u/alice') {
+        extraOk =
+          String(titleMatch?.[1] || '').includes('alice') &&
+          canonMatch?.[1] === 'https://drandee.in/u/alice';
+      } else if (r.path === '/tag/tamil') {
+        extraOk =
+          canonMatch?.[1] === 'https://drandee.in/tag/tamil' &&
+          res.body.includes('href="/explore"');
+      } else if (r.path === '/explore') {
+        extraOk = /<h1[^>]*>Explore Drandee<\/h1>/i.test(res.body);
+      }
 
       const ok =
         res.status === 200 &&
         Boolean(titleMatch?.[1]?.trim()) &&
         hasDesc &&
         hasCanon &&
+        hasUtf8Header &&
+        Boolean(firstTagMatch) &&
+        noCorruption &&
+        noImagekitHead &&
+        extraOk &&
         ldTypes.length > 0 &&
         missingLd.length === 0;
 
       if (ok) {
         passed++;
-        console.log(`PASS  ${r.path} | status=${res.status} | title="${titleMatch[1]}" | JSON-LD=[${ldTypes.join(', ')}]`);
+        console.log(`PASS  ${r.path} | status=${res.status} | title="${titleMatch[1]}" | canonical="${canonMatch[1]}" | JSON-LD=[${ldTypes.join(', ')}]`);
       } else {
         failed++;
         console.error(
-          `FAIL  ${r.path} | status=${res.status} | hasTitle=${Boolean(titleMatch)} | hasDesc=${hasDesc} | hasCanon=${hasCanon} | missingLd=[${missingLd.join(', ')}]`
+          `FAIL  ${r.path} | status=${res.status} | utf8=${hasUtf8Header} | charsetFirst=${Boolean(firstTagMatch)} | noMojibake=${noCorruption} | noIkHead=${noImagekitHead} | extraOk=${extraOk} | missingLd=[${missingLd.join(', ')}]`
         );
+      }
+    }
+
+    // Check 404 routes (soft 404 elimination - BUG 3)
+    for (const missingPath of ['/u/unknown-user', '/creator/unknown-user', '/tag/unknown-tag', '/post/99999', '/v/99999']) {
+      const res = await fetchLocal(port, missingPath);
+      const titleMatch = res.body.match(/<title>([^<]+)<\/title>/i);
+      const hasNoindex = /<meta\s+name=["']robots["']\s+content=["'][^"']*noindex/i.test(res.body);
+      const hasRecoveryLinks = res.body.includes('/explore') && res.body.includes('href="/"');
+      const ok = res.status === 404 && String(titleMatch?.[1] || '').includes('Not Found') && hasNoindex && hasRecoveryLinks;
+      if (ok) {
+        passed++;
+        console.log(`PASS  ${missingPath} | status=${res.status} | title="${titleMatch[1]}" | noindex=true`);
+      } else {
+        failed++;
+        console.error(`FAIL  ${missingPath} | status=${res.status} | title="${titleMatch?.[1] || ''}" | noindex=${hasNoindex} | links=${hasRecoveryLinks}`);
       }
     }
 

@@ -8,6 +8,7 @@ import { getRedirectResult, getAdditionalUserInfo } from 'firebase/auth';
 import { auth } from '../firebase/config';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
 import { trackEvent } from '../utils/analytics';
+import { useNoindex } from '../hooks/useNoindex';
 
 /* ── Google SVG icon inline — no broken img needed ── */
 const GoogleIcon = () => (
@@ -47,6 +48,7 @@ export default function Login() {
   const { signInWithGoogle, signInWithEmail, signUpWithEmail, syncWithBackend } = useAuth();
   const navigate = useNavigate();
   React.useEffect(() => { document.title = 'Log In — Drandee'; }, []);
+  useNoindex('noindex, follow');
   const isFirstTimeFirebaseUser = React.useCallback((firebaseUser, credentialResult = null) => {
     if (credentialResult) {
       try {

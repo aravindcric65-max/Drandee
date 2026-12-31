@@ -155,13 +155,17 @@ function buildPreviewHTML({ title, description, heading, imageUrl, ogUrl, ogType
 // ── Generic fallback page ────────────────────────────────────────────
 function genericPreview(statusCode) {
   const baseUrl = getSiteUrl();
-  const title = 'Drandee';
-  const desc = 'Share your moment on Drandee — a social platform for creators.';
+  const isNotFound = statusCode === 404;
+  const title = isNotFound ? 'Not Found | Drandee' : 'Drandee';
+  const heading = isNotFound ? 'Not Found' : 'Drandee \u2014 Discover Talent. Not Just Followers.';
+  const desc = isNotFound
+    ? 'This post does not exist or has been removed on Drandee.'
+    : 'Share your moment on Drandee \u2014 a social platform for creators.';
   const image = `${baseUrl}/og-image.png`;
   const url = `${baseUrl}/`;
   const html = buildPreviewHTML({
     title,
-    heading: 'Drandee — Discover Talent. Not Just Followers.',
+    heading,
     description: desc,
     imageUrl: image,
     ogUrl: url,
@@ -170,7 +174,9 @@ function genericPreview(statusCode) {
     videoUrl: null,
     robots: 'noindex,nofollow',
     jsonLd: null,
-    noscriptContent: `<p>Visit <a href="${url}" style="color:#7F77DD">${url}</a> to explore Drandee.</p>`,
+    noscriptContent: isNotFound
+      ? `<p>The post you are looking for does not exist or has been removed.</p><p><a href="/explore" style="color:#FF073A">Explore Drandee</a> &middot; <a href="/" style="color:#FF073A">Go home</a></p>`
+      : `<p>Visit <a href="${url}" style="color:#FF073A">${url}</a> to explore Drandee.</p>`,
   });
   return { html, statusCode };
 }
@@ -214,7 +220,8 @@ module.exports = (pool, redisClient) => {
 
       // Query the post with visibility + creator privacy rules
       // Only public, non-deleted, approved posts from non-protected, non-banned accounts
-      const result = await pool.query(
+      const db = req.app?.get('db') || pool;
+      const result = await db.query(
         `SELECT
            p.id, p.caption, p.image_url, p.video_url, p.thumbnail_url,
            p.content_type, p.type, p.duration, p.duration_ms,
@@ -267,7 +274,7 @@ module.exports = (pool, redisClient) => {
         ? `${displayName} on Drandee: ${plainSnippet}`
         : `${displayName} on Drandee`;
       const shortSnippet = row.caption ? truncateCaption(row.caption, 60) : '';
-      const title = shortSnippet ? `${displayName} on Drandee — "${shortSnippet}"` : `${displayName} on Drandee`;
+      const title = shortSnippet ? `${displayName} on Drandee \u2014 "${shortSnippet}"` : `${displayName} on Drandee`;
       const caption = row.caption ? truncateCaption(row.caption) : contentTypeDescription(row);
       const thumbnail = pickThumbnail(row);
       const imageUrl = thumbnail ? (thumbnail.startsWith('http') ? thumbnail : `${baseUrl}${thumbnail}`) : `${baseUrl}/og-image.png`;

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback, useContext, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Hash, Eye, Heart, Video, Image as ImageIcon, Music, RefreshCw } from 'lucide-react';
 import { ProfileContentViewer } from '../components/profile/ProfileContentViewer';
 import DefaultAvatar from '../components/DefaultAvatar';
@@ -234,6 +234,12 @@ export const HashtagPage = () => {
               </p>
             )}
           </div>
+          <Link
+            to="/explore"
+            className="shrink-0 inline-flex items-center min-h-[44px] px-3 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[12px] font-semibold text-[var(--text-primary)] no-underline hover:border-[#FF073A]"
+          >
+            Explore
+          </Link>
         </div>
 
         {/* Related tag chips + crawlable top creator links */}

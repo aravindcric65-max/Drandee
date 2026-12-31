@@ -144,13 +144,23 @@ export function SearchPage() {
   const resultsAbortRef = useRef(null);
   const restoredScrollRef = useRef('');
 
+  const activeFilterCount =
+    (urlSort !== 'relevance' ? 1 : 0) + urlDateList.length + urlDurationList.length;
+
   useEffect(() => {
+    const hasFilterParams = Boolean(
+      urlQ.trim() ||
+      (urlTab && urlTab !== 'all') ||
+      activeFilterCount > 0
+    );
     applySeoHead({
       title: urlQ.trim() ? `${urlQ.trim()} — Search Drandee` : 'Search Drandee — Creators, Reels & Topics',
       description: 'Search Drandee in Tamil, Hindi, and English across Reels, Theatre videos, Photos, Text posts, Creators, and Hashtags.',
       canonicalPath: '/search',
+      noindex: hasFilterParams,
+      robots: hasFilterParams ? 'noindex, follow' : undefined,
     });
-  }, [urlQ]);
+  }, [urlQ, urlTab, activeFilterCount]);
 
   useEffect(() => {
     setInputValue(urlQ);
@@ -164,9 +174,6 @@ export function SearchPage() {
     isSuggestDropdownOpen && activeSuggestIndex >= 0 && activeSuggestIndex < flatSuggestions.length
       ? `search-suggest-opt-${activeSuggestIndex}`
       : undefined;
-
-  const activeFilterCount =
-    (urlSort !== 'relevance' ? 1 : 0) + urlDateList.length + urlDurationList.length;
 
   // Discovery lists (saved, recent, trending)
   const fetchEmptyDiscovery = useCallback(async () => {
