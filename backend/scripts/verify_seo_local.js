@@ -49,6 +49,36 @@ const FIXTURE_USERS = [
 
 const FIXTURE_POSTS = [
   {
+    id: 26,
+    caption: 'My First Video on Drandee',
+    text_body: null,
+    image_url: null,
+    thumbnail_url: 'https://cdn.example.com/thumbs/26.jpg',
+    video_url: 'https://cdn.example.com/videos/26.mp4',
+    content_type: 'reel',
+    post_type: 'video',
+    type: 'video',
+    duration: 28,
+    duration_ms: 28000,
+    tags: ['drandee', 'tamil'],
+    created_at: new Date('2026-12-19T10:00:00Z'),
+    status: 'ready',
+    scheduled_at: null,
+    is_private: false,
+    is_deleted: false,
+    moderation_status: 'approved',
+    creator_name: 'Alice Tamil',
+    creator_id: 10,
+    total_respects: 45,
+    watch_count: 290,
+    comment_count: 6,
+    owner_name: 'Alice Tamil',
+    owner_username: 'alice',
+    creator_username: 'alice',
+    is_protected: false,
+    account_status: 'ACTIVE',
+  },
+  {
     id: 101,
     caption: 'Chennai Dawn Documentary in 4K',
     text_body: null,
@@ -225,10 +255,13 @@ function extractJsonLdTypes(html) {
     { path: '/creators', expectedLd: ['BreadcrumbList'] },
     { path: '/for-brands', expectedLd: ['BreadcrumbList'] },
     { path: '/search', expectedLd: ['Organization', 'WebSite'] },
+    { path: '/tag/drandee', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
     { path: '/tag/tamil', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
     { path: '/u/alice', expectedLd: ['ProfilePage', 'BreadcrumbList'] },
+    { path: '/post/26-my-slug', expectedLd: ['VideoObject', 'BreadcrumbList'] },
     { path: '/post/101', expectedLd: ['VideoObject', 'BreadcrumbList'] },
     { path: '/post/101-chennai-dawn-documentary', expectedLd: ['VideoObject', 'BreadcrumbList'] },
+    { path: '/reel/102-monsoon-session', expectedLd: ['VideoObject', 'BreadcrumbList'] },
     { path: '/post/103', expectedLd: ['DiscussionForumPosting', 'BreadcrumbList'] },
   ];
 
@@ -269,13 +302,19 @@ function extractJsonLdTypes(html) {
         extraOk =
           String(titleMatch?.[1] || '').includes('alice') &&
           canonMatch?.[1] === 'https://drandee.in/u/alice';
+      } else if (r.path === '/tag/drandee') {
+        extraOk = canonMatch?.[1] === 'https://drandee.in/tag/drandee';
       } else if (r.path === '/tag/tamil') {
         extraOk =
           canonMatch?.[1] === 'https://drandee.in/tag/tamil' &&
           res.body.includes('href="/explore"') &&
           !/#tamil#[a-z]/i.test(res.body);
+      } else if (r.path === '/post/26-my-slug') {
+        extraOk = canonMatch?.[1] === 'https://drandee.in/post/26';
       } else if (r.path === '/post/101-chennai-dawn-documentary') {
         extraOk = canonMatch?.[1] === 'https://drandee.in/post/101';
+      } else if (r.path === '/reel/102-monsoon-session') {
+        extraOk = canonMatch?.[1] === 'https://drandee.in/reel/102';
       } else if (r.path === '/explore') {
         extraOk = /<h1[^>]*>Explore Drandee<\/h1>/i.test(res.body);
       }
@@ -305,12 +344,17 @@ function extractJsonLdTypes(html) {
       }
     }
 
-    // Check /v/:id and /v/:id-:slug keep bare canonical https://drandee.in/v/101
-    for (const vp of ['/v/101', '/v/101-chennai-dawn-documentary']) {
+    // Check /v/:id and /v/:id-:slug keep bare numeric canonical
+    for (const [vp, expectedCanon] of [
+      ['/v/26', 'https://drandee.in/v/26'],
+      ['/v/26-my-slug', 'https://drandee.in/v/26'],
+      ['/v/101', 'https://drandee.in/v/101'],
+      ['/v/101-chennai-dawn-documentary', 'https://drandee.in/v/101'],
+    ]) {
       const vRes = await fetchLocal(port, vp);
       const canonMatch = vRes.body.match(/<link\s+rel=["']canonical["']\s+href=["']([^"']+)["']/i);
       const noCraNs = !vRes.body.includes('You need to enable JavaScript to run this app.');
-      const ok = vRes.status === 200 && canonMatch?.[1] === 'https://drandee.in/v/101' && noCraNs;
+      const ok = vRes.status === 200 && canonMatch?.[1] === expectedCanon && noCraNs;
       if (ok) {
         passed++;
         console.log(`PASS  ${vp} | status=${vRes.status} | canonical="${canonMatch[1]}"`);
@@ -320,19 +364,31 @@ function extractJsonLdTypes(html) {
       }
     }
 
-    // Check 404 routes (soft 404 elimination - BUG 3)
-    for (const missingPath of ['/u/unknown-user', '/creator/unknown-user', '/tag/unknown-tag', '/post/99999', '/v/99999']) {
+    // Check 404 routes (soft 404 elimination + never fall back to homepage canonical)
+    for (const missingPath of [
+      '/u/unknown-user',
+      '/creator/unknown-user',
+      '/tag/unknown-tag',
+      '/post/99999',
+      '/post/not-a-number',
+      '/reel/not-a-number',
+      '/v/99999',
+      '/v/99999999',
+      '/v/not-a-number',
+    ]) {
       const res = await fetchLocal(port, missingPath);
       const titleMatch = res.body.match(/<title>([^<]+)<\/title>/i);
+      const canonMatch = res.body.match(/<link\s+rel=["']canonical["']\s+href=["']([^"']+)["']/i);
       const hasNoindex = /<meta\s+name=["']robots["']\s+content=["'][^"']*noindex/i.test(res.body);
       const hasRecoveryLinks = res.body.includes('/explore') && res.body.includes('href="/"');
-      const ok = res.status === 404 && String(titleMatch?.[1] || '').includes('Not Found') && hasNoindex && hasRecoveryLinks;
+      const notHomeCanonical = Boolean(canonMatch?.[1]) && canonMatch[1] !== 'https://drandee.in/';
+      const ok = res.status === 404 && String(titleMatch?.[1] || '').includes('Not Found') && hasNoindex && hasRecoveryLinks && notHomeCanonical;
       if (ok) {
         passed++;
-        console.log(`PASS  ${missingPath} | status=${res.status} | title="${titleMatch[1]}" | noindex=true`);
+        console.log(`PASS  ${missingPath} | status=${res.status} | canonical="${canonMatch?.[1]}" | title="${titleMatch[1]}" | noindex=true`);
       } else {
         failed++;
-        console.error(`FAIL  ${missingPath} | status=${res.status} | title="${titleMatch?.[1] || ''}" | noindex=${hasNoindex} | links=${hasRecoveryLinks}`);
+        console.error(`FAIL  ${missingPath} | status=${res.status} | canonical="${canonMatch?.[1] || ''}" | title="${titleMatch?.[1] || ''}" | noindex=${hasNoindex} | links=${hasRecoveryLinks}`);
       }
     }
 

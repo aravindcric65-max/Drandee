@@ -153,8 +153,10 @@ function buildPreviewHTML({ title, description, heading, imageUrl, ogUrl, ogType
 </html>`;
 }
 
+const V_ID_PARAM_RE = /^(\d+)(?:-[^/]+)?$/;
+
 // ── Generic fallback page ────────────────────────────────────────────
-function genericPreview(statusCode) {
+function genericPreview(statusCode, canonicalPath = '/v') {
   const baseUrl = getSiteUrl();
   const isNotFound = statusCode === 404;
   const title = isNotFound ? 'Not Found | Drandee' : 'Drandee';
@@ -163,7 +165,8 @@ function genericPreview(statusCode) {
     ? 'This post does not exist or has been removed on Drandee.'
     : 'Share your moment on Drandee \u2014 a social platform for creators.';
   const image = `${baseUrl}/og-image.png`;
-  const url = `${baseUrl}/`;
+  const url = buildCanonical(canonicalPath || '/v', baseUrl);
+  const homeUrl = buildCanonical('/', baseUrl);
   const html = buildPreviewHTML({
     title,
     heading,
@@ -177,7 +180,7 @@ function genericPreview(statusCode) {
     jsonLd: null,
     noscriptContent: isNotFound
       ? `<p>The post you are looking for does not exist or has been removed.</p><p><a href="/explore" style="color:#FF073A">Explore Drandee</a> &middot; <a href="/" style="color:#FF073A">Go home</a></p>`
-      : `<p>Visit <a href="${url}" style="color:#FF073A">${url}</a> to explore Drandee.</p>`,
+      : `<p>Visit <a href="${homeUrl}" style="color:#FF073A">${homeUrl}</a> to explore Drandee.</p>`,
   });
   return { html, statusCode };
 }
@@ -189,12 +192,12 @@ module.exports = (pool, redisClient) => {
     try {
       const baseUrl = getSiteUrl();
       const rawId = String(req.params.id || '').trim();
-      const idMatch = rawId.match(/^(\d+)(?:-|$)/);
+      const idMatch = rawId.match(V_ID_PARAM_RE);
       const postId = idMatch ? parseInt(idMatch[1], 10) : NaN;
 
       // Strict leading numeric ID validation (supports /v/:id and /v/:id-:slug)
       if (!Number.isInteger(postId) || postId <= 0) {
-        const { html } = genericPreview(404);
+        const { html } = genericPreview(404, `/v/${encodeURIComponent(rawId)}`);
         res.status(404);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
@@ -241,8 +244,8 @@ module.exports = (pool, redisClient) => {
       );
 
       if (result.rows.length === 0) {
-        // Post does not exist — generic 404
-        const { html } = genericPreview(404);
+        // Post does not exist — generic 404 with numeric canonical
+        const { html } = genericPreview(404, `/v/${postId}`);
         res.status(404);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
@@ -260,8 +263,8 @@ module.exports = (pool, redisClient) => {
       const isBannedCreator = row.account_status != null && row.account_status !== 'ACTIVE';
 
       if (isDeleted || isPrivate || isUnapproved || isProtectedCreator || isBannedCreator) {
-        // Generic 200 for private content — never reveal existence
-        const { html } = genericPreview(200);
+        // Generic 200 for private content — never reveal existence, keep numeric canonical
+        const { html } = genericPreview(200, `/v/${postId}`);
         res.status(200);
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
@@ -384,14 +387,26 @@ module.exports = (pool, redisClient) => {
       }
       return res.send(html);
     } catch (err) {
-      // Never expose stack traces — serve generic page
+      // Never expose stack traces — serve generic page with non-homepage canonical
       console.error('[sharePreview] error:', err.message);
-      const { html } = genericPreview(500);
+      const idPrefixMatch = String(req.params.id || '').match(/^(\d+)(?:-[^/]+)?$/);
+      const fallbackPath = idPrefixMatch ? `/v/${idPrefixMatch[1]}` : (req.originalUrl || '/v');
+      const { html } = genericPreview(500, fallbackPath);
       res.status(500);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       return res.send(html);
     }
+  });
+
+  router.use((req, res) => {
+    const reqOriginal = String(req.originalUrl || '/v').split('?')[0];
+    const { html } = genericPreview(404, reqOriginal);
+    res.status(404);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return res.send(html);
   });
 
   return router;

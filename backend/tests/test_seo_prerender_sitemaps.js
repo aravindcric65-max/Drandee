@@ -330,6 +330,18 @@ function get(server, urlPath, headers = {}) {
     assert(slugPost.body.includes('href="https://drandee.in/post/101"'), '/post/:id-:slug must keep bare /post/:id canonical');
     assert(!slugPost.body.includes('You need to enable JavaScript to run this app.'), 'prerender HTML must not contain default CRA noscript string');
 
+    const slugReel = await get(server, '/reel/103-acoustic-vertical');
+    assert.strictEqual(slugReel.status, 200);
+    assert(slugReel.body.includes('href="https://drandee.in/reel/103"'), '/reel/:id-:slug must keep bare /reel/:id canonical');
+
+    const missingV = await get(server, '/v/99999999');
+    assert.strictEqual(missingV.status, 404);
+    assert(missingV.body.includes('href="https://drandee.in/v/99999999"'), '404 /v/:id must not fall back to homepage canonical');
+
+    const badPostSlug = await get(server, '/post/not-numeric-slug');
+    assert.strictEqual(badPostSlug.status, 404);
+    assert(!badPostSlug.body.includes('href="https://drandee.in/"'), '404 /post/:bad must not emit homepage canonical');
+
     console.log('ALL SEO PRERENDER, JSON-LD, VIDEO SITEMAP, AND AEO TESTS PASSED ✅');
   } finally {
     await new Promise((r) => server.close(r));

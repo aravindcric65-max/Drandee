@@ -348,27 +348,50 @@ function loadTemplateHtml() {
   return fs.readFileSync(indexPath, 'utf8');
 }
 
+const V_POST_ROUTE_RE = /^\/v\/(\d+)(?:-[^/]+)?\/?$/;
+const POST_ROUTE_RE = /^\/post\/(\d+)(?:-[^/]+)?\/?$/;
+const REEL_ROUTE_RE = /^\/reel\/(\d+)(?:-[^/]+)?\/?$/;
+const CREATOR_ROUTE_RE = /^\/(creator|u)\/([^/]+)\/?$/;
+const TAG_ROUTE_RE = /^\/tag\/([^/]+)\/?$/;
+
 async function resolvePrerenderContext(req, db, baseUrl) {
   const rawPath = req.path || '/';
   const reqPath = rawPath.length > 1 ? rawPath.replace(/\/+$/, '') : rawPath;
   const staticMeta = STATIC_PAGE_META[reqPath];
-  const isPost = reqPath.startsWith('/post/');
-  const isReel = reqPath.startsWith('/reel/');
-  const isCreator =
-    (reqPath.startsWith('/creator/') && !NOINDEX_PATHS.has(reqPath)) ||
-    reqPath.startsWith('/u/');
-  const isTag = reqPath.startsWith('/tag/');
+  const vMatch = V_POST_ROUTE_RE.exec(rawPath);
+  const postMatch = POST_ROUTE_RE.exec(rawPath);
+  const reelMatch = REEL_ROUTE_RE.exec(rawPath);
+  const entityMatch = vMatch || postMatch || reelMatch;
+  const entityPrefix = vMatch ? '/v' : postMatch ? '/post' : reelMatch ? '/reel' : null;
+  const matchedEntityId = entityMatch ? parseInt(entityMatch[1], 10) : null;
+
+  const isVideoPreview = Boolean(vMatch);
+  const isPost = Boolean(postMatch);
+  const isReel = Boolean(reelMatch);
+  const creatorMatch = !NOINDEX_PATHS.has(reqPath) ? CREATOR_ROUTE_RE.exec(reqPath) : null;
+  const isCreator = Boolean(creatorMatch);
+  const tagMatch = TAG_ROUTE_RE.exec(reqPath);
+  const isTag = Boolean(tagMatch);
   const isExplicitNoindex =
     NOINDEX_PATHS.has(reqPath) ||
     reqPath.startsWith('/admin/') ||
     reqPath.startsWith('/messages/');
+  const isRecognisedDeepPrefix =
+    reqPath === '/v' || reqPath.startsWith('/v/') ||
+    reqPath === '/post' || reqPath.startsWith('/post/') ||
+    reqPath === '/reel' || reqPath.startsWith('/reel/') ||
+    reqPath === '/u' || reqPath.startsWith('/u/') ||
+    reqPath === '/creator' || (reqPath.startsWith('/creator/') && !NOINDEX_PATHS.has(reqPath)) ||
+    reqPath === '/tag' || reqPath.startsWith('/tag/');
 
   let statusCode = 200;
   let title = staticMeta?.title || 'Drandee \u2014 Creator Discovery Without Algorithmic Clutter';
   let heading = staticMeta?.heading || 'Discover Talent. Not Just Followers.';
   let description = staticMeta?.description || 'Discover authentic creators ranked by Respects on Drandee.';
   let imageUrl = `${baseUrl}/og-image.png`;
-  let ogUrl = buildCanonical(reqPath, baseUrl);
+  let ogUrl = (entityPrefix && Number.isInteger(matchedEntityId) && matchedEntityId > 0)
+    ? buildCanonical(`${entityPrefix}/${matchedEntityId}`, baseUrl)
+    : buildCanonical(reqPath, baseUrl);
   let ogType = 'website';
   let allowIndex = !isExplicitNoindex;
   let robotsDirective = allowIndex ? null : 'noindex, follow';
@@ -591,13 +614,12 @@ async function resolvePrerenderContext(req, db, baseUrl) {
         semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore Drandee</a> <a href="/">Home</a></nav><ul>${relatedHtml}</ul></main>`;
       }
     }
-  } else if (isPost || isReel) {
-    const rawId = String(req.params?.id || reqPath.split('/').pop() || '').trim();
-    const idMatch = rawId.match(/^(\d+)(?:-|$)/);
-    const idNum = idMatch ? parseInt(idMatch[1], 10) : NaN;
+  } else if (isVideoPreview || isPost || isReel) {
+    const idNum = matchedEntityId;
     if (!Number.isInteger(idNum) || idNum <= 0) {
       applyNotFound('This post could not be found on Drandee.');
     } else {
+      ogUrl = buildCanonical(`${entityPrefix}/${idNum}`, baseUrl);
       try {
         const postResult = await db.query(
           `SELECT p.id, p.caption, p.text_body, p.image_url, p.thumbnail_url, p.video_url,
@@ -638,7 +660,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
             description = rawSnippet ? truncateDescription(rawSnippet, 155) : `Explore post by ${creatorLabel} on Drandee.`;
             const thumbNorm = normalizeMediaUrl(post.thumbnail_url || post.image_url);
             imageUrl = thumbNorm ? (thumbNorm.startsWith('http') ? thumbNorm : `${baseUrl}${thumbNorm}`) : `${baseUrl}/og-image.png`;
-            ogUrl = buildCanonical(`/post/${post.id}`, baseUrl);
+            ogUrl = buildCanonical(`${entityPrefix}/${post.id}`, baseUrl);
             const videoNorm = normalizeMediaUrl(post.video_url);
             const hasVideo = Boolean(videoNorm) || ['reel', 'long_form', 'video'].includes(String(post.content_type || '').toLowerCase());
             ogType = hasVideo ? 'video.other' : 'article';
@@ -699,7 +721,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
             jsonLdEntries.push(buildBreadcrumbList(baseUrl, [
               { name: 'Home', path: '/' },
               ...(post.owner_username ? [{ name: creatorLabel, path: `/u/${encodeURIComponent(post.owner_username)}` }] : []),
-              { name: shortCap || `Post #${post.id}`, path: `/post/${post.id}` },
+              { name: shortCap || `Post #${post.id}`, path: `${entityPrefix}/${post.id}` },
             ]));
           }
         }
@@ -795,6 +817,8 @@ async function resolvePrerenderContext(req, db, baseUrl) {
         }
       } catch (_) {}
     }
+  } else if (isRecognisedDeepPrefix) {
+    applyNotFound('The requested Drandee page could not be found.');
   }
 
   return {
@@ -1077,6 +1101,9 @@ module.exports = {
   SITEMAP_STATIC_PAGES,
   MARKDOWN_PAGES,
   NOINDEX_PATHS,
+  V_POST_ROUTE_RE,
+  POST_ROUTE_RE,
+  REEL_ROUTE_RE,
   buildCanonical,
   isCrawlerOrBotRequest,
   isExcludedSitemapUsername,

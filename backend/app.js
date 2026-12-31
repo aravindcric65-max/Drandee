@@ -395,6 +395,7 @@ app.get('/privacy', seoInterceptor);
 app.get('/grievance', seoInterceptor);
 app.get('/support', seoInterceptor);
 app.get([...NOINDEX_PATHS, '/admin/*', '/messages/*'], seoInterceptor);
+app.get(['/post', '/post/*', '/reel', '/reel/*', '/creator', '/creator/*', '/u', '/u/*', '/tag', '/tag/*'], seoInterceptor);
 
 app.get('/llms.txt', (_req, res) => {
   res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
