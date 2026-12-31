@@ -228,6 +228,7 @@ function extractJsonLdTypes(html) {
     { path: '/tag/tamil', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
     { path: '/u/alice', expectedLd: ['ProfilePage', 'BreadcrumbList'] },
     { path: '/post/101', expectedLd: ['VideoObject', 'BreadcrumbList'] },
+    { path: '/post/101-chennai-dawn-documentary', expectedLd: ['VideoObject', 'BreadcrumbList'] },
     { path: '/post/103', expectedLd: ['DiscussionForumPosting', 'BreadcrumbList'] },
   ];
 
@@ -258,6 +259,7 @@ function extractJsonLdTypes(html) {
       const hasUtf8Header = /charset=utf-8/i.test(contentType);
       const firstTagMatch = headHtml.trim().match(/^<meta\s+charset=["']utf-8["']\s*\/?>/i);
       const noCorruption = !String(titleMatch?.[1] || '').includes('???');
+      const noCraNoscript = !res.body.includes('You need to enable JavaScript to run this app.');
       const noImagekitHead = !headHtml.includes('ik.imagekit.io');
       const ldTypes = extractJsonLdTypes(res.body);
       const missingLd = r.expectedLd.filter((t) => !ldTypes.includes(t));
@@ -270,7 +272,10 @@ function extractJsonLdTypes(html) {
       } else if (r.path === '/tag/tamil') {
         extraOk =
           canonMatch?.[1] === 'https://drandee.in/tag/tamil' &&
-          res.body.includes('href="/explore"');
+          res.body.includes('href="/explore"') &&
+          !/#tamil#[a-z]/i.test(res.body);
+      } else if (r.path === '/post/101-chennai-dawn-documentary') {
+        extraOk = canonMatch?.[1] === 'https://drandee.in/post/101';
       } else if (r.path === '/explore') {
         extraOk = /<h1[^>]*>Explore Drandee<\/h1>/i.test(res.body);
       }
@@ -283,6 +288,7 @@ function extractJsonLdTypes(html) {
         hasUtf8Header &&
         Boolean(firstTagMatch) &&
         noCorruption &&
+        noCraNoscript &&
         noImagekitHead &&
         extraOk &&
         ldTypes.length > 0 &&
@@ -294,8 +300,23 @@ function extractJsonLdTypes(html) {
       } else {
         failed++;
         console.error(
-          `FAIL  ${r.path} | status=${res.status} | utf8=${hasUtf8Header} | charsetFirst=${Boolean(firstTagMatch)} | noMojibake=${noCorruption} | noIkHead=${noImagekitHead} | extraOk=${extraOk} | missingLd=[${missingLd.join(', ')}]`
+          `FAIL  ${r.path} | status=${res.status} | utf8=${hasUtf8Header} | charsetFirst=${Boolean(firstTagMatch)} | noMojibake=${noCorruption} | noCraNs=${noCraNoscript} | noIkHead=${noImagekitHead} | extraOk=${extraOk} | missingLd=[${missingLd.join(', ')}]`
         );
+      }
+    }
+
+    // Check /v/:id and /v/:id-:slug keep bare canonical https://drandee.in/v/101
+    for (const vp of ['/v/101', '/v/101-chennai-dawn-documentary']) {
+      const vRes = await fetchLocal(port, vp);
+      const canonMatch = vRes.body.match(/<link\s+rel=["']canonical["']\s+href=["']([^"']+)["']/i);
+      const noCraNs = !vRes.body.includes('You need to enable JavaScript to run this app.');
+      const ok = vRes.status === 200 && canonMatch?.[1] === 'https://drandee.in/v/101' && noCraNs;
+      if (ok) {
+        passed++;
+        console.log(`PASS  ${vp} | status=${vRes.status} | canonical="${canonMatch[1]}"`);
+      } else {
+        failed++;
+        console.error(`FAIL  ${vp} | status=${vRes.status} | canonical="${canonMatch?.[1] || ''}"`);
       }
     }
 

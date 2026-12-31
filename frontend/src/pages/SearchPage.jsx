@@ -18,6 +18,7 @@ import { consumeProfileScrollPosition, openPostFromGrid } from '../utils/postNav
 import { extractOperatorChips, removeOperatorToken } from '../utils/searchOperatorsClient';
 import { formatNumber } from '../utils/formatNumber';
 import { applySeoHead } from '../utils/seoHead';
+import { safeJson } from '../utils/safeFetch';
 import './Search.css';
 
 export const SEARCH_TABS = [
@@ -180,11 +181,11 @@ export function SearchPage() {
     setTrendingLoading(true);
     try {
       const requests = [
-        fetch('/api/search/trending').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch('/api/search/trending').then((r) => (r.ok ? safeJson(r, null) : null)).catch(() => null),
       ];
       if (isAuthenticated) {
-        requests.push(fetch('/api/search/recent').then((r) => (r.ok ? r.json() : null)).catch(() => null));
-        requests.push(fetch('/api/search/saved').then((r) => (r.ok ? r.json() : null)).catch(() => null));
+        requests.push(fetch('/api/search/recent').then((r) => (r.ok ? safeJson(r, null) : null)).catch(() => null));
+        requests.push(fetch('/api/search/saved').then((r) => (r.ok ? safeJson(r, null) : null)).catch(() => null));
       }
       const [trendData, recentData, savedData] = await Promise.all(requests);
       if (trendData && Array.isArray(trendData.trending)) {
@@ -226,7 +227,7 @@ export function SearchPage() {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error('Suggest failed');
-        const data = await res.json();
+        const data = await safeJson(res, null);
         if (!controller.signal.aborted) {
           setSuggestions({
             people: Array.isArray(data?.people) ? data.people : [],
@@ -288,7 +289,7 @@ export function SearchPage() {
         const res = await fetch(`/api/search?${params.toString()}`, {
           signal: controller.signal,
         });
-        const data = await res.json().catch(() => ({}));
+        const data = await safeJson(res, {});
         if (!res.ok) {
           throw new Error(data?.error || `Search failed (${res.status})`);
         }
@@ -401,7 +402,7 @@ export function SearchPage() {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ q: trimmed }),
         })
-          .then((r) => (r.ok ? r.json() : null))
+          .then((r) => (r.ok ? safeJson(r, null) : null))
           .then((d) => {
             if (d && Array.isArray(d.recent)) setRecentItems(d.recent);
           })
@@ -552,7 +553,7 @@ export function SearchPage() {
           duration: urlDurationParam,
         }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await safeJson(res, {});
       if (res.ok && data?.saved) {
         setSavedItems((prev) => [data.saved, ...prev]);
       } else if (data?.error) {

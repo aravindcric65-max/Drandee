@@ -248,27 +248,27 @@ export function TextPostCard({
 
         {/* Hashtag chips in #FF073A at bottom of body */}
         {tags.length > 0 && (
-          <div className="flex flex-wrap gap-1.5" role="list" aria-label="Post hashtags">
+          <ul className="flex flex-wrap gap-1.5 list-none m-0 p-0" aria-label="Post hashtags">
             {tags.map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                role="listitem"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  navigate(`/tag/${tag}`);
-                }}
-                className="px-2.5 py-1 rounded-full text-[12px] font-semibold border cursor-pointer"
-                style={{
-                  color: '#FF073A',
-                  borderColor: 'rgba(255, 7, 58, 0.35)',
-                  backgroundColor: 'rgba(255, 7, 58, 0.08)',
-                }}
-              >
-                #{tag}
-              </button>
+              <li key={tag}>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/tag/${tag}`);
+                  }}
+                  className="px-2.5 py-1 rounded-full text-[12px] font-semibold border cursor-pointer"
+                  style={{
+                    color: '#FF073A',
+                    borderColor: 'rgba(255, 7, 58, 0.35)',
+                    backgroundColor: 'rgba(255, 7, 58, 0.08)',
+                  }}
+                >
+                  #{tag}
+                </button>{' '}
+              </li>
             ))}
-          </div>
+          </ul>
         )}
 
         {/* Poll UI: neutral grey progress fill (300ms anim), winning/selected option in #FF073A text */}

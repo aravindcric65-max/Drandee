@@ -14,6 +14,7 @@
 
 const express = require('express');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
+const { buildCanonical } = require('../utils/seoPrerender');
 const { getSiteUrl } = require('../config/site');
 
 
@@ -187,10 +188,11 @@ module.exports = (pool, redisClient) => {
   router.get('/:id', async (req, res, next) => {
     try {
       const baseUrl = getSiteUrl();
-      const rawId = req.params.id;
-      const postId = parseInt(rawId, 10);
+      const rawId = String(req.params.id || '').trim();
+      const idMatch = rawId.match(/^(\d+)(?:-|$)/);
+      const postId = idMatch ? parseInt(idMatch[1], 10) : NaN;
 
-      // Strict ID validation — reject non-integers
+      // Strict leading numeric ID validation (supports /v/:id and /v/:id-:slug)
       if (!Number.isInteger(postId) || postId <= 0) {
         const { html } = genericPreview(404);
         res.status(404);
@@ -278,8 +280,8 @@ module.exports = (pool, redisClient) => {
       const caption = row.caption ? truncateCaption(row.caption) : contentTypeDescription(row);
       const thumbnail = pickThumbnail(row);
       const imageUrl = thumbnail ? (thumbnail.startsWith('http') ? thumbnail : `${baseUrl}${thumbnail}`) : `${baseUrl}/og-image.png`;
-      const canonicalUrl = `${baseUrl}/v/${postId}`;
-      const authorUrl = row.creator_username ? `${baseUrl}/u/${encodeURIComponent(row.creator_username)}` : `${baseUrl}/`;
+      const canonicalUrl = buildCanonical(`/v/${postId}`, baseUrl);
+      const authorUrl = row.creator_username ? buildCanonical(`/u/${encodeURIComponent(row.creator_username)}`, baseUrl) : buildCanonical('/', baseUrl);
 
       // Determine OG type
       const ct = row.content_type || row.type;
