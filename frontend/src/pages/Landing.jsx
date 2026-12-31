@@ -223,15 +223,43 @@ const LANDING_RANK_COLOR_MAP = {
 };
 const RANK_COLORS = [...LEVELS].reverse().map((l) => LANDING_RANK_COLOR_MAP[l.title] || '#9CA3AF');
 
+const DISCOVER_CARDS = [
+  {
+    to: '/explore',
+    title: 'Explore',
+    body: 'Browse trending Reels, widescreen Theatre films, and rising topics ranked by Respects.',
+  },
+  {
+    to: '/creators',
+    title: 'For Creators',
+    body: 'Publish without follower minimums and grow through authentic community appreciation.',
+  },
+  {
+    to: '/for-brands',
+    title: 'For Brands',
+    body: 'Discover credible voices by verified Respects and niche craft early.',
+  },
+];
+
+const LANDING_FOOTER_LINKS = [
+  { to: '/explore', label: 'Explore' },
+  { to: '/creators', label: 'For Creators' },
+  { to: '/for-brands', label: 'For Brands' },
+  { to: '/how-it-works', label: 'How It Works' },
+  { to: '/about', label: 'About' },
+  { to: '/creator-guidelines', label: 'Guidelines' },
+  { to: '/faq', label: 'FAQ' },
+  { to: '/terms', label: 'Terms' },
+  { to: '/privacy', label: 'Privacy' },
+  { to: '/grievance', label: 'Grievance' },
+  { to: '/support', label: 'Support' },
+];
+
+const DEFAULT_TRENDING_TAGS = ['தமிழ்', 'filmmaking', 'music', 'design', 'storytelling', 'cinema'];
+
 const Landing = () => {
   const navigate = useNavigate();
-  const [trendingTags, setTrendingTags] = useState([
-    'தமிழ்',
-    'filmmaking',
-    'music',
-    'design',
-    'storytelling',
-  ]);
+  const [trendingTags, setTrendingTags] = useState(DEFAULT_TRENDING_TAGS);
 
   useEffect(() => {
     const baseUrl = (SITE_URL || 'https://drandee.in').replace(/\/+$/, '');
@@ -275,7 +303,7 @@ const Landing = () => {
             data.trending
               .map((t) => String(t?.q || '').replace(/^#+/, '').trim())
               .filter(Boolean)
-              .slice(0, 8)
+              .slice(0, 6)
           );
         }
       })
@@ -419,18 +447,41 @@ const Landing = () => {
 
         <hr style={styles.separator} aria-hidden="true" />
 
-        {/* ── FORMATS & FEATURES ────────────────────────────── */}
-        <section style={styles.section} aria-labelledby="features-heading">
-          <h2 id="features-heading" style={styles.h2}>Built for every format</h2>
+        {/* ── DISCOVER & TRENDING TAGS ──────────────────────── */}
+        <section style={styles.section} aria-labelledby="discover-heading">
+          <h2 id="discover-heading" style={styles.h2}>Discover</h2>
           <p style={styles.bodyText}>
             Share vertical Reels, widescreen Theatre films, photo carousels, and long-form Text posts.
             Search seamlessly in Tamil, Hindi, English, and mixed scripts without algorithmic clutter.
           </p>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
-            <Link to="/explore" style={styles.btnSecondary}>Explore Trending</Link>
-            <Link to="/search" style={styles.btnSecondary}>Search Creators</Link>
-            <Link to="/creators" style={styles.btnSecondary}>For Creators</Link>
-            <Link to="/for-brands" style={styles.btnSecondary}>For Brands</Link>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+              gap: 14,
+              marginTop: 16,
+            }}
+          >
+            {DISCOVER_CARDS.map((card) => (
+              <Link
+                key={card.to}
+                to={card.to}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6,
+                  padding: '18px 20px',
+                  borderRadius: 12,
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg-secondary, var(--bg-primary))',
+                  color: 'var(--text-primary)',
+                  textDecoration: 'none',
+                }}
+              >
+                <span style={{ fontSize: 16, fontWeight: 700, color: '#FF073A' }}>{card.title}</span>
+                <span style={{ fontSize: 14, lineHeight: 1.55, color: 'var(--text-secondary)' }}>{card.body}</span>
+              </Link>
+            ))}
           </div>
           {trendingTags.length > 0 && (
             <div style={{ marginTop: 24 }}>
@@ -438,7 +489,7 @@ const Landing = () => {
                 Trending topics on Drandee
               </p>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {trendingTags.map((tag) => (
+                {trendingTags.slice(0, 6).map((tag) => (
                   <Link
                     key={tag}
                     to={`/tag/${encodeURIComponent(tag)}`}
@@ -501,23 +552,22 @@ const Landing = () => {
 
       {/* ── FOOTER ────────────────────────────────────────── */}
       <footer style={{ borderTop: '1px solid var(--border)', padding: '20px 24px calc(24px + env(safe-area-inset-bottom))', textAlign: 'center' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', justifyContent: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
-          <a href="/explore" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Explore</a>
-          <a href="/creators" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Creators</a>
-          <a href="/for-brands" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>For Brands</a>
-          <a href="/about" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>About</a>
-          <a href="/how-it-works" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>How It Works</a>
-          <a href="/faq" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>FAQ</a>
-          <a href="/terms" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Terms</a>
-          <a href="/privacy" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Privacy</a>
-          <a href="/grievance" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Grievance</a>
-          <a href="/support" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Support</a>
-          <a href="/creator-guidelines" className="landing-footer-link" style={{ color: 'var(--text-muted)', textDecoration: 'none' }}>Guidelines</a>
-        </div>
+        <nav aria-label="Footer navigation" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', justifyContent: 'center', fontSize: 13, color: 'var(--text-muted)' }}>
+          {LANDING_FOOTER_LINKS.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className="landing-footer-link"
+              style={{ color: 'var(--text-muted)', textDecoration: 'none' }}
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
         <p style={{ marginTop: 8, fontSize: 12, color: 'var(--text-muted)' }}>
           Trust &amp; Community Safety: Every creator rank is earned through verified community respect ·{' '}
-          <a href="/creator-guidelines" className="landing-footer-link" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Creator Guidelines</a> ·{' '}
-          <a href="/privacy" className="landing-footer-link" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Privacy Policy</a>
+          <Link to="/creator-guidelines" className="landing-footer-link" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Guidelines</Link> ·{' '}
+          <Link to="/privacy" className="landing-footer-link" style={{ color: 'var(--text-secondary)', textDecoration: 'underline' }}>Privacy Policy</Link>
         </p>
         <p style={{ marginTop: 4, fontSize: 12, color: 'var(--text-muted)' }}>© {new Date().getFullYear()} Drandee. All rights reserved.</p>
       </footer>

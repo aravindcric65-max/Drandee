@@ -4,7 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Explore from './Explore';
 import CreatorsInfo from './CreatorsInfo';
 import ForBrands from './ForBrands';
+import Landing from './Landing';
 import PostDetail from './PostDetail';
+import HashtagPage from './HashtagPage';
 import { UserContext } from '../context/UserContext';
 
 jest.mock('framer-motion', () => ({
@@ -126,5 +128,79 @@ describe('SEO landing pages & watch detail structured data', () => {
     expect(videoSchema.thumbnailUrl).toBe('https://cdn.example.com/808.jpg');
     expect(videoSchema.duration).toBe('PT185S');
     expect(ldScripts.some((obj) => obj['@type'] === 'BreadcrumbList')).toBe(true);
+  });
+
+  test('Landing renders Discover cards (/explore, /creators, /for-brands), 6 trending tags, and footer discovery links without nofollow', async () => {
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes('/api/search/trending')) {
+        return {
+          ok: true,
+          json: async () => ({
+            trending: [
+              { q: 'tamil' },
+              { q: 'filmmaking' },
+              { q: 'music' },
+              { q: 'design' },
+              { q: 'storytelling' },
+              { q: 'cinema' },
+              { q: 'extra' },
+            ],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({}) };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <Landing />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { name: 'Discover' })).toBeInTheDocument();
+    const allLandingLinks = screen.getAllByRole('link');
+    for (const href of ['/explore', '/creators', '/for-brands', '/how-it-works', '/about', '/creator-guidelines', '/faq']) {
+      const matching = allLandingLinks.filter((a) => a.getAttribute('href') === href);
+      expect(matching.length).toBeGreaterThan(0);
+      matching.forEach((a) => expect(a.getAttribute('rel') || '').not.toContain('nofollow'));
+    }
+    await waitFor(() => {
+      const tagLinks = screen.getAllByRole('link').filter((a) => (a.getAttribute('href') || '').startsWith('/tag/'));
+      expect(tagLinks.length).toBe(6);
+    });
+  });
+
+  test('/tag/:tag renders real /explore link and at least 3 related tag links', async () => {
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes('/summary')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            postCount: 4,
+            totalViews: 100,
+            totalRespects: 20,
+            relatedTags: [{ tag: 'cinema' }],
+            topCreators: [],
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ success: true, posts: [], pagination: { hasMore: false } }) };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tag/tamil']}>
+        <Routes>
+          <Route path="/tag/:tag" element={<HashtagPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const exploreLink = screen.getByRole('link', { name: 'Explore' });
+    expect(exploreLink).toHaveAttribute('href', '/explore');
+    await waitFor(() => {
+      const relLinks = screen.getAllByRole('link').filter((a) => (a.getAttribute('href') || '').startsWith('/tag/'));
+      expect(relLinks.length).toBeGreaterThanOrEqual(3);
+    });
   });
 });

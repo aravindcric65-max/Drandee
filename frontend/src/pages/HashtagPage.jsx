@@ -242,34 +242,43 @@ export const HashtagPage = () => {
           </Link>
         </div>
 
-        {/* Related tag chips + crawlable top creator links */}
-        {(summary?.relatedTags?.length > 0 || summary?.topCreators?.length > 0) && (
-          <div className="flex gap-2 overflow-x-auto pb-2 hide-scrollbar">
-            {summary?.relatedTags?.map(rt => (
-              <a
-                key={rt.tag}
-                href={`/tag/${encodeURIComponent(rt.tag)}`}
-                onClick={(e) => { e.preventDefault(); navigate(`/tag/${encodeURIComponent(rt.tag)}`); }}
-                className="shrink-0 px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-link)] text-[13px] font-medium hover:border-[var(--primary)] transition-colors no-underline"
+        {/* Related tag chips (always >= 3 related tags + /explore link) & top creator links */}
+        <div className="flex gap-2 overflow-x-auto pb-2 hide-scrollbar">
+          {(() => {
+            const fromApi = Array.isArray(summary?.relatedTags)
+              ? summary.relatedTags.map((rt) => String(rt?.tag || '').replace(/^#+/, '').trim()).filter(Boolean)
+              : [];
+            const relatedList = [];
+            for (const candidate of [...fromApi, 'filmmaking', 'music', 'design', 'tamil']) {
+              if (candidate.toLowerCase() !== tagStr && !relatedList.some((x) => x.toLowerCase() === candidate.toLowerCase())) {
+                relatedList.push(candidate);
+              }
+              if (relatedList.length >= 6 && fromApi.length >= 3) break;
+              if (relatedList.length >= 3 && fromApi.length === 0) break;
+            }
+            return relatedList.map((relTag) => (
+              <Link
+                key={relTag}
+                to={`/tag/${encodeURIComponent(relTag)}`}
+                className="shrink-0 inline-flex items-center px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-link)] text-[13px] font-medium hover:border-[var(--primary)] transition-colors no-underline"
               >
-                #{rt.tag}
-              </a>
-            ))}
-            {summary?.topCreators?.slice(0, 4).map(c => {
-              const creatorHref = c.username ? `/u/${encodeURIComponent(c.username)}` : `/profile/${c.id}`;
-              return (
-                <a
-                  key={`cr-${c.id}`}
-                  href={creatorHref}
-                  onClick={(e) => { e.preventDefault(); navigate(creatorHref); }}
-                  className="shrink-0 px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-secondary)] text-[12px] font-medium hover:border-[var(--primary)] hover:text-[var(--text-primary)] transition-colors no-underline"
-                >
-                  @{c.username || c.displayName}
-                </a>
-              );
-            })}
-          </div>
-        )}
+                #{relTag}
+              </Link>
+            ));
+          })()}
+          {summary?.topCreators?.slice(0, 4).map(c => {
+            const creatorHref = c.username ? `/u/${encodeURIComponent(c.username)}` : `/profile/${c.id}`;
+            return (
+              <Link
+                key={`cr-${c.id}`}
+                to={creatorHref}
+                className="shrink-0 inline-flex items-center px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-secondary)] text-[12px] font-medium hover:border-[var(--primary)] hover:text-[var(--text-primary)] transition-colors no-underline"
+              >
+                @{c.username || c.displayName}
+              </Link>
+            );
+          })}
+        </div>
 
         {/* Tabs */}
         <div className="flex overflow-x-auto hide-scrollbar border-t border-[var(--border)]">

@@ -404,7 +404,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
       }
     } catch (_) {}
 
-    semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/login">Join as a Creator</a> <a href="/explore">Explore</a> <a href="/search">Search</a> <a href="/about">About</a> <a href="/how-it-works">How It Works</a> <a href="/creators">Creators</a> <a href="/for-brands">For Brands</a></nav>${creatorsHtml}${tagsHtml}</main>`;
+    semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/login">Join as a Creator</a> <a href="/explore">Explore</a> <a href="/creators">For Creators</a> <a href="/for-brands">For Brands</a> <a href="/how-it-works">How It Works</a> <a href="/about">About</a> <a href="/creator-guidelines">Guidelines</a> <a href="/faq">FAQ</a> <a href="/search">Search</a></nav>${creatorsHtml}${tagsHtml}</main>`;
   } else if (reqPath === '/explore') {
     ogType = 'website';
     jsonLdEntries.push({
@@ -541,7 +541,33 @@ async function resolvePrerenderContext(req, db, baseUrl) {
           { name: 'Explore', path: '/explore' },
           { name: `#${cleanTag}`, path: `/tag/${encodeURIComponent(cleanTag)}` },
         ]));
-        semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore Drandee</a> <a href="/">Home</a></nav></main>`;
+        let relatedTags = [];
+        try {
+          const relRes = await db.query(
+            `SELECT TRIM(LEADING '#' FROM pt) AS tag_name, COUNT(*)::int AS cnt
+             FROM posts p
+             CROSS JOIN LATERAL unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
+             WHERE p.is_deleted = false AND (p.is_private IS NOT TRUE)
+               AND LOWER(TRIM(LEADING '#' FROM pt)) != LOWER($1)
+             GROUP BY TRIM(LEADING '#' FROM pt)
+             ORDER BY cnt DESC LIMIT 4`,
+            [cleanTag]
+          ).catch(() => ({ rows: [] }));
+          relatedTags = (relRes?.rows || [])
+            .map((r) => String(r.tag_name || '').trim().toLowerCase())
+            .filter((t) => t && t !== cleanTag);
+        } catch (_) {}
+        for (const fallbackTag of ['filmmaking', 'music', 'design', 'tamil']) {
+          if (relatedTags.length >= 3) break;
+          if (fallbackTag !== cleanTag && !relatedTags.includes(fallbackTag)) {
+            relatedTags.push(fallbackTag);
+          }
+        }
+        const relatedHtml = relatedTags
+          .slice(0, 3)
+          .map((t) => `<a href="/tag/${encodeURIComponent(t)}">#${escapeHtml(t)}</a>`)
+          .join(' ');
+        semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore Drandee</a> ${relatedHtml} <a href="/">Home</a></nav></main>`;
       }
     }
   } else if (isPost || isReel) {

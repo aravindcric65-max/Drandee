@@ -126,18 +126,17 @@ const S = {
 };
 
 const FOOTER_LINKS = [
-  { label: 'Home',               path: '/' },
-  { label: 'Explore',            path: '/explore' },
-  { label: 'About',              path: '/about' },
-  { label: 'How it works',       path: '/how-it-works' },
-  { label: 'Creators',           path: '/creators' },
-  { label: 'For Brands',         path: '/for-brands' },
-  { label: 'Creator guidelines', path: '/creator-guidelines' },
-  { label: 'FAQ',                path: '/faq' },
-  { label: 'Terms',              path: '/terms' },
-  { label: 'Privacy',            path: '/privacy' },
-  { label: 'Grievance Officer',  path: '/grievance' },
-  { label: 'Support',            path: '/support' },
+  { label: 'Explore',       path: '/explore' },
+  { label: 'For Creators',  path: '/creators' },
+  { label: 'For Brands',    path: '/for-brands' },
+  { label: 'How It Works',  path: '/how-it-works' },
+  { label: 'About',         path: '/about' },
+  { label: 'Guidelines',    path: '/creator-guidelines' },
+  { label: 'FAQ',           path: '/faq' },
+  { label: 'Terms',         path: '/terms' },
+  { label: 'Privacy',       path: '/privacy' },
+  { label: 'Grievance',     path: '/grievance' },
+  { label: 'Support',       path: '/support' },
 ];
 
 function buildBreadcrumbJsonLd(breadcrumbs) {

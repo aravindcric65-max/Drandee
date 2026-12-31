@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Disallow: /search?
 Disallow: /api/
 Disallow: /admin/
 Disallow: /settings
@@ -10,4 +11,18 @@ Disallow: /onboarding
 Disallow: /creator/
 Disallow: /profile
 
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
 Sitemap: https://drandee.in/sitemap.xml
+Sitemap: https://drandee.in/sitemap-index.xml
+Sitemap: https://drandee.in/sitemap-videos.xml

@@ -1,4 +1,4 @@
-import { useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useParams, useNavigate, useLocation, useSearchParams } from "react-router-dom";
 import { useState, useRef, useEffect, useContext, useCallback, Suspense } from "react";
 import FollowersModal from "../components/profile/FollowersModal";
 import { getFollowersList, getFollowingList } from "../api";
@@ -1255,6 +1255,27 @@ const Profile = () => {
                 )}
               </>
             )}
+          </div>
+
+          <div style={{ width: '100%', display: 'flex', justifyContent: 'center', marginTop: 10 }}>
+            <Link
+              to="/explore"
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                minHeight: 36,
+                padding: '0 14px',
+                borderRadius: 9999,
+                border: '1px solid var(--border)',
+                color: 'var(--text-secondary)',
+                fontSize: 12,
+                fontWeight: 600,
+                textDecoration: 'none',
+              }}
+            >
+              Explore creators &amp; topics
+            </Link>
           </div>
 
           {!isOwn && followError && (

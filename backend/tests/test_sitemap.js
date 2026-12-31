@@ -237,10 +237,13 @@ await (async () => {
     const robotsTxtPath = path.join(__dirname, '../../frontend/public/robots.txt');
     const content = fs.readFileSync(robotsTxtPath, 'utf8');
     assert.ok(content.includes('Allow: /'));
+    assert.ok(content.includes('Disallow: /search?'));
+    assert.ok(content.indexOf('Disallow: /search?') < content.indexOf('Disallow: /api/'));
     assert.ok(content.includes('Disallow: /api/'));
     assert.ok(content.includes('Disallow: /admin/'));
     assert.ok(content.includes('Disallow: /settings'));
     assert.ok(content.includes('Disallow: /login'));
+    assert.ok(content.includes('User-agent: GPTBot\nAllow: /') || content.includes('User-agent: GPTBot\r\nAllow: /'));
     assert.ok(content.includes('Sitemap: https://drandee.in/sitemap.xml'));
   });
 })();
@@ -367,18 +370,23 @@ await withSiteUrl(undefined, async () => {
   app.set('db', createMockDb({}));
   const server = await startServer(app);
 
-  await test('B9. robots.txt contains required Allow/Disallow and does not block search or AI crawlers', async () => {
+  await test('B9. robots.txt blocks /search? before /api/, allows /search, and explicitly allows AI crawlers', async () => {
     const { body, headers } = await get(server, '/robots.txt');
     assert.ok(headers['content-type'].includes('text/plain'));
     assert.ok(body.includes('User-agent: *'));
     assert.ok(body.includes('Allow: /'));
+    assert.ok(body.includes('Disallow: /search?'));
+    assert.ok(body.indexOf('Disallow: /search?') < body.indexOf('Disallow: /api/'));
+    assert.ok(!/^Disallow:\s*\/search$/m.test(body), 'bare /search must stay crawlable');
     assert.ok(body.includes('Disallow: /api/'));
     assert.ok(body.includes('Disallow: /admin/'));
     assert.ok(body.includes('Disallow: /settings'));
     assert.ok(body.includes('Disallow: /login'));
+    for (const bot of ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended']) {
+      assert.ok(body.includes(`User-agent: ${bot}\nAllow: /`), `${bot} must be explicitly allowed`);
+    }
     assert.ok(!body.includes('Googlebot'));
     assert.ok(!body.includes('Bingbot'));
-    assert.ok(!body.includes('GPTBot'));
   });
 
   await test('B11. robots.txt defaults Sitemap to https://drandee.in/sitemap.xml', async () => {

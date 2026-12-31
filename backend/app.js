@@ -620,7 +620,37 @@ app.get('/robots.txt', (req, res) => {
   res.setHeader('Content-Type', 'text/plain; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=86400');
   res.send(
-    `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin/\nDisallow: /settings\nDisallow: /login\nDisallow: /upload\nDisallow: /notifications\nDisallow: /onboarding\nDisallow: /creator/\nDisallow: /profile\n\nSitemap: ${baseUrl}/sitemap.xml\nSitemap: ${baseUrl}/sitemap-index.xml\nSitemap: ${baseUrl}/sitemap-videos.xml\n`
+    [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /search?',
+      'Disallow: /api/',
+      'Disallow: /admin/',
+      'Disallow: /settings',
+      'Disallow: /login',
+      'Disallow: /upload',
+      'Disallow: /notifications',
+      'Disallow: /onboarding',
+      'Disallow: /creator/',
+      'Disallow: /profile',
+      '',
+      'User-agent: GPTBot',
+      'Allow: /',
+      '',
+      'User-agent: ClaudeBot',
+      'Allow: /',
+      '',
+      'User-agent: PerplexityBot',
+      'Allow: /',
+      '',
+      'User-agent: Google-Extended',
+      'Allow: /',
+      '',
+      `Sitemap: ${baseUrl}/sitemap.xml`,
+      `Sitemap: ${baseUrl}/sitemap-index.xml`,
+      `Sitemap: ${baseUrl}/sitemap-videos.xml`,
+      '',
+    ].join('\n')
   );
 });
 
