@@ -317,6 +317,18 @@ function get(server, urlPath, headers = {}) {
     const tagPage = await get(server, '/tag/tamil');
     assert.strictEqual(tagPage.status, 200);
     assert(tagPage.body.includes('href="/explore"'), '/tag/:name must link to /explore');
+    assert(tagPage.body.includes('href="https://drandee.in/tag/tamil"'), '/tag/tamil canonical must have no trailing slash');
+
+    // 9. Slugged post URLs keep bare canonical & exclude CRA noscript text
+    const slugV = await get(server, '/v/101-chennai-dawn');
+    assert.strictEqual(slugV.status, 200);
+    assert(slugV.body.includes('href="https://drandee.in/v/101"'), '/v/:id-:slug must keep bare /v/:id canonical');
+    assert(slugV.body.includes('"embedUrl":"https://drandee.in/v/101"'));
+
+    const slugPost = await get(server, '/post/101-chennai-dawn');
+    assert.strictEqual(slugPost.status, 200);
+    assert(slugPost.body.includes('href="https://drandee.in/post/101"'), '/post/:id-:slug must keep bare /post/:id canonical');
+    assert(!slugPost.body.includes('You need to enable JavaScript to run this app.'), 'prerender HTML must not contain default CRA noscript string');
 
     console.log('ALL SEO PRERENDER, JSON-LD, VIDEO SITEMAP, AND AEO TESTS PASSED ✅');
   } finally {

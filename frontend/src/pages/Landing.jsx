@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { LEVELS } from '../utils/badgeSystem';
 import { applySeoHead } from '../utils/seoHead';
+import { safeJson } from '../utils/safeFetch';
 import { SITE_URL } from '../config/seo';
 
 // Rank ladder — names only, top-to-bottom reversed so Legend is at top
@@ -296,7 +297,7 @@ const Landing = () => {
     if (typeof fetch !== 'function') return undefined;
     let cancelled = false;
     fetch('/api/search/trending')
-      .then((r) => (r.ok ? r.json() : null))
+      .then((r) => (r.ok ? safeJson(r, null) : null))
       .then((data) => {
         if (!cancelled && Array.isArray(data?.trending) && data.trending.length > 0) {
           setTrendingTags(
@@ -488,28 +489,29 @@ const Landing = () => {
               <p style={{ ...styles.bodyText, fontSize: 13, marginBottom: 10, color: 'var(--text-muted)' }}>
                 Trending topics on Drandee
               </p>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              <ul style={{ display: 'flex', flexWrap: 'wrap', gap: 8, listStyle: 'none', margin: 0, padding: 0 }}>
                 {trendingTags.slice(0, 6).map((tag) => (
-                  <Link
-                    key={tag}
-                    to={`/tag/${encodeURIComponent(tag)}`}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      minHeight: 38,
-                      padding: '0 14px',
-                      borderRadius: 9999,
-                      border: '1px solid var(--border)',
-                      color: 'var(--text-primary)',
-                      textDecoration: 'none',
-                      fontSize: 13,
-                      fontWeight: 500,
-                    }}
-                  >
-                    #{tag}
-                  </Link>
+                  <li key={tag}>
+                    <Link
+                      to={`/tag/${encodeURIComponent(tag)}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        minHeight: 38,
+                        padding: '0 14px',
+                        borderRadius: 9999,
+                        border: '1px solid var(--border)',
+                        color: 'var(--text-primary)',
+                        textDecoration: 'none',
+                        fontSize: 13,
+                        fontWeight: 500,
+                      }}
+                    >
+                      #{tag}
+                    </Link>{' '}
+                  </li>
                 ))}
-              </div>
+              </ul>
             </div>
           )}
         </section>

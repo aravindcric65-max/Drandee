@@ -18,25 +18,28 @@ import { API_URL } from '../api';
 import NotFoundView from '../components/common/NotFoundView';
 import { applySeoHead } from '../utils/seoHead';
 import { resolveMediaUrl } from '../utils/mediaUrl';
-import { DEFAULT_OG_IMAGE, SITE_URL } from '../config/seo';
+import { safeJson } from '../utils/safeFetch';
+import { DEFAULT_OG_IMAGE, SITE_URL, buildCanonical, extractPostIdFromParam } from '../config/seo';
 
 export default function PostDetail() {
   const { id } = useParams();
+  const postId = extractPostIdFromParam(id);
   const navigate = useNavigate();
   const location = useLocation();
   const { user, giveRespect, savePost, incrementShare } = useContext(UserContext) || {};
   const replyInputRef = useRef(null);
 
   const [post, setPost] = useState(() => {
+    if (!postId) return null;
     const passed = location.state?.post;
-    const base = passed && String(passed.id) === String(id) ? normalizePost(passed) || passed : null;
-    const cached = getCachedPost(id);
+    const base = passed && String(passed.id) === String(postId) ? normalizePost(passed) || passed : null;
+    const cached = getCachedPost(postId);
     if (base) return overlayCachedPost(base);
     return cached ? normalizePost(cached) || cached : null;
   });
-  usePostFocusSync(id);
-  const [loading, setLoading] = useState(!post);
-  const [error, setError] = useState('');
+  usePostFocusSync(postId);
+  const [loading, setLoading] = useState(Boolean(postId) && !post);
+  const [error, setError] = useState(postId ? '' : 'Post not found');
 
   const [comments, setComments] = useState([]);
   const [replyText, setReplyText] = useState('');
@@ -44,11 +47,12 @@ export default function PostDetail() {
   const [replyError, setReplyError] = useState('');
   const [shareOpen, setShareOpen] = useState(false);
 
-  const loadComments = useCallback(async (postId) => {
+  const loadComments = useCallback(async (targetPostId) => {
+    if (!targetPostId) return;
     try {
-      const res = await fetch(`${API_URL}/api/engagement/comments/${encodeURIComponent(postId)}`);
+      const res = await fetch(`${API_URL}/api/engagement/comments/${encodeURIComponent(targetPostId)}`);
       if (!res.ok) return;
-      const data = await res.json();
+      const data = await safeJson(res, null);
       if (data?.success && Array.isArray(data.comments)) {
         setComments(data.comments);
       }
@@ -59,17 +63,26 @@ export default function PostDetail() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!postId) {
+      setLoading(false);
+      setError('Post not found');
+      return () => {
+        cancelled = true;
+      };
+    }
     async function loadPost() {
       try {
-        const res = await fetch(`${API_URL}/api/posts/${encodeURIComponent(id)}`);
+        const res = await fetch(`${API_URL}/api/posts/${encodeURIComponent(postId)}`);
         if (!res.ok) {
           throw new Error('Post not found');
         }
-        const data = await res.json();
+        const data = await safeJson(res, null);
         if (!cancelled && data?.success && data.post) {
           const hydrated = upsertCachedPost(normalizePost(data.post) || data.post);
           setPost(hydrated);
           setError('');
+        } else if (!cancelled && !post) {
+          setError('Post not found');
         }
       } catch (err) {
         if (!cancelled && !post) {
@@ -80,14 +93,14 @@ export default function PostDetail() {
       }
     }
     loadPost();
-    loadComments(id);
+    loadComments(postId);
 
     const onEng = (e) => {
-      if (String(e.detail?.postId) !== String(id)) return;
+      if (String(e.detail?.postId) !== String(postId)) return;
       setPost((prev) => (prev ? applyEngagementEventToPosts([prev], e.detail)[0] : prev));
     };
     const onPoll = (e) => {
-      if (String(e.detail?.postId) !== String(id)) return;
+      if (String(e.detail?.postId) !== String(postId)) return;
       setPost((prev) => (prev ? applyPollEventToPosts([prev], e.detail)[0] : prev));
     };
     window.addEventListener('engagement_updated', onEng);
@@ -97,7 +110,7 @@ export default function PostDetail() {
       window.removeEventListener('engagement_updated', onEng);
       window.removeEventListener('poll_updated', onPoll);
     };
-  }, [id, loadComments]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [postId, loadComments]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const replyPolicy =
     post?.reply_policy ||
@@ -112,13 +125,16 @@ export default function PostDetail() {
     const snippet = rawText.length > 70 ? `${rawText.slice(0, 69)}…` : rawText;
     const title = snippet ? `${creatorName} on Drandee — "${snippet}"` : `${creatorName} on Drandee`;
     const description = rawText ? rawText.slice(0, 155) : `Explore post by ${creatorName} on Drandee.`;
-    const canonicalPath = `/post/${encodeURIComponent(String(post.id))}`;
+    const canonicalPath = location.pathname.startsWith('/v/')
+      ? `/v/${encodeURIComponent(String(post.id))}`
+      : `/post/${encodeURIComponent(String(post.id))}`;
+    const canonicalFull = buildCanonical(canonicalPath, baseUrl);
     const resolvedVideo = resolveMediaUrl(post.videoUrl || post.video_url || post.content?.videoUrl);
     const resolvedThumb =
       resolveMediaUrl(post.thumbnailUrl || post.thumbnail_url || post.content?.thumbnailUrl || post.imageUrl || post.image_url) ||
       DEFAULT_OG_IMAGE;
     const uploadDate = post.created_at ? new Date(post.created_at).toISOString() : undefined;
-    const authorUrl = creatorUsername ? `${baseUrl}/u/${encodeURIComponent(creatorUsername)}` : `${baseUrl}/`;
+    const authorUrl = creatorUsername ? buildCanonical(`/u/${encodeURIComponent(creatorUsername)}`, baseUrl) : buildCanonical('/', baseUrl);
     const durSec = Number(post.duration) > 0
       ? Math.round(Number(post.duration))
       : Number(post.duration_ms) > 0
@@ -134,7 +150,8 @@ export default function PostDetail() {
           thumbnailUrl: resolvedThumb,
           uploadDate,
           contentUrl: resolvedVideo,
-          embedUrl: `${baseUrl}/v/${encodeURIComponent(String(post.id))}`,
+          url: canonicalFull,
+          embedUrl: buildCanonical(`/v/${encodeURIComponent(String(post.id))}`, baseUrl),
           ...(durSec > 0 ? { duration: `PT${durSec}S` } : {}),
           creator: { '@type': 'Person', name: creatorName, url: authorUrl },
           author: { '@type': 'Person', name: creatorName, url: authorUrl },
@@ -146,7 +163,7 @@ export default function PostDetail() {
           description,
           image: resolvedThumb,
           datePublished: uploadDate,
-          url: `${baseUrl}${canonicalPath}`,
+          url: canonicalFull,
           author: { '@type': 'Person', name: creatorName, url: authorUrl },
         };
 
@@ -154,7 +171,7 @@ export default function PostDetail() {
       '@context': 'https://schema.org',
       '@type': 'BreadcrumbList',
       itemListElement: [
-        { '@type': 'ListItem', position: 1, name: 'Home', item: `${baseUrl}/` },
+        { '@type': 'ListItem', position: 1, name: 'Home', item: buildCanonical('/', baseUrl) },
         ...(creatorUsername
           ? [{ '@type': 'ListItem', position: 2, name: creatorName, item: authorUrl }]
           : []),
@@ -162,7 +179,7 @@ export default function PostDetail() {
           '@type': 'ListItem',
           position: creatorUsername ? 3 : 2,
           name: snippet || `Post #${post.id}`,
-          item: `${baseUrl}${canonicalPath}`,
+          item: canonicalFull,
         },
       ],
     };
@@ -175,7 +192,7 @@ export default function PostDetail() {
       type: resolvedVideo ? 'video.other' : 'article',
       jsonLd: [mainSchema, breadcrumbSchema],
     });
-  }, [post]);
+  }, [post, location.pathname]);
   const repliesDisabled = replyPolicy === 'no_one';
 
   const handleSendReply = async (e) => {
@@ -189,7 +206,7 @@ export default function PostDetail() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: replyText.trim() }),
       });
-      const data = await res.json();
+      const data = await safeJson(res, {});
       if (!res.ok || !data?.success) {
         throw new Error(data?.error || 'Could not post reply');
       }

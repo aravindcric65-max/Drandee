@@ -8,6 +8,7 @@ import { MediaThumb } from '../components/common/MediaThumb';
 import { getPostThumbSources } from '../utils/media';
 import { UserContext } from '../context/UserContext';
 import { applySeoHead } from '../utils/seoHead';
+import { safeJson } from '../utils/safeFetch';
 import { SITE_URL } from '../config/seo';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
 
@@ -54,9 +55,47 @@ export const HashtagPage = () => {
     setSummaryError(null);
     try {
       const res = await fetch(`/api/hashtags/${encodeURIComponent(tagStr)}/summary`, { signal });
-      const data = await res.json();
-      if (data.success) setSummary(data);
-      else throw new Error(data.error || 'Failed');
+      if (res.status === 401 || res.status === 403 || res.status === 404) {
+        setSummary({
+          success: true,
+          tag: tagStr,
+          postCount: 0,
+          totalViews: 0,
+          totalRespects: 0,
+          relatedTags: [],
+          topCreators: [],
+        });
+        return;
+      }
+      const data = await safeJson(res, null);
+      if (!res.ok) {
+        if (res.status >= 500) {
+          throw new Error('Unable to load tag overview right now');
+        }
+        setSummary({
+          success: true,
+          tag: tagStr,
+          postCount: 0,
+          totalViews: 0,
+          totalRespects: 0,
+          relatedTags: [],
+          topCreators: [],
+        });
+        return;
+      }
+      if (data?.success) {
+        setSummary(data);
+      } else {
+        setSummary({
+          success: true,
+          tag: tagStr,
+          postCount: 0,
+          totalViews: 0,
+          totalRespects: 0,
+          relatedTags: [],
+          topCreators: [],
+        });
+      }
     } catch (err) {
       if (err?.name !== 'AbortError') {
         setSummaryError(err.message || 'Unable to load tag stats');
@@ -87,8 +126,29 @@ export const HashtagPage = () => {
         `/api/hashtags/${encodeURIComponent(tagStr)}/posts?sort=${sort}&type=${type}&limit=30&offset=${currentOffset}`,
         { signal }
       );
-      const data = await res.json();
-      if (!data.success) throw new Error(data.error || 'Failed');
+      if (res.status === 401 || res.status === 403 || res.status === 404) {
+        if (reset) {
+          setPosts([]);
+          setOffset(0);
+          offsetRef.current = 0;
+        }
+        setHasMore(false);
+        return;
+      }
+      const data = await safeJson(res, null);
+      if (!res.ok) {
+        if (res.status >= 500) {
+          throw new Error('Could not load posts right now');
+        }
+        if (reset) setPosts([]);
+        setHasMore(false);
+        return;
+      }
+      if (!data?.success) {
+        if (reset) setPosts([]);
+        setHasMore(false);
+        return;
+      }
       const incoming = data.posts || [];
       if (reset) {
         setPosts(incoming);
@@ -104,7 +164,7 @@ export const HashtagPage = () => {
       }
       setHasMore(data.pagination?.hasMore ?? false);
     } catch (err) {
-      if (err?.name !== 'AbortError') setPostsError(err.message);
+      if (err?.name !== 'AbortError') setPostsError(err.message || 'Unable to load posts');
     } finally {
       if (!signal?.aborted) setPostsLoading(false);
     }
@@ -243,7 +303,7 @@ export const HashtagPage = () => {
         </div>
 
         {/* Related tag chips (always >= 3 related tags + /explore link) & top creator links */}
-        <div className="flex gap-2 overflow-x-auto pb-2 hide-scrollbar">
+        <div className="flex flex-wrap items-center gap-2 overflow-x-auto pb-2 hide-scrollbar">
           {(() => {
             const fromApi = Array.isArray(summary?.relatedTags)
               ? summary.relatedTags.map((rt) => String(rt?.tag || '').replace(/^#+/, '').trim()).filter(Boolean)
@@ -256,15 +316,20 @@ export const HashtagPage = () => {
               if (relatedList.length >= 6 && fromApi.length >= 3) break;
               if (relatedList.length >= 3 && fromApi.length === 0) break;
             }
-            return relatedList.map((relTag) => (
-              <Link
-                key={relTag}
-                to={`/tag/${encodeURIComponent(relTag)}`}
-                className="shrink-0 inline-flex items-center px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-link)] text-[13px] font-medium hover:border-[var(--primary)] transition-colors no-underline"
-              >
-                #{relTag}
-              </Link>
-            ));
+            return (
+              <ul className="flex flex-wrap gap-2 list-none m-0 p-0" aria-label="Related hashtags">
+                {relatedList.map((relTag) => (
+                  <li key={relTag} className="shrink-0">
+                    <Link
+                      to={`/tag/${encodeURIComponent(relTag)}`}
+                      className="inline-flex items-center px-3 py-1 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] text-[var(--text-link)] text-[13px] font-medium hover:border-[var(--primary)] transition-colors no-underline"
+                    >
+                      #{relTag}
+                    </Link>{' '}
+                  </li>
+                ))}
+              </ul>
+            );
           })()}
           {summary?.topCreators?.slice(0, 4).map(c => {
             const creatorHref = c.username ? `/u/${encodeURIComponent(c.username)}` : `/profile/${c.id}`;
@@ -321,12 +386,33 @@ export const HashtagPage = () => {
                 </button>
               </div>
             ) : posts.length === 0 && !postsLoading ? (
-              <div className="flex flex-col items-center justify-center py-20">
+              <div className="flex flex-col items-center justify-center py-20 px-4 text-center">
                 <div className="w-16 h-16 rounded-full bg-[var(--bg-elevated)] border border-[var(--border)] flex items-center justify-center mb-4 text-[var(--text-muted)]">
                   <Hash size={32} />
                 </div>
-                <p className="text-[20px] font-bold text-[var(--text-primary)] mb-1">No posts yet</p>
-                <p className="text-[var(--text-muted)] text-[14px]">Be the first to post with #{tagStr}</p>
+                <p className="text-[20px] font-bold text-[var(--text-primary)] mb-1">No posts found for #{tagStr} yet.</p>
+                <p className="text-[var(--text-muted)] text-[14px] mb-5">Discover active topics and creators across Drandee.</p>
+                <Link
+                  to="/explore"
+                  className="inline-flex items-center min-h-[44px] px-5 rounded-full bg-[#FF073A] text-white text-[13px] font-semibold no-underline mb-4"
+                >
+                  Explore Drandee
+                </Link>
+                <ul className="flex flex-wrap justify-center gap-2 list-none m-0 p-0" aria-label="Suggested hashtags">
+                  {['filmmaking', 'music', 'design', 'tamil']
+                    .filter((t) => t !== tagStr)
+                    .slice(0, 3)
+                    .map((relTag) => (
+                      <li key={relTag}>
+                        <Link
+                          to={`/tag/${encodeURIComponent(relTag)}`}
+                          className="inline-flex items-center min-h-[38px] px-3.5 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--text-link)] text-[13px] font-medium no-underline hover:border-[#FF073A]"
+                        >
+                          #{relTag}
+                        </Link>{' '}
+                      </li>
+                    ))}
+                </ul>
               </div>
             ) : (
               <>

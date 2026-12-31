@@ -10,6 +10,55 @@ const RAW_SITE_URL = process.env.REACT_APP_SITE_URL || 'https://drandee.in';
 export const SITE_URL = RAW_SITE_URL.trim().replace(/\/+$/, '');
 export const CANONICAL_ORIGIN = SITE_URL;
 
+/**
+ * Always returns `https://drandee.in + path` with NO trailing slash,
+ * except the root `/` which stays `https://drandee.in/`.
+ */
+export function buildCanonical(rawPath = '/', baseUrl = SITE_URL) {
+  const cleanBase = String(baseUrl || SITE_URL || 'https://drandee.in').trim().replace(/\/+$/, '');
+  if (!rawPath) return `${cleanBase}/`;
+  const str = String(rawPath).trim();
+  if (/^https?:\/\//i.test(str)) {
+    try {
+      const parsed = new URL(str);
+      const pathname = parsed.pathname.replace(/\/{2,}/g, '/');
+      if (!pathname || pathname === '/') return `${parsed.origin}/`;
+      return `${parsed.origin}${pathname.replace(/\/+$/, '')}`;
+    } catch {
+      return `${cleanBase}/`;
+    }
+  }
+  const pathOnly = str.split('#')[0].split('?')[0].replace(/\/{2,}/g, '/');
+  const withLead = pathOnly.startsWith('/') ? pathOnly : `/${pathOnly}`;
+  if (withLead === '/') return `${cleanBase}/`;
+  return `${cleanBase}${withLead.replace(/\/+$/, '')}`;
+}
+
+export function extractPostIdFromParam(rawId) {
+  const match = String(rawId || '').trim().match(/^(\d+)(?:-|$)/);
+  if (!match) return '';
+  const num = parseInt(match[1], 10);
+  return Number.isInteger(num) && num > 0 ? String(num) : '';
+}
+
+export function slugifyPostTitle(text, maxLen = 48) {
+  return String(text || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen)
+    .replace(/-+$/, '');
+}
+
+export function buildPostSlugPath(id, titleText = '', prefix = '/v') {
+  const cleanId = extractPostIdFromParam(id);
+  if (!cleanId) return '/';
+  const slug = slugifyPostTitle(titleText);
+  return slug ? `${prefix}/${cleanId}-${slug}` : `${prefix}/${cleanId}`;
+}
+
 export const SITE_HOST = (() => {
   try {
     return new URL(SITE_URL).host;

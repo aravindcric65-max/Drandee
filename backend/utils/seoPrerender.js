@@ -281,6 +281,26 @@ function getSupabasePreconnectOrigin() {
   }
 }
 
+function buildCanonical(rawPath = '/', baseUrl = getSiteUrl()) {
+  const cleanBase = String(baseUrl || 'https://drandee.in').trim().replace(/\/+$/, '');
+  if (!rawPath) return `${cleanBase}/`;
+  const str = String(rawPath).trim();
+  if (/^https?:\/\//i.test(str)) {
+    try {
+      const parsed = new URL(str);
+      const pathname = parsed.pathname.replace(/\/{2,}/g, '/');
+      if (!pathname || pathname === '/') return `${parsed.origin}/`;
+      return `${parsed.origin}${pathname.replace(/\/+$/, '')}`;
+    } catch {
+      return `${cleanBase}/`;
+    }
+  }
+  const pathOnly = str.split('#')[0].split('?')[0].replace(/\/{2,}/g, '/');
+  const withLead = pathOnly.startsWith('/') ? pathOnly : `/${pathOnly}`;
+  if (withLead === '/') return `${cleanBase}/`;
+  return `${cleanBase}${withLead.replace(/\/+$/, '')}`;
+}
+
 function buildBreadcrumbList(baseUrl, crumbs) {
   return {
     '@context': 'https://schema.org',
@@ -289,7 +309,7 @@ function buildBreadcrumbList(baseUrl, crumbs) {
       '@type': 'ListItem',
       position: idx + 1,
       name: c.name,
-      item: `${baseUrl}${c.path}`,
+      item: buildCanonical(c.path, baseUrl),
     })),
   };
 }
@@ -348,7 +368,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
   let heading = staticMeta?.heading || 'Discover Talent. Not Just Followers.';
   let description = staticMeta?.description || 'Discover authentic creators ranked by Respects on Drandee.';
   let imageUrl = `${baseUrl}/og-image.png`;
-  let ogUrl = `${baseUrl}${reqPath === '/' ? '/' : reqPath}`;
+  let ogUrl = buildCanonical(reqPath, baseUrl);
   let ogType = 'website';
   let allowIndex = !isExplicitNoindex;
   let robotsDirective = allowIndex ? null : 'noindex, follow';
@@ -397,22 +417,23 @@ async function resolvePrerenderContext(req, db, baseUrl) {
         ).catch(() => ({ rows: [] })),
       ]);
       if (uRes.rows?.length) {
-        creatorsHtml = `<ul>${uRes.rows.map((u) => `<li><a href="/u/${encodeURIComponent(u.username)}">${escapeHtml(u.name || u.username)} (@${escapeHtml(u.username)})</a></li>`).join('')}</ul>`;
+        creatorsHtml = `<ul>${uRes.rows.map((u) => `<li><a href="/u/${encodeURIComponent(u.username)}">${escapeHtml(u.name || u.username)} (@${escapeHtml(u.username)})</a></li>`).join(' ')}</ul>`;
       }
       if (tRes.rows?.length) {
-        tagsHtml = `<ul>${tRes.rows.map((t) => `<li><a href="/tag/${encodeURIComponent(t.tag_name)}">#${escapeHtml(t.tag_name)}</a></li>`).join('')}</ul>`;
+        tagsHtml = `<ul>${tRes.rows.map((t) => `<li><a href="/tag/${encodeURIComponent(t.tag_name)}">#${escapeHtml(t.tag_name)}</a></li>`).join(' ')}</ul>`;
       }
     } catch (_) {}
 
     semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/login">Join as a Creator</a> <a href="/explore">Explore</a> <a href="/creators">For Creators</a> <a href="/for-brands">For Brands</a> <a href="/how-it-works">How It Works</a> <a href="/about">About</a> <a href="/creator-guidelines">Guidelines</a> <a href="/faq">FAQ</a> <a href="/search">Search</a></nav>${creatorsHtml}${tagsHtml}</main>`;
   } else if (reqPath === '/explore') {
     ogType = 'website';
+    ogUrl = buildCanonical('/explore', baseUrl);
     jsonLdEntries.push({
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
       name: 'Explore Drandee',
       description,
-      url: `${baseUrl}/explore`,
+      url: ogUrl,
     });
     jsonLdEntries.push(buildBreadcrumbList(baseUrl, [
       { name: 'Home', path: '/' },
@@ -522,13 +543,13 @@ async function resolvePrerenderContext(req, db, baseUrl) {
       } catch (_) {}
 
       if (tagCount === 0) {
-        ogUrl = `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`;
+        ogUrl = buildCanonical(`/tag/${encodeURIComponent(cleanTag)}`, baseUrl);
         applyNotFound(`No public posts found for #${cleanTag} on Drandee.`);
       } else {
         title = `#${cleanTag} Creators & Posts | Drandee`;
         heading = `#${cleanTag} on Drandee`;
         description = `Explore #${cleanTag} videos, photos, and authentic creators ranked by Respects on Drandee.`;
-        ogUrl = `${baseUrl}/tag/${encodeURIComponent(cleanTag)}`;
+        ogUrl = buildCanonical(`/tag/${encodeURIComponent(cleanTag)}`, baseUrl);
         jsonLdEntries.push({
           '@context': 'https://schema.org',
           '@type': 'CollectionPage',
@@ -565,14 +586,15 @@ async function resolvePrerenderContext(req, db, baseUrl) {
         }
         const relatedHtml = relatedTags
           .slice(0, 3)
-          .map((t) => `<a href="/tag/${encodeURIComponent(t)}">#${escapeHtml(t)}</a>`)
+          .map((t) => `<li><a href="/tag/${encodeURIComponent(t)}">#${escapeHtml(t)}</a></li>`)
           .join(' ');
-        semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore Drandee</a> ${relatedHtml} <a href="/">Home</a></nav></main>`;
+        semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore Drandee</a> <a href="/">Home</a></nav><ul>${relatedHtml}</ul></main>`;
       }
     }
   } else if (isPost || isReel) {
-    const rawId = req.params?.id || reqPath.split('/').pop();
-    const idNum = parseInt(rawId, 10);
+    const rawId = String(req.params?.id || reqPath.split('/').pop() || '').trim();
+    const idMatch = rawId.match(/^(\d+)(?:-|$)/);
+    const idNum = idMatch ? parseInt(idMatch[1], 10) : NaN;
     if (!Number.isInteger(idNum) || idNum <= 0) {
       applyNotFound('This post could not be found on Drandee.');
     } else {
@@ -616,7 +638,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
             description = rawSnippet ? truncateDescription(rawSnippet, 155) : `Explore post by ${creatorLabel} on Drandee.`;
             const thumbNorm = normalizeMediaUrl(post.thumbnail_url || post.image_url);
             imageUrl = thumbNorm ? (thumbNorm.startsWith('http') ? thumbNorm : `${baseUrl}${thumbNorm}`) : `${baseUrl}/og-image.png`;
-            ogUrl = `${baseUrl}/post/${post.id}`;
+            ogUrl = buildCanonical(`/post/${post.id}`, baseUrl);
             const videoNorm = normalizeMediaUrl(post.video_url);
             const hasVideo = Boolean(videoNorm) || ['reel', 'long_form', 'video'].includes(String(post.content_type || '').toLowerCase());
             ogType = hasVideo ? 'video.other' : 'article';
@@ -712,7 +734,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
             heading = 'Private Profile';
             description = 'This creator profile is private on Drandee.';
             if (user.username) {
-              ogUrl = `${baseUrl}/u/${encodeURIComponent(user.username)}`;
+              ogUrl = buildCanonical(`/u/${encodeURIComponent(user.username)}`, baseUrl);
             }
             semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore</a> <a href="/">Home</a></nav></main>`;
           } else {
@@ -726,7 +748,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
             );
             const avatarNorm = normalizeMediaUrl(user.profile_pic);
             imageUrl = avatarNorm || `${baseUrl}/og-image.png`;
-            ogUrl = `${baseUrl}/u/${encodeURIComponent(handle)}`;
+            ogUrl = buildCanonical(`/u/${encodeURIComponent(handle)}`, baseUrl);
             ogType = 'profile';
 
             const [fRes, pRes] = await Promise.all([
@@ -817,9 +839,11 @@ async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
         : 'noindex, nofollow';
 
     // Ensure <meta charset="UTF-8" /> is the VERY FIRST child tag inside <head> (BUG 2)
+    // Remove static CRA <noscript> text and any static imagekit tags
     html = html
       .replace(/<meta\s+charset=["'][^"']*["'][^>]*\/?>\s*/gi, '')
-      .replace(/<head([^>]*)>/i, '<head$1>\n    <meta charset="UTF-8" />');
+      .replace(/<head([^>]*)>/i, '<head$1>\n    <meta charset="UTF-8" />')
+      .replace(/<noscript>[\s\S]*?<\/noscript>\s*/gi, '');
 
     // Remove any static imagekit preconnect/dns-prefetch tags if reading an unbuilt/older template
     html = html.replace(/<link[^>]+ik\.imagekit\.io[^>]*>\s*/gi, '');
@@ -1053,6 +1077,7 @@ module.exports = {
   SITEMAP_STATIC_PAGES,
   MARKDOWN_PAGES,
   NOINDEX_PATHS,
+  buildCanonical,
   isCrawlerOrBotRequest,
   isExcludedSitemapUsername,
   seoPrerenderHandler,

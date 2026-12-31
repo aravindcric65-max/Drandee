@@ -31,6 +31,7 @@ import { getPostThumbSources } from '../utils/media';
 import { SafeImage } from '../components/common/SafeImage';
 import { MediaThumb } from '../components/common/MediaThumb';
 import { applySeoHead } from '../utils/seoHead';
+import { safeJson } from '../utils/safeFetch';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
 import NotFoundView from '../components/common/NotFoundView';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
@@ -184,8 +185,8 @@ const Profile = () => {
         }
         const res = await fetch(apiUrl, { signal: controller.signal });
         if (!res.ok) { setResolveError(res.status === 404 ? 'not_found' : 'error'); setResolveLoading(false); return; }
-        const data = await res.json();
-        if (!data.success || !data.user) { setResolveError('not_found'); setResolveLoading(false); return; }
+        const data = await safeJson(res, null);
+        if (!data?.success || !data.user) { setResolveError('not_found'); setResolveLoading(false); return; }
         const pu = data.user;
         setProfileData(pu);
         setFollowerCount(pu.followersCount || 0);
@@ -221,7 +222,11 @@ const Profile = () => {
           setPosts([]);
           return;
         }
-        const data = await res.json();
+        const data = await safeJson(res, null);
+        if (!data) {
+          setPosts([]);
+          return;
+        }
         if (data?.isProtected && !isOwn) {
           setPosts([]);
           return;
@@ -297,7 +302,7 @@ const Profile = () => {
     if (!isOwn) return;
     const controller = new AbortController();
     fetch('/api/user/profile', { signal: controller.signal })
-      .then(r => r.ok ? r.json() : null)
+      .then(r => (r.ok ? safeJson(r, null) : null))
       .then(data => {
         if (!data?.user) return;
         setFollowerCount(Number(data.user.followersCount) || 0);
@@ -319,7 +324,7 @@ const Profile = () => {
     if (!isOwn && targetId && user?.id) {
       const controller = new AbortController();
       fetch(`/api/user/${targetId}/is-following`, { signal: controller.signal })
-        .then(r => (r.ok ? r.json() : null))
+        .then(r => (r.ok ? safeJson(r, null) : null))
         .then(data => {
           if (!data) return;
           if (typeof data.isFollowing === 'boolean') setIsFollowing(data.isFollowing);
@@ -349,10 +354,7 @@ const Profile = () => {
         method,
         headers: { 'Content-Type': 'application/json' },
       });
-      let data = {};
-      try {
-        data = await res.json();
-      } catch (_) {}
+      const data = await safeJson(res, {});
 
       if (!res.ok || !data?.success) {
         const message =
@@ -419,10 +421,7 @@ const Profile = () => {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
       });
-      let data = {};
-      try {
-        data = await res.json();
-      } catch (_) {}
+      const data = await safeJson(res, {});
       if (!res.ok || !data?.success) {
         return {
           ok: false,
@@ -614,7 +613,7 @@ const Profile = () => {
     const controller = new AbortController();
     setRespectedLoading(true);
     fetch(`/api/user/${encodeURIComponent(targetId)}/respected`, { signal: controller.signal })
-      .then((res) => (res.ok ? res.json() : null))
+      .then((res) => (res.ok ? safeJson(res, null) : null))
       .then((data) => {
         if (controller.signal.aborted || !data?.success) return;
         const list = Array.isArray(data.posts) ? data.posts : Array.isArray(data.data) ? data.data : [];
@@ -690,7 +689,7 @@ const Profile = () => {
           profilePic: ePic
         })
       });
-      const data = await res.json();
+      const data = await safeJson(res, {});
       if (data.success) {
         let prevStored = {};
         try {
@@ -733,7 +732,7 @@ const Profile = () => {
         method: "POST",
         body: formData
       });
-      const data = await res.json();
+      const data = await safeJson(res, {});
       if (data.success) {
         setEPic(data.url);
       } else {
@@ -757,7 +756,7 @@ const Profile = () => {
         method: "POST",
         body: formData
       });
-      const data = await res.json();
+      const data = await safeJson(res, {});
       if (!data.success) {
         alert(data.error?.message || "Upload failed");
         return;
@@ -782,7 +781,7 @@ const Profile = () => {
           profilePic: finalUrl
         })
       });
-      const putData = await putRes.json();
+      const putData = await safeJson(putRes, {});
       if (putData.success) {
         let prevStored = {};
         try {
@@ -813,7 +812,7 @@ const Profile = () => {
         const { latitude, longitude } = position.coords;
         try {
           const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
-          const data = await res.json();
+          const data = await safeJson(res, {});
           const city = data.address?.city || data.address?.town || data.address?.village || data.address?.state || "";
           if (city) setECi(city);
         } catch(err) {
@@ -925,7 +924,7 @@ const Profile = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await safeJson(res, {});
       if (res.ok && data?.success) {
         setUserBlocked(Boolean(data.blocked));
         setActionToast(data.blocked ? `Blocked @${crUsername || 'user'}` : `Unblocked @${crUsername || 'user'}`);
@@ -950,7 +949,7 @@ const Profile = () => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: 'inappropriate' }),
       });
-      const data = await res.json().catch(() => ({}));
+      const data = await safeJson(res, {});
       if (res.ok || res.status === 409) {
         setActionToast(res.status === 409 ? 'Report already submitted' : 'Report submitted');
       } else {

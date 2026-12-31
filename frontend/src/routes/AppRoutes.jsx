@@ -208,6 +208,7 @@ const AppRoutes = () => {
         <Route path="/spotlight" element={wrapRoute(<ProtectedRoute><Spotlight /></ProtectedRoute>)} />
         <Route path="/tag/:tag" element={wrapRoute(<PublicProfileRoute><HashtagPage /></PublicProfileRoute>)} />
         <Route path="/post/:id" element={wrapRoute(<PublicProfileRoute><PostDetail /></PublicProfileRoute>)} />
+        <Route path="/v/:id" element={wrapRoute(<PublicProfileRoute><PostDetail /></PublicProfileRoute>)} />
         <Route path="/audio/:audioId" element={wrapRoute(<PublicProfileRoute><AudioPage /></PublicProfileRoute>)} />
         <Route path="/audio/post/:postId" element={wrapRoute(<PublicProfileRoute><AudioPage /></PublicProfileRoute>)} />
 

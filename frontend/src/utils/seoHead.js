@@ -1,6 +1,8 @@
-import { SITE_URL, DEFAULT_OG_IMAGE } from '../config/seo';
+import { SITE_URL, DEFAULT_OG_IMAGE, buildCanonical } from '../config/seo';
 
 const BASE_URL = (SITE_URL || 'https://drandee.in').replace(/\/+$/, '');
+
+export { buildCanonical };
 
 function upsertMeta(attrName, attrValue, content) {
   if (typeof document === 'undefined' || content === undefined || content === null) return;
@@ -41,6 +43,10 @@ function setJsonLd(jsonLd) {
   });
 }
 
+function resolveCanonicalUrl(canonicalPath = '/') {
+  return buildCanonical(canonicalPath, BASE_URL);
+}
+
 function resolveAbsoluteUrl(value, fallbackPath = '/') {
   if (!value) {
     const cleanPath = fallbackPath.startsWith('/') ? fallbackPath : `/${fallbackPath}`;
@@ -71,7 +77,7 @@ export function applySeoHead({
   const resolvedDescription =
     description ||
     'Discover authentic voices and original creators without algorithmic clutter. Rank by authentic respect on Drandee.';
-  const canonicalUrl = resolveAbsoluteUrl(canonicalPath, '/');
+  const canonicalUrl = resolveCanonicalUrl(canonicalPath);
   const resolvedImage = resolveAbsoluteUrl(image || DEFAULT_OG_IMAGE || '/icon-512.png', '/icon-512.png');
   const robotsContent = robots
     ? String(robots)

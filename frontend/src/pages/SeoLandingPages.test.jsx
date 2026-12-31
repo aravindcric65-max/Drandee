@@ -7,6 +7,8 @@ import ForBrands from './ForBrands';
 import Landing from './Landing';
 import PostDetail from './PostDetail';
 import HashtagPage from './HashtagPage';
+import { safeJson } from '../utils/safeFetch';
+import { buildCanonical, extractPostIdFromParam } from '../config/seo';
 import { UserContext } from '../context/UserContext';
 
 jest.mock('framer-motion', () => ({
@@ -23,6 +25,13 @@ function readHeadJsonLd() {
   )
     .filter((s) => s.getAttribute('type') === 'application/ld+json' && s.getAttribute('data-seo-ld') === 'true')
     .map((s) => JSON.parse(s.textContent));
+}
+
+function readHeadCanonical() {
+  // eslint-disable-next-line testing-library/no-node-access
+  const links = Array.from(document.getElementsByTagName('link'));
+  const canonical = links.find((el) => el.getAttribute('rel') === 'canonical');
+  return canonical ? canonical.getAttribute('href') : null;
 }
 
 describe('SEO landing pages & watch detail structured data', () => {
@@ -202,5 +211,89 @@ describe('SEO landing pages & watch detail structured data', () => {
       const relLinks = screen.getAllByRole('link').filter((a) => (a.getAttribute('href') || '').startsWith('/tag/'));
       expect(relLinks.length).toBeGreaterThanOrEqual(3);
     });
+  });
+
+  test('safeJson handles empty 204 bodies, HTML error pages, and non-JSON cleanly without throwing', async () => {
+    expect(await safeJson({ text: async () => '' }, { ok: false })).toEqual({ ok: false });
+    expect(await safeJson({ text: async () => '<html>502 Bad Gateway</html>' }, null)).toBeNull();
+    expect(await safeJson({ text: async () => '{"success":true}' }, null)).toEqual({ success: true });
+    expect(await safeJson(null, { fallback: 1 })).toEqual({ fallback: 1 });
+  });
+
+  test('buildCanonical preserves root trailing slash and strips trailing slash on all deep routes', () => {
+    expect(buildCanonical('/')).toBe('https://drandee.in/');
+    expect(buildCanonical('/tag/tamil/')).toBe('https://drandee.in/tag/tamil');
+    expect(buildCanonical('/v/26/')).toBe('https://drandee.in/v/26');
+    expect(buildCanonical('/u/alice/')).toBe('https://drandee.in/u/alice');
+    expect(buildCanonical('//tag//tamil//')).toBe('https://drandee.in/tag/tamil');
+  });
+
+  test('/tag/drandee handles non-JSON / 401 responses gracefully with clean empty state and spaced topic list', async () => {
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes('/summary')) {
+        return { ok: false, status: 401, text: async () => '' };
+      }
+      return { ok: false, status: 404, text: async () => '<!DOCTYPE html><html></html>' };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tag/drandee']}>
+        <Routes>
+          <Route path="/tag/:tag" element={<HashtagPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('No posts found for #drandee yet.')).toBeInTheDocument();
+    });
+    expect(errSpy).not.toHaveBeenCalled();
+
+    const relatedList = screen.getByRole('list', { name: 'Related hashtags' });
+    expect(relatedList.textContent).not.toMatch(/#[a-z]+#[a-z]+/i);
+  });
+
+  test('/post/:id-:slug and /v/:id-:slug resolve numeric id and preserve bare canonical', async () => {
+    expect(extractPostIdFromParam('26')).toBe('26');
+    expect(extractPostIdFromParam('26-my-first-video')).toBe('26');
+    expect(extractPostIdFromParam('unknown-slug')).toBe('');
+
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes('/api/posts/808')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            post: {
+              id: 808,
+              caption: 'Slug Test Post',
+              text_body: 'Body text',
+              content_type: 'text',
+              post_type: 'text',
+              creator_id: 7,
+              creator_username: 'tamil_maker',
+              creator_name: 'Tamil Maker',
+            },
+          }),
+        };
+      }
+      return { ok: true, json: async () => ({ success: true, comments: [] }) };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/v/808-my-first-video']}>
+        <UserContext.Provider value={{ user: null }}>
+          <Routes>
+            <Route path="/v/:id" element={<PostDetail />} />
+          </Routes>
+        </UserContext.Provider>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Body text')).toBeInTheDocument();
+    });
+    expect(readHeadCanonical()).toBe('https://drandee.in/v/808');
   });
 });

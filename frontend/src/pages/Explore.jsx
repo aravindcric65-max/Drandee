@@ -7,6 +7,7 @@ import { getPostThumbSources } from '../utils/media';
 import { openPostFromGrid } from '../utils/postNavigation';
 import { normalizePost } from '../utils/normalizePost';
 import { applySeoHead } from '../utils/seoHead';
+import { safeJson } from '../utils/safeFetch';
 import { SITE_URL } from '../config/seo';
 
 export default function Explore() {
@@ -49,9 +50,9 @@ export default function Explore() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      fetch('/api/feed/reels?limit=6').then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch('/api/feed/theatre?limit=4').then((r) => (r.ok ? r.json() : null)).catch(() => null),
-      fetch('/api/search/trending').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      fetch('/api/feed/reels?limit=6').then((r) => (r.ok ? safeJson(r, null) : null)).catch(() => null),
+      fetch('/api/feed/theatre?limit=4').then((r) => (r.ok ? safeJson(r, null) : null)).catch(() => null),
+      fetch('/api/search/trending').then((r) => (r.ok ? safeJson(r, null) : null)).catch(() => null),
     ]).then(([rData, tData, trData]) => {
       if (cancelled) return;
       const rItems = (rData?.posts || rData?.data?.items || []).map((x) => normalizePost(x) || x).filter(Boolean);
@@ -95,21 +96,22 @@ export default function Explore() {
             <Hash size={15} aria-hidden="true" />
             <span>Trending Topics</span>
           </h2>
-          <div className="flex flex-wrap gap-2">
+          <ul className="flex flex-wrap gap-2 list-none m-0 p-0">
             {(tags.length > 0 ? tags : [{ q: 'தமிழ்' }, { q: 'music' }, { q: 'filmmaking' }, { q: 'design' }]).map((item) => {
               const name = String(item.q || '').replace(/^#+/, '').trim();
               if (!name) return null;
               return (
-                <Link
-                  key={name}
-                  to={`/tag/${encodeURIComponent(name)}`}
-                  className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] px-4 text-[14px] font-medium text-[var(--text-primary)] no-underline hover:border-[#FF073A]"
-                >
-                  #{name}
-                </Link>
+                <li key={name}>
+                  <Link
+                    to={`/tag/${encodeURIComponent(name)}`}
+                    className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--border)] bg-[var(--bg-secondary)] px-4 text-[14px] font-medium text-[var(--text-primary)] no-underline hover:border-[#FF073A]"
+                  >
+                    #{name}
+                  </Link>{' '}
+                </li>
               );
             })}
-          </div>
+          </ul>
         </section>
 
         <section aria-labelledby="explore-reels-heading">
