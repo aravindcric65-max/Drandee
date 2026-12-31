@@ -167,12 +167,16 @@ function get(server, urlPath, headers = {}) {
         return { rows: found ? [found] : [] };
       }
 
+      if (s.includes('FROM hashtags WHERE LOWER')) {
+        const targetTag = String(params[0] || '').toLowerCase();
+        return { rows: targetTag === 'rajinism' ? [{ '?column?': 1 }] : [] };
+      }
       if (s.includes('EXISTS ( SELECT 1 FROM unnest')) {
         const targetTag = String(params[0] || '').toLowerCase();
         const cnt = FIXTURE_POSTS.filter((p) =>
           Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase() === targetTag)
         ).length;
-        return { rows: [{ cnt }] };
+        return { rows: [{ cnt, total_cnt: cnt }] };
       }
       if (s.includes('FROM follows WHERE following_id')) return { rows: [{ cnt: 140 }] };
       if (s.includes('FROM posts WHERE COALESCE(creator_id, user_id)')) return { rows: [{ cnt: 12 }] };
@@ -305,19 +309,25 @@ function get(server, urlPath, headers = {}) {
     assert(browserProfile.body.includes('<div id="root">'), 'Browser UA /u/alice must receive SPA shell');
     assert(!browserProfile.body.includes('"@type":"ProfilePage"'), 'Browser UA /u/alice must receive SPA shell without bot ProfilePage JSON-LD');
 
-    // 8. 404 unknown entities + charset first + /tag -> /explore + filtered search noindex
-    const missingUser = await get(server, '/u/unknown-user');
-    assert.strictEqual(missingUser.status, 404);
-    assert(missingUser.body.includes('<title>Not Found | Drandee</title>'));
-    assert(missingUser.body.includes('noindex'));
-
-    const missingPost = await get(server, '/post/99999');
-    assert.strictEqual(missingPost.status, 404);
+    // 8. 404 unknown entities must return 404, noindex, recovery links, and NO canonical
+    for (const missingUrl of ['/u/unknown-user', '/u/nobody-xyz', '/tag/nothing-xyz', '/post/99999999', '/reel/99999999', '/v/99999999', '/post/not-numeric-slug']) {
+      const missingRes = await get(server, missingUrl);
+      assert.strictEqual(missingRes.status, 404, `${missingUrl} must return 404`);
+      assert(/<title>(?:Post not found|Not Found) \| Drandee<\/title>/i.test(missingRes.body), `${missingUrl} must render Not Found title`);
+      assert(missingRes.body.includes('noindex'), `${missingUrl} must include noindex`);
+      assert(!/rel=["']canonical["']/i.test(missingRes.body), `${missingUrl} must NOT emit a canonical tag`);
+    }
 
     const tagPage = await get(server, '/tag/tamil');
     assert.strictEqual(tagPage.status, 200);
     assert(tagPage.body.includes('href="/explore"'), '/tag/:name must link to /explore');
     assert(tagPage.body.includes('href="https://drandee.in/tag/tamil"'), '/tag/tamil canonical must have no trailing slash');
+
+    const emptyExistingTag = await get(server, '/tag/rajinism');
+    assert.strictEqual(emptyExistingTag.status, 200, 'Existing tag with 0 public posts must return 200');
+    assert(emptyExistingTag.body.includes('href="https://drandee.in/tag/rajinism"'), 'Existing empty tag must keep canonical');
+    assert(emptyExistingTag.body.includes('No posts for #rajinism yet. Explore trending topics.'), 'Existing empty tag must emit empty-state body');
+    assert(!tagMap.body.includes('/tag/rajinism'), '0-post tag must not appear in sitemap-tags.xml');
 
     // 9. Slugged post URLs keep bare canonical & exclude CRA noscript text
     const slugV = await get(server, '/v/101-chennai-dawn');
@@ -334,13 +344,14 @@ function get(server, urlPath, headers = {}) {
     assert.strictEqual(slugReel.status, 200);
     assert(slugReel.body.includes('href="https://drandee.in/reel/103"'), '/reel/:id-:slug must keep bare /reel/:id canonical');
 
-    const missingV = await get(server, '/v/99999999');
-    assert.strictEqual(missingV.status, 404);
-    assert(missingV.body.includes('href="https://drandee.in/v/99999999"'), '404 /v/:id must not fall back to homepage canonical');
-
-    const badPostSlug = await get(server, '/post/not-numeric-slug');
-    assert.strictEqual(badPostSlug.status, 404);
-    assert(!badPostSlug.body.includes('href="https://drandee.in/"'), '404 /post/:bad must not emit homepage canonical');
+    // 10. Every URL in sitemap.xml resolves with HTTP 200
+    const sitemapUrls = [...mainSitemap.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    assert(sitemapUrls.length > 0, 'sitemap.xml must not be empty');
+    for (const u of sitemapUrls) {
+      const p = new URL(u).pathname;
+      const r = await get(server, p);
+      assert.strictEqual(r.status, 200, `Sitemap URL ${p} must return 200 (got ${r.status})`);
+    }
 
     console.log('ALL SEO PRERENDER, JSON-LD, VIDEO SITEMAP, AND AEO TESTS PASSED ✅');
   } finally {

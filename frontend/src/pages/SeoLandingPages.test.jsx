@@ -254,6 +254,27 @@ describe('SEO landing pages & watch detail structured data', () => {
     expect(relatedList.textContent).not.toMatch(/#[a-z]+#[a-z]+/i);
   });
 
+  test('/tag/:tag renders empty state without throwing on 200 empty response', async () => {
+    global.fetch = jest.fn(async (url) => {
+      if (String(url).includes('/summary')) {
+        return { ok: true, status: 200, text: async () => '' };
+      }
+      return { ok: true, status: 200, text: async () => '{"success":true,"posts":[],"pagination":{"hasMore":false}}' };
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/tag/drandeeviral']}>
+        <Routes>
+          <Route path="/tag/:tag" element={<HashtagPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('No posts found for #drandeeviral yet.')).toBeInTheDocument();
+    });
+  });
+
   test('/post/:id-:slug and /v/:id-:slug resolve numeric id and preserve bare canonical', async () => {
     expect(extractPostIdFromParam('26')).toBe('26');
     expect(extractPostIdFromParam('26-my-first-video')).toBe('26');

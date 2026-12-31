@@ -3,10 +3,12 @@
 /**
  * Offline SEO / Prerender / JSON-LD / Sitemap verification script.
  * Boots backend/app.js in-process on a random localhost port with a mocked query layer
- * seeded with 3 fixture users and 3 fixture posts — zero network / zero live Neon DB required.
+ * seeded with 3 fixture users and fixture posts — zero network / zero live Neon DB required.
  *
  * Usage: node scripts/verify_seo_local.js (from C:\dev\Drandee\backend)
  */
+
+process.env.NODE_ENV = 'production';
 
 const http = require('http');
 const app = require('../app');
@@ -168,6 +170,36 @@ const FIXTURE_POSTS = [
     is_protected: false,
     account_status: 'ACTIVE',
   },
+  {
+    id: 104,
+    caption: 'Archived campaign #drandeeviral #drandeecreators',
+    text_body: null,
+    image_url: null,
+    thumbnail_url: null,
+    video_url: null,
+    content_type: 'text',
+    post_type: 'text',
+    type: 'text',
+    duration: null,
+    duration_ms: null,
+    tags: ['drandeeviral', 'drandeecreators'],
+    created_at: new Date('2026-12-18T10:00:00Z'),
+    status: 'ready',
+    scheduled_at: null,
+    is_private: false,
+    is_deleted: true,
+    moderation_status: 'approved',
+    creator_name: 'Alice Tamil',
+    creator_id: 10,
+    total_respects: 0,
+    watch_count: 0,
+    comment_count: 0,
+    owner_name: 'Alice Tamil',
+    owner_username: 'alice',
+    creator_username: 'alice',
+    is_protected: false,
+    account_status: 'ACTIVE',
+  },
 ];
 
 const stubDb = {
@@ -178,6 +210,11 @@ const stubDb = {
       const found = FIXTURE_POSTS.find((p) => p.id === targetId);
       return { rows: found ? [found] : [] };
     }
+    if (s.includes('FROM hashtags WHERE LOWER')) {
+      const targetTag = String(params[0] || '').toLowerCase();
+      const seededHashtags = ['rajinism', 'drandeeviral', 'drandeecreators'];
+      return { rows: seededHashtags.includes(targetTag) ? [{ '?column?': 1 }] : [] };
+    }
     if (s.includes('FROM users') && s.includes('LOWER(username) = LOWER($1)')) {
       const uname = String(params[0] || '').toLowerCase();
       const found = FIXTURE_USERS.find((u) => u.username.toLowerCase() === uname);
@@ -185,10 +222,13 @@ const stubDb = {
     }
     if (s.includes('EXISTS ( SELECT 1 FROM unnest')) {
       const targetTag = String(params[0] || '').toLowerCase();
-      const cnt = FIXTURE_POSTS.filter((p) =>
-        Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase() === targetTag)
-      ).length;
-      return { rows: [{ cnt }] };
+      const isPublicFixturePost = (p) => !p.is_deleted && !p.is_private;
+      const matchesFixtureTag = (p) =>
+        (Array.isArray(p.tags) && p.tags.some((t) => String(t).toLowerCase() === targetTag)) ||
+        String(p.caption || '').toLowerCase().includes(`#${targetTag}`);
+      const cnt = FIXTURE_POSTS.filter((p) => isPublicFixturePost(p) && matchesFixtureTag(p)).length;
+      const totalCnt = FIXTURE_POSTS.filter(matchesFixtureTag).length;
+      return { rows: [{ cnt, total_cnt: totalCnt }] };
     }
     if (s.includes('FROM follows WHERE following_id')) return { rows: [{ cnt: 140 }] };
     if (s.includes('FROM posts WHERE COALESCE(creator_id, user_id)')) return { rows: [{ cnt: 12 }] };
@@ -208,10 +248,10 @@ const stubDb = {
       return { rows: FIXTURE_USERS.map((u) => ({ username: u.username, updated_at: u.updated_at })) };
     }
     if (s.includes('p.video_url IS NOT NULL')) {
-      return { rows: FIXTURE_POSTS.filter((p) => Boolean(p.video_url)) };
+      return { rows: FIXTURE_POSTS.filter((p) => !p.is_deleted && !p.is_private && Boolean(p.video_url)) };
     }
     if (s.includes('FROM posts p') && s.includes('LIMIT $1')) {
-      return { rows: FIXTURE_POSTS };
+      return { rows: FIXTURE_POSTS.filter((p) => !p.is_deleted && !p.is_private) };
     }
     return { rows: [] };
   },
@@ -257,6 +297,13 @@ function extractJsonLdTypes(html) {
     { path: '/search', expectedLd: ['Organization', 'WebSite'] },
     { path: '/tag/drandee', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
     { path: '/tag/tamil', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/tag/drandeeviral', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/tag/drandeecreators', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/tag/rajinism', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/tag/comedy', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/tag/travel', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/tag/music', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
+    { path: '/tag/tech', expectedLd: ['CollectionPage', 'BreadcrumbList'] },
     { path: '/u/alice', expectedLd: ['ProfilePage', 'BreadcrumbList'] },
     { path: '/post/26-my-slug', expectedLd: ['VideoObject', 'BreadcrumbList'] },
     { path: '/post/101', expectedLd: ['VideoObject', 'BreadcrumbList'] },
@@ -302,8 +349,26 @@ function extractJsonLdTypes(html) {
         extraOk =
           String(titleMatch?.[1] || '').includes('alice') &&
           canonMatch?.[1] === 'https://drandee.in/u/alice';
-      } else if (r.path === '/tag/drandee') {
-        extraOk = canonMatch?.[1] === 'https://drandee.in/tag/drandee';
+      } else if (r.path === '/tag/drandee' || r.path === '/tag/music') {
+        const tName = r.path.slice('/tag/'.length);
+        const notNoindex = !/<meta\s+name=["']robots["']\s+content=["'][^"']*noindex/i.test(res.body);
+        extraOk = canonMatch?.[1] === `https://drandee.in/tag/${tName}` && notNoindex;
+      } else if (
+        r.path === '/tag/drandeeviral' ||
+        r.path === '/tag/drandeecreators' ||
+        r.path === '/tag/rajinism' ||
+        r.path === '/tag/comedy' ||
+        r.path === '/tag/travel' ||
+        r.path === '/tag/tech'
+      ) {
+        const tName = r.path.slice('/tag/'.length);
+        const notNoindex = !/<meta\s+name=["']robots["']\s+content=["'][^"']*noindex/i.test(res.body);
+        extraOk =
+          canonMatch?.[1] === `https://drandee.in/tag/${tName}` &&
+          notNoindex &&
+          res.body.includes(`No posts for #${tName} yet. Explore trending topics.`) &&
+          res.body.includes('href="/explore"') &&
+          res.body.includes(`Browse #${tName} posts and creators on Drandee.`);
       } else if (r.path === '/tag/tamil') {
         extraOk =
           canonMatch?.[1] === 'https://drandee.in/tag/tamil' &&
@@ -364,13 +429,17 @@ function extractJsonLdTypes(html) {
       }
     }
 
-    // Check 404 routes (soft 404 elimination + never fall back to homepage canonical)
+    // Check 404 routes (soft 404 elimination + no canonical on nonexistent pages)
     for (const missingPath of [
       '/u/unknown-user',
+      '/u/nobody-xyz',
       '/creator/unknown-user',
       '/tag/unknown-tag',
+      '/tag/nothing-xyz',
       '/post/99999',
+      '/post/99999999',
       '/post/not-a-number',
+      '/reel/99999999',
       '/reel/not-a-number',
       '/v/99999',
       '/v/99999999',
@@ -378,18 +447,38 @@ function extractJsonLdTypes(html) {
     ]) {
       const res = await fetchLocal(port, missingPath);
       const titleMatch = res.body.match(/<title>([^<]+)<\/title>/i);
-      const canonMatch = res.body.match(/<link\s+rel=["']canonical["']\s+href=["']([^"']+)["']/i);
+      const hasCanon = /<link\s+rel=["']canonical["']/i.test(res.body);
       const hasNoindex = /<meta\s+name=["']robots["']\s+content=["'][^"']*noindex/i.test(res.body);
       const hasRecoveryLinks = res.body.includes('/explore') && res.body.includes('href="/"');
-      const notHomeCanonical = Boolean(canonMatch?.[1]) && canonMatch[1] !== 'https://drandee.in/';
-      const ok = res.status === 404 && String(titleMatch?.[1] || '').includes('Not Found') && hasNoindex && hasRecoveryLinks && notHomeCanonical;
+      const hasNotFoundTitle = /not found/i.test(String(titleMatch?.[1] || ''));
+      const ok = res.status === 404 && hasNotFoundTitle && hasNoindex && hasRecoveryLinks && !hasCanon;
       if (ok) {
         passed++;
-        console.log(`PASS  ${missingPath} | status=${res.status} | canonical="${canonMatch?.[1]}" | title="${titleMatch[1]}" | noindex=true`);
+        console.log(`PASS  ${missingPath} | status=${res.status} | canonical=none | title="${titleMatch[1]}" | noindex=true`);
       } else {
         failed++;
-        console.error(`FAIL  ${missingPath} | status=${res.status} | canonical="${canonMatch?.[1] || ''}" | title="${titleMatch?.[1] || ''}" | noindex=${hasNoindex} | links=${hasRecoveryLinks}`);
+        console.error(`FAIL  ${missingPath} | status=${res.status} | hasCanon=${hasCanon} | title="${titleMatch?.[1] || ''}" | noindex=${hasNoindex} | links=${hasRecoveryLinks}`);
       }
+    }
+
+    // Check every URL emitted by /sitemap.xml returns HTTP 200
+    const rootSitemapRes = await fetchLocal(port, '/sitemap.xml');
+    const sitemapLocs = [...rootSitemapRes.body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    let sitemapFailures = 0;
+    for (const locUrl of sitemapLocs) {
+      const locPath = new URL(locUrl).pathname;
+      const pageRes = await fetchLocal(port, locPath);
+      if (pageRes.status !== 200) {
+        sitemapFailures++;
+        console.error(`FAIL  sitemap-200-guard ${locPath} -> ${pageRes.status}`);
+      }
+    }
+    if (sitemapLocs.length > 0 && sitemapFailures === 0) {
+      passed++;
+      console.log(`PASS  sitemap-200-guard | checked=${sitemapLocs.length} | non200=0`);
+    } else {
+      failed++;
+      console.error(`FAIL  sitemap-200-guard | checked=${sitemapLocs.length} | non200=${sitemapFailures}`);
     }
 
     for (const xr of xmlRoutes) {

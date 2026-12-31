@@ -92,7 +92,7 @@ function buildPreviewHTML({ title, description, heading, imageUrl, ogUrl, ogType
   const eHeading = escapeHtml(buildPlainHeading(heading || title, 150) || 'Drandee');
   const eDesc = escapeHtml(description);
   const eImage = escapeHtml(imageUrl || '');
-  const eUrl = escapeHtml(ogUrl);
+  const eUrl = ogUrl ? escapeHtml(ogUrl) : '';
   const eVideo = videoUrl ? escapeHtml(videoUrl) : null;
   const eTwCreator = twitterCreator ? escapeHtml(twitterCreator) : null;
   const robotsContent = isProdEnv() ? (robots || 'index,follow') : 'noindex,nofollow';
@@ -106,14 +106,14 @@ function buildPreviewHTML({ title, description, heading, imageUrl, ogUrl, ogType
   <title>${eTitle}</title>
   <meta name="description" content="${eDesc}">
   <meta name="robots" content="${robotsContent}">
-  <link rel="canonical" href="${eUrl}">
+  ${eUrl ? `<link rel="canonical" href="${eUrl}">` : ''}
   <meta property="og:title" content="${eTitle}">
   <meta property="og:description" content="${eDesc}">
   <meta property="og:image" content="${eImage}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="${eTitle}">
-  <meta property="og:url" content="${eUrl}">
+  ${eUrl ? `<meta property="og:url" content="${eUrl}">` : ''}
   <meta property="og:type" content="${escapeHtml(ogType)}">
   <meta property="og:site_name" content="Drandee">
   ${eVideo ? `<meta property="og:video" content="${eVideo}">` : ''}
@@ -132,8 +132,8 @@ function buildPreviewHTML({ title, description, heading, imageUrl, ogUrl, ogType
     <span style="font-size:24px;font-weight:900;color:#fff;letter-spacing:-0.5px">Drandee</span>
   </a>
   ${noscriptContent || ''}
-  <a href="${eUrl}" style="margin-top:16px;padding:12px 24px;background:#FF073A;color:#fff;border-radius:12px;text-decoration:none;font-weight:600;font-size:14px">Open in Drandee</a>
-  <noscript>${noscriptContent || `<p><a href="${eUrl}">${eTitle}</a></p>`}</noscript>
+  <a href="${eUrl || '/explore'}" style="margin-top:16px;padding:12px 24px;background:#FF073A;color:#fff;border-radius:12px;text-decoration:none;font-weight:600;font-size:14px">${eUrl ? 'Open in Drandee' : 'Explore Drandee'}</a>
+  <noscript>${noscriptContent || `<p><a href="${eUrl || '/'}">${eTitle}</a></p>`}</noscript>
   <script>
     // Redirect real browsers to the in-app view only if they came from a share link
     // (not if they were sent here by a crawler or direct navigation)
@@ -159,13 +159,13 @@ const V_ID_PARAM_RE = /^(\d+)(?:-[^/]+)?$/;
 function genericPreview(statusCode, canonicalPath = '/v') {
   const baseUrl = getSiteUrl();
   const isNotFound = statusCode === 404;
-  const title = isNotFound ? 'Not Found | Drandee' : 'Drandee';
+  const title = isNotFound ? 'Post not found | Drandee' : 'Drandee';
   const heading = isNotFound ? 'Not Found' : 'Drandee \u2014 Discover Talent. Not Just Followers.';
   const desc = isNotFound
     ? 'This post does not exist or has been removed on Drandee.'
     : 'Share your moment on Drandee \u2014 a social platform for creators.';
   const image = `${baseUrl}/og-image.png`;
-  const url = buildCanonical(canonicalPath || '/v', baseUrl);
+  const url = isNotFound ? null : buildCanonical(canonicalPath || '/v', baseUrl);
   const homeUrl = buildCanonical('/', baseUrl);
   const html = buildPreviewHTML({
     title,

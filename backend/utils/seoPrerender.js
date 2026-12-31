@@ -394,16 +394,18 @@ async function resolvePrerenderContext(req, db, baseUrl) {
     : buildCanonical(reqPath, baseUrl);
   let ogType = 'website';
   let allowIndex = !isExplicitNoindex;
+  let allowCanonical = true;
   let robotsDirective = allowIndex ? null : 'noindex, follow';
   let markdownPath = staticMeta?.markdownPath || null;
   const jsonLdEntries = [];
   let semanticBodyHtml = '';
 
-  const applyNotFound = (message) => {
+  const applyNotFound = (message, notFoundTitle = 'Not Found | Drandee') => {
     statusCode = 404;
     allowIndex = false;
+    allowCanonical = false;
     robotsDirective = 'noindex, nofollow';
-    title = 'Not Found | Drandee';
+    title = notFoundTitle;
     heading = 'Not Found';
     description = message;
     jsonLdEntries.length = 0;
@@ -542,37 +544,93 @@ async function resolvePrerenderContext(req, db, baseUrl) {
       applyNotFound('Tag not found on Drandee.');
     } else {
       let tagCount = null;
+      let tagExists = false;
+      const escapedTagRegex = escapeRegExp(cleanTag);
+      const hashtagTextRegex = `(^|[^[:alnum:]_])#${escapedTagRegex}($|[^[:alnum:]_])`;
       try {
-        const tagCountRes = await db.query(
-          `SELECT COUNT(*)::int AS cnt
-           FROM posts p
-           LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
-           WHERE p.is_deleted = false
-             AND (p.is_private IS NOT TRUE)
-             AND (p.status IS NULL OR LOWER(p.status) = 'ready')
-             AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
-             AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
-             AND (u.is_protected = false OR u.is_protected IS NULL)
-             AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
-             AND EXISTS (
-               SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
-               WHERE LOWER(TRIM(LEADING '#' FROM pt)) = LOWER($1)
+        const [tagCountRes, hashtagsRowRes] = await Promise.all([
+          db.query(
+            `SELECT
+               COUNT(*) FILTER (
+                 WHERE p.is_deleted = false
+                   AND (p.is_private IS NOT TRUE)
+                   AND (p.status IS NULL OR LOWER(p.status) = 'ready')
+                   AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+                   AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+                   AND (u.is_protected = false OR u.is_protected IS NULL)
+                   AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+               )::int AS cnt,
+               COUNT(*)::int AS total_cnt
+             FROM posts p
+             LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
+             WHERE (
+               EXISTS (
+                 SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
+                 WHERE LOWER(TRIM(LEADING '#' FROM pt)) = LOWER($1)
+               )
+               OR COALESCE(p.caption, '') ~* $2
+               OR COALESCE(p.text_body, '') ~* $2
+               OR COALESCE(p.overlay_text, '') ~* $2
+               OR LOWER(COALESCE(p.category, '')) = LOWER($1)
              )`,
-          [cleanTag]
-        );
+            [cleanTag, hashtagTextRegex]
+          ).catch(() =>
+            db.query(
+              `SELECT
+                 COUNT(*) FILTER (
+                   WHERE p.is_deleted = false
+                     AND (p.is_private IS NOT TRUE)
+                     AND (p.status IS NULL OR LOWER(p.status) = 'ready')
+                     AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+                     AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+                     AND (u.is_protected = false OR u.is_protected IS NULL)
+                     AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+                 )::int AS cnt,
+                 COUNT(*)::int AS total_cnt
+               FROM posts p
+               LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
+               WHERE (
+                 EXISTS (
+                   SELECT 1 FROM unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
+                   WHERE LOWER(TRIM(LEADING '#' FROM pt)) = LOWER($1)
+                 )
+                 OR COALESCE(p.caption, '') ~* $2
+                 OR COALESCE(p.text_body, '') ~* $2
+               )`,
+              [cleanTag, hashtagTextRegex]
+            )
+          ),
+          db.query(
+            `SELECT 1 FROM hashtags WHERE LOWER(LTRIM(TRIM(tag), '#')) = LOWER($1) LIMIT 1`,
+            [cleanTag]
+          ).catch(() => ({ rows: [] })),
+        ]);
         if (tagCountRes?.rows?.length > 0 && tagCountRes.rows[0].cnt !== undefined) {
-          tagCount = Number(tagCountRes.rows[0].cnt);
+          const row = tagCountRes.rows[0];
+          tagCount = Number(row.cnt);
+          const anyPostUsedTag = row.total_cnt !== undefined ? Number(row.total_cnt) > 0 : tagCount > 0;
+          const inHashtagsTable = (hashtagsRowRes?.rows?.length || 0) > 0;
+          tagExists = tagCount > 0 || anyPostUsedTag || inHashtagsTable || KNOWN_DISCOVERY_TAGS.has(cleanTag);
+        } else if ((hashtagsRowRes?.rows?.length || 0) > 0 || KNOWN_DISCOVERY_TAGS.has(cleanTag)) {
+          tagExists = true;
         }
       } catch (_) {}
 
-      if (tagCount === 0) {
-        ogUrl = buildCanonical(`/tag/${encodeURIComponent(cleanTag)}`, baseUrl);
+      if (tagCount === 0 && !tagExists) {
         applyNotFound(`No public posts found for #${cleanTag} on Drandee.`);
       } else {
-        title = `#${cleanTag} Creators & Posts | Drandee`;
+        const isEmptyTag = tagCount === 0 && tagExists;
+        title = isEmptyTag
+          ? `#${cleanTag} Posts & Creators | Drandee`
+          : `#${cleanTag} Creators & Posts | Drandee`;
         heading = `#${cleanTag} on Drandee`;
-        description = `Explore #${cleanTag} videos, photos, and authentic creators ranked by Respects on Drandee.`;
+        description = isEmptyTag
+          ? `Browse #${cleanTag} posts and creators on Drandee.`
+          : `Explore #${cleanTag} videos, photos, and authentic creators ranked by Respects on Drandee.`;
         ogUrl = buildCanonical(`/tag/${encodeURIComponent(cleanTag)}`, baseUrl);
+        allowIndex = true;
+        allowCanonical = true;
+        robotsDirective = null;
         jsonLdEntries.push({
           '@context': 'https://schema.org',
           '@type': 'CollectionPage',
@@ -611,13 +669,16 @@ async function resolvePrerenderContext(req, db, baseUrl) {
           .slice(0, 3)
           .map((t) => `<li><a href="/tag/${encodeURIComponent(t)}">#${escapeHtml(t)}</a></li>`)
           .join(' ');
-        semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><nav><a href="/explore">Explore Drandee</a> <a href="/">Home</a></nav><ul>${relatedHtml}</ul></main>`;
+        const bodyLead = isEmptyTag
+          ? `No posts for #${cleanTag} yet. Explore trending topics.`
+          : description;
+        semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(bodyLead)}</p><nav><a href="/explore">Explore Drandee</a> <a href="/">Home</a></nav><ul>${relatedHtml}</ul></main>`;
       }
     }
   } else if (isVideoPreview || isPost || isReel) {
     const idNum = matchedEntityId;
     if (!Number.isInteger(idNum) || idNum <= 0) {
-      applyNotFound('This post could not be found on Drandee.');
+      applyNotFound('This post could not be found on Drandee.', 'Post not found | Drandee');
     } else {
       ogUrl = buildCanonical(`${entityPrefix}/${idNum}`, baseUrl);
       try {
@@ -638,7 +699,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
           [idNum]
         );
         if (postResult.rows.length === 0) {
-          applyNotFound('This post does not exist or has been removed on Drandee.');
+          applyNotFound('This post does not exist or has been removed on Drandee.', 'Post not found | Drandee');
         } else {
           const post = postResult.rows[0];
           const isScheduledFuture = post.scheduled_at && new Date(post.scheduled_at).getTime() > Date.now();
@@ -646,11 +707,7 @@ async function resolvePrerenderContext(req, db, baseUrl) {
           const isBadMod = post.moderation_status && !['approved'].includes(String(post.moderation_status));
           const isBadCreator = post.is_protected === true || (post.account_status != null && post.account_status !== 'ACTIVE');
           if (post.is_private || post.is_deleted || isScheduledFuture || !isReady || isBadMod || isBadCreator) {
-            allowIndex = false;
-            robotsDirective = 'noindex, nofollow';
-            title = 'Drandee';
-            heading = 'Drandee Post';
-            description = 'View this post on Drandee.';
+            applyNotFound('This post is not publicly available on Drandee.', 'Post not found | Drandee');
           } else {
             const creatorLabel = post.owner_name || post.creator_name || post.owner_username || 'Creator';
             const rawSnippet = post.caption || post.text_body || '';
@@ -812,7 +869,10 @@ async function resolvePrerenderContext(req, db, baseUrl) {
               { name: 'Home', path: '/' },
               { name: `${displayName} (@${handle})`, path: `/u/${encodeURIComponent(handle)}` },
             ]));
-            semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><p>${followersCnt} followers \u00b7 ${postsCnt} posts</p><nav><a href="/explore">Explore</a> <a href="/">Home</a></nav></main>`;
+            const profileBodyNote = postsCnt === 0
+              ? `No posts from @${handle} yet. Explore creators on Drandee.`
+              : `${followersCnt} followers \u00b7 ${postsCnt} posts`;
+            semanticBodyHtml = `<main style="${SR_ONLY_STYLE}"><p>${escapeHtml(description)}</p><p>${escapeHtml(profileBodyNote)}</p><nav><a href="/explore">Explore</a> <a href="/">Home</a></nav></main>`;
           }
         }
       } catch (_) {}
@@ -830,12 +890,31 @@ async function resolvePrerenderContext(req, db, baseUrl) {
     ogUrl,
     ogType,
     allowIndex,
+    allowCanonical,
     robotsDirective,
     markdownPath,
     jsonLdEntries,
     semanticBodyHtml,
   };
 }
+
+function escapeRegExp(str) {
+  return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const KNOWN_DISCOVERY_TAGS = new Set([
+  'filmmaking',
+  'music',
+  'design',
+  'tamil',
+  'comedy',
+  'travel',
+  'tech',
+  'fitness',
+  'photography',
+  'gaming',
+  'food',
+]);
 
 async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
   try {
@@ -872,15 +951,20 @@ async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
     // Remove any static imagekit preconnect/dns-prefetch tags if reading an unbuilt/older template
     html = html.replace(/<link[^>]+ik\.imagekit\.io[^>]*>\s*/gi, '');
 
-    html = html
-      .replace(/<title>[\s\S]*?<\/title>/i, `<title>${eTitle}</title>`)
-      .replace(/(<link\s+rel=["']canonical["']\s+href=["'])([^"']*)(["'])/i, `$1${eUrl}$3`);
+    html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${eTitle}</title>`);
+    if (ctx.allowCanonical === false) {
+      html = html
+        .replace(/<link\s+rel=["']canonical["'][^>]*\/?>\s*/gi, '')
+        .replace(/<meta\s+property=["']og:url["'][^>]*\/?>\s*/gi, '');
+    } else {
+      html = html.replace(/(<link\s+rel=["']canonical["']\s+href=["'])([^"']*)(["'])/i, `$1${eUrl}$3`);
+      html = replaceMetaContent(html, 'property', 'og:url', eUrl);
+    }
 
     html = replaceMetaContent(html, 'name', 'description', eDesc);
     html = replaceMetaContent(html, 'property', 'og:title', eTitle);
     html = replaceMetaContent(html, 'property', 'og:description', eDesc);
     html = replaceMetaContent(html, 'property', 'og:image', eImage);
-    html = replaceMetaContent(html, 'property', 'og:url', eUrl);
     html = replaceMetaContent(html, 'property', 'og:type', ctx.ogType);
     html = replaceMetaContent(html, 'name', 'twitter:title', eTitle);
     html = replaceMetaContent(html, 'name', 'twitter:description', eDesc);
