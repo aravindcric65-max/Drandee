@@ -14,7 +14,11 @@
 
 const express = require('express');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
-const { buildCanonical } = require('../utils/seoPrerender');
+const {
+  buildCanonical,
+  CRAWLER_HEADER_HTML,
+  CRAWLER_FOOTER_HTML,
+} = require('../utils/seoPrerender');
 const { getSiteUrl } = require('../config/site');
 
 
@@ -127,12 +131,14 @@ function buildPreviewHTML({ title, description, heading, imageUrl, ogUrl, ogType
   ${jsonLdStr ? `<script type="application/ld+json">${jsonLdStr}</script>` : ''}
 </head>
 <body style="background:#0f0f13;color:#fff;font-family:system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box">
+  <div style="${SR_ONLY_STYLE}">${CRAWLER_HEADER_HTML}</div>
   <h1 style="${SR_ONLY_STYLE}">${eHeading}</h1>
   <a href="/" style="text-decoration:none;margin-bottom:24px">
     <span style="font-size:24px;font-weight:900;color:#fff;letter-spacing:-0.5px">Drandee</span>
   </a>
   ${noscriptContent || ''}
   <a href="${eUrl || '/explore'}" style="margin-top:16px;padding:12px 24px;background:#FF073A;color:#fff;border-radius:12px;text-decoration:none;font-weight:600;font-size:14px">${eUrl ? 'Open in Drandee' : 'Explore Drandee'}</a>
+  <div style="${SR_ONLY_STYLE}">${CRAWLER_FOOTER_HTML}</div>
   <noscript>${noscriptContent || `<p><a href="${eUrl || '/'}">${eTitle}</a></p>`}</noscript>
   <script>
     // Redirect real browsers to the in-app view only if they came from a share link

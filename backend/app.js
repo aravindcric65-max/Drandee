@@ -68,6 +68,8 @@ const {
   SITEMAP_STATIC_PAGES,
   isExcludedSitemapUsername,
   seoPrerenderHandler,
+  resolveDeployLastmodIso,
+  pickMaxIsoDate,
   buildSitemapIndexXmlForTypes,
   buildPagesSitemapXml,
   buildProfilesSitemapXml,
@@ -414,7 +416,7 @@ app.get(['/about.md', '/how-it-works.md', '/creators.md', '/for-brands.md', '/cr
 // ============================================
 // SEO / Robots & Sitemap
 // ============================================
-const STATIC_SITEMAP_LASTMOD = '2026-11-28T00:00:00.000Z';
+const STATIC_SITEMAP_LASTMOD = resolveDeployLastmodIso();
 const STATIC_SITEMAP_PAGES = [
   { path: '/',                   priority: '1.0', lastmod: STATIC_SITEMAP_LASTMOD },
   { path: '/about',              priority: '0.9', lastmod: STATIC_SITEMAP_LASTMOD },
@@ -508,10 +510,11 @@ async function generateSitemapData(db, baseUrl) {
     urls.push(entry);
   };
 
+  const staticLastmod = pickMaxIsoDate(latestPostLastmod, resolveDeployLastmodIso());
   for (const page of SITEMAP_STATIC_PAGES) {
     pushUnique({
       loc: `${baseUrl}${page.path}`,
-      lastmod: latestPostLastmod || STATIC_SITEMAP_LASTMOD,
+      lastmod: staticLastmod,
       changefreq: page.changefreq,
       priority: page.priority,
     });

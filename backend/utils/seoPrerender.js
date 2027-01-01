@@ -20,7 +20,62 @@ function isCrawlerOrBotRequest(req) {
   return !BROWSER_UA_RE.test(ua);
 }
 
-const STATIC_SITEMAP_LASTMOD = new Date().toISOString();
+const DEFAULT_DEPLOY_LASTMOD = '2027-01-01T14:20:00.000Z';
+
+function resolveDeployLastmodIso() {
+  const fromEnv = String(process.env.SITE_LASTMOD || process.env.BUILD_TIMESTAMP || '').trim();
+  if (fromEnv) {
+    const parsed = Date.parse(fromEnv);
+    if (Number.isFinite(parsed)) return new Date(parsed).toISOString();
+  }
+  const candidateFiles = [
+    __filename,
+    path.join(__dirname, '../../frontend/build/index.html'),
+    path.join(__dirname, '../../frontend/public/index.html'),
+    path.join(__dirname, '../../frontend/src/pages/CreatorsInfo.jsx'),
+  ];
+  let latestMs = Date.parse(DEFAULT_DEPLOY_LASTMOD);
+  for (const f of candidateFiles) {
+    try {
+      const stat = fs.statSync(f);
+      if (stat && Number.isFinite(stat.mtimeMs) && stat.mtimeMs > latestMs) {
+        latestMs = stat.mtimeMs;
+      }
+    } catch (_) {}
+  }
+  return new Date(latestMs).toISOString();
+}
+
+function pickMaxIsoDate(...candidates) {
+  let bestMs = 0;
+  for (const c of candidates) {
+    if (!c) continue;
+    const ms = Date.parse(String(c));
+    if (Number.isFinite(ms) && ms > bestMs) bestMs = ms;
+  }
+  return bestMs > 0 ? new Date(bestMs).toISOString() : resolveDeployLastmodIso();
+}
+
+const CRAWLER_HEADER_HTML =
+  '<header aria-label="Site navigation"><nav>' +
+  '<a href="/">Drandee</a> ' +
+  '<a href="/explore">Explore</a> ' +
+  '<a href="/creators">For Creators</a> ' +
+  '<a href="/search">Search</a>' +
+  '</nav></header>';
+
+const CRAWLER_FOOTER_HTML =
+  '<footer aria-label="Footer navigation"><nav>' +
+  '<a href="/explore">Explore</a> ' +
+  '<a href="/creators">For Creators</a> ' +
+  '<a href="/for-brands">For Brands</a> ' +
+  '<a href="/how-it-works">How It Works</a> ' +
+  '<a href="/about">About</a> ' +
+  '<a href="/creator-guidelines">Creator Guidelines</a> ' +
+  '<a href="/faq">FAQ</a> ' +
+  '<a href="/terms">Terms</a> ' +
+  '<a href="/privacy">Privacy</a>' +
+  '</nav></footer>';
 
 const NOINDEX_PATHS = new Set([
   '/settings',
@@ -435,8 +490,12 @@ async function resolvePrerenderContext(req, db, baseUrl) {
         db.query(
           `SELECT TRIM(LEADING '#' FROM pt) AS tag_name, COUNT(*)::int AS cnt
            FROM posts p
+           LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
            CROSS JOIN LATERAL unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
            WHERE p.is_deleted = false AND (p.is_private IS NOT TRUE)
+             AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+             AND (u.is_protected = false OR u.is_protected IS NULL)
+             AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
            GROUP BY TRIM(LEADING '#' FROM pt)
            ORDER BY cnt DESC LIMIT 6`
         ).catch(() => ({ rows: [] })),
@@ -479,16 +538,24 @@ async function resolvePrerenderContext(req, db, baseUrl) {
         db.query(
           `SELECT TRIM(LEADING '#' FROM pt) AS tag_name, COUNT(*)::int AS cnt
            FROM posts p
+           LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
            CROSS JOIN LATERAL unnest(COALESCE(p.tags, ARRAY[]::text[])) AS pt
            WHERE p.is_deleted = false AND (p.is_private IS NOT TRUE)
+             AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+             AND (u.is_protected = false OR u.is_protected IS NULL)
+             AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
            GROUP BY TRIM(LEADING '#' FROM pt)
            ORDER BY cnt DESC LIMIT 8`
         ).catch(() => ({ rows: [] })),
         db.query(
-          `SELECT id, caption, content_type FROM posts
-           WHERE is_deleted = false AND (is_private IS NOT TRUE)
-             AND (moderation_status = 'approved' OR moderation_status IS NULL)
-           ORDER BY COALESCE(total_respects, 0) DESC, created_at DESC LIMIT 6`
+          `SELECT p.id, p.caption, p.content_type
+           FROM posts p
+           LEFT JOIN users u ON u.id = COALESCE(p.creator_id, p.user_id)
+           WHERE p.is_deleted = false AND (p.is_private IS NOT TRUE)
+             AND (p.moderation_status = 'approved' OR p.moderation_status IS NULL)
+             AND (u.is_protected = false OR u.is_protected IS NULL)
+             AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+           ORDER BY COALESCE(p.total_respects, 0) DESC, p.created_at DESC LIMIT 6`
         ).catch(() => ({ rows: [] })),
       ]);
       if (uRes.rows?.length) {
@@ -999,9 +1066,12 @@ async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
     }
 
     const eHeading = escapeHtml(buildPlainHeading(ctx.heading, 150) || 'Discover Talent. Not Just Followers.');
+    const includePublicChrome = ctx.statusCode !== 404 && !NOINDEX_PATHS.has(req.path || '/');
+    const headerBlock = includePublicChrome ? `<div style="${SR_ONLY_STYLE}">${CRAWLER_HEADER_HTML}</div>` : '';
+    const footerBlock = includePublicChrome ? `<div style="${SR_ONLY_STYLE}">${CRAWLER_FOOTER_HTML}</div>` : '';
     html = html.replace(
       /<div\s+id=["']root["'][^>]*>[\s\S]*?<\/div>/i,
-      `<div id="root"><h1 style="${SR_ONLY_STYLE}">${eHeading}</h1>${ctx.semanticBodyHtml || ''}</div>`
+      `<div id="root">${headerBlock}<h1 style="${SR_ONLY_STYLE}">${eHeading}</h1>${ctx.semanticBodyHtml || ''}${footerBlock}</div>`
     );
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -1028,7 +1098,7 @@ function buildSitemapIndexXmlForTypes(baseUrl) {
 }
 
 function buildPagesSitemapXml(baseUrl, lastmodIso = null) {
-  const effectiveLastmod = lastmodIso || new Date().toISOString();
+  const effectiveLastmod = pickMaxIsoDate(lastmodIso, resolveDeployLastmodIso());
   let xml = '<?xml version="1.0" encoding="UTF-8"?>\n';
   xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n';
   for (const pg of SITEMAP_STATIC_PAGES) {
@@ -1188,6 +1258,10 @@ module.exports = {
   V_POST_ROUTE_RE,
   POST_ROUTE_RE,
   REEL_ROUTE_RE,
+  CRAWLER_HEADER_HTML,
+  CRAWLER_FOOTER_HTML,
+  resolveDeployLastmodIso,
+  pickMaxIsoDate,
   buildCanonical,
   isCrawlerOrBotRequest,
   isExcludedSitemapUsername,

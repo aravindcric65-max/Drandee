@@ -220,10 +220,13 @@ function get(server, urlPath, headers = {}) {
       assert(res.body.includes('application/ld+json'), `${route} must include JSON-LD`);
     }
 
-    // 2. Home SearchAction + Organization
+    // 2. Home SearchAction + Organization + crawler header/footer anchors
     const home = await get(server, '/');
     assert(home.body.includes('"@type":"Organization"'));
     assert(home.body.includes('"@type":"SearchAction"'));
+    for (const navHref of ['/explore', '/creators', '/for-brands', '/how-it-works', '/about', '/creator-guidelines', '/faq', '/terms', '/privacy']) {
+      assert(home.body.includes(`href="${navHref}"`), `Home prerender HTML must contain anchor href="${navHref}"`);
+    }
 
     // 3. Video watch page /post/101 VideoObject + real <video> element + BreadcrumbList
     const watch = await get(server, '/post/101');
