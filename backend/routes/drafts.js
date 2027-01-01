@@ -12,7 +12,11 @@ module.exports = (pool) => {
 
       let result;
       if (draftId) {
-        // Update existing draft
+        const parsedDraftId = parseInt(draftId, 10);
+        if (!Number.isInteger(parsedDraftId) || parsedDraftId <= 0) {
+          return res.status(400).json({ success: false, error: "Invalid draft ID" });
+        }
+        // Update existing draft (owner-scoped)
         result = await pool.query(
           `UPDATE drafts SET
              media_urls = $1, edits = $2, caption = $3, hashtags = $4,
@@ -22,9 +26,12 @@ module.exports = (pool) => {
           [
             mediaUrls || [], edits || {}, caption || "", hashtags || [],
             audioId || null, coverUrl || null, privacy || 'public', settings || {},
-            draftId, userId
+            parsedDraftId, userId
           ]
         );
+        if (result.rows.length === 0) {
+          return res.status(404).json({ success: false, error: "Draft not found" });
+        }
       } else {
         // Create new draft
         result = await pool.query(
@@ -64,6 +71,9 @@ module.exports = (pool) => {
   router.get("/:id", authMiddleware, async (req, res) => {
     try {
       const draftId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(draftId) || draftId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid draft ID" });
+      }
       const userId = req.auth.userId;
 
       const result = await pool.query(
@@ -86,6 +96,9 @@ module.exports = (pool) => {
   router.delete("/:id", authMiddleware, async (req, res) => {
     try {
       const draftId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(draftId) || draftId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid draft ID" });
+      }
       const userId = req.auth.userId;
 
       const result = await pool.query(

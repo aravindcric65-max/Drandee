@@ -109,7 +109,22 @@ if (IS_PROD || process.env.RATE_LIMIT_TRUST_PROXY === 'true') {
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://apis.google.com", "https://www.gstatic.com", "https://www.googletagmanager.com"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+      imgSrc: ["'self'", "data:", "blob:", "https://*.supabase.co", "https://lh3.googleusercontent.com", "https://api.dicebear.com", "https://images.unsplash.com", "https://placehold.co", "https://drandee.onrender.com", "https://www.google-analytics.com"],
+      mediaSrc: ["'self'", "blob:", "https://*.supabase.co", "https://drandee.onrender.com"],
+      fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+      connectSrc: ["'self'", "https://drandee.onrender.com", "https://*.supabase.co", "https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com", "https://www.googleapis.com", "https://www.google-analytics.com", "https://region1.google-analytics.com", "https://nominatim.openstreetmap.org", "https://*.firebaseio.com", "https://firebaseinstallations.googleapis.com"],
+      frameSrc: ["'self'", "https://drandee-a47e7.firebaseapp.com", "https://accounts.google.com"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      frameAncestors: ["'none'"],
+    },
+  },
 }));
 
 // ============================================
