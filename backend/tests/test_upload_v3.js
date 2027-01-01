@@ -167,7 +167,7 @@ function createV3MockPool() {
         return { rows: [], rowCount: p ? 1 : 0 };
       }
 
-      if (/select p\.\*.*from posts p/i.test(low) && /where p\.id = \$1/i.test(low)) {
+      if (/select [\s\S]*from posts p/i.test(low) && /where p\.id = \$1/i.test(low)) {
         const post = state.posts.find((p) => p.id === Number(params[0]) && !p.is_deleted);
         if (!post) return { rows: [], rowCount: 0 };
         const viewerId = params[1] ? Number(params[1]) : null;

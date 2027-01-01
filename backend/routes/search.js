@@ -2,7 +2,7 @@
 
 const express = require('express');
 const authMiddleware = require('../middleware/auth');
-const { formatPost } = require('../models/postModel');
+const { formatPost, POST_SELECT_COLUMNS } = require('../models/postModel');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
 const {
   applyPrivateNoStore,
@@ -374,7 +374,7 @@ module.exports = (pool) => {
     const sql = `
       WITH ranked_posts AS (
         SELECT
-          p.*,
+          ${POST_SELECT_COLUMNS},
           med.media_width,
           med.media_height,
           med.media_duration_ms,

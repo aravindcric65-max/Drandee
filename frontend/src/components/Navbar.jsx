@@ -2,6 +2,7 @@ import React, { useState, useContext, useRef, Suspense } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import "../pages/Reels.css";
 import { lazyWithRetry } from "../utils/lazyWithRetry";
+import { prefetchRoute } from "../utils/routePrefetch";
 import ErrorBoundary from "./ErrorBoundary";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import { UserContext } from "../context/UserContext";
@@ -164,6 +165,8 @@ const Navbar = ({
         <div className="pr-6 flex items-center gap-3 shrink-0">
           <button
             onClick={() => navigate('/upload')}
+            onMouseEnter={() => prefetchRoute('/upload')}
+            onTouchStart={() => prefetchRoute('/upload')}
             className="h-10 px-4 rounded-full flex items-center gap-1.5 text-sm font-semibold text-white transition-transform active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             style={{ background: 'var(--primary-btn, var(--primary))' }}
             aria-label="Create post"
@@ -173,6 +176,8 @@ const Navbar = ({
           </button>
           <button
             onClick={() => navigate('/profile')}
+            onMouseEnter={() => prefetchRoute('/profile')}
+            onTouchStart={() => prefetchRoute('/profile')}
             className="rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
             aria-label="Go to profile"
           >
@@ -221,12 +226,15 @@ const Navbar = ({
                     }
               }
               onMouseEnter={(e) => {
+                prefetchRoute(item.path);
                 if (!activeState) {
                   e.currentTarget.style.background = isReelsDark
                     ? 'rgba(255, 255, 255, 0.08)'
                     : 'var(--bg-secondary)';
                 }
               }}
+              onTouchStart={() => prefetchRoute(item.path)}
+              onFocus={() => prefetchRoute(item.path)}
               onMouseLeave={(e) => { if (!activeState) e.currentTarget.style.background = 'transparent'; }}
               aria-current={activeState ? 'page' : undefined}
               aria-label={item.label}
@@ -275,12 +283,14 @@ const Navbar = ({
       {navItems.map((item) => {
         const activeState = isActive(item.path);
 
-        if (item.isUpload) {
+          if (item.isUpload) {
           return (
             <div
               key="upload"
               className="reels-nav-item"
               onClick={() => handleNavItemClick('/upload')}
+              onMouseEnter={() => prefetchRoute('/upload')}
+              onTouchStart={() => prefetchRoute('/upload')}
               role="button"
               tabIndex={0}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleNavItemClick('/upload'); } }}
@@ -297,6 +307,8 @@ const Navbar = ({
             key={item.path}
             className="reels-nav-item"
             onClick={() => handleNavItemClick(item.path)}
+            onMouseEnter={() => prefetchRoute(item.path)}
+            onTouchStart={() => prefetchRoute(item.path)}
             onDoubleClick={() => {
               if (item.path === '/feed' || item.path === '/reels') fireDoubleTapRefresh(item.path);
             }}

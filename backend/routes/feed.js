@@ -4,13 +4,15 @@ const authMiddleware = require("../middleware/auth");
 const { rankFeedPosts } = require("../utils/feedRanker");
 const { loadUserSafetyLists, filterCandidates, getSafetyWhereClause } = require("../utils/safetyFilter");
 const { getVelocity } = require("../utils/engagementVelocity");
-const { formatPost } = require("../models/postModel");
+const { formatPost, POST_SELECT_COLUMNS } = require("../models/postModel");
 const { applyPrivateNoStore, getViewerFromReq } = require("../utils/visibility");
 const { isReelPost, isTheatrePost } = require("../utils/contentClassification");
 
-// ────────────────────────────────────────────────────────
-// ROUTES
-// ────────────────────────────────────────────────────────
+const USER_FEED_SELECT_COLUMNS = [
+  'id', 'name', 'username', 'respected_videos', 'saved_posts', 'following',
+  'watched_posts', 'favorite_tags', 'favorite_creators', 'favorite_categories',
+  'preferred_video_length', 'preferred_language', 'watch_signals'
+].join(', ');
 
 router.get("/", authMiddleware, async (req, res) => {
   applyPrivateNoStore(res);
@@ -22,8 +24,11 @@ router.get("/", authMiddleware, async (req, res) => {
     const limit = Math.min(parseInt(req.query.limit) || 20, 50);
     const offset = parseInt(req.query.offset) || 0;
     
-    // 1. Fetch user profile
-    const userQuery = await pool.query(`SELECT * FROM users WHERE id = $1`, [userId]);
+    // 1-2. Fetch user profile & safety lists in parallel
+    const [userQuery, userSafetyData] = await Promise.all([
+      pool.query(`SELECT * FROM users WHERE id = $1`, [userId]),
+      loadUserSafetyLists(pool, userId),
+    ]);
     if (userQuery.rows.length === 0) {
       return res.status(401).json({ success: false, error: "Invalid user session" });
     }
@@ -46,15 +51,13 @@ router.get("/", authMiddleware, async (req, res) => {
       watchSignals: rawUser.watch_signals || []
     };
 
-    // 2. Fetch safety lists
-    const userSafetyData = await loadUserSafetyLists(pool, userId);
     userSafetyData.viewerId = userId;
     userSafetyData.isPrivileged = viewer.isPrivileged;
 
     // 3. Fetch up to 100 candidate posts with SQL safety filter
     const candidatesQuery = `
       SELECT 
-        p.*,
+        ${POST_SELECT_COLUMNS},
         med.media_width,
         med.media_height,
         med.media_duration_ms,
@@ -174,7 +177,10 @@ async function handleTypedVideoFeed(req, res, feedKind) {
     const limit = Math.min(parseInt(req.query.limit, 10) || 20, 50);
     const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
 
-    const userQuery = await pool.query(`SELECT * FROM users WHERE id = $1`, [userId]);
+    const [userQuery, userSafetyData] = await Promise.all([
+      pool.query(`SELECT * FROM users WHERE id = $1`, [userId]),
+      loadUserSafetyLists(pool, userId),
+    ]);
     if (userQuery.rows.length === 0) {
       return res.status(401).json({ success: false, error: "Invalid user session" });
     }
@@ -196,7 +202,6 @@ async function handleTypedVideoFeed(req, res, feedKind) {
       watchSignals: rawUser.watch_signals || [],
     };
 
-    const userSafetyData = await loadUserSafetyLists(pool, userId);
     userSafetyData.viewerId = userId;
     userSafetyData.isPrivileged = viewer.isPrivileged;
 
@@ -215,7 +220,7 @@ async function handleTypedVideoFeed(req, res, feedKind) {
 
     const candidatesQuery = `
       SELECT 
-        p.*,
+        ${POST_SELECT_COLUMNS},
         med.media_width,
         med.media_height,
         med.media_duration_ms,

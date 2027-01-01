@@ -14,7 +14,7 @@ const {
   buildProtectedProfileShell,
   isMissingFollowRequestsSchemaError,
 } = require("../utils/visibility");
-const { formatPost } = require("../models/postModel");
+const { formatPost, POST_SELECT_COLUMNS } = require("../models/postModel");
 
 const router = express.Router();
 
@@ -378,7 +378,7 @@ module.exports = (pool, velocityTracker = null) => {
       const result = await pool.query(
         `
         SELECT
-          p.*,
+          ${POST_SELECT_COLUMNS},
           med.media_width,
           med.media_height,
           u.username AS creator_username,
@@ -1093,7 +1093,7 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(404).json({ success: false, error: "User not found" });
       }
       if (!vis.isOwner) {
-        await recordProfileVisit(pool, userRow.id, requesterId);
+        recordProfileVisit(pool, userRow.id, requesterId).catch(() => {});
       }
 
       let requestPending = false;
@@ -1598,7 +1598,7 @@ module.exports = (pool, velocityTracker = null) => {
       const result = await pool.query(
         `
         SELECT
-          p.*,
+          ${POST_SELECT_COLUMNS},
           med.media_width,
           med.media_height,
           u.username AS creator_username,
@@ -1679,7 +1679,72 @@ module.exports = (pool, velocityTracker = null) => {
       }
 
       const viewer = await resolveOptionalViewer(req, pool);
-      const vis = await canViewerSeeUser(pool, viewer, userId);
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$2",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
+
+      const [vis, result] = await Promise.all([
+        canViewerSeeUser(pool, viewer, userId),
+        pool.query(
+          `
+          SELECT
+            ${POST_SELECT_COLUMNS},
+            med.media_width,
+            med.media_height,
+            u.username AS creator_username,
+            u.name AS creator_display_name,
+            u.profile_pic AS creator_avatar,
+            u.identity_level AS creator_identity_level,
+            CASE
+              WHEN $2::int IS NULL THEN false
+              ELSE EXISTS (
+                SELECT 1 FROM respects r
+                WHERE r.post_id = p.id AND r.user_id = $2::int
+              )
+            END AS has_respected,
+            CASE
+              WHEN $2::int IS NULL THEN false
+              ELSE EXISTS (
+                SELECT 1 FROM saved_posts sp
+                WHERE sp.post_id = p.id AND sp.user_id = $2::int
+              )
+            END AS has_saved,
+            CASE
+              WHEN $2::int IS NULL THEN false
+              ELSE EXISTS (
+                SELECT 1 FROM follows f
+                WHERE f.follower_id = $2::int AND f.following_id = COALESCE(p.user_id, p.creator_id)
+              )
+            END AS is_following_creator,
+            CASE
+              WHEN $2::int IS NULL THEN NULL
+              ELSE (
+                SELECT pv.option_index FROM post_votes pv
+                WHERE pv.post_id = p.id AND pv.user_id = $2::int
+                LIMIT 1
+              )
+            END AS viewer_vote
+          FROM posts p
+          LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+          LEFT JOIN LATERAL (
+            SELECT m.width AS media_width, m.height AS media_height
+            FROM media m
+            WHERE m.video_url = p.video_url AND p.video_url IS NOT NULL
+            ORDER BY m.created_at DESC
+            LIMIT 1
+          ) med ON TRUE
+          WHERE COALESCE(p.user_id, p.creator_id) = $1
+            AND p.is_deleted = false
+            AND ${visPredicate}
+          ORDER BY p.created_at DESC
+          `,
+          [userId, viewer.userId]
+        ),
+      ]);
+
       if (vis.reason === "blocked" || vis.reason === "not_found" || vis.reason === "inactive") {
         return res.status(404).json({ success: false, posts: [], error: "User not found" });
       }
@@ -1690,69 +1755,6 @@ module.exports = (pool, velocityTracker = null) => {
           isProtected: true,
         });
       }
-
-      const visPredicate = buildVisibilityPredicate({
-        viewerParam: "$2",
-        userAlias: "u",
-        postAlias: "p",
-        isPrivileged: viewer.isPrivileged,
-      });
-
-      const result = await pool.query(
-        `
-        SELECT
-          p.*,
-          med.media_width,
-          med.media_height,
-          u.username AS creator_username,
-          u.name AS creator_display_name,
-          u.profile_pic AS creator_avatar,
-          u.identity_level AS creator_identity_level,
-          CASE
-            WHEN $2::int IS NULL THEN false
-            ELSE EXISTS (
-              SELECT 1 FROM respects r
-              WHERE r.post_id = p.id AND r.user_id = $2::int
-            )
-          END AS has_respected,
-          CASE
-            WHEN $2::int IS NULL THEN false
-            ELSE EXISTS (
-              SELECT 1 FROM saved_posts sp
-              WHERE sp.post_id = p.id AND sp.user_id = $2::int
-            )
-          END AS has_saved,
-          CASE
-            WHEN $2::int IS NULL THEN false
-            ELSE EXISTS (
-              SELECT 1 FROM follows f
-              WHERE f.follower_id = $2::int AND f.following_id = COALESCE(p.user_id, p.creator_id)
-            )
-          END AS is_following_creator,
-          CASE
-            WHEN $2::int IS NULL THEN NULL
-            ELSE (
-              SELECT pv.option_index FROM post_votes pv
-              WHERE pv.post_id = p.id AND pv.user_id = $2::int
-              LIMIT 1
-            )
-          END AS viewer_vote
-        FROM posts p
-        LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
-        LEFT JOIN LATERAL (
-          SELECT m.width AS media_width, m.height AS media_height
-          FROM media m
-          WHERE m.video_url = p.video_url AND p.video_url IS NOT NULL
-          ORDER BY m.created_at DESC
-          LIMIT 1
-        ) med ON TRUE
-        WHERE COALESCE(p.user_id, p.creator_id) = $1
-          AND p.is_deleted = false
-          AND ${visPredicate}
-        ORDER BY p.created_at DESC
-        `,
-        [userId, viewer.userId]
-      );
 
       const posts = result.rows
         .map((row) => formatPost(row, { viewerId: viewer.userId }))
@@ -1968,7 +1970,7 @@ module.exports = (pool, velocityTracker = null) => {
         return res.status(404).json({ success: false, error: "User not found" });
       }
       if (!vis.isOwner) {
-        await recordProfileVisit(pool, userRow.id, requesterId);
+        recordProfileVisit(pool, userRow.id, requesterId).catch(() => {});
       }
 
       let requestPending = false;

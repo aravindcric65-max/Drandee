@@ -11,7 +11,7 @@ import { LocalCreatorDiscovery } from './LocalCreatorDiscovery';
 import { determineContentType } from '../../utils/contentType';
 import { UserContext } from '../../context/UserContext';
 
-export const FeedItem = ({ post, isActive, index, mode, onRespect, onComment, onShare, onSave, onFollow, onMore, onRetryPublish, interactionProps: externalProps }) => {
+const FeedItemInner = ({ post, isActive, index, mode, onRespect, onComment, onShare, onSave, onFollow, onMore, onRetryPublish, interactionProps: externalProps }) => {
   const { user } = useContext(UserContext) || {};
   const isOwner = Boolean(
     user?.id &&
@@ -107,5 +107,26 @@ export const FeedItem = ({ post, isActive, index, mode, onRespect, onComment, on
     </div>
   );
 };
+
+export const FeedItem = React.memo(FeedItemInner, (prev, next) => (
+  prev.post?.id === next.post?.id &&
+  prev.post?.type === next.post?.type &&
+  prev.post?.status === next.post?.status &&
+  prev.post?.totalRespects === next.post?.totalRespects &&
+  prev.post?.comments === next.post?.comments &&
+  prev.post?.shares === next.post?.shares &&
+  prev.post?.saves === next.post?.saves &&
+  prev.post?.hasRespected === next.post?.hasRespected &&
+  prev.post?.has_respected === next.post?.has_respected &&
+  prev.post?.hasSaved === next.post?.hasSaved &&
+  prev.post?.has_saved === next.post?.has_saved &&
+  prev.post?.isFollowingCreator === next.post?.isFollowingCreator &&
+  prev.post?.poll_data === next.post?.poll_data &&
+  prev.post?.caption === next.post?.caption &&
+  prev.isActive === next.isActive &&
+  prev.index === next.index &&
+  prev.mode === next.mode &&
+  prev.interactionProps === next.interactionProps
+));
 
 export default FeedItem;

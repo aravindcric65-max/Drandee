@@ -4,12 +4,13 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import { useAuth } from '../context/AuthContext';
 import { getSafeRedirectPath } from '../utils/safeRedirect';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
-import BrandLoader from '../components/BrandLoader';
+import { schedulePrimaryRoutePrefetch } from '../utils/routePrefetch';
 import NotFoundView from '../components/common/NotFoundView';
 import { trackPageView } from '../utils/analytics';
 
 import Landing from '../pages/Landing';
-import Login from '../pages/Login';
+
+const Login = lazyWithRetry(() => import('../pages/Login'));
 
 const Home = lazyWithRetry(() => import('../pages/Home'));
 const Navbar = lazyWithRetry(() => import('../components/Navbar'));
@@ -44,7 +45,27 @@ const PrivacyPolicy = lazyWithRetry(() => import('../pages/PrivacyPolicy'));
 const GrievanceOfficer = lazyWithRetry(() => import('../pages/GrievanceOfficer'));
 const SupportContact = lazyWithRetry(() => import('../pages/SupportContact'));
 
-const RouteSkeleton = () => <BrandLoader label="Loading page" />;
+const RouteSkeleton = () => (
+  <div
+    className="min-h-screen w-full bg-[var(--bg-primary)] text-[var(--text-primary)] px-4 pt-6 pb-24"
+    aria-busy="true"
+    aria-label="Loading page"
+  >
+    <div className="max-w-[600px] mx-auto space-y-5">
+      <div className="h-9 w-40 rounded-xl bg-[var(--bg-secondary)] animate-pulse" />
+      <div className="rounded-2xl border border-[var(--border)] p-4 space-y-3 bg-[var(--bg-secondary)]/40">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-[var(--bg-secondary)] animate-pulse" />
+          <div className="space-y-1.5 flex-1">
+            <div className="h-3.5 w-32 rounded bg-[var(--bg-secondary)] animate-pulse" />
+            <div className="h-3 w-20 rounded bg-[var(--bg-secondary)] animate-pulse" />
+          </div>
+        </div>
+        <div className="aspect-[4/5] w-full rounded-xl bg-[var(--bg-secondary)] animate-pulse" />
+      </div>
+    </div>
+  </div>
+);
 
 // 1. Protected Route
 const ProtectedRoute = ({ children }) => {
@@ -59,7 +80,7 @@ const ProtectedRoute = ({ children }) => {
 
   // 1. Firebase auth still initializing
   if (loading) {
-    return <BrandLoader />;
+    return <RouteSkeleton />;
   }
 
   // 2. Not signed in → login (preserve the intended relative destination safely)
@@ -68,9 +89,9 @@ const ProtectedRoute = ({ children }) => {
     return <Navigate to={`/login?next=${encodeURIComponent(redirectPath)}`} replace />;
   }
 
-  // 3. Backend sync in progress — show loader, NOT a login redirect
+  // 3. Backend sync in progress — show skeleton, NOT a login redirect
   if (backendSyncStatus === 'idle' || backendSyncStatus === 'syncing') {
-    return <BrandLoader />;
+    return <RouteSkeleton />;
   }
 
   // 4. Backend sync failed — show retry, NOT a login redirect
@@ -155,6 +176,11 @@ const wrapRoute = (element) => (
 
 const AppRoutes = () => {
   const location = useLocation();
+  const { user } = useAuth();
+
+  useEffect(() => {
+    return schedulePrimaryRoutePrefetch(Boolean(user));
+  }, [user]);
 
   // ── GA4: SPA route change tracker ────────────────────────────────────────
   // lastRawPathRef stores the previous raw pathname (never sent to GA) so we emit
@@ -225,7 +251,14 @@ const AppRoutes = () => {
 
       {shouldShowNavbar && (
         <ErrorBoundary variant="route">
-          <Suspense fallback={null}>
+          <Suspense
+            fallback={
+              <div
+                className="lg:hidden fixed bottom-0 left-0 right-0 h-14 bg-[var(--bg-primary)] border-t border-[var(--border)] z-40"
+                aria-hidden="true"
+              />
+            }
+          >
             <Navbar />
           </Suspense>
         </ErrorBoundary>

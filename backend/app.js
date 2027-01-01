@@ -10,6 +10,10 @@ const rateLimit = require('express-rate-limit');
 
 const { logger } = require('./utils/logger');
 const requestIdMiddleware = require('./middleware/requestId');
+const { queryProfilerMiddleware } = require('./utils/queryProfiler');
+const { TTLCache, clearPublicCaches } = require('./utils/ttlCache');
+
+const sitemapSubCache = new TTLCache({ maxEntries: 24, defaultTtlMs: 60000 });
 const errorHandler = require('./middleware/errorHandler');
 const { pool } = require('./config/database');
 const { getSiteUrl } = require('./config/site');
@@ -111,7 +115,7 @@ app.use(helmet({
 // ============================================
 // Compression (gzip/br for all responses)
 // ============================================
-app.use(compression());
+app.use(compression({ threshold: 512 }));
 
 // ============================================
 // /healthz — no-DB liveness probe for uptime pingers
@@ -252,6 +256,7 @@ app.use((req, res, next) => {
 // ============================================
 const metricsMiddleware = require('./middleware/metrics');
 app.use(metricsMiddleware);
+app.use(queryProfilerMiddleware);
 
 // ============================================
 // Static Uploads Serving (non-production only)
@@ -660,6 +665,8 @@ app.get('/robots.txt', (req, res) => {
 
 app.invalidateSitemapCache = () => {
   sitemapCache.clear();
+  sitemapSubCache.clear();
+  clearPublicCaches();
 };
 global.__drandeeInvalidateSitemapCache = app.invalidateSitemapCache;
 
@@ -738,6 +745,16 @@ app.get('/sitemap-index.xml', (_req, res) => {
 
 app.get('/sitemap-pages.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
+  const baseUrl = getSiteUrl();
+  const cacheKey = `pages:${baseUrl}`;
+  if (db === pool) {
+    const cachedXml = sitemapSubCache.get(cacheKey);
+    if (cachedXml) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(cachedXml);
+    }
+  }
   let lastmodIso = null;
   try {
     const r = await db.query(
@@ -747,14 +764,27 @@ app.get('/sitemap-pages.xml', async (req, res) => {
       lastmodIso = new Date(r.rows[0].latest).toISOString();
     }
   } catch (_) {}
+  const xml = buildPagesSitemapXml(baseUrl, lastmodIso);
+  if (db === pool) sitemapSubCache.set(cacheKey, xml);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
-  return res.status(200).send(buildPagesSitemapXml(getSiteUrl(), lastmodIso));
+  return res.status(200).send(xml);
 });
 
 app.get('/sitemap-profiles.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
-  const xml = await buildProfilesSitemapXml(db, getSiteUrl());
+  const baseUrl = getSiteUrl();
+  const cacheKey = `profiles:${baseUrl}`;
+  if (db === pool) {
+    const cachedXml = sitemapSubCache.get(cacheKey);
+    if (cachedXml) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(cachedXml);
+    }
+  }
+  const xml = await buildProfilesSitemapXml(db, baseUrl);
+  if (db === pool) sitemapSubCache.set(cacheKey, xml);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);
@@ -762,7 +792,18 @@ app.get('/sitemap-profiles.xml', async (req, res) => {
 
 app.get('/sitemap-tags.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
-  const xml = await buildTagsSitemapXml(db, getSiteUrl());
+  const baseUrl = getSiteUrl();
+  const cacheKey = `tags:${baseUrl}`;
+  if (db === pool) {
+    const cachedXml = sitemapSubCache.get(cacheKey);
+    if (cachedXml) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(cachedXml);
+    }
+  }
+  const xml = await buildTagsSitemapXml(db, baseUrl);
+  if (db === pool) sitemapSubCache.set(cacheKey, xml);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);
@@ -770,7 +811,18 @@ app.get('/sitemap-tags.xml', async (req, res) => {
 
 app.get('/sitemap-videos.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
-  const xml = await buildVideoSitemapXml(db, getSiteUrl());
+  const baseUrl = getSiteUrl();
+  const cacheKey = `videos:${baseUrl}`;
+  if (db === pool) {
+    const cachedXml = sitemapSubCache.get(cacheKey);
+    if (cachedXml) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(cachedXml);
+    }
+  }
+  const xml = await buildVideoSitemapXml(db, baseUrl);
+  if (db === pool) sitemapSubCache.set(cacheKey, xml);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);
