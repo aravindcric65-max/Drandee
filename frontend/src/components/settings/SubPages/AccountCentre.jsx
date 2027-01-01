@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { User, Key, Monitor, Activity, TrendingUp } from 'lucide-react';
 import { apiCall } from '../../../utils/apiCall';
+import { validateUsername, normalizeUsername } from '../../../utils/usernameRules';
 import DefaultAvatar from '../../DefaultAvatar';
 import SettingsSection from '../SettingsSection';
 import SettingsRow from '../SettingsRow';
@@ -46,6 +47,12 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
   const [loginHistory, setLoginHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
 
+  const savedUsernameRef = useRef('');
+  const [usernameStatus, setUsernameStatus] = useState('idle'); // idle | checking | available | taken | error
+  const [usernameError, setUsernameError] = useState('');
+  const usernameSeqRef = useRef(0);
+  const usernameAbortRef = useRef(null);
+
   const showToast = (msg, type = 'success') => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3000);
@@ -56,11 +63,71 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
       apiCall('/settings/profile'),
       apiCall('/settings/providers'),
     ]).then(([profileRes, provRes]) => {
-      if (profileRes.success) setProfile(profileRes.profile);
+      if (profileRes.success) {
+        setProfile(profileRes.profile);
+        savedUsernameRef.current = normalizeUsername(profileRes.profile?.username);
+      }
       if (provRes.success) setProviders(provRes.providers || []);
       setLoading(false);
     }).catch(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (!profile) return undefined;
+    const raw = profile.username || '';
+    const norm = normalizeUsername(raw);
+    if (!norm || norm === savedUsernameRef.current) {
+      setUsernameStatus('idle');
+      setUsernameError('');
+      return undefined;
+    }
+
+    const clientCheck = validateUsername(norm);
+    if (!clientCheck.valid) {
+      setUsernameStatus('error');
+      setUsernameError(clientCheck.error);
+      return undefined;
+    }
+
+    setUsernameStatus('checking');
+    setUsernameError('');
+    const seq = ++usernameSeqRef.current;
+    const timer = setTimeout(async () => {
+      if (usernameAbortRef.current) usernameAbortRef.current.abort();
+      const controller = new AbortController();
+      usernameAbortRef.current = controller;
+      try {
+        const res = await fetch(`/api/username/available?u=${encodeURIComponent(clientCheck.normalized)}`, {
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (controller.signal.aborted || seq !== usernameSeqRef.current) return;
+        if (!res.ok) {
+          setUsernameStatus('error');
+          setUsernameError(data?.error || 'Could not check username.');
+          return;
+        }
+        if (data.available) {
+          setUsernameStatus('available');
+          setUsernameError('');
+        } else {
+          setUsernameStatus(data.reason === 'taken' ? 'taken' : 'error');
+          setUsernameError(data.error || (data.reason === 'taken' ? 'Username is already taken.' : 'Invalid username.'));
+        }
+      } catch (err) {
+        if (err?.name !== 'AbortError' && seq === usernameSeqRef.current) {
+          setUsernameStatus('error');
+          setUsernameError('Could not verify username availability.');
+        }
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      usernameAbortRef.current?.abort();
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile?.username]);
 
   useEffect(() => {
     if (initialSection === 'sessions') {
@@ -80,11 +147,24 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
 
   const saveProfile = async () => {
     if (!profile) return;
+    const editedNorm = normalizeUsername(profile.username);
+    const usernameChanged = editedNorm !== savedUsernameRef.current;
+    if (usernameChanged) {
+      const check = validateUsername(editedNorm);
+      if (!check.valid) {
+        setUsernameStatus('error');
+        setUsernameError(check.error);
+        return;
+      }
+      if (usernameStatus === 'checking' || usernameStatus === 'taken' || usernameStatus === 'error') {
+        return;
+      }
+    }
     const trimmedCity = String(profile.city || '').trim();
     const trimmedState = String(profile.state || '').trim();
     const res = await apiCall('/settings/profile', 'PUT', {
       name: profile.name,
-      username: profile.username,
+      username: usernameChanged ? editedNorm : profile.username,
       bio: profile.bio,
       city: trimmedCity,
       state: trimmedState,
@@ -93,13 +173,21 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
     });
     if (res.success) {
       setProfile(res.profile);
+      savedUsernameRef.current = normalizeUsername(res.profile?.username);
+      setUsernameStatus('idle');
+      setUsernameError('');
       try {
         const stored = JSON.parse(localStorage.getItem('user') || '{}');
-        localStorage.setItem('user', JSON.stringify({ ...stored, city: res.profile.city || '', state: res.profile.state || '' }));
+        localStorage.setItem('user', JSON.stringify({ ...stored, username: res.profile.username || stored.username, city: res.profile.city || '', state: res.profile.state || '' }));
         window.dispatchEvent(new Event('user_updated'));
       } catch (_) {}
       showToast('Profile updated');
     } else {
+      const isConflict = res.code === 'USERNAME_TAKEN' || res.code === 'RESERVED_USERNAME' || res.code === 'INVALID_USERNAME';
+      if (isConflict) {
+        setUsernameStatus(res.code === 'USERNAME_TAKEN' ? 'taken' : 'error');
+        setUsernameError(res.error || 'That username is already taken.');
+      }
       showToast(res.error || 'Failed to update', 'error');
     }
   };
@@ -271,15 +359,27 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
                 <input
                   className={inputCls}
                   value={profile?.username || ''}
-                  onChange={e => setProfile(p => p ? { ...p, username: e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, '') } : p)}
-                  maxLength={30}
+                  onChange={e => setProfile(p => p ? { ...p, username: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') } : p)}
+                  maxLength={20}
                   placeholder="your_username"
                   autoCapitalize="none"
                   autoCorrect="off"
+                  aria-invalid={usernameStatus === 'taken' || usernameStatus === 'error'}
                 />
-                <span className={`text-[11px] mt-1 block text-[var(--text-muted)]`}>
-                  3–30 characters. Letters, numbers, underscores, dots.
-                </span>
+                {usernameStatus === 'checking' && (
+                  <span className="text-[11px] mt-1 block text-[var(--text-muted)]">Checking availability…</span>
+                )}
+                {usernameStatus === 'available' && (
+                  <span className="text-[11px] mt-1 block text-[var(--success,#10B981)]">Username is available</span>
+                )}
+                {(usernameStatus === 'taken' || usernameStatus === 'error') && usernameError && (
+                  <span role="alert" className="text-[11px] mt-1 block text-[var(--error,#FF073A)]">{usernameError}</span>
+                )}
+                {usernameStatus === 'idle' && (
+                  <span className="text-[11px] mt-1 block text-[var(--text-muted)]">
+                    3–20 lowercase letters, numbers, or underscores.
+                  </span>
+                )}
               </div>
               <div>
                 <label className={labelCls}>Birthday</label>
@@ -290,7 +390,13 @@ export default function AccountCentre({ initialSection = 'account', onSelectSect
                   onChange={e => setProfile(p => p ? { ...p, birthday: e.target.value } : p)}
                 />
               </div>
-              <button className={btnPrimary} onClick={saveProfile}>Save changes</button>
+              <button
+                className={btnPrimary}
+                onClick={saveProfile}
+                disabled={usernameStatus === 'checking' || usernameStatus === 'taken' || usernameStatus === 'error'}
+              >
+                Save changes
+              </button>
             </div>
           </SettingsSection></>
         )}

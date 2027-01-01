@@ -324,6 +324,7 @@ app.post(
 );
 app.use('/api/upload', uploadRoutes);
 app.use('/api/user', userRoutes(pool));
+app.use('/api/username', require('./routes/username')(pool));
 app.use('/api/profile', profileRoutes(pool));
 app.use('/api/creator', creatorAnalyticsRoutes);
 app.use('/api/engagement', engagementRoutes(pool));
