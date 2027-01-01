@@ -343,6 +343,26 @@ function extractJsonLdTypes(html) {
       const noImagekitHead = !headHtml.includes('ik.imagekit.io');
       const ldTypes = extractJsonLdTypes(res.body);
       const missingLd = r.expectedLd.filter((t) => !ldTypes.includes(t));
+      const requiredAnchors = [
+        '/explore',
+        '/creators',
+        '/for-brands',
+        '/how-it-works',
+        '/about',
+        '/creator-guidelines',
+        '/faq',
+        '/terms',
+        '/privacy',
+      ];
+      const hasAllRequiredAnchors = requiredAnchors.every((href) => {
+        const re = new RegExp(`<a\\b[^>]*href=["']${href}["'][^>]*>`, 'i');
+        const m = re.exec(res.body);
+        if (!m) return false;
+        const attrs = m[0];
+        if (/\bonclick=/i.test(attrs)) return false;
+        if (/rel=["'][^"']*nofollow/i.test(attrs)) return false;
+        return true;
+      });
 
       let extraOk = true;
       if (r.path === '/u/alice') {
@@ -394,17 +414,18 @@ function extractJsonLdTypes(html) {
         noCorruption &&
         noCraNoscript &&
         noImagekitHead &&
+        hasAllRequiredAnchors &&
         extraOk &&
         ldTypes.length > 0 &&
         missingLd.length === 0;
 
       if (ok) {
         passed++;
-        console.log(`PASS  ${r.path} | status=${res.status} | title="${titleMatch[1]}" | canonical="${canonMatch[1]}" | JSON-LD=[${ldTypes.join(', ')}]`);
+        console.log(`PASS  ${r.path} | status=${res.status} | anchors=ok | canonical="${canonMatch[1]}" | JSON-LD=[${ldTypes.join(', ')}]`);
       } else {
         failed++;
         console.error(
-          `FAIL  ${r.path} | status=${res.status} | utf8=${hasUtf8Header} | charsetFirst=${Boolean(firstTagMatch)} | noMojibake=${noCorruption} | noCraNs=${noCraNoscript} | noIkHead=${noImagekitHead} | extraOk=${extraOk} | missingLd=[${missingLd.join(', ')}]`
+          `FAIL  ${r.path} | status=${res.status} | utf8=${hasUtf8Header} | charsetFirst=${Boolean(firstTagMatch)} | noMojibake=${noCorruption} | noCraNs=${noCraNoscript} | noIkHead=${noImagekitHead} | anchors=${hasAllRequiredAnchors} | extraOk=${extraOk} | missingLd=[${missingLd.join(', ')}]`
         );
       }
     }
@@ -419,7 +440,11 @@ function extractJsonLdTypes(html) {
       const vRes = await fetchLocal(port, vp);
       const canonMatch = vRes.body.match(/<link\s+rel=["']canonical["']\s+href=["']([^"']+)["']/i);
       const noCraNs = !vRes.body.includes('You need to enable JavaScript to run this app.');
-      const ok = vRes.status === 200 && canonMatch?.[1] === expectedCanon && noCraNs;
+      const hasNavAnchors =
+        vRes.body.includes('href="/creators"') &&
+        vRes.body.includes('href="/explore"') &&
+        vRes.body.includes('href="/privacy"');
+      const ok = vRes.status === 200 && canonMatch?.[1] === expectedCanon && noCraNs && hasNavAnchors;
       if (ok) {
         passed++;
         console.log(`PASS  ${vp} | status=${vRes.status} | canonical="${canonMatch[1]}"`);
@@ -493,9 +518,10 @@ function extractJsonLdTypes(html) {
           res.body.includes('https://drandee.in/terms') &&
           res.body.includes('https://drandee.in/privacy') &&
           res.body.includes('https://drandee.in/post/101') &&
+          !res.body.includes('2026-11-28') &&
           res.body.includes('<changefreq>hourly</changefreq>');
       } else if (xr === '/sitemap-pages.xml') {
-        extraXmlOk = locCount === 11 && res.body.includes('https://drandee.in/terms');
+        extraXmlOk = locCount === 11 && res.body.includes('https://drandee.in/terms') && !res.body.includes('2026-11-28');
       }
       const ok = res.status === 200 && hasDecl && hasRoot && locCount > 0 && extraXmlOk;
       if (ok) {

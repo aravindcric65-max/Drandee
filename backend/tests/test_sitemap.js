@@ -419,6 +419,9 @@ await withSiteUrl(undefined, async () => {
     const aboutBlock = body.split('<loc>https://drandee.in/about</loc>')[1].split('</url>')[0];
     assert.ok(aboutBlock.includes('<priority>0.7</priority>') && aboutBlock.includes('<changefreq>monthly</changefreq>'));
     assert.ok(aboutBlock.includes('<lastmod>'));
+    assert.ok(!aboutBlock.includes('2026-11-28'), 'static pages must not use legacy hardcoded 2026-11-28 lastmod');
+    const lastmodMatch = aboutBlock.match(/<lastmod>([^<]+)<\/lastmod>/);
+    assert.ok(lastmodMatch && Date.parse(lastmodMatch[1]) >= Date.parse('2027-01-01T00:00:00.000Z'));
     const termsBlock = body.split('<loc>https://drandee.in/terms</loc>')[1].split('</url>')[0];
     assert.ok(termsBlock.includes('<priority>0.3</priority>') && termsBlock.includes('<changefreq>yearly</changefreq>'));
   });
