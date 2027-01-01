@@ -9,6 +9,7 @@ const {
   applyDiversityEngine 
 } = require('../utils/rankingEngine');
 const { loadUserSafetyLists, filterCandidates, getSafetyWhereClause } = require('../utils/safetyFilter');
+const { POST_SELECT_COLUMNS } = require('../models/postModel');
 const { applyPrivateNoStore, getViewerFromReq } = require('../utils/visibility');
 
 // ═════════════════════════════════════════════════════════
@@ -357,7 +358,7 @@ router.get('/feed', authMiddleware, async (req, res) => {
       ),
       base_candidates AS (
         SELECT 
-          p.*,
+          ${POST_SELECT_COLUMNS},
           med.media_width,
           med.media_height,
           med.media_duration_ms,

@@ -4,6 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const { getSiteUrl } = require('../config/site');
 const { normalizeMediaUrl } = require('./mediaUrl');
+const { pool: defaultPool } = require('../config/database');
+const { TTLCache } = require('./ttlCache');
+
+const seoResponseCache = new TTLCache({ maxEntries: 200, defaultTtlMs: 45000 });
+let cachedTemplate = { path: null, mtimeMs: 0, html: null };
 
 const SR_ONLY_STYLE =
   'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0';
@@ -400,7 +405,21 @@ function loadTemplateHtml() {
   if (!fs.existsSync(indexPath)) {
     return null;
   }
-  return fs.readFileSync(indexPath, 'utf8');
+  try {
+    const stat = fs.statSync(indexPath);
+    if (
+      cachedTemplate.html &&
+      cachedTemplate.path === indexPath &&
+      cachedTemplate.mtimeMs === stat.mtimeMs
+    ) {
+      return cachedTemplate.html;
+    }
+    const html = fs.readFileSync(indexPath, 'utf8');
+    cachedTemplate = { path: indexPath, mtimeMs: stat.mtimeMs, html };
+    return html;
+  } catch {
+    return fs.readFileSync(indexPath, 'utf8');
+  }
 }
 
 const V_POST_ROUTE_RE = /^\/v\/(\d+)(?:-[^/]+)?\/?$/;
@@ -989,13 +1008,26 @@ async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
       return next();
     }
 
+    const baseUrl = getSiteUrl();
+    const db = req.app.get('db') || pool;
+    const canUseCache = db === defaultPool && String(req.query?.nocache || '') !== '1';
+    const cacheKey = `${baseUrl}|${isProd ? '1' : '0'}|${req.originalUrl || req.url || req.path || '/'}`;
+    if (canUseCache) {
+      const cached = seoResponseCache.get(cacheKey);
+      if (cached) {
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'public, max-age=300');
+        res.setHeader('Vary', 'User-Agent');
+        res.setHeader('X-Cache', 'HIT');
+        return res.status(cached.statusCode).send(cached.html);
+      }
+    }
+
     let html = loadTemplateHtml();
     if (!html) {
       return next();
     }
 
-    const baseUrl = getSiteUrl();
-    const db = req.app.get('db') || pool;
     const ctx = await resolvePrerenderContext(req, db, baseUrl);
 
     const eTitle = escapeHtml(ctx.title);
@@ -1074,6 +1106,9 @@ async function seoPrerenderHandler(req, res, next, { pool, isProd }) {
       `<div id="root">${headerBlock}<h1 style="${SR_ONLY_STYLE}">${eHeading}</h1>${ctx.semanticBodyHtml || ''}${footerBlock}</div>`
     );
 
+    if (canUseCache && (ctx.statusCode === 200 || ctx.statusCode === 404)) {
+      seoResponseCache.set(cacheKey, { statusCode: ctx.statusCode || 200, html });
+    }
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=300');
     res.setHeader('Vary', 'User-Agent');

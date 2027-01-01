@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { ImageOff } from 'lucide-react';
-import { resolveImage, resolveMediaUrl, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
+import { resolveMediaUrl, isImageKitUrl, ikTransform, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
 
 /**
  * SafeImage — renders an image with unified URL normalization, failed-URL caching
@@ -11,12 +11,13 @@ export function SafeImage({
   alt = '',
   width,
   height,
+  sizes = '(max-width: 640px) 100vw, 640px',
   transformWidth = 640,
   className = '',
   containerClassName = '',
   fallbackClassName = '',
   style,
-  loading,
+  loading = 'lazy',
   decoding = 'async',
   fetchPriority,
   draggable = false,
@@ -26,10 +27,18 @@ export function SafeImage({
   onLoad,
   onError,
 }) {
+  const rawResolved = useMemo(() => (src ? resolveMediaUrl(src) : null), [src]);
   const resolvedSrc = useMemo(() => {
-    if (!src) return null;
-    return transformWidth ? resolveImage(src, transformWidth) : resolveMediaUrl(src);
-  }, [src, transformWidth]);
+    if (!rawResolved) return null;
+    return transformWidth ? (ikTransform(rawResolved, transformWidth) || rawResolved) : rawResolved;
+  }, [rawResolved, transformWidth]);
+  const responsiveSrcSet = useMemo(() => {
+    if (!rawResolved || !isImageKitUrl(rawResolved)) return undefined;
+    const w320 = ikTransform(rawResolved, 320);
+    const w640 = ikTransform(rawResolved, 640);
+    if (!w320 || !w640 || w320 === w640) return undefined;
+    return `${w320} 320w, ${w640} 640w`;
+  }, [rawResolved]);
 
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(() => !resolvedSrc || isMediaFailed(resolvedSrc));
@@ -82,14 +91,15 @@ export function SafeImage({
     <div className={`relative w-full h-full ${containerClassName}`}>
       {showSkeleton && !isLoaded && (
         <div
-          className="absolute inset-0 bg-[var(--bg-secondary)] animate-pulse flex items-center justify-center"
+          className="absolute inset-0 bg-[var(--bg-secondary)] animate-pulse"
           aria-label="Loading image"
-        >
-          <div className="w-7 h-7 border-2 border-[var(--border)] border-t-[var(--primary)] rounded-full animate-spin" />
-        </div>
+          aria-busy="true"
+        />
       )}
       <img
         src={resolvedSrc}
+        srcSet={responsiveSrcSet}
+        sizes={responsiveSrcSet ? sizes : undefined}
         alt={alt}
         width={width}
         height={height}

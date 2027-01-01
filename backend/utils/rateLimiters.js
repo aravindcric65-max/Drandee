@@ -51,6 +51,14 @@ const usernameCheckLimiter = createLimiter({
   message: 'Too many username checks. Please try again later.',
 });
 
+const usernameAvailableLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 20,
+  keyPrefix: 'uname_avail',
+  perUser: false,
+  message: 'Too many username availability checks. Please try again later.',
+});
+
 const reportLimiter = createLimiter({
   windowMs: 60 * 1000,
   limit: 10,
@@ -117,6 +125,7 @@ module.exports = {
   shareLimiter,
   saveLimiter,
   usernameCheckLimiter,
+  usernameAvailableLimiter,
   reportLimiter,
   searchLimiter,
   publicSeoLimiter,

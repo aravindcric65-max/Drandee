@@ -2,7 +2,7 @@
 
 const express = require('express');
 const { calculateNicheScore, getNicheStrengthTier, parseNicheValues } = require('../utils/nicheScore');
-const { formatPost } = require('../models/postModel');
+const { formatPost, POST_SELECT_COLUMNS } = require('../models/postModel');
 
 const DEFAULT_NICHES = [
   'Tech', 'AI', 'Photography', 'Music', 'Comedy',
@@ -189,7 +189,7 @@ module.exports = (pool) => {
       );
 
       const postsRes = await db.query(
-        `SELECT p.*, u.username AS creator_username, u.name AS creator_display_name, u.profile_pic AS creator_avatar, u.identity_level AS creator_identity_level
+        `SELECT ${POST_SELECT_COLUMNS}, u.username AS creator_username, u.name AS creator_display_name, u.profile_pic AS creator_avatar, u.identity_level AS creator_identity_level
          FROM posts p
          JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
          WHERE p.is_deleted = false

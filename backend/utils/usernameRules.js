@@ -44,7 +44,18 @@ const RESERVED_USERNAMES = new Set([
   'me',
   'home',
   'tag',
+  'tags',
   'audio',
+  'u',
+  'v',
+  'post',
+  'posts',
+  'reel',
+  'theatre',
+  'user',
+  'users',
+  'hashtag',
+  'auth',
 ]);
 
 function normalizeUsername(raw) {
@@ -72,6 +83,14 @@ function validateUsername(raw) {
       normalized: clean,
     };
   }
+  if (/^_|_$/.test(clean) || /_{2,}/.test(clean)) {
+    return {
+      valid: false,
+      reason: 'invalid_chars',
+      error: 'Cannot start/end with underscore or contain consecutive underscores.',
+      normalized: clean,
+    };
+  }
   if (RESERVED_USERNAMES.has(clean)) {
     return {
       valid: false,
@@ -86,8 +105,10 @@ function validateUsername(raw) {
 function buildUsernameCandidates(rawBase, count = 8) {
   const cleanedStem = normalizeUsername(rawBase)
     .replace(/[^a-z0-9_]/g, '')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
     .slice(0, 14) || 'creator';
-  const stem = cleanedStem.length >= 2 ? cleanedStem : `${cleanedStem}_dr`;
+  const stem = cleanedStem.length >= 2 ? cleanedStem : `${cleanedStem}1`;
   const suffixes = ['_1', '_2', '_3', '1', '_in', '_dr', '_hq', '_tv', '99', '_01'];
   const out = [];
   const seen = new Set();

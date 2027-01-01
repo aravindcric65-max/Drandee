@@ -3,6 +3,8 @@ import { Music } from "lucide-react";
 import {
   isMediaFailed,
   markMediaFailed,
+  isImageKitUrl,
+  ikTransform,
   resolveImage,
   resolveMediaUrl,
 } from "../../utils/mediaUrl";
@@ -30,7 +32,7 @@ function normalizeVideoCandidate(raw) {
  *   1. src -> 2. fallbackSrc -> 3. videoSrc (first frame seek at 0.1s) -> 4. brand placeholder.
  * Never leaves a broken-image icon in the DOM.
  */
-export const MediaThumb = ({
+export const MediaThumb = React.memo(({
   src,
   fallbackSrc,
   videoSrc,
@@ -39,6 +41,9 @@ export const MediaThumb = ({
   className = "",
   username = "",
   loading = "lazy",
+  width,
+  height,
+  sizes = "(max-width: 640px) 34vw, 220px",
   style = {},
   audioIcon = null,
   testId,
@@ -84,6 +89,18 @@ export const MediaThumb = ({
 
   const activeImgSrc =
     stage === "src" ? normalizedSrc : stage === "fallback" ? normalizedFallback : null;
+
+  const rawImgSrc = useMemo(() => {
+    const candidate = stage === "src" ? src : stage === "fallback" ? fallbackSrc : null;
+    return candidate ? resolveMediaUrl(candidate) : null;
+  }, [stage, src, fallbackSrc]);
+  const activeImgSrcSet = useMemo(() => {
+    if (!rawImgSrc || !isImageKitUrl(rawImgSrc)) return undefined;
+    const w320 = ikTransform(rawImgSrc, 320);
+    const w640 = ikTransform(rawImgSrc, 640);
+    if (!w320 || !w640 || w320 === w640) return undefined;
+    return `${w320} 320w, ${w640} 640w`;
+  }, [rawImgSrc]);
 
   const handleImgLoad = useCallback(() => {
     setLoaded(true);
@@ -230,7 +247,11 @@ export const MediaThumb = ({
         <img
           ref={imgElRef}
           src={activeImgSrc}
+          srcSet={activeImgSrcSet}
+          sizes={activeImgSrcSet ? sizes : undefined}
           alt={alt}
+          width={width}
+          height={height}
           loading={loading}
           decoding="async"
           onLoad={handleImgLoad}
@@ -259,6 +280,6 @@ export const MediaThumb = ({
       {stage === "placeholder" && renderPlaceholder()}
     </span>
   );
-};
+});
 
 export default MediaThumb;

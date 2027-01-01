@@ -10,6 +10,10 @@ const rateLimit = require('express-rate-limit');
 
 const { logger } = require('./utils/logger');
 const requestIdMiddleware = require('./middleware/requestId');
+const { queryProfilerMiddleware } = require('./utils/queryProfiler');
+const { TTLCache, clearPublicCaches } = require('./utils/ttlCache');
+
+const sitemapSubCache = new TTLCache({ maxEntries: 24, defaultTtlMs: 60000 });
 const errorHandler = require('./middleware/errorHandler');
 const { pool } = require('./config/database');
 const { getSiteUrl } = require('./config/site');
@@ -105,13 +109,28 @@ if (IS_PROD || process.env.RATE_LIMIT_TRUST_PROXY === 'true') {
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
-  contentSecurityPolicy: false,
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://apis.google.com", "https://www.gstatic.com", "https://www.googletagmanager.com"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+      imgSrc: ["'self'", "data:", "blob:", "https://*.supabase.co", "https://lh3.googleusercontent.com", "https://api.dicebear.com", "https://images.unsplash.com", "https://placehold.co", "https://drandee.onrender.com", "https://www.google-analytics.com"],
+      mediaSrc: ["'self'", "blob:", "https://*.supabase.co", "https://drandee.onrender.com"],
+      fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+      connectSrc: ["'self'", "https://drandee.onrender.com", "https://*.supabase.co", "https://identitytoolkit.googleapis.com", "https://securetoken.googleapis.com", "https://www.googleapis.com", "https://www.google-analytics.com", "https://region1.google-analytics.com", "https://nominatim.openstreetmap.org", "https://*.firebaseio.com", "https://firebaseinstallations.googleapis.com"],
+      frameSrc: ["'self'", "https://drandee-a47e7.firebaseapp.com", "https://accounts.google.com"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      frameAncestors: ["'none'"],
+    },
+  },
 }));
 
 // ============================================
 // Compression (gzip/br for all responses)
 // ============================================
-app.use(compression());
+app.use(compression({ threshold: 512 }));
 
 // ============================================
 // /healthz — no-DB liveness probe for uptime pingers
@@ -252,6 +271,7 @@ app.use((req, res, next) => {
 // ============================================
 const metricsMiddleware = require('./middleware/metrics');
 app.use(metricsMiddleware);
+app.use(queryProfilerMiddleware);
 
 // ============================================
 // Static Uploads Serving (non-production only)
@@ -290,6 +310,10 @@ const generalLimiter = rateLimit({
   },
 });
 app.use('/api', generalLimiter);
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  next();
+});
 
 // ============================================
 // Health Endpoints (Render / K8s Probes)
@@ -315,6 +339,7 @@ app.post(
 );
 app.use('/api/upload', uploadRoutes);
 app.use('/api/user', userRoutes(pool));
+app.use('/api/username', require('./routes/username')(pool));
 app.use('/api/profile', profileRoutes(pool));
 app.use('/api/creator', creatorAnalyticsRoutes);
 app.use('/api/engagement', engagementRoutes(pool));
@@ -660,6 +685,8 @@ app.get('/robots.txt', (req, res) => {
 
 app.invalidateSitemapCache = () => {
   sitemapCache.clear();
+  sitemapSubCache.clear();
+  clearPublicCaches();
 };
 global.__drandeeInvalidateSitemapCache = app.invalidateSitemapCache;
 
@@ -738,6 +765,16 @@ app.get('/sitemap-index.xml', (_req, res) => {
 
 app.get('/sitemap-pages.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
+  const baseUrl = getSiteUrl();
+  const cacheKey = `pages:${baseUrl}`;
+  if (db === pool) {
+    const cachedXml = sitemapSubCache.get(cacheKey);
+    if (cachedXml) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(cachedXml);
+    }
+  }
   let lastmodIso = null;
   try {
     const r = await db.query(
@@ -747,14 +784,27 @@ app.get('/sitemap-pages.xml', async (req, res) => {
       lastmodIso = new Date(r.rows[0].latest).toISOString();
     }
   } catch (_) {}
+  const xml = buildPagesSitemapXml(baseUrl, lastmodIso);
+  if (db === pool) sitemapSubCache.set(cacheKey, xml);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
-  return res.status(200).send(buildPagesSitemapXml(getSiteUrl(), lastmodIso));
+  return res.status(200).send(xml);
 });
 
 app.get('/sitemap-profiles.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
-  const xml = await buildProfilesSitemapXml(db, getSiteUrl());
+  const baseUrl = getSiteUrl();
+  const cacheKey = `profiles:${baseUrl}`;
+  if (db === pool) {
+    const cachedXml = sitemapSubCache.get(cacheKey);
+    if (cachedXml) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(cachedXml);
+    }
+  }
+  const xml = await buildProfilesSitemapXml(db, baseUrl);
+  if (db === pool) sitemapSubCache.set(cacheKey, xml);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);
@@ -762,7 +812,18 @@ app.get('/sitemap-profiles.xml', async (req, res) => {
 
 app.get('/sitemap-tags.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
-  const xml = await buildTagsSitemapXml(db, getSiteUrl());
+  const baseUrl = getSiteUrl();
+  const cacheKey = `tags:${baseUrl}`;
+  if (db === pool) {
+    const cachedXml = sitemapSubCache.get(cacheKey);
+    if (cachedXml) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(cachedXml);
+    }
+  }
+  const xml = await buildTagsSitemapXml(db, baseUrl);
+  if (db === pool) sitemapSubCache.set(cacheKey, xml);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);
@@ -770,7 +831,18 @@ app.get('/sitemap-tags.xml', async (req, res) => {
 
 app.get('/sitemap-videos.xml', async (req, res) => {
   const db = req.app.get('db') || pool;
-  const xml = await buildVideoSitemapXml(db, getSiteUrl());
+  const baseUrl = getSiteUrl();
+  const cacheKey = `videos:${baseUrl}`;
+  if (db === pool) {
+    const cachedXml = sitemapSubCache.get(cacheKey);
+    if (cachedXml) {
+      res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(cachedXml);
+    }
+  }
+  const xml = await buildVideoSitemapXml(db, baseUrl);
+  if (db === pool) sitemapSubCache.set(cacheKey, xml);
   res.setHeader('Content-Type', 'application/xml; charset=utf-8');
   res.setHeader('Cache-Control', 'public, max-age=300');
   return res.status(200).send(xml);

@@ -15,6 +15,7 @@ import {
 } from '../../utils/engagementSync';
 import { UserContext } from '../../context/UserContext';
 import { usePullToRefresh } from '../../hooks/usePullToRefresh';
+import { useVisibilityRefresh } from '../../hooks/useVisibilityRefresh';
 import { API_URL } from '../../api';
 
 const VALID_MODES = ['for_you', 'following', 'local'];
@@ -513,6 +514,18 @@ export const Feed = ({
       prevRefreshTriggerRef.current = refreshTrigger;
     }
   }, [refreshTrigger, handleManualRefresh]);
+
+  // Background refresh on tab/app return (>=30s stale) or bfcache restore without flashing spinner
+  useVisibilityRefresh(
+    () => {
+      fetchFeed(false, 0, false, true);
+    },
+    {
+      enabled: isActive,
+      staleMs: 30 * 1000,
+      lastUpdatedAt: activeCache?.fetchedAt || 0,
+    }
+  );
 
   // Single-tap Home icon scrolls active feed smoothly to top; double-tap refreshes feed
   useEffect(() => {

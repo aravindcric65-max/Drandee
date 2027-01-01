@@ -24,7 +24,7 @@ const BACKEND_ROOT = path.resolve(__dirname, '..');
       if (/FROM follows WHERE follower_id = \$1/i.test(s)) {
         return { rows: [{ following_id: 21 }] };
       }
-      if (/FROM posts p JOIN users u/i.test(s)) {
+      if (/FROM posts p\s+(?:LEFT\s+)?JOIN users u/i.test(s)) {
         // Must not contain correlated scalar subqueries for city/state in local mode
         assert(!/SELECT city FROM users/i.test(s), 'local query must NOT run correlated SELECT city subqueries');
         assert(!/SELECT state FROM users/i.test(s), 'local query must NOT run correlated SELECT state subqueries');
@@ -100,7 +100,7 @@ const BACKEND_ROOT = path.resolve(__dirname, '..');
 
     // Confirm narrowed user SELECT and cursor predicate used
     assert(!sqlCalls.some((c) => /SELECT \* FROM users/i.test(c.sql)), 'must not SELECT * FROM users');
-    const postQuery = sqlCalls.find((c) => /FROM posts p JOIN users u/i.test(c.sql));
+    const postQuery = sqlCalls.find((c) => /FROM posts p\s+(?:LEFT\s+)?JOIN users u/i.test(c.sql));
     assert(postQuery && /p\.id < \$\d+/i.test(postQuery.sql), 'cursor pagination must filter p.id < $N');
     assert(postQuery.params.includes(90), 'cursor param 90 must be passed');
     console.log('PASS | GET /api/home/feed avoids SELECT *, removes correlated city/state subqueries, supports cursor pagination');

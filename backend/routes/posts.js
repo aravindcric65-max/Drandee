@@ -1,7 +1,8 @@
 const express = require("express");
 const crypto = require("crypto");
 const defaultAuthMiddleware = require("../middleware/auth");
-const { createPost, getPostById, getPostsByCreator } = require("../models/postModel");
+const { createPost, getPostById, getPostsByCreator, formatPost, POST_SELECT_COLUMNS } = require("../models/postModel");
+const { clearPublicCaches } = require("../utils/ttlCache");
 const { createPrivacyAudit } = require("../middleware/audit");
 const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
 const { getStoredStorage } = require("../lib/storage");
@@ -13,6 +14,7 @@ const {
   getViewerFromReq,
   resolveOptionalViewer,
   canViewerSeeUser,
+  buildVisibilityPredicate,
 } = require("../utils/visibility");
 
 const {
@@ -665,6 +667,7 @@ module.exports = (pool, options = {}) => {
         aspectRatio: computedRatio,
         duration: numericDurationSec,
       });
+      clearPublicCaches();
 
       const redisEnabled = process.env.REDIS_ENABLED === "true" && Boolean(process.env.REDIS_URL);
       const shouldSyncPublish =
@@ -880,6 +883,82 @@ module.exports = (pool, options = {}) => {
     }
   });
 
+  // Public feed slice for fast optional-auth feed fetches (/api/posts/feed)
+  router.get("/feed", async (req, res) => {
+    applyPrivateNoStore(res);
+    try {
+      const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
+      const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+      const viewer = await resolveOptionalViewer(req, pool);
+      const viewerId = viewer.userId ?? null;
+      const visPredicate = buildVisibilityPredicate({
+        viewerParam: "$1",
+        userAlias: "u",
+        postAlias: "p",
+        isPrivileged: viewer.isPrivileged,
+      });
+
+      const result = await pool.query(
+        `
+        SELECT
+          ${POST_SELECT_COLUMNS},
+          med.media_width,
+          med.media_height,
+          med.media_duration_ms,
+          u.username AS creator_username,
+          u.name AS creator_display_name,
+          u.profile_pic AS creator_avatar,
+          u.identity_level AS creator_identity_level,
+          CASE
+            WHEN $1::int IS NULL THEN false
+            ELSE EXISTS (SELECT 1 FROM respects r WHERE r.post_id = p.id AND r.user_id = $1::int)
+          END AS has_respected,
+          CASE
+            WHEN $1::int IS NULL THEN false
+            ELSE EXISTS (SELECT 1 FROM saved_posts sp WHERE sp.post_id = p.id AND sp.user_id = $1::int)
+          END AS has_saved,
+          false AS is_following_creator
+        FROM posts p
+        LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+        LEFT JOIN LATERAL (
+          SELECT m.width AS media_width, m.height AS media_height, m.duration_ms AS media_duration_ms
+          FROM media m
+          WHERE m.video_url = p.video_url AND p.video_url IS NOT NULL
+          ORDER BY m.created_at DESC
+          LIMIT 1
+        ) med ON TRUE
+        WHERE p.is_deleted = false
+          AND COALESCE(p.moderation_status, 'approved') NOT IN ('removed', 'rejected', 'blocked')
+          AND COALESCE(p.status, 'ready') = 'ready'
+          AND (p.scheduled_at IS NULL OR p.scheduled_at <= NOW())
+          AND (u.id IS NULL OR u.account_status IS NULL OR u.account_status = 'ACTIVE')
+          AND ${visPredicate}
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT $2 OFFSET $3
+        `,
+        [viewerId, limit, offset]
+      );
+
+      const posts = result.rows
+        .map((row) => formatPost(row, { viewerId }))
+        .filter(Boolean);
+
+      return res.json({
+        success: true,
+        posts,
+        pagination: {
+          limit,
+          offset,
+          count: posts.length,
+          hasMore: posts.length === limit,
+        },
+      });
+    } catch (err) {
+      console.error("GET /api/posts/feed error:", err.message);
+      return res.status(500).json({ success: false, error: "Server error" });
+    }
+  });
+
   // Public endpoint: optional auth — unauthenticated visitors can view public single posts (deep-links),
   // while deleted, moderated, protected, private, and blocked posts remain hidden.
   router.get("/:id", async (req, res) => {
@@ -928,15 +1007,16 @@ module.exports = (pool, options = {}) => {
       }
 
       const viewer = await resolveOptionalViewer(req, pool);
-      const vis = await canViewerSeeUser(pool, viewer, creatorId, { checkBlocks: true });
+      const [vis, posts] = await Promise.all([
+        canViewerSeeUser(pool, viewer, creatorId, { checkBlocks: true }),
+        getPostsByCreator(pool, creatorId, viewer, limit),
+      ]);
       if (vis.reason === "blocked" || vis.reason === "not_found") {
         return res.status(404).json({ success: false, error: "User not found" });
       }
       if (!vis.allowed) {
         return res.json({ success: true, posts: [], isProtected: true });
       }
-
-      const posts = await getPostsByCreator(pool, creatorId, viewer, limit);
       
       return res.json({ success: true, posts });
     } catch (err) {
@@ -1091,6 +1171,7 @@ module.exports = (pool, options = {}) => {
         });
       }
 
+      clearPublicCaches();
       return res.json({ 
         success: true, 
         post: updatedPost,
@@ -1152,6 +1233,7 @@ module.exports = (pool, options = {}) => {
         return res.status(200).json({ success: true, message: "Post already deleted", event: "post_deleted", payload: { postId } });
       }
 
+      clearPublicCaches();
       return res.status(200).json({ 
         success: true, 
         message: "Post deleted successfully",

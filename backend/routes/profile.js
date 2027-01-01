@@ -1,6 +1,16 @@
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
 
+function isSafeHttpUrl(raw) {
+  if (typeof raw !== "string") return false;
+  try {
+    const parsed = new URL(raw.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 module.exports = (pool) => {
   const router = express.Router();
 
@@ -9,13 +19,16 @@ module.exports = (pool) => {
   // GET /api/profile/links/:userId - Get user links (public, no auth required)
   router.get("/links/:userId", async (req, res) => {
     try {
-      const { userId } = req.params;
+      const targetUserId = parseInt(req.params.userId, 10);
+      if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid user ID" });
+      }
       const result = await pool.query(
         `SELECT id, title, url, position, is_active, clicks, created_at
          FROM user_links
          WHERE user_id = $1 AND is_active = true
          ORDER BY position ASC, created_at DESC`,
-        [userId]
+        [targetUserId]
       );
       res.json({ success: true, links: result.rows });
     } catch (err) {
@@ -30,14 +43,19 @@ module.exports = (pool) => {
       const userId = req.auth.userId;
       const { title, url } = req.body;
       if (!title || !url) return res.status(400).json({ error: "Title and URL required" });
+      const cleanTitle = String(title).trim().slice(0, 80);
+      const cleanUrl = String(url).trim().slice(0, 500);
+      if (!cleanTitle || !isSafeHttpUrl(cleanUrl)) {
+        return res.status(400).json({ success: false, error: "A valid http(s) URL and title are required" });
+      }
 
       const countRes = await pool.query(`SELECT COUNT(*) FROM user_links WHERE user_id = $1`, [userId]);
-      const position = parseInt(countRes.rows[0].count);
+      const position = parseInt(countRes.rows[0].count, 10);
       if (position >= 3) return res.status(400).json({ success: false, error: 'Maximum 3 links allowed' });
 
       const result = await pool.query(
         `INSERT INTO user_links (user_id, title, url, position) VALUES ($1, $2, $3, $4) RETURNING *`,
-        [userId, title, url, position]
+        [userId, cleanTitle, cleanUrl, position]
       );
       res.json({ success: true, link: result.rows[0] });
     } catch (err) {
@@ -50,7 +68,10 @@ module.exports = (pool) => {
   router.put("/links/:id", authMiddleware, async (req, res) => {
     try {
       const userId = req.auth.userId;
-      const linkId = req.params.id;
+      const linkId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(linkId) || linkId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid link ID" });
+      }
       const { title, url, is_active, position } = req.body;
 
       // Ensure ownership
@@ -61,16 +82,35 @@ module.exports = (pool) => {
       const values = [];
       let idx = 1;
 
-      if (title !== undefined) { updates.push(`title = $${idx++}`); values.push(title); }
-      if (url !== undefined) { updates.push(`url = $${idx++}`); values.push(url); }
-      if (is_active !== undefined) { updates.push(`is_active = $${idx++}`); values.push(is_active); }
-      if (position !== undefined) { updates.push(`position = $${idx++}`); values.push(position); }
+      if (title !== undefined) {
+        const cleanTitle = String(title).trim().slice(0, 80);
+        if (!cleanTitle) return res.status(400).json({ error: "Invalid title" });
+        updates.push(`title = $${idx++}`);
+        values.push(cleanTitle);
+      }
+      if (url !== undefined) {
+        const cleanUrl = String(url).trim().slice(0, 500);
+        if (!isSafeHttpUrl(cleanUrl)) {
+          return res.status(400).json({ success: false, error: "URL must use http or https" });
+        }
+        updates.push(`url = $${idx++}`);
+        values.push(cleanUrl);
+      }
+      if (is_active !== undefined) { updates.push(`is_active = $${idx++}`); values.push(Boolean(is_active)); }
+      if (position !== undefined) {
+        const posInt = parseInt(position, 10);
+        if (!Number.isInteger(posInt) || posInt < 0 || posInt > 10) {
+          return res.status(400).json({ error: "Invalid position" });
+        }
+        updates.push(`position = $${idx++}`);
+        values.push(posInt);
+      }
 
       if (updates.length === 0) return res.json({ success: true });
 
-      values.push(linkId);
+      values.push(linkId, userId);
       const result = await pool.query(
-        `UPDATE user_links SET ${updates.join(', ')} WHERE id = $${idx} RETURNING *`,
+        `UPDATE user_links SET ${updates.join(', ')} WHERE id = $${idx} AND user_id = $${idx + 1} RETURNING *`,
         values
       );
       res.json({ success: true, link: result.rows[0] });
@@ -84,7 +124,10 @@ module.exports = (pool) => {
   router.delete("/links/:id", authMiddleware, async (req, res) => {
     try {
       const userId = req.auth.userId;
-      const linkId = req.params.id;
+      const linkId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(linkId) || linkId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid link ID" });
+      }
       await pool.query(`DELETE FROM user_links WHERE id = $1 AND user_id = $2`, [linkId, userId]);
       res.json({ success: true });
     } catch (err) {
@@ -96,7 +139,11 @@ module.exports = (pool) => {
   // POST /api/profile/links/:id/click - Track click
   router.post("/links/:id/click", async (req, res) => {
     try {
-      await pool.query(`UPDATE user_links SET clicks = clicks + 1 WHERE id = $1`, [req.params.id]);
+      const linkId = parseInt(req.params.id, 10);
+      if (!Number.isInteger(linkId) || linkId <= 0) {
+        return res.status(400).json({ success: false, error: "Invalid link ID" });
+      }
+      await pool.query(`UPDATE user_links SET clicks = clicks + 1 WHERE id = $1`, [linkId]);
       res.json({ success: true });
     } catch (err) {
       console.error(err);

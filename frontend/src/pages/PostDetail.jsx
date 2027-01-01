@@ -19,6 +19,7 @@ import NotFoundView from '../components/common/NotFoundView';
 import { applySeoHead } from '../utils/seoHead';
 import { resolveMediaUrl } from '../utils/mediaUrl';
 import { safeJson } from '../utils/safeFetch';
+import { useVisibilityRefresh } from '../hooks/useVisibilityRefresh';
 import { DEFAULT_OG_IMAGE, SITE_URL, buildCanonical, extractPostIdFromParam } from '../config/seo';
 
 export default function PostDetail() {
@@ -28,6 +29,10 @@ export default function PostDetail() {
   const location = useLocation();
   const { user, giveRespect, savePost, incrementShare } = useContext(UserContext) || {};
   const replyInputRef = useRef(null);
+  const postAbortRef = useRef(null);
+  const postSeqRef = useRef(0);
+  const commentsAbortRef = useRef(null);
+  const commentsSeqRef = useRef(0);
 
   const [post, setPost] = useState(() => {
     if (!postId) return null;
@@ -49,50 +54,72 @@ export default function PostDetail() {
 
   const loadComments = useCallback(async (targetPostId) => {
     if (!targetPostId) return;
+    if (commentsAbortRef.current) commentsAbortRef.current.abort();
+    const controller = new AbortController();
+    commentsAbortRef.current = controller;
+    const seq = ++commentsSeqRef.current;
     try {
-      const res = await fetch(`${API_URL}/api/engagement/comments/${encodeURIComponent(targetPostId)}`);
-      if (!res.ok) return;
+      const res = await fetch(`${API_URL}/api/engagement/comments/${encodeURIComponent(targetPostId)}`, {
+        signal: controller.signal,
+      });
+      if (seq !== commentsSeqRef.current || controller.signal.aborted || !res.ok) return;
       const data = await safeJson(res, null);
-      if (data?.success && Array.isArray(data.comments)) {
+      if (seq === commentsSeqRef.current && data?.success && Array.isArray(data.comments)) {
         setComments(data.comments);
       }
     } catch {
-      // ignore offline comments load failure
+      // ignore offline comments load failure or aborts
+    }
+  }, []);
+
+  const loadPost = useCallback(async (targetPostId, { silent = false } = {}) => {
+    if (!targetPostId) return;
+    if (postAbortRef.current) postAbortRef.current.abort();
+    const controller = new AbortController();
+    postAbortRef.current = controller;
+    const seq = ++postSeqRef.current;
+    try {
+      const res = await fetch(`${API_URL}/api/posts/${encodeURIComponent(targetPostId)}`, {
+        signal: controller.signal,
+      });
+      if (seq !== postSeqRef.current || controller.signal.aborted) return;
+      if (!res.ok) {
+        throw new Error('Post not found');
+      }
+      const data = await safeJson(res, null);
+      if (seq !== postSeqRef.current || controller.signal.aborted) return;
+      if (data?.success && data.post) {
+        const hydrated = upsertCachedPost(normalizePost(data.post) || data.post);
+        setPost(hydrated);
+        setError('');
+      } else if (!silent) {
+        setPost((prev) => {
+          if (!prev) setError('Post not found');
+          return prev;
+        });
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError' || seq !== postSeqRef.current) return;
+      if (!silent) {
+        setPost((prev) => {
+          if (!prev) setError(err?.message || 'Could not load post');
+          return prev;
+        });
+      }
+    } finally {
+      if (seq === postSeqRef.current && !controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
     if (!postId) {
       setLoading(false);
       setError('Post not found');
-      return () => {
-        cancelled = true;
-      };
+      return undefined;
     }
-    async function loadPost() {
-      try {
-        const res = await fetch(`${API_URL}/api/posts/${encodeURIComponent(postId)}`);
-        if (!res.ok) {
-          throw new Error('Post not found');
-        }
-        const data = await safeJson(res, null);
-        if (!cancelled && data?.success && data.post) {
-          const hydrated = upsertCachedPost(normalizePost(data.post) || data.post);
-          setPost(hydrated);
-          setError('');
-        } else if (!cancelled && !post) {
-          setError('Post not found');
-        }
-      } catch (err) {
-        if (!cancelled && !post) {
-          setError(err?.message || 'Could not load post');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    loadPost();
+    loadPost(postId, { silent: false });
     loadComments(postId);
 
     const onEng = (e) => {
@@ -106,11 +133,20 @@ export default function PostDetail() {
     window.addEventListener('engagement_updated', onEng);
     window.addEventListener('poll_updated', onPoll);
     return () => {
-      cancelled = true;
+      postAbortRef.current?.abort();
+      commentsAbortRef.current?.abort();
       window.removeEventListener('engagement_updated', onEng);
       window.removeEventListener('poll_updated', onPoll);
     };
-  }, [postId, loadComments]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [postId, loadPost, loadComments]);
+
+  useVisibilityRefresh(
+    () => {
+      loadPost(postId, { silent: true });
+      loadComments(postId);
+    },
+    { enabled: Boolean(postId), staleMs: 30 * 1000 }
+  );
 
   const replyPolicy =
     post?.reply_policy ||

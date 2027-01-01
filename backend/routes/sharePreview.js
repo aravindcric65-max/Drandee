@@ -20,6 +20,9 @@ const {
   CRAWLER_FOOTER_HTML,
 } = require('../utils/seoPrerender');
 const { getSiteUrl } = require('../config/site');
+const { TTLCache } = require('../utils/ttlCache');
+
+const sharePreviewCache = new TTLCache({ maxEntries: 200, defaultTtlMs: 45000 });
 
 
 
@@ -211,12 +214,25 @@ module.exports = (pool, redisClient) => {
         return res.send(html);
       }
 
-      // Redis cache check (60s TTL, keyed by post ID)
-      const cacheKey = `preview:${postId}`;
+      // In-memory LRU + Redis cache check (45-60s TTL, keyed by post ID)
+      const db = req.app?.get('db') || pool;
+      const cacheKey = `preview:${baseUrl}:${postId}`;
+      if (db === pool) {
+        const memCached = sharePreviewCache.get(cacheKey);
+        if (memCached) {
+          res.status(200);
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+          res.setHeader('X-Content-Type-Options', 'nosniff');
+          res.setHeader('X-Cache', 'HIT');
+          return res.send(memCached);
+        }
+      }
       if (redisClient) {
         try {
-          const cached = await redisClient.get(cacheKey);
+          const cached = await redisClient.get(`preview:${postId}`);
           if (cached) {
+            if (db === pool) sharePreviewCache.set(cacheKey, cached);
             res.status(200);
             res.setHeader('Content-Type', 'text/html; charset=utf-8');
             res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
@@ -231,7 +247,6 @@ module.exports = (pool, redisClient) => {
 
       // Query the post with visibility + creator privacy rules
       // Only public, non-deleted, approved posts from non-protected, non-banned accounts
-      const db = req.app?.get('db') || pool;
       const result = await db.query(
         `SELECT
            p.id, p.caption, p.image_url, p.video_url, p.thumbnail_url,
@@ -382,6 +397,9 @@ module.exports = (pool, redisClient) => {
         noscriptContent,
       });
 
+      if (db === pool) {
+        sharePreviewCache.set(cacheKey, html);
+      }
       res.status(200);
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
@@ -389,7 +407,7 @@ module.exports = (pool, redisClient) => {
       // Cache in Redis for 60 seconds (best-effort, fail-open)
       if (redisClient) {
         res.setHeader('X-Cache', 'MISS');
-        redisClient.set(cacheKey, html, 'EX', 60).catch(() => {});
+        redisClient.set(`preview:${postId}`, html, 'EX', 60).catch(() => {});
       }
       return res.send(html);
     } catch (err) {

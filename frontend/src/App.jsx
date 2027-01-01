@@ -14,6 +14,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import OfflineBanner from './components/OfflineBanner';
 import AnalyticsConsentBanner from './components/AnalyticsConsentBanner';
 import { initAnalyticsConsent } from './utils/analytics';
+import { scheduleIdleTask } from './utils/idle';
 import { applyTheme, getTheme, THEME_STORAGE_KEY } from './utils/theme';
 import { startVersionCheck } from './utils/versionCheck';
 import './index.css';
@@ -37,9 +38,11 @@ function App() {
     };
   }, []);
 
-  // Initialize stored analytics preference after mount (respects GPC/DNT and defaults to disabled).
+  // Initialize stored analytics preference during idle time after first paint.
   useEffect(() => {
-    initAnalyticsConsent();
+    return scheduleIdleTask(() => {
+      initAnalyticsConsent();
+    }, 1000);
   }, []);
 
   // Sync persisted theme preference across initial mount and other tabs.

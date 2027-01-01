@@ -80,10 +80,11 @@ module.exports = (pool) => {
           n.actor_id,
           n.actor_name,
           n.actor_avatar,
-          (SELECT u.username FROM users u WHERE u.id = n.actor_id LIMIT 1) AS actor_username,
+          u_act.username AS actor_username,
           n.read,
           n.created_at
         FROM notifications n
+        LEFT JOIN users u_act ON u_act.id = n.actor_id
         WHERE n.user_id = $1
           AND (
             n.actor_id IS NULL OR (

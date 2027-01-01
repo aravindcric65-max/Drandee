@@ -42,7 +42,18 @@ export const RESERVED_USERNAMES = new Set([
   'me',
   'home',
   'tag',
+  'tags',
   'audio',
+  'u',
+  'v',
+  'post',
+  'posts',
+  'reel',
+  'theatre',
+  'user',
+  'users',
+  'hashtag',
+  'auth',
 ]);
 
 export function normalizeUsername(raw) {
@@ -67,6 +78,14 @@ export function validateUsername(raw) {
       valid: false,
       reason: 'invalid_chars',
       error: 'Use lowercase letters, numbers, or underscores only.',
+      normalized: clean,
+    };
+  }
+  if (/^_|_$/.test(clean) || /_{2,}/.test(clean)) {
+    return {
+      valid: false,
+      reason: 'invalid_chars',
+      error: 'Cannot start/end with underscore or contain consecutive underscores.',
       normalized: clean,
     };
   }

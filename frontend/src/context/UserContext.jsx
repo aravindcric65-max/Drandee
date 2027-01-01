@@ -207,14 +207,21 @@ export const UserProvider = ({ children }) => {
       } catch (err) {}
     };
 
+    let notifAbortController = null;
+    let notifSeq = 0;
     const fetchNotifications = async () => {
       // Use token from state (Firebase auth via apiInterceptor)
       if (!auth.currentUser) return;
 
+      if (notifAbortController) notifAbortController.abort();
+      notifAbortController = new AbortController();
+      const seq = ++notifSeq;
+
       try {
-        const res = await fetch("/api/notifications?limit=20", { signal: controller.signal });
+        const res = await fetch("/api/notifications?limit=20", { signal: notifAbortController.signal });
+        if (seq !== notifSeq || notifAbortController.signal.aborted) return;
         const data = await res.json();
-        if (data.success) {
+        if (seq === notifSeq && data.success) {
           setNotifications(prev => {
             // Check for new notifications to trigger toast
             if (prev.length > 0) {
@@ -267,18 +274,36 @@ export const UserProvider = ({ children }) => {
 
     let vInterval = null;
     let nInterval = null;
+    let lastResumeSyncAt = Date.now();
+    const handleResumeSync = (event) => {
+      if (!user?.id) return;
+      if (event?.type === 'visibilitychange' && document.visibilityState !== 'visible') return;
+      const force = Boolean(event?.type === 'pageshow' && event?.persisted);
+      const now = Date.now();
+      if (!force && now - lastResumeSyncAt < 30000) return;
+      lastResumeSyncAt = now;
+      fetchNotifications();
+      fetchFollowing();
+    };
     if (user?.id) {
       fetchFollowing();
       fetchVelocity();
       fetchNotifications();
       vInterval = setInterval(fetchVelocity, 30000);
       nInterval = setInterval(fetchNotifications, 10000); // 10s polling for real-time feel
+      document.addEventListener('visibilitychange', handleResumeSync);
+      window.addEventListener('focus', handleResumeSync);
+      window.addEventListener('pageshow', handleResumeSync);
     }
 
     return () => {
       controller.abort();
+      if (notifAbortController) notifAbortController.abort();
       if (vInterval) clearInterval(vInterval);
       if (nInterval) clearInterval(nInterval);
+      document.removeEventListener('visibilitychange', handleResumeSync);
+      window.removeEventListener('focus', handleResumeSync);
+      window.removeEventListener('pageshow', handleResumeSync);
       window.removeEventListener('user_updated', handleUserUpdate);
       window.removeEventListener('post_deleted', handlePostDeleted);
       window.removeEventListener('publish_notification', handlePublishNotification);

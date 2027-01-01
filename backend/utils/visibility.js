@@ -269,28 +269,6 @@ async function canViewerSeeUser(pool, viewerOrId, targetOrId, options = {}) {
     };
   }
 
-  if (checkBlocks && viewerId != null && !isOwner && !viewer.isPrivileged) {
-    const blockRes = await pool.query(
-      `SELECT 1 FROM user_blocks
-       WHERE (blocker_id = $1 AND blocked_id = $2)
-          OR (blocker_id = $2 AND blocked_id = $1)
-       LIMIT 1`,
-      [viewerId, targetRow.id]
-    );
-    if (blockRes.rows.length > 0) {
-      return {
-        allowed: false,
-        reason: 'blocked',
-        target: targetRow,
-        isProtected,
-        isOwner: false,
-        isFollower: false,
-        isBlocked: true,
-        isPrivileged: false,
-      };
-    }
-  }
-
   if (isOwner) {
     return {
       allowed: true,
@@ -319,10 +297,34 @@ async function canViewerSeeUser(pool, viewerOrId, targetOrId, options = {}) {
 
   let isFollower = false;
   if (viewerId != null) {
-    const fRes = await pool.query(
-      'SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1',
-      [viewerId, targetRow.id]
-    );
+    const needBlockCheck = Boolean(checkBlocks);
+    const [blockRes, fRes] = await Promise.all([
+      needBlockCheck
+        ? pool.query(
+            `SELECT 1 FROM user_blocks
+             WHERE (blocker_id = $1 AND blocked_id = $2)
+                OR (blocker_id = $2 AND blocked_id = $1)
+             LIMIT 1`,
+            [viewerId, targetRow.id]
+          )
+        : Promise.resolve(null),
+      pool.query(
+        'SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 LIMIT 1',
+        [viewerId, targetRow.id]
+      ),
+    ]);
+    if (blockRes && blockRes.rows.length > 0) {
+      return {
+        allowed: false,
+        reason: 'blocked',
+        target: targetRow,
+        isProtected,
+        isOwner: false,
+        isFollower: false,
+        isBlocked: true,
+        isPrivileged: false,
+      };
+    }
     isFollower = fRes.rows.length > 0;
   }
 

@@ -8,7 +8,11 @@
 
 const express = require("express");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
-const { formatPost } = require("../models/postModel");
+const { formatPost, POST_SELECT_COLUMNS } = require("../models/postModel");
+const { TTLCache } = require("../utils/ttlCache");
+const { pool: defaultPool } = require("../config/database");
+
+const summaryCache = new TTLCache({ maxEntries: 150, defaultTtlMs: 45000 });
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -127,131 +131,146 @@ module.exports = (pool) => {
         return res.status(400).json({ success: false, error: "Invalid tag name." });
       }
 
+      const activeDb = req.app?.get?.("db") || pool;
+      const canUsePublicCache = userId == null && activeDb === defaultPool;
+      if (canUsePublicCache) {
+        const cachedSummary = summaryCache.get(tag);
+        if (cachedSummary) {
+          return res.json(cachedSummary);
+        }
+      }
+
       const likePattern = `%#${escapeLike(tag)}%`;
       const params = [userId, tag, likePattern];
 
-      // ── 1. Aggregate stats ────────────────────────────────────────────────
-      const statsResult = await pool.query(
-        `SELECT
-           COUNT(DISTINCT p.id)::int                      AS post_count,
-           COALESCE(SUM(p.watch_count), 0)::bigint        AS total_views,
-           COALESCE(SUM(p.total_respects), 0)::bigint     AS total_respects
-         FROM posts p
-         LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
-         WHERE TRUE
-           ${SAFETY_WHERE}
-           AND (u.id IS NULL OR u.account_status IS NULL OR u.account_status = 'ACTIVE')
-           AND (
-             (p.is_private IS NOT TRUE AND (u.id IS NULL OR u.is_protected IS NOT TRUE))
-             OR u.id = $1
-             OR EXISTS (
-               SELECT 1 FROM follows f_priv2
-               WHERE f_priv2.follower_id = $1 AND f_priv2.following_id = u.id
-             )
-           )
-           AND ${TAG_MATCH}`,
-        params
-      );
-
-      const stats = statsResult.rows[0] || { post_count: 0, total_views: 0, total_respects: 0 };
-
-      // ── 2. Related tags ───────────────────────────────────────────────────
-      const relatedResult = await pool.query(
-        `SELECT LOWER(LTRIM(TRIM(t), '#')) AS t, COUNT(*)::int AS cnt
-         FROM posts p, unnest(p.tags) AS t
-         WHERE p.is_deleted IS NOT TRUE
-           AND (p.moderation_status IS NULL OR p.moderation_status = 'approved')
-           AND EXISTS (
-             SELECT 1 FROM users u
-             WHERE u.id = COALESCE(p.user_id, p.creator_id)
-               AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+      // ── 1-3. Run summary queries in parallel ──────────────────────────────
+      const [statsResult, relatedResult, creatorsResult] = await Promise.all([
+        (async () => {
+          const statsResult = await pool.query(
+            `SELECT
+               COUNT(DISTINCT p.id)::int                      AS post_count,
+               COALESCE(SUM(p.watch_count), 0)::bigint        AS total_views,
+               COALESCE(SUM(p.total_respects), 0)::bigint     AS total_respects
+             FROM posts p
+             LEFT JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+             WHERE TRUE
+               ${SAFETY_WHERE}
+               AND (u.id IS NULL OR u.account_status IS NULL OR u.account_status = 'ACTIVE')
                AND (
-                 u.is_protected IS NOT TRUE
+                 (p.is_private IS NOT TRUE AND (u.id IS NULL OR u.is_protected IS NOT TRUE))
                  OR u.id = $1
                  OR EXISTS (
-                   SELECT 1 FROM follows f_priv_u
-                   WHERE f_priv_u.follower_id = $1 AND f_priv_u.following_id = u.id
+                   SELECT 1 FROM follows f_priv2
+                   WHERE f_priv2.follower_id = $1 AND f_priv2.following_id = u.id
                  )
                )
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_blocks ub
-             WHERE ub.blocker_id = $1 AND ub.blocked_id = p.user_id
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_blocks ub2
-             WHERE ub2.blocker_id = p.user_id AND ub2.blocked_id = $1
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_mutes um
-             WHERE um.user_id = $1 AND um.muted_id = p.user_id
-           )
-           AND (
-             p.is_private IS NOT TRUE
-             OR EXISTS (
-               SELECT 1 FROM follows f_priv
-               WHERE f_priv.follower_id = $1 AND f_priv.following_id = p.user_id
-             )
-           )
-           AND LOWER(LTRIM(TRIM(t), '#')) <> ''
-           AND LOWER(LTRIM(TRIM(t), '#')) <> $2
-           AND ${TAG_MATCH}
-         GROUP BY LOWER(LTRIM(TRIM(t), '#'))
-         ORDER BY cnt DESC
-         LIMIT 10`,
-        params
-      );
+               AND ${TAG_MATCH}`,
+            params
+          );
+          return statsResult;
+        })(),
+        (async () => {
+          const relatedResult = await pool.query(
+            `SELECT LOWER(LTRIM(TRIM(t), '#')) AS t, COUNT(*)::int AS cnt
+             FROM posts p, unnest(p.tags) AS t
+             WHERE p.is_deleted IS NOT TRUE
+               AND (p.moderation_status IS NULL OR p.moderation_status = 'approved')
+               AND EXISTS (
+                 SELECT 1 FROM users u
+                 WHERE u.id = COALESCE(p.user_id, p.creator_id)
+                   AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+                   AND (
+                     u.is_protected IS NOT TRUE
+                     OR u.id = $1
+                     OR EXISTS (
+                       SELECT 1 FROM follows f_priv_u
+                       WHERE f_priv_u.follower_id = $1 AND f_priv_u.following_id = u.id
+                     )
+                   )
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM user_blocks ub
+                 WHERE ub.blocker_id = $1 AND ub.blocked_id = p.user_id
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM user_blocks ub2
+                 WHERE ub2.blocker_id = p.user_id AND ub2.blocked_id = $1
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM user_mutes um
+                 WHERE um.user_id = $1 AND um.muted_id = p.user_id
+               )
+               AND (
+                 p.is_private IS NOT TRUE
+                 OR EXISTS (
+                   SELECT 1 FROM follows f_priv
+                   WHERE f_priv.follower_id = $1 AND f_priv.following_id = p.user_id
+                 )
+               )
+               AND LOWER(LTRIM(TRIM(t), '#')) <> ''
+               AND LOWER(LTRIM(TRIM(t), '#')) <> $2
+               AND ${TAG_MATCH}
+             GROUP BY LOWER(LTRIM(TRIM(t), '#'))
+             ORDER BY cnt DESC
+             LIMIT 10`,
+            params
+          );
+          return relatedResult;
+        })(),
+        (async () => {
+          const creatorsResult = await pool.query(
+            `SELECT
+               u.id,
+               u.username,
+               u.name              AS display_name,
+               u.profile_pic       AS avatar_url,
+               u.identity_level,
+               COUNT(p.id)::int    AS post_count,
+               EXISTS (
+                 SELECT 1 FROM follows f
+                 WHERE f.follower_id = $1 AND f.following_id = u.id
+               )                   AS is_following
+             FROM posts p
+             JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
+             WHERE p.is_deleted IS NOT TRUE
+               AND (p.moderation_status IS NULL OR p.moderation_status = 'approved')
+               AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
+               AND NOT EXISTS (
+                 SELECT 1 FROM user_blocks ub
+                 WHERE ub.blocker_id = $1 AND ub.blocked_id = u.id
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM user_blocks ub2
+                 WHERE ub2.blocker_id = u.id AND ub2.blocked_id = $1
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM user_mutes um
+                 WHERE um.user_id = $1 AND um.muted_id = u.id
+               )
+               AND NOT EXISTS (
+                 SELECT 1 FROM user_mutes um2
+                 WHERE um2.user_id = u.id AND um2.muted_id = $1
+               )
+               AND (
+                 (p.is_private IS NOT TRUE AND u.is_protected IS NOT TRUE)
+                 OR u.id = $1
+                 OR EXISTS (
+                   SELECT 1 FROM follows f_priv
+                   WHERE f_priv.follower_id = $1 AND f_priv.following_id = u.id
+                 )
+               )
+               AND ${TAG_MATCH}
+             GROUP BY u.id, u.username, u.name, u.profile_pic, u.identity_level
+             ORDER BY post_count DESC
+             LIMIT 10`,
+            params
+          );
+          return creatorsResult;
+        })(),
+      ]);
 
+      const stats = statsResult.rows[0] || { post_count: 0, total_views: 0, total_respects: 0 };
       const relatedTags = relatedResult.rows.map((r) => ({ tag: r.t, count: r.cnt }));
-
-      // ── 3. Top creators ───────────────────────────────────────────────────
-      const creatorsResult = await pool.query(
-        `SELECT
-           u.id,
-           u.username,
-           u.name              AS display_name,
-           u.profile_pic       AS avatar_url,
-           u.identity_level,
-           COUNT(p.id)::int    AS post_count,
-           EXISTS (
-             SELECT 1 FROM follows f
-             WHERE f.follower_id = $1 AND f.following_id = u.id
-           )                   AS is_following
-         FROM posts p
-         JOIN users u ON COALESCE(p.user_id, p.creator_id) = u.id
-         WHERE p.is_deleted IS NOT TRUE
-           AND (p.moderation_status IS NULL OR p.moderation_status = 'approved')
-           AND (u.account_status IS NULL OR u.account_status = 'ACTIVE')
-           AND NOT EXISTS (
-             SELECT 1 FROM user_blocks ub
-             WHERE ub.blocker_id = $1 AND ub.blocked_id = u.id
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_blocks ub2
-             WHERE ub2.blocker_id = u.id AND ub2.blocked_id = $1
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_mutes um
-             WHERE um.user_id = $1 AND um.muted_id = u.id
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM user_mutes um2
-             WHERE um2.user_id = u.id AND um2.muted_id = $1
-           )
-           AND (
-             (p.is_private IS NOT TRUE AND u.is_protected IS NOT TRUE)
-             OR u.id = $1
-             OR EXISTS (
-               SELECT 1 FROM follows f_priv
-               WHERE f_priv.follower_id = $1 AND f_priv.following_id = u.id
-             )
-           )
-           AND ${TAG_MATCH}
-         GROUP BY u.id, u.username, u.name, u.profile_pic, u.identity_level
-         ORDER BY post_count DESC
-         LIMIT 10`,
-        params
-      );
 
       const topCreators = creatorsResult.rows.map((r) => ({
         id: r.id,
@@ -268,7 +287,7 @@ module.exports = (pool) => {
       // posts.audio_id does not exist in the production schema.
       // Top-audio feature disabled until a posts→audios link column is added.
 
-      return res.json({
+      const payload = {
         success: true,
         tag,
         postCount: parseInt(stats.post_count, 10) || 0,
@@ -277,7 +296,11 @@ module.exports = (pool) => {
         relatedTags,
         topCreators,
         topAudio,
-      });
+      };
+      if (canUsePublicCache) {
+        summaryCache.set(tag, payload);
+      }
+      return res.json(payload);
     } catch (err) {
       console.error("[hashtags] summary error code=%s message=%s\n%s", err.code, err.message, err.stack);
       return res.status(500).json({ success: false, error: "Server error" });
@@ -329,7 +352,7 @@ module.exports = (pool) => {
 
       const result = await pool.query(
         `SELECT
-           p.*,
+           ${POST_SELECT_COLUMNS},
            u.username         AS creator_username,
            u.name             AS creator_display_name,
            u.profile_pic      AS creator_avatar,

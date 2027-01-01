@@ -14,6 +14,7 @@ const {
   cleanEnvString,
 } = require('../lib/storage');
 const { createSharedPostLimiter, sharedUploadAndPostLimiter } = require('../utils/textPostModeration');
+const { verifyVideoFileMagic } = require('../utils/magicBytes');
 
 const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB (Supabase free plan cap)
 const MAX_FILE_BYTES = DEFAULT_MAX_FILE_BYTES;
@@ -706,6 +707,16 @@ function createChunkedUploadRouter(pool, options = {}) {
           success: false,
           code: 'FILE_TOO_LARGE',
           error: `Assembled file exceeds ${formatMbLabel(enforcedMaxBytes)} maximum size limit`,
+        });
+      }
+
+      const magicCheck = await verifyVideoFileMagic(assembledFilePath, mimeForRow);
+      if (!magicCheck.ok) {
+        await fs.promises.unlink(assembledFilePath).catch(() => {});
+        return res.status(415).json({
+          success: false,
+          code: magicCheck.reason || 'INVALID_FILE_MAGIC',
+          error: 'Uploaded file signature does not match declared video type',
         });
       }
 

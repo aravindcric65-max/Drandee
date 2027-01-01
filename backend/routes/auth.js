@@ -167,7 +167,7 @@ router.post("/firebase-login", loginLimiter, async (req, res) => {
 
       // Create new user
 
-      // Generate collision-safe username (bounded <= 19 chars to match 3-20 char rule)
+      // Generate collision-safe lowercase username with 23505 race retry
       let baseUsername = "";
       if (email) {
         baseUsername = email.split('@')[0].replace(/[^a-zA-Z0-9]/g, '').toLowerCase().slice(0, 12);
@@ -177,32 +177,30 @@ router.post("/firebase-login", loginLimiter, async (req, res) => {
         baseUsername = 'user';
       }
 
-      // Generate a short 6-char random suffix (using Math.random for simplicity, or crypto)
-      const randomSuffix = Math.random().toString(36).substring(2, 8);
-      let uniqueUsername = `${baseUsername}_${randomSuffix}`;
-
-      let isUnique = false;
-      let counter = 1;
-      while (!isUnique) {
-        const check = await pool.query("SELECT id FROM users WHERE LOWER(username) = $1", [uniqueUsername]);
-        if (check.rows.length === 0) {
-          isUnique = true;
-        } else {
-          uniqueUsername = `${baseUsername.slice(0, 10)}_${randomSuffix}${counter}`;
-          counter++;
+      const placeholderPassword = crypto.randomBytes(32).toString('hex');
+      let newUser = null;
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        const randomSuffix = crypto.randomBytes(3).toString('hex');
+        const uniqueUsername = `${baseUsername.slice(0, 12)}_${randomSuffix}`.toLowerCase();
+        const check = await pool.query("SELECT id FROM users WHERE LOWER(username) = $1 LIMIT 1", [uniqueUsername]);
+        if (check.rows.length > 0) continue;
+        try {
+          const insertResult = await pool.query(`
+            INSERT INTO users (name, email, username, firebase_uid, role, profile_pic, account_status, password) 
+            VALUES ($1, $2, $3, $4, 'USER', $5, 'ACTIVE', $6) RETURNING *
+          `, [clientName, email || null, uniqueUsername, uid, clientPic, placeholderPassword]);
+          newUser = insertResult.rows[0];
+          break;
+        } catch (insertErr) {
+          if (insertErr?.code === '23505' && attempt < 3) {
+            continue;
+          }
+          throw insertErr;
         }
       }
-
-      // Firebase users have no password — generate a cryptographically random
-      // placeholder to satisfy the NOT NULL constraint on the password column.
-      const placeholderPassword = crypto.randomBytes(32).toString('hex');
-
-      const insertResult = await pool.query(`
-        INSERT INTO users (name, email, username, firebase_uid, role, profile_pic, account_status, password) 
-        VALUES ($1, $2, $3, $4, 'USER', $5, 'ACTIVE', $6) RETURNING *
-      `, [clientName, email || null, uniqueUsername, uid, clientPic, placeholderPassword]);
-
-      const newUser = insertResult.rows[0];
+      if (!newUser) {
+        return res.status(409).json({ success: false, code: 'USERNAME_TAKEN', error: 'Could not allocate unique username. Please retry.' });
+      }
 
       // Log registration
       await pool.query(

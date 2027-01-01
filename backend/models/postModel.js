@@ -515,9 +515,73 @@ const normalizeOffset = (value) => {
 */
 
 
+const POST_SELECT_COLUMNS = [
+  'p.id',
+  'p.user_id',
+  'p.creator_id',
+  'p.creator_name',
+  'p.created_at',
+  'p.type',
+  'p.post_type',
+  'p.content_type',
+  'p.caption',
+  'p.text_body',
+  'p.poll_data',
+  'p.poll_expires_at',
+  'p.link_preview',
+  'p.overlay_text',
+  'p.text_position',
+  'p.video_url',
+  'p.image_url',
+  'p.images',
+  'p.media_url',
+  'p.thumbnail_url',
+  'p.media_keys',
+  'p.aspect_ratio',
+  'p.duration',
+  'p.duration_ms',
+  'p.start_time',
+  'p.end_time',
+  'p.tags',
+  'p.category',
+  'p.language',
+  'p.niche',
+  'p.region',
+  'p.location',
+  'p.portfolio',
+  'p.total_respects',
+  'p.comment_count',
+  'p.share_count',
+  'p.save_count',
+  'p.watch_count',
+  'p.total_watch_time',
+  'p.avg_completion_rate',
+  'p.visibility',
+  'p.is_private',
+  'p.is_deleted',
+  'p.moderation_status',
+  'p.status',
+  'p.publish_error',
+  'p.scheduled_at',
+  'p.comments_enabled',
+  'p.allow_comments',
+  'p.comments_off_at',
+  'p.reply_policy',
+  'p.reuse_enabled',
+  'p.allow_reuse',
+  'p.hide_like_count',
+  'p.hide_respect_count',
+  'p.hide_share_count',
+  'p.age_restriction',
+  'p.sensitivity_level',
+  'p.rights_status',
+  'p.rights_expires_at',
+  'p.safety_score',
+].join(',\n  ');
+
 const feedSelect = `
   SELECT
-    p.*,
+    ${POST_SELECT_COLUMNS},
     u.username AS creator_username,
     u.name AS creator_display_name,
     u.profile_pic AS creator_avatar,
@@ -726,7 +790,7 @@ const getPostsByCreator = async (
   const result = await pool.query(
     `
     SELECT
-      p.*,
+      ${POST_SELECT_COLUMNS},
 
 
       CASE
@@ -847,7 +911,7 @@ const getPostById = async (
   const result = await pool.query(
     `
     SELECT
-      p.*,
+      ${POST_SELECT_COLUMNS},
 
 
       CASE
@@ -1207,6 +1271,7 @@ const createPost = async (pool, data = {}) => {
 
 
 module.exports = {
+  POST_SELECT_COLUMNS,
   formatPost,
   getFeedPosts,
   getFeedCandidates,

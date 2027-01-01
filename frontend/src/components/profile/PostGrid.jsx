@@ -7,7 +7,7 @@ import { useRelativeTime } from '../../hooks/useRelativeTime';
 import { SafeImage } from '../common/SafeImage';
 import { MediaThumb } from '../common/MediaThumb';
 
-const TextPostCard = ({ post, onPostClick }) => {
+const TextPostCard = React.memo(({ post, onPostClick }) => {
   const engagement = normalizeEngagement(post);
   const text = post.content?.text || post.content?.caption || post.caption || '';
   const time = useRelativeTime(post.created_at || post.createdAt);
@@ -34,9 +34,9 @@ const TextPostCard = ({ post, onPostClick }) => {
       </div>
     </button>
   );
-};
+});
 
-export const PostGrid = ({ posts, tab, onPostClick }) => {
+export const PostGrid = React.memo(({ posts, tab, onPostClick }) => {
   const { filteredPosts, originalIndexMap } = useMemo(() => {
     const filtered = [];
     const map = [];
@@ -168,6 +168,6 @@ export const PostGrid = ({ posts, tab, onPostClick }) => {
       })}
     </div>
   );
-};
+});
 
 export default PostGrid;
