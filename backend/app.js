@@ -295,6 +295,10 @@ const generalLimiter = rateLimit({
   },
 });
 app.use('/api', generalLimiter);
+app.use('/api', (_req, res, next) => {
+  res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+  next();
+});
 
 // ============================================
 // Health Endpoints (Render / K8s Probes)

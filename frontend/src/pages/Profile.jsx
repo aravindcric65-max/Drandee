@@ -32,6 +32,7 @@ import { SafeImage } from '../components/common/SafeImage';
 import { MediaThumb } from '../components/common/MediaThumb';
 import { applySeoHead } from '../utils/seoHead';
 import { safeJson } from '../utils/safeFetch';
+import { useVisibilityRefresh } from '../hooks/useVisibilityRefresh';
 import NicheStrengthBadge from '../components/common/NicheStrengthBadge';
 import NotFoundView from '../components/common/NotFoundView';
 import { lazyWithRetry } from '../utils/lazyWithRetry';
@@ -156,13 +157,85 @@ const Profile = () => {
   const [resolvedUsername, setResolvedUsername] = useState(null);
   const [resolveLoading, setResolveLoading] = useState(!isOwn);
   const [resolveError, setResolveError] = useState(null);
+  const resolveSeqRef = useRef(0);
+  const postsSeqRef = useRef(0);
+  const resolveAbortRef = useRef(null);
+  const postsAbortRef = useRef(null);
 
+  const refreshProfileHeader = useCallback(async ({ silent = false } = {}) => {
+    if (isOwn) {
+      try {
+        const res = await fetch('/api/user/profile');
+        const data = res.ok ? await safeJson(res, null) : null;
+        if (data?.user) {
+          setFollowerCount(Number(data.user.followersCount) || 0);
+          setFollowingCount(Number(data.user.followingCount) || 0);
+        }
+      } catch {}
+      return;
+    }
+    if (resolveAbortRef.current) resolveAbortRef.current.abort();
+    const controller = new AbortController();
+    resolveAbortRef.current = controller;
+    const reqSeq = ++resolveSeqRef.current;
+    if (!silent) {
+      setResolveLoading(true);
+      setResolveError(null);
+    }
+    try {
+      let apiUrl;
+      if (routeUsername) {
+        const decoded = decodeURIComponent(routeUsername).trim().toLowerCase();
+        apiUrl = `/api/user/username/${encodeURIComponent(decoded)}`;
+      } else {
+        const numId = parseInt(routeId, 10);
+        if (!Number.isInteger(numId) || numId <= 0) {
+          if (!silent) setResolveError('not_found');
+          return;
+        }
+        apiUrl = `/api/user/${numId}`;
+      }
+      const res = await fetch(apiUrl, { signal: controller.signal });
+      if (reqSeq !== resolveSeqRef.current || controller.signal.aborted) return;
+      if (!res.ok) {
+        if (!silent) setResolveError(res.status === 404 ? 'not_found' : 'error');
+        return;
+      }
+      const data = await safeJson(res, null);
+      if (reqSeq !== resolveSeqRef.current || controller.signal.aborted) return;
+      if (!data?.success || !data.user) {
+        if (!silent) setResolveError('not_found');
+        return;
+      }
+      const pu = data.user;
+      setProfileData(pu);
+      setFollowerCount(pu.followersCount || 0);
+      setFollowingCount(pu.followingCount || 0);
+      setIsFollowing(Boolean(pu.isFollowing));
+      setRequestPending(Boolean(pu.requestPending));
+      setResolvedNumericId(pu.id);
+      setResolvedUsername(pu.username || null);
+      if (routeId && pu.username) {
+        navigate(`/u/${encodeURIComponent(pu.username)}`, { replace: true });
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError' && !silent) {
+        console.error('Profile resolution error', err);
+        setResolveError('error');
+      }
+    } finally {
+      if (!silent && reqSeq === resolveSeqRef.current && !controller.signal.aborted) {
+        setResolveLoading(false);
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOwn, routeUsername, routeId]);
 
   // /u/:username -> fetch by username -> resolvedNumericId
   // /profile/:id -> fetch by numeric id -> redirect to /u/:username (replace)
   useEffect(() => {
-    if (isOwn) return;
-    setResolveLoading(!isOwn);
+    if (isOwn) return undefined;
+    setResolveLoading(true);
     setResolveError(null);
     setResolvedNumericId(null);
     setResolvedUsername(null);
@@ -171,90 +244,61 @@ const Profile = () => {
     setRequestPending(false);
     setFollowError(null);
     setPosts([]);
-    const controller = new AbortController();
-    const resolve = async () => {
-      try {
-        let apiUrl;
-        if (routeUsername) {
-          const decoded = decodeURIComponent(routeUsername).trim().toLowerCase();
-          apiUrl = `/api/user/username/${encodeURIComponent(decoded)}`;
-        } else {
-          const numId = parseInt(routeId, 10);
-          if (!Number.isInteger(numId) || numId <= 0) { setResolveError('not_found'); setResolveLoading(false); return; }
-          apiUrl = `/api/user/${numId}`;
-        }
-        const res = await fetch(apiUrl, { signal: controller.signal });
-        if (!res.ok) { setResolveError(res.status === 404 ? 'not_found' : 'error'); setResolveLoading(false); return; }
-        const data = await safeJson(res, null);
-        if (!data?.success || !data.user) { setResolveError('not_found'); setResolveLoading(false); return; }
-        const pu = data.user;
-        setProfileData(pu);
-        setFollowerCount(pu.followersCount || 0);
-        setFollowingCount(pu.followingCount || 0);
-        setIsFollowing(Boolean(pu.isFollowing));
-        setRequestPending(Boolean(pu.requestPending));
-        setResolvedNumericId(pu.id);
-        setResolvedUsername(pu.username || null);
-        if (routeId && pu.username) {
-          navigate(`/u/${encodeURIComponent(pu.username)}`, { replace: true });
-        }
-      } catch (err) {
-        if (err?.name !== 'AbortError') { console.error('Profile resolution error', err); setResolveError('error'); }
-      } finally {
-        if (!controller.signal.aborted) setResolveLoading(false);
-      }
+    refreshProfileHeader({ silent: false });
+    return () => {
+      resolveAbortRef.current?.abort();
     };
-    resolve();
-    return () => controller.abort();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routeUsername, routeId, isOwn]);
+  }, [isOwn, routeUsername, routeId, refreshProfileHeader]);
+
+  const fetchCreatorPosts = useCallback(async () => {
+    if (!targetId || isLockedPrivateProfile) return;
+    if (postsAbortRef.current) postsAbortRef.current.abort();
+    const controller = new AbortController();
+    postsAbortRef.current = controller;
+    const reqSeq = ++postsSeqRef.current;
+    try {
+      const res = await fetch(`/api/posts/user/${targetId}`, { signal: controller.signal });
+      if (reqSeq !== postsSeqRef.current || controller.signal.aborted) return;
+      if (!res.ok) return;
+      const data = await safeJson(res, null);
+      if (reqSeq !== postsSeqRef.current || controller.signal.aborted || !data) return;
+      if (data?.isProtected && !isOwn) {
+        setPosts([]);
+        return;
+      }
+      if (data.success) {
+        const fetched = data.posts || [];
+        upsertCachedPosts(fetched);
+        const hydrated = fetched.map((p) => overlayCachedPost(p));
+        if (isOwn && typeof window !== 'undefined') {
+          import('../utils/engagementSync').then(({ getRecentPublishedPosts }) => {
+            if (reqSeq !== postsSeqRef.current || controller.signal.aborted) return;
+            const recentOwn = getRecentPublishedPosts().filter((rp) => {
+              const cid = rp.creatorId ?? rp.user_id ?? rp.creator?.id;
+              return String(cid) === String(targetId) && !hydrated.some((p) => String(p.id) === String(rp.id));
+            });
+            setPosts(recentOwn.length > 0 ? [...recentOwn, ...hydrated] : hydrated);
+          }).catch(() => {
+            if (reqSeq === postsSeqRef.current) setPosts(hydrated);
+          });
+        } else {
+          setPosts(hydrated);
+        }
+      }
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        console.error("Failed to fetch posts", err);
+      }
+    }
+  }, [targetId, isOwn, isLockedPrivateProfile]);
 
   useEffect(() => {
     if (isLockedPrivateProfile) {
       setPosts([]);
       return undefined;
     }
-    const controller = new AbortController();
-    const fetchPosts = async () => {
-      try {
-        const res = await fetch(`/api/posts/user/${targetId}`, { signal: controller.signal });
-        if (!res.ok) {
-          setPosts([]);
-          return;
-        }
-        const data = await safeJson(res, null);
-        if (!data) {
-          setPosts([]);
-          return;
-        }
-        if (data?.isProtected && !isOwn) {
-          setPosts([]);
-          return;
-        }
-        if (data.success) {
-          const fetched = data.posts || [];
-          upsertCachedPosts(fetched);
-          const hydrated = fetched.map((p) => overlayCachedPost(p));
-          if (isOwn && typeof window !== 'undefined') {
-            import('../utils/engagementSync').then(({ getRecentPublishedPosts }) => {
-              const recentOwn = getRecentPublishedPosts().filter((rp) => {
-                const cid = rp.creatorId ?? rp.user_id ?? rp.creator?.id;
-                return String(cid) === String(targetId) && !hydrated.some((p) => String(p.id) === String(rp.id));
-              });
-              setPosts(recentOwn.length > 0 ? [...recentOwn, ...hydrated] : hydrated);
-            }).catch(() => setPosts(hydrated));
-          } else {
-            setPosts(hydrated);
-          }
-        }
-      } catch (err) {
-        if (err?.name !== 'AbortError') {
-          console.error("Failed to fetch posts", err);
-        }
-      }
-    };
     if (targetId) {
-      fetchPosts();
+      fetchCreatorPosts();
     }
     
     // Listen for new posts
@@ -279,12 +323,20 @@ const Profile = () => {
     window.addEventListener('poll_updated', handlePollUpdated);
     
     return () => {
-      controller.abort();
+      postsAbortRef.current?.abort();
       window.removeEventListener('new_post_published', handleNewPost);
       window.removeEventListener('engagement_updated', handleEngagement);
       window.removeEventListener('poll_updated', handlePollUpdated);
     };
-  }, [targetId, isOwn, isLockedPrivateProfile]);
+  }, [targetId, isOwn, isLockedPrivateProfile, fetchCreatorPosts]);
+
+  useVisibilityRefresh(
+    () => {
+      refreshProfileHeader({ silent: true });
+      fetchCreatorPosts();
+    },
+    { enabled: Boolean(targetId || routeUsername || routeId || isOwn), staleMs: 30 * 1000 }
+  );
 
   const crPosts   = posts.filter((p) => String(p.creatorId ?? p.user_id ?? p.creator?.id) === String(targetId));
   const totalResp = isLockedPrivateProfile
