@@ -14,7 +14,9 @@ const {
   cleanEnvString,
 } = require('../lib/storage');
 const { createSharedPostLimiter, sharedUploadAndPostLimiter } = require('../utils/textPostModeration');
-const { verifyVideoFileMagic } = require('../utils/magicBytes');
+const { verifyVideoFileMagic, verifyImageBuffer } = require('../utils/magicBytes');
+const { recordUploadRejection } = require('../utils/securityMonitor');
+const { logger } = require('../utils/logger');
 
 const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB (Supabase free plan cap)
 const MAX_FILE_BYTES = DEFAULT_MAX_FILE_BYTES;
@@ -710,8 +712,12 @@ function createChunkedUploadRouter(pool, options = {}) {
         });
       }
 
-      const magicCheck = await verifyVideoFileMagic(assembledFilePath, mimeForRow);
+      const magicCheck = await verifyVideoFileMagic(assembledFilePath, mimeForRow, {
+        runFfprobe: true,
+        maxDurationMs,
+      });
       if (!magicCheck.ok) {
+        recordUploadRejection(magicCheck.reason || 'INVALID_FILE_MAGIC', logger);
         await fs.promises.unlink(assembledFilePath).catch(() => {});
         return res.status(415).json({
           success: false,
@@ -820,7 +826,20 @@ function createChunkedUploadRouter(pool, options = {}) {
       let thumbnailUrl = null;
       if (thumbnailDataUrl && typeof thumbnailDataUrl === 'string' && thumbnailDataUrl.trim()) {
         try {
-          const thumbResult = await storage.putThumb(thumbnailDataUrl, {
+          const thumbMatch = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(thumbnailDataUrl.trim());
+          if (!thumbMatch) {
+            throw new Error('Thumbnail must be a JPEG, PNG, or WebP image');
+          }
+          const rawThumbBuf = Buffer.from(thumbMatch[2].replace(/\s+/g, ''), 'base64');
+          const imgCheck = verifyImageBuffer(rawThumbBuf, thumbMatch[1], {
+            maxBytes: 2 * 1024 * 1024,
+            stripExif: true,
+          });
+          if (!imgCheck.ok) {
+            throw new Error(imgCheck.error || 'Thumbnail failed security inspection');
+          }
+          const cleanThumbDataUrl = `data:${imgCheck.mime};base64,${imgCheck.cleanBuffer.toString('base64')}`;
+          const thumbResult = await storage.putThumb(cleanThumbDataUrl, {
             userId: mediaUserUuid,
             mediaUuid,
           });

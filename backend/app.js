@@ -81,6 +81,7 @@ const {
   buildVideoSitemapXml,
   buildLlmsTxt,
 } = require('./utils/seoPrerender');
+const { recordHttpStatus } = require('./utils/securityMonitor');
 
 const app = express();
 
@@ -109,6 +110,9 @@ if (IS_PROD || process.env.RATE_LIMIT_TRUST_PROXY === 'true') {
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
+  hsts: { maxAge: 63072000, includeSubDomains: true, preload: true },
+  frameguard: { action: 'deny' },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   contentSecurityPolicy: {
     useDefaults: false,
     directives: {
@@ -123,9 +127,14 @@ app.use(helmet({
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
       frameAncestors: ["'none'"],
+      reportUri: '/api/csp-report',
     },
   },
 }));
+app.use((_req, res, next) => {
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=(self)');
+  next();
+});
 
 // ============================================
 // Compression (gzip/br for all responses)
@@ -262,6 +271,7 @@ app.use((req, res, next) => {
       statusCode: res.statusCode,
       durationMs,
     }, 'http request');
+    recordHttpStatus(res.statusCode, logger);
   });
   next();
 });
@@ -281,13 +291,27 @@ if (!IS_PROD) {
   if (!fs.existsSync(uploadsStaticDir)) {
     fs.mkdirSync(uploadsStaticDir, { recursive: true });
   }
-  app.use('/uploads', express.static(uploadsStaticDir));
+  const blockDangerousStaticExts = (req, res, next) => {
+    if (/\.(?:svg|html?|xhtml|js|mjs|php|sh|exe)$/i.test(req.path || '')) {
+      return res.status(404).end();
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return next();
+  };
+  app.use('/uploads', blockDangerousStaticExts, express.static(uploadsStaticDir, {
+    setHeaders(res) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'attachment');
+    },
+  }));
   app.use(
     '/media',
+    blockDangerousStaticExts,
     express.static(uploadsStaticDir, {
       immutable: true,
       maxAge: '365d',
       setHeaders(res) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       },
     })
@@ -295,13 +319,14 @@ if (!IS_PROD) {
 }
 
 // ============================================
-// Global API Rate Limiter
+// Global API Rate Limiter (stricter unauthenticated ceiling + authenticated cap)
 // ============================================
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 1000,
+  limit: (req) => (req.headers?.authorization ? 1000 : 120),
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path.startsWith('/health') || req.path === '/csp-report',
   message: {
     error: {
       message: 'Too many requests. Please try again later',

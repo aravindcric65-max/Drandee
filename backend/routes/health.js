@@ -11,6 +11,8 @@ const {
   runStorageDoctor,
 } = require('../lib/storage');
 const { healthStorageLimiter } = require('../utils/rateLimiters');
+const { TTLCache } = require('../utils/ttlCache');
+const { getSecurityMetricsSnapshot } = require('../utils/securityMonitor');
 
 module.exports = (pool, redisClient, options = {}) => {
   const router = express.Router();
@@ -211,6 +213,79 @@ module.exports = (pool, redisClient, options = {}) => {
         })
       );
     }
+  });
+
+  /**
+   * Deep Health Check
+   * GET /health/deep or /api/health/deep
+   * Checks PostgreSQL, Redis, Storage config, Cache operational status, and anomaly summary.
+   */
+  router.get('/deep', storageRateLimit, async (req, res) => {
+    res.set('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.set('X-Content-Type-Options', 'nosniff');
+
+    const dbCheck = { status: 'down' };
+    try {
+      if (pool) {
+        const started = Date.now();
+        await pool.query('SELECT 1');
+        dbCheck.status = 'up';
+        dbCheck.latencyMs = Date.now() - started;
+      }
+    } catch {
+      dbCheck.status = 'down';
+    }
+
+    const redisCheck = { status: 'disabled' };
+    if (redisClient && typeof redisClient.ping === 'function') {
+      try {
+        const started = Date.now();
+        await redisClient.ping();
+        redisCheck.status = 'up';
+        redisCheck.latencyMs = Date.now() - started;
+      } catch {
+        redisCheck.status = 'down';
+      }
+    }
+
+    let storageStatus = 'disabled';
+    try {
+      const resolved = resolveStorageConfig({
+        supabaseUrl: cleanEnvString(process.env.SUPABASE_URL),
+        supabaseServiceRoleKey: cleanEnvString(process.env.SUPABASE_SERVICE_ROLE_KEY),
+        bucket: cleanEnvString(process.env.SUPABASE_BUCKET) || DEFAULT_BUCKET,
+        logger: quietLogger,
+      });
+      if (resolved?.origin && isValidServiceKey(cleanEnvString(process.env.SUPABASE_SERVICE_ROLE_KEY))) {
+        storageStatus = getStoredStorage() ? 'ready' : 'configured';
+      }
+    } catch {
+      storageStatus = cleanEnvString(process.env.SUPABASE_URL) ? 'misconfigured' : 'disabled';
+    }
+
+    const cacheOk = (() => {
+      try {
+        const probe = new TTLCache({ maxEntries: 2, defaultTtlMs: 5000 });
+        probe.set('__probe__', 1);
+        return probe.get('__probe__') === 1 ? 'up' : 'error';
+      } catch {
+        return 'error';
+      }
+    })();
+
+    const healthy = dbCheck.status === 'up' && cacheOk === 'up';
+    return res.status(healthy ? 200 : 503).json({
+      success: healthy,
+      status: healthy ? 'healthy' : 'degraded',
+      uptime: Math.round(process.uptime()),
+      checks: {
+        db: dbCheck,
+        redis: redisCheck,
+        storage: { status: storageStatus },
+        cache: { status: cacheOk },
+      },
+      security: getSecurityMetricsSnapshot(),
+    });
   });
 
   /**

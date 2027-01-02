@@ -6,7 +6,7 @@ const { sendNotification } = require("../utils/notify");
 const { clearSafetyCache } = require("../utils/safetyFilter");
 const { checkCooldown } = require("../utils/antiBot");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
-const { commentLimiter, shareLimiter, saveLimiter } = require("../utils/rateLimiters");
+const { commentLimiter, likeLimiter, shareLimiter, saveLimiter } = require("../utils/rateLimiters");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -15,6 +15,7 @@ const {
   canViewerSeePost,
   isMissingFollowRequestsSchemaError,
 } = require("../utils/visibility");
+const { canDeleteComment, canViewPost, isOwner } = require("../utils/authz");
 
 module.exports = (pool, options = {}) => {
   const router = express.Router();
@@ -43,7 +44,7 @@ module.exports = (pool, options = {}) => {
   /*
    * POST /api/engagement/respect/:postId
    */
-  router.post("/respect/:postId", authMiddleware, async (req, res) => {
+  router.post("/respect/:postId", authMiddleware, likeLimiter, async (req, res) => {
     applyPrivateNoStore(res);
     const client = await pool.connect();
 
@@ -504,7 +505,7 @@ const text = String(req.body.text || "").trim();
 
       // Check ownership
       const ownerCheck = await client.query(
-        `SELECT user_id FROM comments WHERE id = $1`,
+        `SELECT user_id, post_id FROM comments WHERE id = $1`,
         [commentId]
       );
 
@@ -516,7 +517,15 @@ const text = String(req.body.text || "").trim();
         });
       }
 
-      if (String(ownerCheck.rows[0].user_id) !== String(userId)) {
+      if (ownerCheck.rows[0].post_id) {
+        const vis = await canViewPost(client, getViewerFromReq(req), ownerCheck.rows[0].post_id);
+        if (!vis.allowed) {
+          await client.query("ROLLBACK");
+          return res.status(404).json({ success: false, error: "Comment not found" });
+        }
+      }
+
+      if (!isOwner(req, ownerCheck.rows[0].user_id)) {
         await client.query("ROLLBACK");
         return res.status(403).json({
           success: false,
@@ -583,9 +592,12 @@ if (!Number.isInteger(commentId)) {
 
       await client.query("BEGIN");
 
-      // Check ownership
+      // Check ownership (comment author OR post owner)
       const ownerCheck = await client.query(
-        `SELECT user_id, post_id FROM comments WHERE id = $1`,
+        `SELECT c.user_id, c.post_id, COALESCE(p.user_id, p.creator_id) AS post_owner_id
+         FROM comments c
+         LEFT JOIN posts p ON p.id = c.post_id
+         WHERE c.id = $1`,
         [commentId]
       );
 
@@ -597,7 +609,15 @@ if (!Number.isInteger(commentId)) {
         });
       }
 
-      if (String(ownerCheck.rows[0].user_id) !== String(userId)) {
+      if (ownerCheck.rows[0].post_id) {
+        const vis = await canViewPost(client, getViewerFromReq(req), ownerCheck.rows[0].post_id);
+        if (!vis.allowed) {
+          await client.query("ROLLBACK");
+          return res.status(404).json({ success: false, error: "Comment not found" });
+        }
+      }
+
+      if (!canDeleteComment(req, ownerCheck.rows[0])) {
         await client.query("ROLLBACK");
         return res.status(403).json({
           success: false,
@@ -655,6 +675,22 @@ if (!Number.isInteger(commentId)) {
       }
 
       await client.query("BEGIN");
+
+      const commentMeta = await client.query(
+        `SELECT post_id FROM comments WHERE id = $1 LIMIT 1`,
+        [commentId]
+      );
+      if (commentMeta.rows.length === 0) {
+        await client.query("ROLLBACK");
+        return res.status(404).json({ success: false, error: "Comment not found" });
+      }
+      if (commentMeta.rows[0].post_id) {
+        const vis = await canViewPost(client, getViewerFromReq(req), commentMeta.rows[0].post_id);
+        if (!vis.allowed) {
+          await client.query("ROLLBACK");
+          return res.status(404).json({ success: false, error: "Comment not found" });
+        }
+      }
 
       const existing = await client.query(
         `SELECT id FROM comment_respects WHERE user_id = $1 AND comment_id = $2`,

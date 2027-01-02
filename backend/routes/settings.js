@@ -4,6 +4,12 @@ const bcrypt = require("bcrypt");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
 const { applyPrivateNoStore, isMissingFollowRequestsSchemaError } = require("../utils/visibility");
 const { normalizeUsername, validateUsername } = require("../utils/usernameRules");
+const { clearPublicCaches } = require("../utils/ttlCache");
+const { validatePasswordStrength } = require("../utils/passwordPolicy");
+const { clearRefreshCookie } = require("../middleware/sessionGuard");
+const { validateBody } = require("../utils/validateSchema");
+
+const ACCOUNT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 const checkForbiddenFields = (body) => {
   const forbidden = ['role', 'account_status', 'firebase_uid', 'is_admin', 'security_flags'];
@@ -396,8 +402,9 @@ module.exports = (pool) => {
           username: result.rows[0].username,
           email: result.rows[0].email,
           phone: result.rows[0].phone,
-          isBanned: result.rows[0].is_banned,
+          accountStatus: result.rows[0].account_status,
           isVerified: result.rows[0].is_verified,
+          emailVerified: result.rows[0].email_verified,
           createdAt: result.rows[0].created_at,
         },
       });
@@ -413,7 +420,11 @@ module.exports = (pool) => {
   /*
    * PUT /api/settings/account - Update account (email, phone)
    */
-  router.put("/account", authMiddleware, async (req, res) => {
+  router.put("/account", authMiddleware, validateBody({
+    email: { type: "email", nullable: true },
+    phone: { type: "string", max: 30, nullable: true },
+    currentPassword: { type: "string", max: 256, trim: false },
+  }), async (req, res) => {
     const client = await pool.connect();
 
     try {
@@ -437,8 +448,15 @@ module.exports = (pool) => {
         });
       }
 
-      // SECURITY: If email is being changed, require currentPassword verification
+      // SECURITY: If email is being changed, validate email format, verified state & currentPassword
       if (email) {
+        const normalizedNewEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+        if (!ACCOUNT_EMAIL_REGEX.test(normalizedNewEmail) || normalizedNewEmail.length > 254) {
+          return res.status(400).json({
+            success: false,
+            error: "Valid email address is required",
+          });
+        }
         if (!currentPassword) {
           return res.status(400).json({
             success: false,
@@ -446,9 +464,9 @@ module.exports = (pool) => {
           });
         }
 
-        // Verify current password before allowing email change
+        // Verify current password and email_verified state before allowing email change
         const userResult = await client.query(
-          `SELECT password_hash FROM users WHERE id = $1`,
+          `SELECT password, email, email_verified FROM users WHERE id = $1`,
           [userId]
         );
 
@@ -459,12 +477,27 @@ module.exports = (pool) => {
           });
         }
 
-        const validPassword = await bcrypt.compare(currentPassword, userResult.rows[0].password_hash);
+        if (!userResult.rows[0].password) {
+          return res.status(400).json({
+            success: false,
+            error: "Password verification is not enabled for this account.",
+          });
+        }
+
+        const validPassword = await bcrypt.compare(currentPassword, userResult.rows[0].password);
 
         if (!validPassword) {
           return res.status(401).json({
             success: false,
             error: "Current password is incorrect",
+          });
+        }
+
+        if (userResult.rows[0].email_verified === false) {
+          return res.status(403).json({
+            success: false,
+            code: "EMAIL_NOT_VERIFIED",
+            error: "Verify your current email before changing your account email",
           });
         }
       }
@@ -476,10 +509,11 @@ module.exports = (pool) => {
          SET
            email = COALESCE($1, email),
            phone = COALESCE($2, phone),
+           email_verified = CASE WHEN $1 IS NOT NULL THEN false ELSE email_verified END,
            updated_at = NOW()
          WHERE id = $3
-         RETURNING id, name, username, email, phone, is_banned, is_verified, created_at`,
-        [email, phone, userId]
+         RETURNING id, name, username, email, phone, account_status, is_verified, email_verified, created_at`,
+        [email ? String(email).trim().toLowerCase() : null, phone ?? null, userId]
       );
 
       await client.query("COMMIT");
@@ -492,8 +526,9 @@ module.exports = (pool) => {
           username: result.rows[0].username,
           email: result.rows[0].email,
           phone: result.rows[0].phone,
-          isBanned: result.rows[0].is_banned,
+          accountStatus: result.rows[0].account_status,
           isVerified: result.rows[0].is_verified,
+          emailVerified: result.rows[0].email_verified,
           createdAt: result.rows[0].created_at,
         },
       });
@@ -516,7 +551,10 @@ module.exports = (pool) => {
   /*
    * PUT /api/settings/password - Change password
    */
-  router.put("/password", authMiddleware, async (req, res) => {
+  router.put("/password", authMiddleware, validateBody({
+    currentPassword: { type: "string", min: 1, max: 256, trim: false, required: true },
+    newPassword: { type: "string", min: 1, max: 256, trim: false, required: true },
+  }), async (req, res) => {
     const client = await pool.connect();
 
     try {
@@ -542,17 +580,19 @@ module.exports = (pool) => {
         });
       }
 
-      if (newPassword.length < 8) {
+      const pwStrength = validatePasswordStrength(newPassword);
+      if (!pwStrength.valid) {
         return res.status(400).json({
           success: false,
-          error: "Password must be at least 8 characters",
+          code: pwStrength.code,
+          error: pwStrength.error,
         });
       }
 
       await client.query("BEGIN");
 
       const userResult = await client.query(
-        `SELECT password_hash FROM users WHERE id = $1`,
+        `SELECT password, email, username FROM users WHERE id = $1`,
         [userId]
       );
 
@@ -564,8 +604,8 @@ module.exports = (pool) => {
         });
       }
 
-      // Guard: OAuth-only users have no local password_hash
-      if (!userResult.rows[0].password_hash) {
+      // Guard: OAuth-only users have no local password
+      if (!userResult.rows[0].password) {
         await client.query("ROLLBACK");
         return res.status(400).json({
           success: false,
@@ -573,7 +613,20 @@ module.exports = (pool) => {
         });
       }
 
-      const validPassword = await bcrypt.compare(currentPassword, userResult.rows[0].password_hash);
+      const personalCheck = validatePasswordStrength(newPassword, {
+        email: userResult.rows[0].email,
+        username: userResult.rows[0].username,
+      });
+      if (!personalCheck.valid) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          success: false,
+          code: personalCheck.code,
+          error: personalCheck.error,
+        });
+      }
+
+      const validPassword = await bcrypt.compare(currentPassword, userResult.rows[0].password);
 
       if (!validPassword) {
         await client.query("ROLLBACK");
@@ -583,19 +636,26 @@ module.exports = (pool) => {
         });
       }
 
-      const hashedPassword = await bcrypt.hash(newPassword, 10);
+      const hashedPassword = await bcrypt.hash(newPassword, 12);
 
-      // NOTE: This updates the local password_hash only. Firebase Auth password is managed separately via Firebase Client SDK reauthentication.
+      // Update password, bump token_version, and revoke active refresh/auth sessions
       await client.query(
         `UPDATE users
          SET
-           password_hash = $1,
+           password = $1,
+           token_version = COALESCE(token_version, 0) + 1,
            updated_at = NOW()
          WHERE id = $2`,
         [hashedPassword, userId]
       );
+      await client.query(
+        `UPDATE refresh_tokens SET revoked_at = COALESCE(revoked_at, NOW()) WHERE user_id = $1`,
+        [userId]
+      ).catch(() => {});
+      await client.query(`DELETE FROM auth_sessions WHERE user_id = $1`, [userId]).catch(() => {});
 
       await client.query("COMMIT");
+      clearRefreshCookie(res);
 
       return res.json({
         success: true,
@@ -649,7 +709,7 @@ module.exports = (pool) => {
       await client.query("BEGIN");
 
       const userResult = await client.query(
-        `SELECT password_hash FROM users WHERE id = $1`,
+        `SELECT password FROM users WHERE id = $1`,
         [userId]
       );
 
@@ -661,7 +721,15 @@ module.exports = (pool) => {
         });
       }
 
-      const validPassword = await bcrypt.compare(password, userResult.rows[0].password_hash);
+      if (!userResult.rows[0].password) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({
+          success: false,
+          error: "Password verification is not enabled for this account",
+        });
+      }
+
+      const validPassword = await bcrypt.compare(password, userResult.rows[0].password);
 
       if (!validPassword) {
         await client.query("ROLLBACK");
@@ -762,7 +830,12 @@ module.exports = (pool) => {
   /*
    * PUT /api/settings/privacy - Update privacy settings
    */
-  router.put("/privacy", authMiddleware, async (req, res) => {
+  router.put("/privacy", authMiddleware, validateBody({
+    isPrivate: { type: "boolean" },
+    showActivityStatus: { type: "boolean" },
+    allowMentions: { type: "string", enum: ["everyone", "followers", "nobody", "none", "EVERYONE", "FOLLOWERS", "NOBODY", "NONE"] },
+    allowDms: { type: "string", enum: ["everyone", "followers", "nobody", "none", "EVERYONE", "FOLLOWERS", "NOBODY", "NONE"] },
+  }), async (req, res) => {
     applyPrivateNoStore(res);
     const client = await pool.connect();
     let txOpen = false;
@@ -840,6 +913,9 @@ module.exports = (pool) => {
 
       await client.query("COMMIT");
       txOpen = false;
+
+      clearPublicCaches();
+      req.app?.invalidateSitemapCache?.();
 
       return res.json({
         success: true,

@@ -91,9 +91,9 @@ router.get('/export/:jobId/download', authMiddleware, async (req, res) => {
 
     const job = result.rows[0];
 
-    if (job.user_id !== userId) {
-      // IDOR protection — uses canonical req.auth.userId
-      return res.status(403).json({ error: 'Unauthorized access to export.' });
+    if (String(job.user_id) !== String(userId)) {
+      // IDOR protection — return 404 so export job IDs cannot be enumerated
+      return res.status(404).json({ error: 'Export not found.' });
     }
 
     if (job.status !== 'COMPLETED' || !job.file_url) {
@@ -114,6 +114,8 @@ router.get('/export/:jobId/download', authMiddleware, async (req, res) => {
     
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="drandee_export_${new Date().toISOString().slice(0,10)}.json"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
     res.send(fileBuffer);
     
   } catch (err) {

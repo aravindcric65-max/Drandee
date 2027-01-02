@@ -1,6 +1,7 @@
 'use strict';
 
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { logger } = require('./logger');
 
 function createLimiter({ windowMs, limit, keyPrefix, message, perUser = true }) {
   return rateLimit({
@@ -16,8 +17,21 @@ function createLimiter({ windowMs, limit, keyPrefix, message, perUser = true }) 
               : `${keyPrefix}_ip_${ipKeyGenerator(req.ip)}`,
         }
       : {}),
+    handler: (req, res, _next, options) => {
+      try {
+        logger.warn({
+          event: 'rate_limited',
+          limiter: keyPrefix,
+          method: req.method,
+          path: req.originalUrl || req.url,
+          actor: req.auth?.userId ? `u_${req.auth.userId}` : 'anon',
+        }, 'Rate limit exceeded');
+      } catch {}
+      res.status(options.statusCode || 429).json(options.message);
+    },
     message: {
       success: false,
+      code: 'RATE_LIMITED',
       error: message || 'Too many requests. Please try again later.',
     },
   });
@@ -25,9 +39,16 @@ function createLimiter({ windowMs, limit, keyPrefix, message, perUser = true }) 
 
 const commentLimiter = createLimiter({
   windowMs: 60 * 1000,
-  limit: 20,
+  limit: 10,
   keyPrefix: 'comment',
   message: 'Too many comments. Please slow down.',
+});
+
+const likeLimiter = createLimiter({
+  windowMs: 60 * 1000,
+  limit: 60,
+  keyPrefix: 'like',
+  message: 'Too many reactions. Please slow down.',
 });
 
 const shareLimiter = createLimiter({
@@ -68,7 +89,7 @@ const reportLimiter = createLimiter({
 
 const searchLimiter = createLimiter({
   windowMs: 60 * 1000,
-  limit: 60,
+  limit: 30,
   keyPrefix: 'search',
   message: 'Too many search requests. Please try again later.',
 });
@@ -122,6 +143,7 @@ const healthStorageLimiter = createLimiter({
 module.exports = {
   createLimiter,
   commentLimiter,
+  likeLimiter,
   shareLimiter,
   saveLimiter,
   usernameCheckLimiter,

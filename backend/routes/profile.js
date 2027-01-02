@@ -1,28 +1,33 @@
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
-
-function isSafeHttpUrl(raw) {
-  if (typeof raw !== "string") return false;
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
+const { resolveOptionalViewer, applyPrivateNoStore } = require("../utils/visibility");
+const { canViewProfile } = require("../utils/authz");
+const { isSafeHttpUrl } = require("../utils/safeUrl");
+const { validateBody } = require("../utils/validateSchema");
 
 module.exports = (pool) => {
   const router = express.Router();
 
   /* ─── Links ─── */
 
-  // GET /api/profile/links/:userId - Get user links (public, no auth required)
+  // GET /api/profile/links/:userId - Get user links (respects protected/blocked accounts)
   router.get("/links/:userId", async (req, res) => {
+    applyPrivateNoStore(res);
     try {
       const targetUserId = parseInt(req.params.userId, 10);
       if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
         return res.status(400).json({ success: false, error: "Invalid user ID" });
       }
+
+      const viewer = await resolveOptionalViewer(req, pool);
+      const vis = await canViewProfile(pool, viewer, targetUserId);
+      if (vis.reason === "blocked" || vis.reason === "inactive") {
+        return res.status(404).json({ success: false, error: "User not found" });
+      }
+      if (vis.target && !vis.allowed) {
+        return res.json({ success: true, links: [], isProtected: true });
+      }
+
       const result = await pool.query(
         `SELECT id, title, url, position, is_active, clicks, created_at
          FROM user_links
@@ -38,7 +43,10 @@ module.exports = (pool) => {
   });
 
   // POST /api/profile/links - Create link
-  router.post("/links", authMiddleware, async (req, res) => {
+  router.post("/links", authMiddleware, validateBody({
+    title: { type: "string", min: 1, max: 80, truncate: true, required: true },
+    url: { type: "httpUrl", max: 500, required: true },
+  }), async (req, res) => {
     try {
       const userId = req.auth.userId;
       const { title, url } = req.body;
@@ -65,7 +73,12 @@ module.exports = (pool) => {
   });
 
   // PUT /api/profile/links/:id - Update/Reorder
-  router.put("/links/:id", authMiddleware, async (req, res) => {
+  router.put("/links/:id", authMiddleware, validateBody({
+    title: { type: "string", min: 1, max: 80, truncate: true },
+    url: { type: "httpUrl", max: 500 },
+    is_active: { type: "boolean", coerce: true },
+    position: { type: "int", min: 0, max: 10 },
+  }), async (req, res) => {
     try {
       const userId = req.auth.userId;
       const linkId = parseInt(req.params.id, 10);
@@ -128,7 +141,13 @@ module.exports = (pool) => {
       if (!Number.isInteger(linkId) || linkId <= 0) {
         return res.status(400).json({ success: false, error: "Invalid link ID" });
       }
-      await pool.query(`DELETE FROM user_links WHERE id = $1 AND user_id = $2`, [linkId, userId]);
+      const del = await pool.query(
+        `DELETE FROM user_links WHERE id = $1 AND user_id = $2 RETURNING id`,
+        [linkId, userId]
+      );
+      if (del.rows.length === 0) {
+        return res.status(404).json({ success: false, error: "Link not found" });
+      }
       res.json({ success: true });
     } catch (err) {
       console.error(err);

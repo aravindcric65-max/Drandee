@@ -34,13 +34,11 @@ module.exports = (pool) => {
     return ranges[range] || "30 days";
   };
 
-  const ALLOWED_RANGES = { "7d": 7, "30d": 30, "90d": 90, "all": null };
-
-  const getDateFilter = (range) => {
-    if (!(range in ALLOWED_RANGES)) range = "30d";
-    const days = ALLOWED_RANGES[range];
-    if (!days) return "";
-    return `AND created_at > NOW() - INTERVAL '${days} days'`;
+  const getDateWhere = (range) => {
+    if (range === "7d") return "AND created_at > NOW() - INTERVAL '7 days'";
+    if (range === "90d") return "AND created_at > NOW() - INTERVAL '90 days'";
+    if (range === "all") return "";
+    return "AND created_at > NOW() - INTERVAL '30 days'";
   };
 
   /*
@@ -50,7 +48,7 @@ module.exports = (pool) => {
     try {
       const userId = req.auth.userId;
       const range = req.query.range || "30d";
-      const dateFilter = getDateFilter(range);
+      const dateWhere = getDateWhere(range);
 
       // Rate limit check
       const allowed = await checkRateLimit(userId);
@@ -70,19 +68,19 @@ module.exports = (pool) => {
         profileViews,
       ] = await Promise.all([
         pool.query(
-          `SELECT COUNT(*) AS count FROM posts WHERE user_id = $1 AND is_deleted = false ${dateFilter}`,
+          `SELECT COUNT(*) AS count FROM posts WHERE user_id = $1 AND is_deleted = false ${dateWhere}`,
           [userId]
         ),
         pool.query(
-          `SELECT COALESCE(SUM(total_respects), 0) AS total FROM posts WHERE user_id = $1 AND is_deleted = false ${dateFilter}`,
+          `SELECT COALESCE(SUM(total_respects), 0) AS total FROM posts WHERE user_id = $1 AND is_deleted = false ${dateWhere}`,
           [userId]
         ),
         pool.query(
-          `SELECT COALESCE(SUM(comment_count), 0) AS total FROM posts WHERE user_id = $1 AND is_deleted = false ${dateFilter}`,
+          `SELECT COALESCE(SUM(comment_count), 0) AS total FROM posts WHERE user_id = $1 AND is_deleted = false ${dateWhere}`,
           [userId]
         ),
         pool.query(
-          `SELECT COALESCE(SUM(share_count), 0) AS total FROM posts WHERE user_id = $1 AND is_deleted = false ${dateFilter}`,
+          `SELECT COALESCE(SUM(share_count), 0) AS total FROM posts WHERE user_id = $1 AND is_deleted = false ${dateWhere}`,
           [userId]
         ),
         pool.query(
@@ -90,7 +88,7 @@ module.exports = (pool) => {
           [userId]
         ),
         pool.query(
-          `SELECT COUNT(*) AS count FROM profile_views WHERE profile_id = $1 ${dateFilter}`,
+          `SELECT COUNT(*) AS count FROM profile_views WHERE profile_id = $1 ${dateWhere}`,
           [userId]
         ),
       ]);
@@ -127,10 +125,10 @@ module.exports = (pool) => {
   router.get("/posts", authMiddleware, async (req, res) => {
     try {
       const userId = req.auth.userId;
-      const limit = Math.min(parseInt(req.query.limit) || 20, 100);
-      const offset = parseInt(req.query.offset) || 0;
+      const limit = Math.min(parseInt(req.query.limit) || 20, 50);
+      const offset = Math.max(0, Math.min(parseInt(req.query.offset) || 0, 5000));
       const range = req.query.range || "30d";
-      const dateFilter = getDateFilter(range);
+      const dateWhere = getDateWhere(range);
 
       // Rate limit check
       const allowed = await checkRateLimit(userId);
@@ -153,7 +151,7 @@ module.exports = (pool) => {
           watch_count,
           created_at
          FROM posts
-         WHERE user_id = $1 AND is_deleted = false ${dateFilter}
+         WHERE user_id = $1 AND is_deleted = false ${dateWhere}
          ORDER BY created_at DESC
          LIMIT $2 OFFSET $3`,
         [userId, limit, offset]
@@ -366,10 +364,10 @@ module.exports = (pool) => {
           DATE(created_at) AS date,
           COUNT(*) AS count
          FROM follows
-         WHERE following_id = $1 AND created_at > NOW() - INTERVAL '${days} days'
+         WHERE following_id = $1 AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
          GROUP BY DATE(created_at)
          ORDER BY date`,
-        [userId]
+        [userId, days]
       );
 
       const growthData = result.rows.map((row) => ({
@@ -418,10 +416,10 @@ module.exports = (pool) => {
           COALESCE(SUM(p.share_count), 0) AS total_shares,
           COUNT(p.id) AS post_count
          FROM posts p
-         WHERE p.user_id = $1 AND p.is_deleted = false AND p.created_at > NOW() - INTERVAL '${days} days'
+         WHERE p.user_id = $1 AND p.is_deleted = false AND p.created_at > NOW() - MAKE_INTERVAL(days => $2::int)
          GROUP BY DATE(p.created_at)
          ORDER BY date`,
-        [userId]
+        [userId, days]
       );
 
       const engagementData = result.rows.map((row) => ({
@@ -457,7 +455,7 @@ module.exports = (pool) => {
       const userId = req.auth.userId;
       const limit = Math.min(parseInt(req.query.limit) || 10, 50);
       const range = req.query.range || "30d";
-      const dateFilter = getDateFilter(range);
+      const dateWhere = getDateWhere(range);
 
       // Rate limit check
       const allowed = await checkRateLimit(userId);
@@ -481,7 +479,7 @@ module.exports = (pool) => {
           created_at,
           (total_respects + comment_count * 2 + share_count * 3) AS engagement_score
          FROM posts
-         WHERE user_id = $1 AND is_deleted = false ${dateFilter}
+         WHERE user_id = $1 AND is_deleted = false ${dateWhere}
          ORDER BY engagement_score DESC
          LIMIT $2`,
         [userId, limit]

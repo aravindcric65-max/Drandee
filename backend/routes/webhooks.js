@@ -109,11 +109,17 @@ module.exports = (pool, redisClient) => {
       const payload = JSON.stringify(req.body);
       const event = req.body.type || req.body.event || "payment";
 
-      // Verify signature (if secret configured)
+      // Verify signature (fail-closed if secret set or in production)
       const secret = process.env.WEBHOOK_PAYMENT_SECRET;
-      if (secret && signature) {
-        if (!verifySignature(payload, signature, secret)) {
-          await logWebhook(provider, event, req.body, "invalid_signature");
+      if (!secret && process.env.NODE_ENV === "production") {
+        return res.status(503).json({
+          success: false,
+          error: "Webhook verification not configured",
+        });
+      }
+      if (secret) {
+        if (!signature || !verifySignature(payload, signature, secret)) {
+          await logWebhook(provider, event, { event }, "invalid_signature");
           return res.status(401).json({
             success: false,
             error: "Invalid signature",

@@ -25,11 +25,24 @@ module.exports = (pool, redisClient) => {
     return true;
   };
 
+  let ephemeralExportSecret = null;
+  const getExportSecret = () => {
+    const envSecret = process.env.EXPORT_SECRET && String(process.env.EXPORT_SECRET).trim();
+    if (envSecret && envSecret.length >= 16) return envSecret;
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("EXPORT_SECRET environment variable (min 16 chars) is required in production");
+    }
+    if (!ephemeralExportSecret) {
+      ephemeralExportSecret = crypto.randomBytes(32).toString("hex");
+    }
+    return ephemeralExportSecret;
+  };
+
   // Generate signed download URL
   const generateSignedUrl = (exportId, userId) => {
     const expires = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
     const signature = crypto
-      .createHmac("sha256", process.env.EXPORT_SECRET || "default-secret")
+      .createHmac("sha256", getExportSecret())
       .update(`${exportId}:${userId}:${expires}`)
       .digest("hex");
     
@@ -43,14 +56,16 @@ module.exports = (pool, redisClient) => {
     }
     
     const expectedSignature = crypto
-      .createHmac("sha256", process.env.EXPORT_SECRET || "default-secret")
+      .createHmac("sha256", getExportSecret())
       .update(`${exportId}:${userId}:${expires}`)
       .digest("hex");
     
-    return crypto.timingSafeEqual(
-      Buffer.from(signature, "hex"),
-      Buffer.from(expectedSignature, "hex")
-    );
+    const sigBuf = Buffer.from(String(signature || ""), "hex");
+    const expBuf = Buffer.from(expectedSignature, "hex");
+    if (sigBuf.length === 0 || sigBuf.length !== expBuf.length) {
+      return false;
+    }
+    return crypto.timingSafeEqual(sigBuf, expBuf);
   };
 
   // Async export helper
@@ -303,6 +318,8 @@ module.exports = (pool, redisClient) => {
 
       res.set("Content-Type", "application/json");
       res.set("Content-Disposition", `attachment; filename="${filename}"`);
+      res.set("X-Content-Type-Options", "nosniff");
+      res.set("Cache-Control", "no-store");
 
       return res.send(exportRecord.data);
     } catch (err) {
@@ -405,10 +422,10 @@ module.exports = (pool, redisClient) => {
             SUM(comment_count) AS total_comments,
             SUM(share_count) AS total_shares
            FROM posts
-           WHERE user_id = $1 AND created_at > NOW() - INTERVAL '${days} days'
+           WHERE user_id = $1 AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
            GROUP BY DATE(created_at)
            ORDER BY date`,
-          [userId]
+          [userId, days]
         ),
         pool.query(
           `SELECT
@@ -416,10 +433,10 @@ module.exports = (pool, redisClient) => {
             COUNT(*) AS count
            FROM respects
            WHERE post_id IN (SELECT id FROM posts WHERE user_id = $1 AND is_deleted = false)
-           AND created_at > NOW() - INTERVAL '${days} days'
+           AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
            GROUP BY DATE(created_at)
            ORDER BY date`,
-          [userId]
+          [userId, days]
         ),
         pool.query(
           `SELECT
@@ -427,10 +444,10 @@ module.exports = (pool, redisClient) => {
             COUNT(*) AS count
            FROM comments
            WHERE post_id IN (SELECT id FROM posts WHERE user_id = $1 AND is_deleted = false)
-           AND created_at > NOW() - INTERVAL '${days} days'
+           AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
            GROUP BY DATE(created_at)
            ORDER BY date`,
-          [userId]
+          [userId, days]
         ),
         pool.query(
           `SELECT
@@ -438,10 +455,10 @@ module.exports = (pool, redisClient) => {
             COUNT(*) AS count
            FROM shares
            WHERE post_id IN (SELECT id FROM posts WHERE user_id = $1 AND is_deleted = false)
-           AND created_at > NOW() - INTERVAL '${days} days'
+           AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
            GROUP BY DATE(created_at)
            ORDER BY date`,
-          [userId]
+          [userId, days]
         ),
       ]);
 
