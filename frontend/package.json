@@ -14,7 +14,7 @@
     "qrcode.react": "^4.2.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-dropzone": "^20.1.0",
+    "react-dropzone": "^20.2.3",
     "react-easy-crop": "^6.2.3",
     "react-router-dom": "^7.18.8",
     "react-swipeable": "^7.0.2",
