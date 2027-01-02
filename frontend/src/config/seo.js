@@ -4,7 +4,7 @@
  * Import from here — never hardcode hostnames inside components.
  */
 
-const RAW_SITE_URL = process.env.REACT_APP_SITE_URL || 'https://drandee.in';
+const RAW_SITE_URL = import.meta.env.VITE_SITE_URL || 'https://drandee.in';
 
 // Canonical production origin (https, no trailing slash).
 export const SITE_URL = RAW_SITE_URL.trim().replace(/\/+$/, '');

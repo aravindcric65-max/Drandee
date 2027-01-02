@@ -50,7 +50,7 @@ async function reportNotifyHandler(jobData) {
     `[Drandee] New ${type} report #${reportId} — ${reason_code}`
   );
 
-  const reviewLink = `${process.env.REACT_APP_SITE_URL || 'https://drandee.in'}/admin/reports`;
+  const reviewLink = `${process.env.VITE_SITE_URL || process.env.SITE_URL || process.env.REACT_APP_SITE_URL || 'https://drandee.in'}/admin/reports`;
 
   const htmlBody = `
 <!DOCTYPE html><html><body style="font-family:sans-serif;color:#222;max-width:480px;margin:auto">

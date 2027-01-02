@@ -9,7 +9,7 @@ const normalizeBaseUrl = (value) => {
 };
 
 export const API_URL = normalizeBaseUrl(
-  process.env.REACT_APP_API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:5000")
+  import.meta.env.VITE_API_URL || (import.meta.env.PROD ? "" : "http://localhost:5000")
 );
 
 // Legacy helper — kept for compatibility with existing callers that pass tokens explicitly

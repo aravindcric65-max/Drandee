@@ -460,7 +460,7 @@ const SaveModal = lazyWithRetry(() => import('../components/home/SaveModal'));
 const ShareModal = lazyWithRetry(() => import('../components/home/ShareModal'));
 const AudioPage = lazyWithRetry(() => import('../components/reels/AudioPage'));
 const ProfileContentViewer = lazyNamedWithRetry(
-  () => import(/* webpackPrefetch: true */ '../components/profile/ProfileContentViewer'),
+  () => import('../components/profile/ProfileContentViewer'),
   'ProfileContentViewer'
 );
 

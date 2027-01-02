@@ -1,7 +1,6 @@
 {
   "name": "drandee-frontend",
   "version": "0.1.0",
-  "proxy": "http://127.0.0.1:5000",
   "dependencies": {
     "@tanstack/react-query": "^5.101.4",
     "axios": "^1.23.0",
@@ -22,18 +21,12 @@
     "web-vitals": "^2.1.4"
   },
   "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build",
-    "build:ci": "CI=false react-scripts build",
-    "test": "react-scripts test",
-    "eject": "react-scripts eject",
+    "dev": "vite",
+    "start": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "jest",
     "postinstall": "patch-package"
-  },
-  "eslintConfig": {
-    "extends": [
-      "react-app",
-      "react-app/jest"
-    ]
   },
   "browserslist": {
     "production": [
@@ -48,24 +41,33 @@
     ]
   },
   "devDependencies": {
+    "@babel/core": "^8.1.9",
+    "@babel/preset-env": "^8.1.5",
+    "@babel/preset-react": "^8.1.5",
+    "@eslint/js": "^9.39.5",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@testing-library/user-event": "^13.5.0",
+    "@vitejs/plugin-react": "^6.4.0",
     "autoprefixer": "^10.4.17",
+    "babel-jest": "^30.5.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
+    "identity-obj-proxy": "^3.0.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
     "patch-package": "^8.0.1",
     "postcss": "^8.4.35",
-    "react-scripts": "^5.0.1",
     "sharp": "^0.33.5",
-    "tailwindcss": "^3.4.1"
+    "tailwindcss": "^3.4.1",
+    "vite": "^8.4.6"
   },
-  "overrides": {
-    "es-toolkit": "^1.54.0",
-    "websocket-driver": "^0.8.3"
-  },
-  "jest": {
-    "moduleNameMapper": {
-      "^react-router/dom$": "<rootDir>/node_modules/react-router/dist/development/dom-export.js"
+    "overrides": {
+      "cross-spawn": "^7.1.0",
+      "es-toolkit": "^1.54.0",
+      "websocket-driver": "^0.8.3"
     }
-  }
 }

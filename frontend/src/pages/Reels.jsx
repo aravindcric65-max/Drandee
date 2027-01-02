@@ -459,7 +459,7 @@ const Reels = () => {
   const filteredFeedRef = useRef(filteredFeed);
   useEffect(() => {
     filteredFeedRef.current = filteredFeed;
-    if (process.env.NODE_ENV === 'development') {
+    if (import.meta.env.DEV) {
       console.log(`reels feed: ${filteredFeed.length} items (portrait only)`);
     }
   }, [filteredFeed]);
