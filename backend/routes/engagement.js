@@ -6,7 +6,7 @@ const { sendNotification } = require("../utils/notify");
 const { clearSafetyCache } = require("../utils/safetyFilter");
 const { checkCooldown } = require("../utils/antiBot");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
-const { commentLimiter, shareLimiter, saveLimiter } = require("../utils/rateLimiters");
+const { commentLimiter, likeLimiter, shareLimiter, saveLimiter } = require("../utils/rateLimiters");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -44,7 +44,7 @@ module.exports = (pool, options = {}) => {
   /*
    * POST /api/engagement/respect/:postId
    */
-  router.post("/respect/:postId", authMiddleware, async (req, res) => {
+  router.post("/respect/:postId", authMiddleware, likeLimiter, async (req, res) => {
     applyPrivateNoStore(res);
     const client = await pool.connect();
 

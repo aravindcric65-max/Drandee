@@ -172,18 +172,70 @@ function request(server, method, reqPath, { token = null, body = null, raw = nul
       await new Promise((r) => server.close(r));
     }
 
-    // 3. Real app.js headers: enforced CSP, HSTS/XFO/nosniff, no-store on /api/health
+    // 3. Real app.js headers: enforced CSP, HSTS/XFO/Permissions-Policy/nosniff, no-store on /api/health, and /api/health/deep
     const realApp = require('../app');
+    const { maskPiiValue, REDACTED_PATHS } = require('../utils/logger');
+    const {
+      THRESHOLDS,
+      recordHttpStatus,
+      recordUploadRejection,
+      getSecurityMetricsSnapshot,
+      resetSecurityMetricsForTest,
+    } = require('../utils/securityMonitor');
+    const { runSecretsScan } = require('../scripts/check_secrets_guard');
+    const { runCheck } = require('../scripts/check_sql_injection');
+
     const appServer = await new Promise((resolve) => {
       const s = realApp.listen(0, '127.0.0.1', () => resolve(s));
     });
     try {
       const rApi = await request(appServer, 'GET', '/api/health/live');
-      assert(rApi.headers['content-security-policy'], 'Backend must send enforced Content-Security-Policy header');
-      assert(!rApi.headers['content-security-policy'].includes('imagekit.io'), 'CSP must not include retired imagekit.io');
+      const csp = String(rApi.headers['content-security-policy'] || '');
+      assert(csp, 'Backend must send enforced Content-Security-Policy header');
+      assert(!csp.includes('imagekit.io'), 'CSP must not include retired imagekit.io');
+      assert(csp.includes("object-src 'none'"), 'CSP must include object-src none');
+      assert(csp.includes("frame-ancestors 'none'"), 'CSP must include frame-ancestors none');
+      assert(csp.includes('/api/csp-report'), 'CSP must include report-uri /api/csp-report');
       assert.strictEqual(rApi.headers['x-content-type-options'], 'nosniff');
+      assert.strictEqual(rApi.headers['x-frame-options'], 'DENY');
+      assert.strictEqual(rApi.headers['referrer-policy'], 'strict-origin-when-cross-origin');
+      assert(String(rApi.headers['strict-transport-security'] || '').includes('max-age='), 'HSTS header must be set');
+      assert(String(rApi.headers['permissions-policy'] || '').includes('camera=(self)'), 'Permissions-Policy header must be set');
       assert(String(rApi.headers['cache-control'] || '').includes('no-store'), '/api must send Cache-Control: no-store');
-      console.log('PASS 3: Backend Helmet CSP and API Cache-Control: no-store verified');
+
+      // Deep health check endpoint (/api/health/deep)
+      const rDeep = await request(appServer, 'GET', '/api/health/deep');
+      assert([200, 503].includes(rDeep.status), '/api/health/deep must return 200 or 503');
+      assert(rDeep.json && rDeep.json.checks && rDeep.json.checks.db && rDeep.json.checks.cache, 'Deep health check must return db and cache status');
+      assert(rDeep.json.security && typeof rDeep.json.security.requests5m === 'number', 'Deep health must return security anomaly snapshot');
+
+      // PII masking & redaction paths
+      assert(REDACTED_PATHS.includes('password') && REDACTED_PATHS.includes('email') && REDACTED_PATHS.includes('phone'));
+      const masked = maskPiiValue('User alice.smith@example.com phone +91 9876543210 failed login');
+      assert(!masked.includes('alice.smith@example.com'), 'Email must be masked in logs');
+      assert(!masked.includes('9876543210'), 'Phone must be masked in logs');
+
+      // Security anomaly monitor triggers on spikes
+      resetSecurityMetricsForTest();
+      const capturedAlerts = [];
+      const mockLogger = { error: (obj) => capturedAlerts.push(obj) };
+      for (let i = 0; i < THRESHOLDS.AUTH_FAIL_401_403; i += 1) recordHttpStatus(401, mockLogger);
+      for (let i = 0; i < THRESHOLDS.RATE_LIMIT_429; i += 1) recordHttpStatus(429, mockLogger);
+      for (let i = 0; i < THRESHOLDS.UPLOAD_REJECT; i += 1) recordUploadRejection('INVALID_FILE_MAGIC', mockLogger);
+      const snap = getSecurityMetricsSnapshot();
+      assert.strictEqual(snap.authFailures5m, THRESHOLDS.AUTH_FAIL_401_403);
+      assert.strictEqual(snap.rateLimited5m, THRESHOLDS.RATE_LIMIT_429);
+      assert.strictEqual(snap.uploadRejects5m, THRESHOLDS.UPLOAD_REJECT);
+      assert(capturedAlerts.some((a) => a.anomalyType === 'auth_failure_spike'));
+      assert(capturedAlerts.some((a) => a.anomalyType === 'rate_limit_burst'));
+      assert(capturedAlerts.some((a) => a.anomalyType === 'upload_rejection_spike'));
+      resetSecurityMetricsForTest();
+
+      // CI guards: zero SQL injection findings and zero hardcoded secrets
+      assert.deepStrictEqual(runSecretsScan(), [], 'Secrets guard must return zero violations');
+      assert.deepStrictEqual(runCheck(), [], 'SQL guard must return zero violations');
+
+      console.log('PASS 3: Backend Helmet CSP, HSTS/XFO/Permissions-Policy, /api/health/deep, PII masking, anomaly alerts, and CI guards verified');
     } finally {
       await new Promise((r) => appServer.close(r));
     }

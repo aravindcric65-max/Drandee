@@ -15,6 +15,8 @@ const {
 } = require('../lib/storage');
 const { createSharedPostLimiter, sharedUploadAndPostLimiter } = require('../utils/textPostModeration');
 const { verifyVideoFileMagic, verifyImageBuffer } = require('../utils/magicBytes');
+const { recordUploadRejection } = require('../utils/securityMonitor');
+const { logger } = require('../utils/logger');
 
 const DEFAULT_MAX_FILE_BYTES = 52428800; // 50 MB (Supabase free plan cap)
 const MAX_FILE_BYTES = DEFAULT_MAX_FILE_BYTES;
@@ -715,6 +717,7 @@ function createChunkedUploadRouter(pool, options = {}) {
         maxDurationMs,
       });
       if (!magicCheck.ok) {
+        recordUploadRejection(magicCheck.reason || 'INVALID_FILE_MAGIC', logger);
         await fs.promises.unlink(assembledFilePath).catch(() => {});
         return res.status(415).json({
           success: false,

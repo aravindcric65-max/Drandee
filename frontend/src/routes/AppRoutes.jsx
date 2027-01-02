@@ -42,6 +42,7 @@ const AnalyticsDashboard = lazyWithRetry(() => import('../pages/AnalyticsDashboa
 const PostDetail = lazyWithRetry(() => import('../pages/PostDetail'));
 const TermsOfService = lazyWithRetry(() => import('../pages/TermsOfService'));
 const PrivacyPolicy = lazyWithRetry(() => import('../pages/PrivacyPolicy'));
+const SecurityPage = lazyWithRetry(() => import('../pages/Security'));
 const GrievanceOfficer = lazyWithRetry(() => import('../pages/GrievanceOfficer'));
 const SupportContact = lazyWithRetry(() => import('../pages/SupportContact'));
 
@@ -193,7 +194,7 @@ const AppRoutes = () => {
   }, [location.pathname]);
   // ── end GA4 tracker ───────────────────────────────────────────────────────
 
-  const hideNavbarRoutes = ['/login', '/spotlight', '/reels', '/theatre', '/upload', '/', '/explore', '/creators', '/for-brands', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/grievance', '/support'];
+  const hideNavbarRoutes = ['/login', '/spotlight', '/reels', '/theatre', '/upload', '/', '/explore', '/creators', '/for-brands', '/about', '/how-it-works', '/creator-guidelines', '/faq', '/terms', '/privacy', '/security', '/grievance', '/support'];
   const shouldShowNavbar = !hideNavbarRoutes.includes(location.pathname);
 
   return (
@@ -216,6 +217,7 @@ const AppRoutes = () => {
         <Route path="/explore" element={wrapRoute(<PublicProfileRoute><Explore /></PublicProfileRoute>)} />
         <Route path="/terms" element={wrapRoute(<TermsOfService />)} />
         <Route path="/privacy" element={wrapRoute(<PrivacyPolicy />)} />
+        <Route path="/security" element={wrapRoute(<SecurityPage />)} />
         <Route path="/grievance" element={wrapRoute(<GrievanceOfficer />)} />
         <Route path="/support" element={wrapRoute(<SupportContact />)} />
 
