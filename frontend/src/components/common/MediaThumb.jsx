@@ -3,10 +3,12 @@ import { Music } from "lucide-react";
 import {
   isMediaFailed,
   markMediaFailed,
+  clearMediaFailed,
   isImageKitUrl,
   ikTransform,
   resolveImage,
   resolveMediaUrl,
+  refreshPostMediaUrl,
 } from "../../utils/mediaUrl";
 import DrandeeLogo from "../brand/DrandeeLogo";
 import "./MediaThumb.css";
@@ -16,13 +18,13 @@ function isVideoFileUrl(url) {
 }
 
 function normalizeImageCandidate(raw) {
-  const resolved = resolveMediaUrl(raw);
+  const resolved = resolveMediaUrl(raw, { allowExpired: false });
   if (!resolved || isVideoFileUrl(resolved) || isMediaFailed(resolved)) return null;
   return resolveImage(resolved, 640) || resolved;
 }
 
 function normalizeVideoCandidate(raw) {
-  const resolved = resolveMediaUrl(raw);
+  const resolved = resolveMediaUrl(raw, { allowExpired: false });
   if (!resolved || isMediaFailed(resolved)) return null;
   return resolved;
 }
@@ -33,6 +35,7 @@ function normalizeVideoCandidate(raw) {
  * Never leaves a broken-image icon in the DOM.
  */
 export const MediaThumb = React.memo(({
+  postId,
   src,
   fallbackSrc,
   videoSrc,
@@ -48,12 +51,49 @@ export const MediaThumb = React.memo(({
   audioIcon = null,
   testId,
 }) => {
-  const normalizedSrc = useMemo(() => normalizeImageCandidate(src), [src]);
+  const [refreshedMedia, setRefreshedMedia] = useState(null);
+  const retriedRefreshRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    retriedRefreshRef.current = false;
+    setRefreshedMedia(null);
+  }, [postId, src, fallbackSrc, videoSrc]);
+
+  const activeSrcInput = refreshedMedia?.thumbnailUrl || refreshedMedia?.imageUrl || src;
+  const activeFallbackInput = refreshedMedia?.imageUrl || fallbackSrc;
+  const activeVideoInput = refreshedMedia?.videoUrl || videoSrc;
+
+  const normalizedSrc = useMemo(() => normalizeImageCandidate(activeSrcInput), [activeSrcInput]);
   const normalizedFallback = useMemo(() => {
-    const cand = normalizeImageCandidate(fallbackSrc);
+    const cand = normalizeImageCandidate(activeFallbackInput);
     return cand && cand !== normalizedSrc ? cand : null;
-  }, [fallbackSrc, normalizedSrc]);
-  const normalizedVideo = useMemo(() => normalizeVideoCandidate(videoSrc), [videoSrc]);
+  }, [activeFallbackInput, normalizedSrc]);
+  const normalizedVideo = useMemo(() => normalizeVideoCandidate(activeVideoInput), [activeVideoInput]);
+
+  const attemptPostRefresh = useCallback(() => {
+    if (!postId || retriedRefreshRef.current) return;
+    retriedRefreshRef.current = true;
+    refreshPostMediaUrl(postId).then((fresh) => {
+      if (!isMountedRef.current || !fresh) return;
+      const nextThumb = fresh.thumbnailUrl || fresh.imageUrl || fresh.images?.[0] || null;
+      const nextVideo = fresh.videoUrl || null;
+      const hasNewThumb = nextThumb && nextThumb !== normalizedSrc && nextThumb !== normalizedFallback;
+      const hasNewVideo = nextVideo && nextVideo !== normalizedVideo;
+      if (hasNewThumb || hasNewVideo) {
+        if (nextThumb) clearMediaFailed(nextThumb);
+        if (nextVideo) clearMediaFailed(nextVideo);
+        setRefreshedMedia(fresh);
+      }
+    });
+  }, [postId, normalizedSrc, normalizedFallback, normalizedVideo]);
 
   const computeInitialStage = useCallback(() => {
     if (normalizedSrc) return "src";
@@ -91,9 +131,9 @@ export const MediaThumb = React.memo(({
     stage === "src" ? normalizedSrc : stage === "fallback" ? normalizedFallback : null;
 
   const rawImgSrc = useMemo(() => {
-    const candidate = stage === "src" ? src : stage === "fallback" ? fallbackSrc : null;
+    const candidate = stage === "src" ? activeSrcInput : stage === "fallback" ? activeFallbackInput : null;
     return candidate ? resolveMediaUrl(candidate) : null;
-  }, [stage, src, fallbackSrc]);
+  }, [stage, activeSrcInput, activeFallbackInput]);
   const activeImgSrcSet = useMemo(() => {
     if (!rawImgSrc || !isImageKitUrl(rawImgSrc)) return undefined;
     const w320 = ikTransform(rawImgSrc, 320);
@@ -120,7 +160,8 @@ export const MediaThumb = React.memo(({
     }
     setStage("placeholder");
     setLoaded(true);
-  }, [activeImgSrc, stage, normalizedFallback, normalizedVideo, kind]);
+    attemptPostRefresh();
+  }, [activeImgSrc, stage, normalizedFallback, normalizedVideo, kind, attemptPostRefresh]);
 
   const handleVideoLoadedMetadata = useCallback((e) => {
     const el = e.currentTarget;
@@ -149,7 +190,8 @@ export const MediaThumb = React.memo(({
     if (normalizedVideo) markMediaFailed(normalizedVideo);
     setStage("placeholder");
     setLoaded(true);
-  }, [normalizedVideo]);
+    attemptPostRefresh();
+  }, [normalizedVideo, attemptPostRefresh]);
 
   const kindClass = `media-thumb--${kind}`;
   const cleanInitial = useMemo(() => {

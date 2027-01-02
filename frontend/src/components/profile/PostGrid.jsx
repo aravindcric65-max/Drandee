@@ -111,6 +111,7 @@ export const PostGrid = React.memo(({ posts, tab, onPostClick }) => {
                 return (
                   <>
                     <MediaThumb
+                      postId={post.id}
                       kind="post"
                       src={thumbSrc}
                       fallbackSrc={thumbFallback}
@@ -133,6 +134,7 @@ export const PostGrid = React.memo(({ posts, tab, onPostClick }) => {
             ) : (
               <>
                 <SafeImage
+                  postId={post.id}
                   src={mediaUrl}
                   transformWidth={480}
                   className="w-full h-full object-cover"

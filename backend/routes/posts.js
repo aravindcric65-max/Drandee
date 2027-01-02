@@ -3,6 +3,7 @@ const crypto = require("crypto");
 const defaultAuthMiddleware = require("../middleware/auth");
 const { createPost, getPostById, getPostsByCreator, formatPost, POST_SELECT_COLUMNS } = require("../models/postModel");
 const { clearPublicCaches } = require("../utils/ttlCache");
+const { resolvePostMediaUrls } = require("../utils/mediaUrl");
 const { createPrivacyAudit } = require("../middleware/audit");
 const { isVerifiedImageKitUrl, isLegacyOrLocalUploadUrl } = require("../utils/imagekitSignature");
 const { getStoredStorage } = require("../lib/storage");
@@ -990,7 +991,14 @@ module.exports = (pool, options = {}) => {
         });
       }
 
-      return res.json({ success: true, post });
+      let resolvedPost = post;
+      try {
+        resolvedPost = await resolvePostMediaUrls(post, getStoredStorage());
+      } catch (_) {
+        resolvedPost = post;
+      }
+
+      return res.json({ success: true, post: resolvedPost });
     } catch (err) {
       console.error("Get post error:", err.message);
 

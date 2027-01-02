@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { API_URL } from '../api';
 import { mergeEngagementIntoPost, normalizeEngagement, normalizePost } from './normalizePost';
+import { hasExpiredSignedMedia } from './mediaUrl';
 
 const STALE_AFTER_MS = 30 * 1000;
 const postCache = new Map();
@@ -35,7 +36,13 @@ export function upsertCachedPosts(posts) {
 export function getCachedPost(postId) {
   const key = toKey(postId);
   if (!key) return null;
-  return postCache.get(key)?.post || null;
+  const entry = postCache.get(key);
+  if (!entry?.post) return null;
+  if (hasExpiredSignedMedia(entry.post)) {
+    postCache.delete(key);
+    return null;
+  }
+  return entry.post;
 }
 
 export function overlayCachedPost(post) {
@@ -146,7 +153,7 @@ export async function refreshStalePost(postId, { force = false, maxAgeMs = STALE
   const key = toKey(postId);
   if (!key || pendingRefreshIds.has(key)) return null;
   const entry = postCache.get(key);
-  if (!force && entry && Date.now() - entry.fetchedAt < maxAgeMs) {
+  if (!force && entry && Date.now() - entry.fetchedAt < maxAgeMs && !hasExpiredSignedMedia(entry.post)) {
     return entry.post;
   }
 

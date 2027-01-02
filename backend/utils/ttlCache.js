@@ -16,7 +16,8 @@ class TTLCache {
   get(key) {
     const entry = this.store.get(key);
     if (!entry) return undefined;
-    if (entry.expiresAt <= Date.now()) {
+    const { hasExpiredSignedUrl } = require('./mediaUrl');
+    if (entry.expiresAt <= Date.now() || hasExpiredSignedUrl(entry.value)) {
       this.store.delete(key);
       return undefined;
     }
@@ -28,6 +29,19 @@ class TTLCache {
 
   set(key, value, ttlMs) {
     const ttl = Math.max(1000, Number(ttlMs) || this.defaultTtlMs);
+    let expiresAt = Date.now() + ttl;
+    const { getEarliestSignedExpiryMs, SIGNED_EXPIRY_SKEW_MS } = require('./mediaUrl');
+    const earliestSignedExpiry = getEarliestSignedExpiryMs(value);
+    if (earliestSignedExpiry !== null) {
+      const safeCeiling = earliestSignedExpiry - SIGNED_EXPIRY_SKEW_MS;
+      if (safeCeiling <= Date.now()) {
+        // Never cache an expired or imminently expiring signed URL
+        this.store.delete(key);
+        return value;
+      }
+      expiresAt = Math.min(expiresAt, safeCeiling);
+    }
+
     if (this.store.has(key)) {
       this.store.delete(key);
     } else if (this.store.size >= this.maxEntries) {
@@ -38,7 +52,7 @@ class TTLCache {
     }
     this.store.set(key, {
       value,
-      expiresAt: Date.now() + ttl,
+      expiresAt,
     });
     return value;
   }

@@ -1,6 +1,14 @@
 import React, { useEffect, useRef, useState, useCallback, forwardRef, useImperativeHandle } from 'react';
 import { VideoOff } from 'lucide-react';
-import { resolveMediaUrl, resolveImage, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
+import {
+  resolveMediaUrl,
+  resolveImage,
+  isMediaFailed,
+  markMediaFailed,
+  clearMediaFailed,
+  isSignedMediaUrlExpired,
+  refreshPostMediaUrl,
+} from '../../utils/mediaUrl';
 import { SafeImage } from '../common/SafeImage';
 import { useSettings } from '../../context/SettingsContext';
 
@@ -9,9 +17,26 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   const autoplayEnabled = preferences?.autoplayVideos !== false;
   const dataSaverMode = !!preferences?.dataSaverMode;
   const videoRef = useRef(null);
+  const [refreshedMedia, setRefreshedMedia] = useState(null);
+  const retriedRefreshRef = useRef(false);
+  const isMountedRef = useRef(true);
 
-  const canonicalVideoUrl = resolveMediaUrl(post?.videoUrl || post?.content?.videoUrl);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    retriedRefreshRef.current = false;
+    setRefreshedMedia(null);
+  }, [post?.id, post?.videoUrl, post?.content?.videoUrl]);
+
+  const rawVideoInput = refreshedMedia?.videoUrl || post?.videoUrl || post?.content?.videoUrl;
+  const canonicalVideoUrl = resolveMediaUrl(rawVideoInput, { allowExpired: false });
   const rawPoster =
+    refreshedMedia?.thumbnailUrl ||
     post?.thumbnailUrl ||
     post?.content?.thumbnailUrl ||
     post?.thumbnail ||
@@ -22,6 +47,24 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
     rawPoster && !/\.(mp4|webm|mov|m3u8)(\?|$)/i.test(rawPoster)
       ? resolveImage(rawPoster, 640)
       : null;
+
+  const attemptPostRefresh = useCallback(
+    (failedUrl) => {
+      if (!post?.id || retriedRefreshRef.current) return;
+      retriedRefreshRef.current = true;
+      refreshPostMediaUrl(post.id).then((fresh) => {
+        if (!isMountedRef.current || !fresh?.videoUrl) return;
+        if (fresh.videoUrl !== failedUrl) {
+          clearMediaFailed(fresh.videoUrl);
+          if (fresh.thumbnailUrl) clearMediaFailed(fresh.thumbnailUrl);
+          setRefreshedMedia(fresh);
+          setVideoError(false);
+          setHasMetadata(false);
+        }
+      });
+    },
+    [post?.id]
+  );
 
   const [videoError, setVideoError] = useState(() => Boolean(canonicalVideoUrl && isMediaFailed(canonicalVideoUrl)));
   const [hasMetadata, setHasMetadata] = useState(false);
@@ -82,10 +125,14 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
   }, [post?.id]);
 
   useEffect(() => {
+    const rawUnchecked = resolveMediaUrl(rawVideoInput);
+    if (rawUnchecked && isSignedMediaUrlExpired(rawUnchecked)) {
+      attemptPostRefresh(rawUnchecked);
+    }
     const broken = Boolean(canonicalVideoUrl && isMediaFailed(canonicalVideoUrl));
     setVideoError(broken);
     setHasMetadata(broken);
-  }, [post?.id, canonicalVideoUrl]);
+  }, [post?.id, canonicalVideoUrl, rawVideoInput, attemptPostRefresh]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -114,7 +161,8 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
     if (canonicalVideoUrl) markMediaFailed(canonicalVideoUrl);
     setVideoError(true);
     setHasMetadata(true);
-  }, [canonicalVideoUrl]);
+    attemptPostRefresh(canonicalVideoUrl);
+  }, [canonicalVideoUrl, attemptPostRefresh]);
 
   const handleVideoLoadedMetadata = useCallback(() => {
     setHasMetadata(true);
@@ -177,6 +225,7 @@ export const VideoPlayer = forwardRef(({ post, isActive, paused, speed = 1.0, gl
           >
             {canonicalThumbnail && !isMediaFailed(canonicalThumbnail) ? (
               <SafeImage
+                postId={post?.id}
                 src={canonicalThumbnail}
                 alt="Post"
                 transformWidth={640}

@@ -1,12 +1,22 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { ImageOff } from 'lucide-react';
-import { resolveMediaUrl, isImageKitUrl, ikTransform, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
+import {
+  resolveMediaUrl,
+  isImageKitUrl,
+  ikTransform,
+  isMediaFailed,
+  markMediaFailed,
+  clearMediaFailed,
+  isSignedMediaUrlExpired,
+  refreshPostMediaUrl,
+} from '../../utils/mediaUrl';
 
 /**
  * SafeImage — renders an image with unified URL normalization, failed-URL caching
  * (prevents retry loops or console spam), loading skeleton, and a theme-aware fallback tile.
  */
 export function SafeImage({
+  postId,
   src,
   alt = '',
   width,
@@ -27,7 +37,27 @@ export function SafeImage({
   onLoad,
   onError,
 }) {
-  const rawResolved = useMemo(() => (src ? resolveMediaUrl(src) : null), [src]);
+  const [refreshedRawUrl, setRefreshedRawUrl] = useState(null);
+  const retriedRefreshRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    retriedRefreshRef.current = false;
+    setRefreshedRawUrl(null);
+  }, [src, postId]);
+
+  const effectiveInput = refreshedRawUrl || src;
+  const rawResolved = useMemo(
+    () => (effectiveInput ? resolveMediaUrl(effectiveInput, { allowExpired: false }) : null),
+    [effectiveInput]
+  );
   const resolvedSrc = useMemo(() => {
     if (!rawResolved) return null;
     return transformWidth ? (ikTransform(rawResolved, transformWidth) || rawResolved) : rawResolved;
@@ -40,10 +70,37 @@ export function SafeImage({
     return `${w320} 320w, ${w640} 640w`;
   }, [rawResolved]);
 
+  const attemptPostRefresh = useCallback(
+    (failedUrl) => {
+      if (!postId || retriedRefreshRef.current) return;
+      retriedRefreshRef.current = true;
+      refreshPostMediaUrl(postId).then((fresh) => {
+        if (!isMountedRef.current || !fresh) return;
+        const candidate = fresh.imageUrl || fresh.thumbnailUrl || fresh.images?.[0] || null;
+        if (!candidate) return;
+        const normalizedCandidate = transformWidth
+          ? (ikTransform(candidate, transformWidth) || candidate)
+          : candidate;
+        if (normalizedCandidate && normalizedCandidate !== failedUrl) {
+          clearMediaFailed(candidate);
+          clearMediaFailed(normalizedCandidate);
+          setRefreshedRawUrl(candidate);
+          setHasError(false);
+          setIsLoaded(false);
+        }
+      });
+    },
+    [postId, transformWidth]
+  );
+
   const [isLoaded, setIsLoaded] = useState(false);
   const [hasError, setHasError] = useState(() => !resolvedSrc || isMediaFailed(resolvedSrc));
 
   useEffect(() => {
+    const rawCandidate = effectiveInput ? resolveMediaUrl(effectiveInput) : null;
+    if (rawCandidate && isSignedMediaUrlExpired(rawCandidate) && postId && !retriedRefreshRef.current) {
+      attemptPostRefresh(resolvedSrc || rawCandidate);
+    }
     if (!resolvedSrc || isMediaFailed(resolvedSrc)) {
       setHasError(true);
       setIsLoaded(true);
@@ -51,7 +108,7 @@ export function SafeImage({
     }
     setHasError(false);
     setIsLoaded(false);
-  }, [resolvedSrc]);
+  }, [resolvedSrc, effectiveInput, postId, attemptPostRefresh]);
 
   const handleLoad = useCallback(
     (e) => {
@@ -66,9 +123,10 @@ export function SafeImage({
       if (resolvedSrc) markMediaFailed(resolvedSrc);
       setHasError(true);
       setIsLoaded(true);
+      attemptPostRefresh(resolvedSrc);
       onError?.(e);
     },
-    [resolvedSrc, onError]
+    [resolvedSrc, onError, attemptPostRefresh]
   );
 
   if (hasError || !resolvedSrc) {

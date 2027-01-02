@@ -124,6 +124,7 @@ export const PhotoPost = ({ post, isActive, index, interactionProps }) => {
         aria-label={`View photo post by ${post.creator?.displayName || 'user'}`}
       >
         <SafeImage
+          postId={post.id}
           src={rawImageUrl}
           alt={imageAlt}
           width={400}
