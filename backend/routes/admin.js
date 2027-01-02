@@ -27,10 +27,6 @@ module.exports = (pool) => {
     return true;
   };
 
-  const isAdmin = (req) => {
-    return req.auth.role === "admin" || req.user?.is_admin === true;
-  };
-
   const logAdminAction = async (dbClient, adminId, action, targetType, targetId, details) => {
     try {
       await dbClient.query(

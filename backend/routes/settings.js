@@ -4,6 +4,7 @@ const bcrypt = require("bcrypt");
 const { normalizeMediaUrl } = require("../utils/mediaUrl");
 const { applyPrivateNoStore, isMissingFollowRequestsSchemaError } = require("../utils/visibility");
 const { normalizeUsername, validateUsername } = require("../utils/usernameRules");
+const { clearPublicCaches } = require("../utils/ttlCache");
 
 const checkForbiddenFields = (body) => {
   const forbidden = ['role', 'account_status', 'firebase_uid', 'is_admin', 'security_flags'];
@@ -840,6 +841,9 @@ module.exports = (pool) => {
 
       await client.query("COMMIT");
       txOpen = false;
+
+      clearPublicCaches();
+      req.app?.invalidateSitemapCache?.();
 
       return res.json({
         success: true,

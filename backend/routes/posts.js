@@ -16,6 +16,7 @@ const {
   canViewerSeeUser,
   buildVisibilityPredicate,
 } = require("../utils/visibility");
+const { canEditPost, canViewPost } = require("../utils/authz");
 
 const {
   sharedUploadAndPostLimiter,
@@ -1129,7 +1130,7 @@ module.exports = (pool, options = {}) => {
       if (result.rowCount === 0) {
         // Detailed error analysis
         const existResult = await pool.query(
-          "SELECT user_id, creator_id, is_deleted FROM posts WHERE id = $1 LIMIT 1", 
+          "SELECT user_id, creator_id, is_deleted, is_private FROM posts WHERE id = $1 LIMIT 1", 
           [postId]
         );
         
@@ -1148,8 +1149,14 @@ module.exports = (pool, options = {}) => {
           });
         }
         
-        const ownerId = post.user_id || post.creator_id;
-        if (String(ownerId) !== String(userId)) {
+        if (!canEditPost(req, post)) {
+          if (post.is_private) {
+            return res.status(404).json({ success: false, error: "Post not found" });
+          }
+          const vis = await canViewPost(pool, req, postId);
+          if (!vis.allowed) {
+            return res.status(404).json({ success: false, error: "Post not found" });
+          }
           return res.status(403).json({ 
             success: false, 
             error: "Forbidden: You do not have permission to modify this post's privacy settings" 
@@ -1220,13 +1227,20 @@ module.exports = (pool, options = {}) => {
       );
 
       if (result.rowCount === 0) {
-        const existResult = await pool.query("SELECT user_id, creator_id FROM posts WHERE id = $1 AND is_deleted = false", [postId]);
+        const existResult = await pool.query("SELECT user_id, creator_id, is_private FROM posts WHERE id = $1 AND is_deleted = false", [postId]);
         if (existResult.rowCount === 0) {
           return res.status(404).json({ success: false, error: "Post not found" });
         }
         
-        const ownerId = existResult.rows[0].user_id || existResult.rows[0].creator_id;
-        if (String(ownerId) !== String(userId)) {
+        const post = existResult.rows[0];
+        if (!canEditPost(req, post)) {
+          if (post.is_private) {
+            return res.status(404).json({ success: false, error: "Post not found" });
+          }
+          const vis = await canViewPost(pool, req, postId);
+          if (!vis.allowed) {
+            return res.status(404).json({ success: false, error: "Post not found" });
+          }
           return res.status(403).json({ success: false, error: "Forbidden: You do not own this post" });
         }
         
