@@ -4,7 +4,15 @@ import { FeedCreatorHeader } from './FeedCreatorHeader';
 import { PostActions } from './PostActions';
 import { PostInfo } from './PostInfo';
 import { motion, AnimatePresence } from 'framer-motion';
-import { resolveImage, resolveMediaUrl, isMediaFailed, markMediaFailed } from '../../utils/mediaUrl';
+import {
+  resolveImage,
+  resolveMediaUrl,
+  isMediaFailed,
+  markMediaFailed,
+  clearMediaFailed,
+  isSignedMediaUrlExpired,
+  refreshPostMediaUrl,
+} from '../../utils/mediaUrl';
 import { getPostThumbSources } from '../../utils/media';
 import { MediaThumb } from '../common/MediaThumb';
 import { useSettings } from '../../context/SettingsContext';
@@ -222,8 +230,52 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   }, []);
 
+  const [refreshedMedia, setRefreshedMedia] = useState(null);
+  const retriedRefreshRef = useRef(false);
+  const isMountedRef = useRef(true);
+
   useEffect(() => {
-    const broken = !videoUrl || isMediaFailed(videoUrl);
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    retriedRefreshRef.current = false;
+    setRefreshedMedia(null);
+  }, [post.id, videoUrl]);
+
+  const rawVideoCandidate = refreshedMedia?.videoUrl || videoUrl;
+  const activeVideoUrl = resolveMediaUrl(rawVideoCandidate, { allowExpired: false }) || (
+    isSignedMediaUrlExpired(rawVideoCandidate) ? null : rawVideoCandidate
+  );
+  const activeThumbnailUrl = refreshedMedia?.thumbnailUrl || thumbnailUrl;
+
+  const attemptPostRefresh = useCallback(
+    (failedUrl) => {
+      if (!post?.id || retriedRefreshRef.current) return;
+      retriedRefreshRef.current = true;
+      refreshPostMediaUrl(post.id).then((fresh) => {
+        if (!isMountedRef.current || !fresh?.videoUrl) return;
+        if (fresh.videoUrl !== failedUrl) {
+          clearMediaFailed(fresh.videoUrl);
+          if (fresh.thumbnailUrl) clearMediaFailed(fresh.thumbnailUrl);
+          setRefreshedMedia(fresh);
+          setVideoError(false);
+          setVideoReady(false);
+        }
+      });
+    },
+    [post?.id]
+  );
+
+  useEffect(() => {
+    const unchecked = resolveMediaUrl(rawVideoCandidate);
+    if (unchecked && isSignedMediaUrlExpired(unchecked)) {
+      attemptPostRefresh(unchecked);
+    }
+    const broken = !activeVideoUrl || isMediaFailed(activeVideoUrl);
     setVideoError(broken);
     setVideoReady(broken);
     setNaturalSize(null);
@@ -231,7 +283,7 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
       setIsPlaying(false);
       setIsBuffering(false);
     }
-  }, [post.id, videoUrl]);
+  }, [post.id, activeVideoUrl, rawVideoCandidate, attemptPostRefresh]);
 
   const handleLoadedMetadata = useCallback(() => {
     if (videoRef.current) {
@@ -245,12 +297,13 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
   }, []);
 
   const handleVideoError = useCallback(() => {
-    if (videoUrl) markMediaFailed(videoUrl);
+    if (activeVideoUrl) markMediaFailed(activeVideoUrl);
     setVideoError(true);
     setVideoReady(true);
     setIsPlaying(false);
     setIsBuffering(false);
-  }, [videoUrl]);
+    attemptPostRefresh(activeVideoUrl);
+  }, [activeVideoUrl, attemptPostRefresh]);
 
   return (
     <div 
@@ -303,9 +356,9 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
         role="button"
         aria-label={`View video post by ${post.creator?.displayName || 'user'}`}
       >
-        {!videoError && videoUrl ? (
+        {!videoError && activeVideoUrl ? (
           <>
-            {!videoReady && !dataSaverMode && !thumbnailUrl && (
+            {!videoReady && !dataSaverMode && !activeThumbnailUrl && (
               <div
                 className="absolute inset-0 bg-[var(--bg-secondary)] animate-pulse pointer-events-none"
                 aria-label="Loading video"
@@ -313,8 +366,8 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             )}
             <video
               ref={videoRef}
-              src={videoUrl}
-              poster={!videoReady && thumbnailUrl && !isMediaFailed(thumbnailUrl) ? thumbnailUrl : undefined}
+              src={activeVideoUrl}
+              poster={!videoReady && activeThumbnailUrl && !isMediaFailed(activeThumbnailUrl) ? activeThumbnailUrl : undefined}
               preload={dataSaverMode ? "none" : "metadata"}
               playsInline
               width={400}
@@ -347,8 +400,9 @@ export const VideoPost = ({ post, isActive, index, interactionProps }) => {
             {(rawThumbSrc || thumbFallbackSrc) ? (
               <div className="pointer-events-none absolute inset-0 overflow-hidden opacity-35">
                 <MediaThumb
+                  postId={post.id}
                   kind="post"
-                  src={rawThumbSrc}
+                  src={activeThumbnailUrl || rawThumbSrc}
                   fallbackSrc={thumbFallbackSrc}
                   videoSrc={null}
                   alt=""

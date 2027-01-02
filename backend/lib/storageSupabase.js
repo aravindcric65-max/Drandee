@@ -751,6 +751,8 @@ if (!client) {
     deleteAsset,
     assetExists,
     exists: assetExists,
+    getPublicUrl: resolvePublicUrl,
+    getSignedUrl: async (objectKey, opts = {}) => signStorageObject({ objectKey, bucket, ...opts }),
     runDiagnostics,
   };
 }
@@ -1121,6 +1123,53 @@ async function runStorageDoctor(options = {}) {
   return diag;
 }
 
+async function signStorageObject({
+  objectKey,
+  expiresInSec = 3600,
+  bucket,
+  origin,
+  key,
+  fetchImpl = global.fetch,
+} = {}) {
+  if (!objectKey || typeof objectKey !== 'string') {
+    throw new Error('signStorageObject requires objectKey');
+  }
+  const cleanKey = objectKey.replace(/^\/+/, '');
+  const resolved = !origin || !key || !bucket ? resolveStorageConfig() : null;
+  const targetOrigin = (origin || resolved?.origin || '').replace(/\/+$/, '');
+  const targetKey = key || resolved?.key || '';
+  const targetBucket = bucket || resolved?.bucket || DEFAULT_BUCKET;
+  if (!targetOrigin || !targetKey || !targetBucket) {
+    throw new Error('Supabase storage is not configured for signed URL generation');
+  }
+  const safeExpiresIn = Math.max(3600, Number(expiresInSec) || 3600);
+  const encodedPath = cleanKey.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+  const endpoint = `${targetOrigin}/storage/v1/object/sign/${encodeURIComponent(targetBucket)}/${encodedPath}`;
+  const res = await fetchImpl(endpoint, {
+    method: 'POST',
+    headers: {
+      apikey: targetKey,
+      Authorization: `Bearer ${targetKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ expiresIn: safeExpiresIn }),
+  });
+  if (!res.ok) {
+    const bodyText = await res.text().catch(() => '');
+    throw new Error(`Signed URL generation failed (${res.status}): ${bodyText.slice(0, 160)}`);
+  }
+  const data = await res.json();
+  const signedPath = data?.signedURL || data?.signedUrl || '';
+  if (!signedPath) {
+    throw new Error('Supabase sign endpoint did not return signedURL');
+  }
+  if (/^https?:\/\//i.test(signedPath)) return signedPath;
+  const normalizedPath = signedPath.startsWith('/storage/v1')
+    ? signedPath
+    : `/storage/v1${signedPath.startsWith('/') ? '' : '/'}${signedPath}`;
+  return `${targetOrigin}${normalizedPath}`;
+}
+
 const runStartupStorageCheck = runStorageDoctor;
 
 module.exports = {
@@ -1129,6 +1178,7 @@ module.exports = {
   mapPutFailureReason,
   runRawHttpProbe,
   createSupabaseStorageAdapter,
+  signStorageObject,
   validateSupabaseConfig,
   cleanEnvString,
   formatKeyPrefix,

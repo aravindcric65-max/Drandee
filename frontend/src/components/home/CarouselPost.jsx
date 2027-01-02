@@ -118,6 +118,7 @@ export const CarouselPost = ({ post, isActive, index, interactionProps }) => {
                 aria-label={`Slide ${idx + 1}`}
               >
                 <SafeImage
+                  postId={post.id}
                   src={typeof img === 'string' ? img : (img?.url || img?.imageUrl)}
                   alt={img?.alt || `Post image ${idx + 1}`}
                   width={400}

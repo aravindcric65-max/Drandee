@@ -1,12 +1,50 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { getRank } from "../utils/rankSystem";
 import { useNavigate } from "react-router-dom";
 import { getBadge } from "../utils/badgeSystem";
-import { resolveMediaUrl, isMediaFailed, markMediaFailed } from "../utils/mediaUrl";
+import {
+  resolveMediaUrl,
+  isMediaFailed,
+  markMediaFailed,
+  clearMediaFailed,
+  isSignedMediaUrlExpired,
+  refreshPostMediaUrl,
+} from "../utils/mediaUrl";
 
 const FeedCard = ({ post, allPosts = [], onRespect }) => {
-  const resolvedVideoUrl = useMemo(() => resolveMediaUrl(post.videoUrl), [post.videoUrl]);
+  const [refreshedVideoUrl, setRefreshedVideoUrl] = useState(null);
+  const retriedRefreshRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    retriedRefreshRef.current = false;
+    setRefreshedVideoUrl(null);
+  }, [post?.id, post?.videoUrl]);
+
+  const rawVideoInput = refreshedVideoUrl || post?.videoUrl;
+  const resolvedVideoUrl = useMemo(() => resolveMediaUrl(rawVideoInput, { allowExpired: false }), [rawVideoInput]);
   const [videoFailed, setVideoFailed] = useState(() => !resolvedVideoUrl || isMediaFailed(resolvedVideoUrl));
+
+  useEffect(() => {
+    const unchecked = resolveMediaUrl(rawVideoInput);
+    if (unchecked && isSignedMediaUrlExpired(unchecked) && post?.id && !retriedRefreshRef.current) {
+      retriedRefreshRef.current = true;
+      refreshPostMediaUrl(post.id).then((fresh) => {
+        if (!isMountedRef.current || !fresh?.videoUrl || fresh.videoUrl === unchecked) return;
+        clearMediaFailed(fresh.videoUrl);
+        setRefreshedVideoUrl(fresh.videoUrl);
+        setVideoFailed(false);
+      });
+    }
+    setVideoFailed(!resolvedVideoUrl || isMediaFailed(resolvedVideoUrl));
+  }, [post?.id, resolvedVideoUrl, rawVideoInput]);
   const [showEffect, setShowEffect] = useState(false);
   const [respected, setRespected] = useState(false);
 
@@ -52,6 +90,15 @@ const FeedCard = ({ post, allPosts = [], onRespect }) => {
           onError={() => {
             if (resolvedVideoUrl) markMediaFailed(resolvedVideoUrl);
             setVideoFailed(true);
+            if (post?.id && !retriedRefreshRef.current) {
+              retriedRefreshRef.current = true;
+              refreshPostMediaUrl(post.id).then((fresh) => {
+                if (!isMountedRef.current || !fresh?.videoUrl || fresh.videoUrl === resolvedVideoUrl) return;
+                clearMediaFailed(fresh.videoUrl);
+                setRefreshedVideoUrl(fresh.videoUrl);
+                setVideoFailed(false);
+              });
+            }
           }}
           onTimeUpdate={(e) => {
             if (post?.endTime && e.target.currentTime >= post.endTime) {
