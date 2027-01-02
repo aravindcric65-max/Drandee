@@ -77,11 +77,11 @@ window.fetch = async (...args) => {
 
   // Determine whether this request targets the Drandee backend.
   // Matches: relative paths (/api/...), localhost dev URLs, same-host requests,
-  // AND absolute requests to the configured API origin when REACT_APP_API_URL is set
+  // AND absolute requests to the configured API origin when VITE_API_URL is set
   // (e.g. https://drandee.onrender.com when the env var is set in Vercel dashboard).
   const configuredApiOrigin = (() => {
     try {
-      const raw = process.env.REACT_APP_API_URL;
+      const raw = import.meta.env.VITE_API_URL;
       if (!raw) return null;
       return new URL(raw).origin;
     } catch {

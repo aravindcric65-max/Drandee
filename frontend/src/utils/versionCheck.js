@@ -1,10 +1,10 @@
 const CHECK_INTERVAL_MS = 15 * 60 * 1000;
-const MAIN_BUNDLE_REGEX = /\/static\/js\/(main\.[^"'?#\s]+\.js)/;
+const MAIN_BUNDLE_REGEX = /\/(?:static\/js|assets)\/((?:main|index)[.-][^"'?#\s]+\.js)/;
 const RELOAD_GUARD_KEY = 'drandee_version_reloaded_to';
 
 let reloadTriggered = false;
 
-/** Extract `/static/js/main.<hash>.js` filename (returns `main.<hash>.js` or null). */
+/** Extract main entry bundle filename from `/assets/index-<hash>.js` or legacy `/static/js/main.<hash>.js`. */
 export function extractMainBundleFilename(source) {
   if (!source) return null;
   const match = String(source).match(MAIN_BUNDLE_REGEX);
@@ -33,7 +33,9 @@ export function getRunningBundleFilename() {
     }
     if (INITIAL_SCRIPT_BUNDLE) return INITIAL_SCRIPT_BUNDLE;
     if (typeof document === 'undefined') return null;
-    const direct = document.querySelector('script[src*="/static/js/main."]');
+    const direct =
+      document.querySelector('script[type="module"][src*="/assets/index-"]') ||
+      document.querySelector('script[src*="/static/js/main."]');
     if (direct) {
       const parsed = extractMainBundleFilename(direct.getAttribute('src') || direct.src);
       if (parsed) return parsed;

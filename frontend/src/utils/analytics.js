@@ -7,7 +7,7 @@
  * • No user IDs, emails, usernames, post IDs, search terms or tokens sent.
  * • Respects navigator.globalPrivacyControl and navigator.doNotTrack.
  * • Only fires on window.location.hostname === 'drandee.in'.
- * • Reads measurement ID from REACT_APP_GA_MEASUREMENT_ID; absent = no-op.
+ * • Reads measurement ID from VITE_GA_MEASUREMENT_ID; absent = no-op.
  * • consent/default is set before the config call (GA4 consent mode v2).
  */
 
@@ -16,8 +16,8 @@ const DEFAULT_PROD_MEASUREMENT_ID = 'G-7S2NKJGRNH';
 let _envMeasurementId;
 let _envNodeEnv;
 try {
-  _envMeasurementId = process.env.REACT_APP_GA_MEASUREMENT_ID;
-  _envNodeEnv = process.env.NODE_ENV;
+  _envMeasurementId = import.meta.env.VITE_GA_MEASUREMENT_ID;
+  _envNodeEnv = import.meta.env.MODE;
 } catch (_) {}
 
 const MEASUREMENT_ID = _envMeasurementId !== undefined

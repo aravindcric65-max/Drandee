@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { SlashIcon, MuteIcon, FlagIcon, ShieldIcon, DownloadIcon, BookmarkIcon } from './ReelsIcons';
 import { resolveMediaUrl } from '../../utils/mediaUrl';
 
-const API_BASE = (process.env.REACT_APP_API_URL || "").replace(/\/$/, "") + "/api";
+const API_BASE = (import.meta.env.VITE_API_URL || "").replace(/\/$/, "") + "/api";
 const REPORT_REASONS = [
   { id: 'inappropriate', label: 'Inappropriate content',  emoji: '🚫' },
   { id: 'harassment',    label: 'Harassment or bullying', emoji: '😡' },

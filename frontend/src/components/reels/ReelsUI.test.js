@@ -58,7 +58,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(parseInt(btn.style.minWidth, 10)).toBeGreaterThanOrEqual(48);
       expect(parseInt(btn.style.minHeight, 10)).toBeGreaterThanOrEqual(48);
       expect(btn.style.gap).toBe('2px');
-      expect(btn.style.background).toBe('transparent');
+      expect(['transparent', 'none transparent']).toContain(btn.style.background);
       expect(btn.style.backgroundImage).toBe('none');
       expect(btn.style.boxShadow).toBe('none');
       expect(['0', '0px', '']).toContain(btn.style.borderRadius);
@@ -97,7 +97,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(circle).not.toHaveClass('reels-flat-circle');
       expect(circle.style.width).toBe('30px');
       expect(circle.style.height).toBe('30px');
-      expect(circle.style.background).toBe('transparent');
+      expect(['transparent', 'none transparent']).toContain(circle.style.background);
       expect(circle.style.backgroundColor).toBe('transparent');
       expect(circle.style.backgroundImage).toBe('none');
       expect(circle.style.boxShadow).toBe('none');
@@ -158,7 +158,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     expect(respectSvg).toHaveAttribute('fill', '#FF073A');
     const respectCircle = within(respectBtn).getByTestId('reel-action-circle');
     expect(respectCircle.style.color).toBe('rgb(255, 7, 58)');
-    expect(respectCircle.style.background).toBe('transparent');
+    expect(['transparent', 'none transparent']).toContain(respectCircle.style.background);
     expect(respectCircle.style.filter).toContain('rgba(255, 7, 58, 0.55)');
     expect(respectCircle.style.boxShadow).toBe('none');
     expect(screen.getByText('13').style.color).toBe('rgb(255, 255, 255)');
@@ -166,7 +166,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
     const savedBtn = screen.getByRole('button', { name: 'Remove from saved' });
     expect(within(savedBtn).getByTestId('reel-action-svg')).toHaveAttribute('fill', '#FF073A');
     expect(within(savedBtn).getByTestId('reel-action-circle').style.color).toBe('rgb(255, 7, 58)');
-    expect(within(savedBtn).getByTestId('reel-action-circle').style.background).toBe('transparent');
+    expect(['transparent', 'none transparent']).toContain(within(savedBtn).getByTestId('reel-action-circle').style.background);
 
     // Comment and Share stay #FFFFFF even when panels are open; More and Audio stay #FFFFFF
     const commentBtn = screen.getByRole('button', { name: 'Comment' });
@@ -387,7 +387,7 @@ describe('Item 4: Clean full-screen Reels UI', () => {
       expect(muteBtn).toHaveAttribute('aria-label', 'Mute');
       expect(parseInt(muteBtn.style.minWidth, 10)).toBeGreaterThanOrEqual(44);
       expect(parseInt(muteBtn.style.minHeight, 10)).toBeGreaterThanOrEqual(44);
-      expect(muteBtn.style.background).toBe('transparent');
+      expect(['transparent', 'none transparent']).toContain(muteBtn.style.background);
       expect(muteBtn.style.color).toBe('rgb(255, 255, 255)');
       expect(muteBtn.style.opacity).toBe('0');
       expect(muteBtn.style.pointerEvents).toBe('none');

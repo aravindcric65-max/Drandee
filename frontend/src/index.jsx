@@ -9,7 +9,7 @@ import reportWebVitals from './reportWebVitals';
 import { isProductionHost } from './config/seo';
 
 // Suppress verbose console output in production builds
-if (process.env.NODE_ENV === 'production') {
+if (import.meta.env.PROD) {
   console.log = () => {};
   console.debug = () => {};
 }

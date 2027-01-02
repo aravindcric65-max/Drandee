@@ -36,6 +36,7 @@ function resolveDeployLastmodIso() {
   const candidateFiles = [
     __filename,
     path.join(__dirname, '../../frontend/build/index.html'),
+    path.join(__dirname, '../../frontend/index.html'),
     path.join(__dirname, '../../frontend/public/index.html'),
     path.join(__dirname, '../../frontend/src/pages/CreatorsInfo.jsx'),
   ];
@@ -327,8 +328,9 @@ function formatIsoDuration(seconds, durationMs) {
 }
 
 function replaceMetaContent(html, attrName, attrValue, newContent) {
-  const pattern = new RegExp(`(<meta\\s+[^>]*${attrName}=["']${attrValue}["'][^>]*\\scontent=["'])([^"']*)(["'])`, 'gi');
-  return html.replace(pattern, `$1${newContent}$3`);
+  const safeVal = String(attrValue || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`<meta\\s+[^>]*${attrName}=["']${safeVal}["'][^>]*\\scontent=["'][^"']*["'][^>]*\\/?>`, 'gi');
+  return html.replace(pattern, `<meta ${attrName}="${attrValue}" content="${newContent}" />`);
 }
 
 function getSupabasePreconnectOrigin() {
@@ -399,6 +401,9 @@ function buildSiteWideJsonLd(baseUrl) {
 
 function loadTemplateHtml() {
   let indexPath = path.join(__dirname, '../../frontend/build/index.html');
+  if (!fs.existsSync(indexPath)) {
+    indexPath = path.join(__dirname, '../../frontend/index.html');
+  }
   if (!fs.existsSync(indexPath)) {
     indexPath = path.join(__dirname, '../../frontend/public/index.html');
   }

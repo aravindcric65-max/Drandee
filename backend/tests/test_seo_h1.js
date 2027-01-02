@@ -81,10 +81,10 @@ function assertSingleSafeH1(html, label) {
     }
   }
 
-  // 1. Static frontend/public/index.html check
-  await test('public/index.html has exactly one sr-only <h1> inside #root (<=150 chars)', () => {
-    const indexHtml = fs.readFileSync(path.join(__dirname, '../../frontend/public/index.html'), 'utf8');
-    const { plain } = assertSingleSafeH1(indexHtml, 'public/index.html');
+  // 1. Static frontend/index.html check
+  await test('frontend/index.html has exactly one sr-only <h1> inside #root (<=150 chars)', () => {
+    const indexHtml = fs.readFileSync(path.join(__dirname, '../../frontend/index.html'), 'utf8');
+    const { plain } = assertSingleSafeH1(indexHtml, 'frontend/index.html');
     assert.strictEqual(plain, 'Discover Talent. Not Just Followers.');
     assert.ok(indexHtml.includes('<div id="root"><h1 '));
   });

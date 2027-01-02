@@ -46,13 +46,13 @@ html[data-theme="light"] #brand-splash .brand-splash-chip{background:var(--logo-
     />
     <meta name="robots" content="index, follow" />
 
-    <link rel="canonical" href="%REACT_APP_SITE_URL%/" />
-    <link rel="shortcut icon" href="%PUBLIC_URL%/favicon.ico?v=4" />
-    <link rel="icon" type="image/png" sizes="32x32" href="%PUBLIC_URL%/favicon-32.png?v=4" />
-    <link rel="icon" type="image/png" sizes="16x16" href="%PUBLIC_URL%/favicon-16.png?v=4" />
-    <link rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/favicon.svg?v=4" />
-    <link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png?v=4" />
-    <link rel="manifest" href="%PUBLIC_URL%/manifest.json?v=4" />
+    <link rel="canonical" href="%VITE_SITE_URL%/" />
+    <link rel="shortcut icon" href="/favicon.ico?v=4" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=4" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png?v=4" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=4" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=4" />
+    <link rel="manifest" href="/manifest.json?v=4" />
 
     <!-- Open Graph -->
     <meta property="og:title" content="Drandee — Discover Talented Creators, Not Just Followers" />
@@ -60,12 +60,12 @@ html[data-theme="light"] #brand-splash .brand-splash-chip{background:var(--logo-
       property="og:description"
       content="Drandee is a creator discovery platform where talent, originality and community value matter more than follower count."
     />
-    <meta property="og:image" content="%REACT_APP_SITE_URL%/og-image.png?v=3" />
+    <meta property="og:image" content="%VITE_SITE_URL%/og-image.png?v=3" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="Drandee logo with tagline Discover Talent. Not Just Followers." />
     <meta property="og:image:type" content="image/png" />
-    <meta property="og:url" content="%REACT_APP_SITE_URL%/" />
+    <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Drandee" />
 
@@ -76,7 +76,7 @@ html[data-theme="light"] #brand-splash .brand-splash-chip{background:var(--logo-
       name="twitter:description"
       content="Drandee is a creator discovery platform where talent, originality and community value matter more than follower count."
     />
-    <meta name="twitter:image" content="%REACT_APP_SITE_URL%/og-image.png?v=3" />
+    <meta name="twitter:image" content="%VITE_SITE_URL%/og-image.png?v=3" />
     <meta name="twitter:image:alt" content="Drandee logo with tagline Discover Talent. Not Just Followers." />
     <meta name="twitter:site" content="@drandeeapp" />
 
@@ -84,7 +84,7 @@ html[data-theme="light"] #brand-splash .brand-splash-chip{background:var(--logo-
     <!--
       GA4: gtag.js is NOT loaded here.
       analytics.js injects it dynamically only when ALL of:
-        1. Measurement ID is configured (REACT_APP_GA_MEASUREMENT_ID or prod default G-7S2NKJGRNH)
+        1. Measurement ID is configured (VITE_GA_MEASUREMENT_ID or prod default G-7S2NKJGRNH)
         2. window.location.hostname === 'drandee.in'
         3. navigator.globalPrivacyControl !== true
         4. navigator.doNotTrack !== '1'
@@ -98,8 +98,8 @@ html[data-theme="light"] #brand-splash .brand-splash-chip{background:var(--logo-
         "@context": "https://schema.org",
         "@type": "Organization",
         "name": "Drandee",
-        "url": "%REACT_APP_SITE_URL%/",
-        "logo": "%REACT_APP_SITE_URL%/logo192.png?v=3"
+        "url": "%VITE_SITE_URL%/",
+        "logo": "%VITE_SITE_URL%/logo192.png?v=3"
       }
     </script>
     <script type="application/ld+json">
@@ -107,7 +107,7 @@ html[data-theme="light"] #brand-splash .brand-splash-chip{background:var(--logo-
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "Drandee",
-        "url": "%REACT_APP_SITE_URL%/",
+        "url": "%VITE_SITE_URL%/",
         "description": "Drandee is a creator discovery platform where talent, originality and community value matter more than follower count."
       }
     </script>
@@ -121,5 +121,6 @@ html[data-theme="light"] #brand-splash .brand-splash-chip{background:var(--logo-
     </div>
     <script>setTimeout(function(){var s=document.getElementById('brand-splash');if(s&&!s.dataset.reactMounted){s.classList.add('brand-splash-hide');setTimeout(function(){if(s.parentNode)s.parentNode.removeChild(s);},300);}},6000);</script>
     <div id="root"><h1 style="position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">Discover Talent. Not Just Followers.</h1></div>
+    <script type="module" src="/src/index.jsx"></script>
   </body>
 </html>

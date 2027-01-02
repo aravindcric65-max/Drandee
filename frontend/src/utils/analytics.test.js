@@ -1,7 +1,7 @@
 /**
  * analytics.test.js — Unit tests for GA4 analytics helper
  *
- * Run: pushd C:\dev\Drandee\frontend && npx react-scripts test --watchAll=false --testPathPattern=analytics.test --env=jsdom
+ * Run: pushd C:\dev\Drandee\frontend && npx jest src/utils/analytics.test.js --env=jsdom
  * Or:  node --experimental-vm-modules node_modules/.bin/jest src/utils/analytics.test.js
  *
  * Tests:
@@ -57,22 +57,29 @@ function loadAnalytics() {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function setupProdHost() {
+function setTestLocation(loc) {
+  if (typeof globalThis.__drandeeTestSetLocation === 'function') {
+    globalThis.__drandeeTestSetLocation(loc);
+    return;
+  }
   delete window.location;
-  window.location = { hostname: 'drandee.in' };
+  window.location = loc;
+}
+
+function setupProdHost() {
+  setTestLocation({ hostname: 'drandee.in' });
 }
 
 function setupLocalhostHost() {
-  delete window.location;
-  window.location = { hostname: 'localhost' };
+  setTestLocation({ hostname: 'localhost' });
 }
 
 function setupEnv(id = 'G-TESTID') {
-  process.env.REACT_APP_GA_MEASUREMENT_ID = id;
+  process.env.VITE_GA_MEASUREMENT_ID = id;
 }
 
 function clearEnv() {
-  delete process.env.REACT_APP_GA_MEASUREMENT_ID;
+  delete process.env.VITE_GA_MEASUREMENT_ID;
 }
 
 // ── AppRoutes page_view deduplication & StrictMode ───────────────────────────
@@ -98,8 +105,7 @@ describe('AppRoutes page_view deduplication', () => {
   beforeEach(() => {
     prevActEnv = global.IS_REACT_ACT_ENVIRONMENT;
     global.IS_REACT_ACT_ENVIRONMENT = true;
-    delete window.location;
-    window.location = { hostname: 'drandee.in', pathname: '/about' };
+    setTestLocation({ hostname: 'drandee.in', pathname: '/about' });
     setupEnv();
     window.dataLayer = [];
     window.gtag = jest.fn((...args) => { window.dataLayer.push(args); });
@@ -234,8 +240,7 @@ describe('AnalyticsConsentBanner & PrivacyControls UI', () => {
     Object.defineProperty(navigator, 'doNotTrack', { value: 'unspecified', configurable: true });
     Object.defineProperty(navigator, 'globalPrivacyControl', { value: false, configurable: true });
     window.localStorage.clear();
-    delete window.location;
-    window.location = { hostname: 'drandee.in', pathname: '/feed' };
+    setTestLocation({ hostname: 'drandee.in', pathname: '/feed' });
     window.dataLayer = [];
     window.gtag = jest.fn((...args) => { window.dataLayer.push(args); });
     document.querySelectorAll('script[src*="googletagmanager"]').forEach((s) => s.remove());
@@ -697,7 +702,7 @@ describe('consent withdrawal', () => {
 
 // ── Missing env var → no-op ───────────────────────────────────────────────────
 
-describe('missing REACT_APP_GA_MEASUREMENT_ID', () => {
+describe('missing VITE_GA_MEASUREMENT_ID', () => {
   let trackEvent, setAnalyticsConsent;
   beforeEach(() => {
     setupProdHost();
@@ -756,8 +761,7 @@ describe('follow_creator event (structural)', () => {
 describe('consent granted late', () => {
   let setAnalyticsConsent;
   beforeEach(() => {
-    delete window.location;
-    window.location = { hostname: 'drandee.in', pathname: '/search', search: '?q=secret' };
+    setTestLocation({ hostname: 'drandee.in', pathname: '/search', search: '?q=secret' });
     setupEnv();
     window.dataLayer = [];
     window.gtag = jest.fn((...args) => { window.dataLayer.push(args); });
