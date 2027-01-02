@@ -133,6 +133,7 @@ export function SearchPage() {
     nextCursor: null,
     didYouMean: null,
     tabNote: null,
+    switchedTab: null,
   });
   const [resultsLoading, setResultsLoading] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -144,6 +145,9 @@ export function SearchPage() {
   const suggestAbortRef = useRef(null);
   const resultsAbortRef = useRef(null);
   const restoredScrollRef = useRef('');
+  const searchParamsRef = useRef(searchParams);
+  searchParamsRef.current = searchParams;
+  const skipAutoSwitchFetchRef = useRef(null);
 
   const activeFilterCount =
     (urlSort !== 'relevance' ? 1 : 0) + urlDateList.length + urlDurationList.length;
@@ -296,8 +300,9 @@ export function SearchPage() {
         if (controller.signal.aborted) return;
 
         if (data?.switchedTab && data?.tab && data.tab !== tab) {
-          const synced = new URLSearchParams(searchParams);
+          const synced = new URLSearchParams(searchParamsRef.current);
           synced.set('tab', data.tab);
+          skipAutoSwitchFetchRef.current = `${trimmed}|${data.tab}|${sort || 'relevance'}|${date || 'any'}|${duration || 'any'}`;
           setSearchParams(synced, { replace: true });
         }
 
@@ -315,6 +320,7 @@ export function SearchPage() {
               nextCursor: data?.nextCursor || null,
               didYouMean: data?.didYouMean || null,
               tabNote: data?.tabNote || null,
+              switchedTab: data?.switchedTab && data?.tab ? data.tab : null,
             };
           }
           const seenPosts = new Set(prev.posts.map((p) => String(p.id)));
@@ -331,6 +337,7 @@ export function SearchPage() {
             nextCursor: data?.nextCursor || null,
             didYouMean: prev.didYouMean || data?.didYouMean || null,
             tabNote: data?.tabNote || prev.tabNote || null,
+            switchedTab: prev.switchedTab || null,
           };
         });
       } catch (err) {
@@ -345,10 +352,15 @@ export function SearchPage() {
         }
       }
     },
-    [searchParams, setSearchParams]
+    [setSearchParams]
   );
 
   useEffect(() => {
+    const sig = `${urlQ.trim()}|${urlTab || 'all'}|${urlSort || 'relevance'}|${urlDateParam || 'any'}|${urlDurationParam || 'any'}`;
+    if (skipAutoSwitchFetchRef.current === sig) {
+      skipAutoSwitchFetchRef.current = null;
+      return;
+    }
     fetchSearchResults({
       q: urlQ,
       tab: urlTab,
@@ -518,17 +530,18 @@ export function SearchPage() {
   const matchingSavedEntry = useMemo(() => {
     const trimmed = urlQ.trim().toLowerCase();
     if (!trimmed) return null;
+    const effectiveTab = results.switchedTab || urlTab;
     return savedItems.find((s) => {
       const sq = s?.query || {};
       return (
         String(sq.q || '').trim().toLowerCase() === trimmed &&
-        (sq.tab || 'all') === urlTab &&
+        (sq.tab || 'all') === effectiveTab &&
         (sq.sort || 'relevance') === urlSort &&
         (sq.date || 'any') === urlDateParam &&
         (sq.duration || 'any') === urlDurationParam
       );
     }) || null;
-  }, [savedItems, urlDateParam, urlDurationParam, urlQ, urlSort, urlTab]);
+  }, [results.switchedTab, savedItems, urlDateParam, urlDurationParam, urlQ, urlSort, urlTab]);
 
   const handleToggleSaveSearch = useCallback(async () => {
     if (!isAuthenticated) {
@@ -542,12 +555,13 @@ export function SearchPage() {
       return;
     }
     try {
+      const effectiveTab = results.switchedTab || urlTab;
       const res = await fetch('/api/search/saved', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           q: urlQ.trim(),
-          tab: urlTab,
+          tab: effectiveTab,
           sort: urlSort,
           date: urlDateParam,
           duration: urlDurationParam,
@@ -562,7 +576,7 @@ export function SearchPage() {
     } catch {
       // ignore save error
     }
-  }, [isAuthenticated, matchingSavedEntry, navigate, urlDateParam, urlDurationParam, urlQ, urlSort, urlTab]);
+  }, [isAuthenticated, matchingSavedEntry, navigate, results.switchedTab, urlDateParam, urlDurationParam, urlQ, urlSort, urlTab]);
 
   const handleRestoreSaved = useCallback(
     (entry) => {
@@ -979,12 +993,13 @@ export function SearchPage() {
 
   const isCurrentTabEmpty = useMemo(() => {
     if (!hasActiveQuery || resultsLoading) return false;
-    if (urlTab === 'people') return results.people.length === 0;
-    if (urlTab === 'tags') return results.tags.length === 0;
-    if (urlTab === 'reels') return partitionedPosts.reels.length === 0;
-    if (urlTab === 'theatre') return partitionedPosts.theatre.length === 0;
-    if (urlTab === 'photos') return partitionedPosts.photos.length === 0;
-    if (urlTab === 'text') return partitionedPosts.textPosts.length === 0;
+    const effectiveTab = results.switchedTab || urlTab;
+    if (effectiveTab === 'people') return results.people.length === 0;
+    if (effectiveTab === 'tags') return results.tags.length === 0;
+    if (effectiveTab === 'reels') return partitionedPosts.reels.length === 0;
+    if (effectiveTab === 'theatre') return partitionedPosts.theatre.length === 0;
+    if (effectiveTab === 'photos') return partitionedPosts.photos.length === 0;
+    if (effectiveTab === 'text') return partitionedPosts.textPosts.length === 0;
     return results.posts.length === 0 && results.people.length === 0 && results.tags.length === 0;
   }, [hasActiveQuery, partitionedPosts, results, resultsLoading, urlTab]);
 
