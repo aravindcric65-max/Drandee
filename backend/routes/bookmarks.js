@@ -1,6 +1,7 @@
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const { formatPost } = require("../models/postModel");
+const { clampLimit, clampOffset, validateBody } = require("../utils/validateSchema");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -45,8 +46,8 @@ module.exports = (pool) => {
     try {
       const viewer = getViewerFromReq(req);
       const userId = viewer.userId;
-      const limit = Math.min(parseInt(req.query.limit) || 20, 100);
-      const offset = parseInt(req.query.offset) || 0;
+      const limit = clampLimit(req.query.limit, 20, 50);
+      const offset = clampOffset(req.query.offset);
       const collectionId = req.query.collection_id || null;
 
       if (!checkRateLimit(userId)) {
@@ -145,7 +146,11 @@ module.exports = (pool) => {
   /*
    * POST /api/bookmarks/collections - Create new collection
    */
-  router.post("/collections", authMiddleware, async (req, res) => {
+  router.post("/collections", authMiddleware, validateBody({
+    name: { type: 'string', min: 1, max: 80, required: true },
+    description: { type: 'string', max: 300, nullable: true },
+    isPrivate: { type: 'boolean', coerce: true },
+  }), async (req, res) => {
     try {
       const userId = req.auth.userId;
       const { name, description, isPrivate } = req.body;
@@ -171,7 +176,11 @@ module.exports = (pool) => {
   /*
    * PUT /api/bookmarks/collections/:id - Update collection
    */
-  router.put("/collections/:id", authMiddleware, async (req, res) => {
+  router.put("/collections/:id", authMiddleware, validateBody({
+    name: { type: 'string', min: 1, max: 80 },
+    description: { type: 'string', max: 300, nullable: true },
+    isPrivate: { type: 'boolean', coerce: true },
+  }), async (req, res) => {
     try {
       const userId = req.auth.userId;
       const collectionId = parseInt(req.params.id, 10);

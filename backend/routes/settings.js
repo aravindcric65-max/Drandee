@@ -7,6 +7,7 @@ const { normalizeUsername, validateUsername } = require("../utils/usernameRules"
 const { clearPublicCaches } = require("../utils/ttlCache");
 const { validatePasswordStrength } = require("../utils/passwordPolicy");
 const { clearRefreshCookie } = require("../middleware/sessionGuard");
+const { validateBody } = require("../utils/validateSchema");
 
 const ACCOUNT_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -401,8 +402,9 @@ module.exports = (pool) => {
           username: result.rows[0].username,
           email: result.rows[0].email,
           phone: result.rows[0].phone,
-          isBanned: result.rows[0].is_banned,
+          accountStatus: result.rows[0].account_status,
           isVerified: result.rows[0].is_verified,
+          emailVerified: result.rows[0].email_verified,
           createdAt: result.rows[0].created_at,
         },
       });
@@ -418,7 +420,11 @@ module.exports = (pool) => {
   /*
    * PUT /api/settings/account - Update account (email, phone)
    */
-  router.put("/account", authMiddleware, async (req, res) => {
+  router.put("/account", authMiddleware, validateBody({
+    email: { type: "email", nullable: true },
+    phone: { type: "string", max: 30, nullable: true },
+    currentPassword: { type: "string", max: 256, trim: false },
+  }), async (req, res) => {
     const client = await pool.connect();
 
     try {
@@ -520,8 +526,9 @@ module.exports = (pool) => {
           username: result.rows[0].username,
           email: result.rows[0].email,
           phone: result.rows[0].phone,
-          isBanned: result.rows[0].is_banned,
+          accountStatus: result.rows[0].account_status,
           isVerified: result.rows[0].is_verified,
+          emailVerified: result.rows[0].email_verified,
           createdAt: result.rows[0].created_at,
         },
       });
@@ -544,7 +551,10 @@ module.exports = (pool) => {
   /*
    * PUT /api/settings/password - Change password
    */
-  router.put("/password", authMiddleware, async (req, res) => {
+  router.put("/password", authMiddleware, validateBody({
+    currentPassword: { type: "string", min: 1, max: 256, trim: false, required: true },
+    newPassword: { type: "string", min: 1, max: 256, trim: false, required: true },
+  }), async (req, res) => {
     const client = await pool.connect();
 
     try {
@@ -820,7 +830,12 @@ module.exports = (pool) => {
   /*
    * PUT /api/settings/privacy - Update privacy settings
    */
-  router.put("/privacy", authMiddleware, async (req, res) => {
+  router.put("/privacy", authMiddleware, validateBody({
+    isPrivate: { type: "boolean" },
+    showActivityStatus: { type: "boolean" },
+    allowMentions: { type: "string", enum: ["everyone", "followers", "nobody", "none", "EVERYONE", "FOLLOWERS", "NOBODY", "NONE"] },
+    allowDms: { type: "string", enum: ["everyone", "followers", "nobody", "none", "EVERYONE", "FOLLOWERS", "NOBODY", "NONE"] },
+  }), async (req, res) => {
     applyPrivateNoStore(res);
     const client = await pool.connect();
     let txOpen = false;

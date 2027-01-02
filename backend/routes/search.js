@@ -14,6 +14,7 @@ const {
   parseSearchQueryOperators,
   resolveTabTypeConflict,
 } = require('../utils/searchOperators');
+const { validateBody, clampLimit, clampOffset } = require('../utils/validateSchema');
 
 const VALID_TABS = new Set(['all', 'reels', 'theatre', 'photos', 'text', 'people', 'tags']);
 const TAB_ALIASES = {
@@ -943,7 +944,15 @@ module.exports = (pool) => {
     }
   });
 
-  router.post('/saved', authMiddleware, async (req, res) => {
+  router.post('/saved', authMiddleware, validateBody({
+    q: { type: 'string', max: 200 },
+    label: { type: 'string', max: 80 },
+    tab: { type: 'string', max: 20 },
+    sort: { type: 'string', max: 20 },
+    date: { type: 'string', max: 40 },
+    duration: { type: 'string', max: 40 },
+    query: { type: 'object' },
+  }), async (req, res) => {
     applyPrivateNoStore(res);
     try {
       const viewer = getViewerFromReq(req);
@@ -987,7 +996,9 @@ module.exports = (pool) => {
     }
   });
 
-  router.patch('/saved/:id', authMiddleware, async (req, res) => {
+  router.patch('/saved/:id', authMiddleware, validateBody({
+    label: { type: 'string', min: 1, max: 80, required: true },
+  }), async (req, res) => {
     applyPrivateNoStore(res);
     try {
       const viewer = getViewerFromReq(req);
@@ -1254,8 +1265,8 @@ module.exports = (pool) => {
       const viewer = getViewerFromReq(req);
       const userId = viewer.userId;
       const query = sanitizeQuery(req.query.q);
-      const limit = Math.min(toPositiveInteger(req.query.limit) || 20, 100);
-      const offset = toPositiveInteger(req.query.offset) || 0;
+      const limit = clampLimit(req.query.limit, 20, 50);
+      const offset = clampOffset(req.query.offset);
       const type = req.query.type || 'all';
       const sortBy = req.query.sort || 'relevance';
 
@@ -1334,8 +1345,8 @@ module.exports = (pool) => {
       const viewer = getViewerFromReq(req);
       const userId = viewer.userId;
       const query = sanitizeQuery(req.query.q);
-      const limit = Math.min(toPositiveInteger(req.query.limit) || 20, 100);
-      const offset = toPositiveInteger(req.query.offset) || 0;
+      const limit = clampLimit(req.query.limit, 20, 50);
+      const offset = clampOffset(req.query.offset);
 
       if (!checkRateLimit(userId)) {
         return res.status(429).json({ success: false, error: 'Too many requests. Please slow down.' });

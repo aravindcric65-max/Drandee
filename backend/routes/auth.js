@@ -7,6 +7,7 @@ const rateLimit = require("express-rate-limit");
 const { getAuth } = require("../config/firebase");
 const authMiddleware = require("../middleware/auth");
 const { applyPrivateNoStore } = require("../utils/visibility");
+const { validateBody } = require("../utils/validateSchema");
 const {
   validatePasswordStrength,
   sha256Hex,
@@ -128,7 +129,12 @@ function getClientIp(req) {
  * POST /api/auth/register
  * Email/password registration with strong password & breach check + rotating refresh cookie
  */
-router.post("/register", loginLimiter, async (req, res) => {
+router.post("/register", loginLimiter, validateBody({
+  email: { type: "email", required: true },
+  password: { type: "string", min: 1, max: 256, trim: false, required: true },
+  name: { type: "string", max: 50, truncate: true },
+  username: { type: "string", max: 30, lowercase: true },
+}), async (req, res) => {
   applyPrivateNoStore(res);
   try {
     const pool = req.app.get("db");
@@ -197,7 +203,13 @@ router.post("/register", loginLimiter, async (req, res) => {
  * Credential login with 5/15m per-account+per-IP lockout, exponential backoff,
  * optional CAPTCHA threshold after 3 failures, TOTP verification, and rotating refresh cookie.
  */
-router.post("/login", loginLimiter, async (req, res) => {
+router.post("/login", loginLimiter, validateBody({
+  email: { type: "string", max: 254, lowercase: true },
+  username: { type: "string", max: 50, lowercase: true },
+  password: { type: "string", max: 256, trim: false, required: true },
+  totpCode: { type: "string", max: 12 },
+  captchaToken: { type: "string", max: 2048 },
+}), async (req, res) => {
   applyPrivateNoStore(res);
   try {
     const pool = req.app.get("db");
@@ -465,7 +477,9 @@ router.post("/logout", async (req, res) => {
  * POST /api/auth/password-reset/request
  * Always returns generic 200 (zero email enumeration). 15m single-use hashed token.
  */
-router.post("/password-reset/request", resetRequestLimiter, async (req, res) => {
+router.post("/password-reset/request", resetRequestLimiter, validateBody({
+  email: { type: "string", max: 254, lowercase: true },
+}), async (req, res) => {
   applyPrivateNoStore(res);
   const genericResponse = {
     success: true,
@@ -514,7 +528,10 @@ router.post("/password-reset/request", resetRequestLimiter, async (req, res) => 
  * POST /api/auth/password-reset/confirm
  * Consumes single-use token, enforces password strength, bumps token_version, revokes all sessions.
  */
-router.post("/password-reset/confirm", loginLimiter, async (req, res) => {
+router.post("/password-reset/confirm", loginLimiter, validateBody({
+  token: { type: "string", min: 1, max: 256, required: true },
+  newPassword: { type: "string", min: 1, max: 256, trim: false, required: true },
+}), async (req, res) => {
   applyPrivateNoStore(res);
   const pool = req.app.get("db");
   const token = typeof req.body?.token === "string" ? req.body.token.trim() : "";
@@ -616,7 +633,9 @@ router.post("/totp/setup", authMiddleware, async (req, res) => {
   }
 });
 
-router.post("/totp/verify", authMiddleware, async (req, res) => {
+router.post("/totp/verify", authMiddleware, validateBody({
+  code: { type: "string", min: 6, max: 12, required: true },
+}), async (req, res) => {
   applyPrivateNoStore(res);
   try {
     const pool = req.app.get("db");

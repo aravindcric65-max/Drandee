@@ -1,11 +1,22 @@
 const express = require("express");
 const authMiddleware = require("../middleware/auth");
+const { validateBody } = require("../utils/validateSchema");
 
 module.exports = (pool) => {
   const router = express.Router();
 
   // POST /api/drafts - Create or update a draft
-  router.post("/", authMiddleware, async (req, res) => {
+  router.post("/", authMiddleware, validateBody({
+    draftId: { type: "int", min: 1, nullable: true },
+    mediaUrls: { type: "array", maxItems: 20, nullable: true },
+    edits: { type: "object", nullable: true },
+    caption: { type: "string", max: 2200, truncate: true, nullable: true },
+    hashtags: { type: "array", maxItems: 30, nullable: true },
+    audioId: { type: "int", min: 1, nullable: true },
+    coverUrl: { type: "string", max: 2048, nullable: true },
+    privacy: { type: "string", enum: ["public", "followers", "friends", "private"], nullable: true },
+    settings: { type: "object", nullable: true },
+  }), async (req, res) => {
     try {
       const { draftId, mediaUrls, edits, caption, hashtags, audioId, coverUrl, privacy, settings } = req.body;
       const userId = req.auth.userId;

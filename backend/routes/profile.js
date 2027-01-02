@@ -2,16 +2,8 @@ const express = require("express");
 const authMiddleware = require("../middleware/auth");
 const { resolveOptionalViewer, applyPrivateNoStore } = require("../utils/visibility");
 const { canViewProfile } = require("../utils/authz");
-
-function isSafeHttpUrl(raw) {
-  if (typeof raw !== "string") return false;
-  try {
-    const parsed = new URL(raw.trim());
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
+const { isSafeHttpUrl } = require("../utils/safeUrl");
+const { validateBody } = require("../utils/validateSchema");
 
 module.exports = (pool) => {
   const router = express.Router();
@@ -51,7 +43,10 @@ module.exports = (pool) => {
   });
 
   // POST /api/profile/links - Create link
-  router.post("/links", authMiddleware, async (req, res) => {
+  router.post("/links", authMiddleware, validateBody({
+    title: { type: "string", min: 1, max: 80, truncate: true, required: true },
+    url: { type: "httpUrl", max: 500, required: true },
+  }), async (req, res) => {
     try {
       const userId = req.auth.userId;
       const { title, url } = req.body;
@@ -78,7 +73,12 @@ module.exports = (pool) => {
   });
 
   // PUT /api/profile/links/:id - Update/Reorder
-  router.put("/links/:id", authMiddleware, async (req, res) => {
+  router.put("/links/:id", authMiddleware, validateBody({
+    title: { type: "string", min: 1, max: 80, truncate: true },
+    url: { type: "httpUrl", max: 500 },
+    is_active: { type: "boolean", coerce: true },
+    position: { type: "int", min: 0, max: 10 },
+  }), async (req, res) => {
     try {
       const userId = req.auth.userId;
       const linkId = parseInt(req.params.id, 10);

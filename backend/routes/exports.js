@@ -405,10 +405,10 @@ module.exports = (pool, redisClient) => {
             SUM(comment_count) AS total_comments,
             SUM(share_count) AS total_shares
            FROM posts
-           WHERE user_id = $1 AND created_at > NOW() - INTERVAL '${days} days'
+           WHERE user_id = $1 AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
            GROUP BY DATE(created_at)
            ORDER BY date`,
-          [userId]
+          [userId, days]
         ),
         pool.query(
           `SELECT
@@ -416,10 +416,10 @@ module.exports = (pool, redisClient) => {
             COUNT(*) AS count
            FROM respects
            WHERE post_id IN (SELECT id FROM posts WHERE user_id = $1 AND is_deleted = false)
-           AND created_at > NOW() - INTERVAL '${days} days'
+           AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
            GROUP BY DATE(created_at)
            ORDER BY date`,
-          [userId]
+          [userId, days]
         ),
         pool.query(
           `SELECT
@@ -427,10 +427,10 @@ module.exports = (pool, redisClient) => {
             COUNT(*) AS count
            FROM comments
            WHERE post_id IN (SELECT id FROM posts WHERE user_id = $1 AND is_deleted = false)
-           AND created_at > NOW() - INTERVAL '${days} days'
+           AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
            GROUP BY DATE(created_at)
            ORDER BY date`,
-          [userId]
+          [userId, days]
         ),
         pool.query(
           `SELECT
@@ -438,10 +438,10 @@ module.exports = (pool, redisClient) => {
             COUNT(*) AS count
            FROM shares
            WHERE post_id IN (SELECT id FROM posts WHERE user_id = $1 AND is_deleted = false)
-           AND created_at > NOW() - INTERVAL '${days} days'
+           AND created_at > NOW() - MAKE_INTERVAL(days => $2::int)
            GROUP BY DATE(created_at)
            ORDER BY date`,
-          [userId]
+          [userId, days]
         ),
       ]);
 

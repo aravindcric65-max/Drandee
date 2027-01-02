@@ -253,11 +253,13 @@ async function getNotifications(pool, userId, options = {}) {
  */
 async function cleanupOldNotifications(pool, daysOld = 30) {
   try {
+    const safeDays = Math.max(1, Math.min(3650, parseInt(daysOld, 10) || 30));
     const result = await pool.query(
       `DELETE FROM notifications 
        WHERE read = true 
-       AND created_at < NOW() - INTERVAL '${daysOld} days'
-       RETURNING id`
+       AND created_at < NOW() - MAKE_INTERVAL(days => $1::int)
+       RETURNING id`,
+      [safeDays]
     );
 
     return result.rowCount;
