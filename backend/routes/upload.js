@@ -8,6 +8,7 @@ const fs = require('fs');
 const authMiddleware = require('../middleware/auth');
 const { normalizeMediaUrl } = require('../utils/mediaUrl');
 const { createChunkedUploadRouter } = require('./chunkedUpload');
+const { verifyImageBuffer } = require('../utils/magicBytes');
 const {
   isVerifiedImageKitUrl,
   isLegacyOrLocalUploadUrl,
@@ -110,11 +111,15 @@ router.post('/avatar', authMiddleware, avatarUpload.single('avatar'), async (req
       return res.status(400).json({ success: false, error: { message: 'No image uploaded' } });
     }
 
-    // Magic-bytes MIME validation
-    const detectedMime = detectMimeFromBuffer(req.file.buffer);
-    if (!detectedMime || !ALLOWED_AVATAR_MIME_TYPES.has(detectedMime)) {
-      return res.status(400).json({ success: false, error: { message: 'Invalid file format. Please upload a JPEG, PNG, or WebP image.' } });
+    // Strict magic-byte + polyglot + EXIF-stripping validation
+    const imgCheck = verifyImageBuffer(req.file.buffer, req.file.mimetype, {
+      maxBytes: MAX_AVATAR_BYTES,
+      stripExif: true,
+    });
+    if (!imgCheck.ok) {
+      return res.status(400).json({ success: false, error: { message: imgCheck.error || 'Invalid file format. Please upload a JPEG, PNG, or WebP image.' } });
     }
+    const detectedMime = imgCheck.mime;
 
     // Size guard (multer limit handles most cases; this is belt-and-suspenders)
     if (req.file.size > MAX_AVATAR_BYTES) {
@@ -126,7 +131,7 @@ router.post('/avatar', authMiddleware, avatarUpload.single('avatar'), async (req
     const fileName = `avatar_${userId}_${Date.now()}${ext}`;
 
     const result = await imagekit.upload({
-      file: req.file.buffer,
+      file: imgCheck.cleanBuffer,
       fileName,
       folder: '/drandee/avatars',
       useUniqueFileName: false,

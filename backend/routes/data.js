@@ -114,6 +114,8 @@ router.get('/export/:jobId/download', authMiddleware, async (req, res) => {
     
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Content-Disposition', `attachment; filename="drandee_export_${new Date().toISOString().slice(0,10)}.json"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'no-store');
     res.send(fileBuffer);
     
   } catch (err) {

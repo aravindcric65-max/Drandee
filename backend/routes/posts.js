@@ -9,6 +9,7 @@ const { getStoredStorage } = require("../lib/storage");
 const { toMediaUserUuid } = require("./chunkedUpload");
 const { enqueuePublishPost, publishPost } = require("../worker/jobs/publishPost");
 const { resolvePublishVideoDestination } = require("../utils/contentClassification");
+const { verifyImageBuffer } = require("../utils/magicBytes");
 const {
   applyPrivateNoStore,
   getViewerFromReq,
@@ -77,15 +78,20 @@ function parseOptionalIsoDate(rawVal) {
 function validateAndParseImageDataUrl(dataUrl) {
   if (typeof dataUrl !== "string") return { ok: false, error: "Invalid image data" };
   const trimmed = dataUrl.trim();
-  const match = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(trimmed);
+  const match = /^data:(image\/(?:jpeg|jpg|png|webp));base64,([A-Za-z0-9+/=\s]+)$/i.exec(trimmed);
   if (!match) {
     return { ok: false, error: "Images must be JPEG, PNG, or WebP" };
   }
-  const bytes = Buffer.from(match[2], "base64").length;
-  if (bytes <= 0 || bytes > MAX_TEXT_IMAGE_BYTES) {
-    return { ok: false, error: "Each image must be 8MB or less" };
+  const rawBuf = Buffer.from(match[2].replace(/\s+/g, ""), "base64");
+  const check = verifyImageBuffer(rawBuf, match[1], {
+    maxBytes: MAX_TEXT_IMAGE_BYTES,
+    stripExif: true,
+  });
+  if (!check.ok) {
+    return { ok: false, error: check.error || "Image failed security inspection" };
   }
-  return { ok: true, dataUrl: trimmed, bytes };
+  const cleanDataUrl = `data:${check.mime};base64,${check.cleanBuffer.toString("base64")}`;
+  return { ok: true, dataUrl: cleanDataUrl, bytes: check.cleanBuffer.length };
 }
 
 function validatePollInput(pollInput, durationFallback) {

@@ -281,13 +281,27 @@ if (!IS_PROD) {
   if (!fs.existsSync(uploadsStaticDir)) {
     fs.mkdirSync(uploadsStaticDir, { recursive: true });
   }
-  app.use('/uploads', express.static(uploadsStaticDir));
+  const blockDangerousStaticExts = (req, res, next) => {
+    if (/\.(?:svg|html?|xhtml|js|mjs|php|sh|exe)$/i.test(req.path || '')) {
+      return res.status(404).end();
+    }
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return next();
+  };
+  app.use('/uploads', blockDangerousStaticExts, express.static(uploadsStaticDir, {
+    setHeaders(res) {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Disposition', 'attachment');
+    },
+  }));
   app.use(
     '/media',
+    blockDangerousStaticExts,
     express.static(uploadsStaticDir, {
       immutable: true,
       maxAge: '365d',
       setHeaders(res) {
+        res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
       },
     })
